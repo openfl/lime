@@ -50,7 +50,7 @@ import neko.vm.Mutex;
 @:noDebug
 #end
 @:access(lime.system.System)
-@:allow(lime.app.Promise) /*@:generic*/ class Future<T>
+@:allow(lime.app.Promise) class Future<T>
 {
 	/**
 		If the `Future` has finished with an error state, the `error` value
