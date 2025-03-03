@@ -179,5 +179,3 @@ This product bundles webify 0.1.1.0, and for macOS webify 0.1.10.0, which are av
 "MIT" license. For details, see https://github.com/ananthakumaran/webify and, for the macOS
 build, https://github.com/joshtynjala/webify.
 
-This product bundles YUI Compressor 2.4.7, which is available under an
-"MIT" license. For details, see https://github.com/yui/yuicompressor.
