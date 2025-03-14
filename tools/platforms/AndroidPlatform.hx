@@ -88,7 +88,7 @@ class AndroidPlatform extends PlatformTarget
 		}
 		else
 		{
-			defaults.architectures = [Architecture.ARMV7, Architecture.ARM64];
+			defaults.architectures = [Architecture.ARM64];
 		}
 
 		defaults.window.width = 0;
@@ -119,10 +119,10 @@ class AndroidPlatform extends PlatformTarget
 				Log.error("You need to run \"lime setup android\" before you can use the Android target");
 			}
 
-			if (ArrayTools.containsValue(project.architectures, Architecture.ARMV5)
-				|| ArrayTools.containsValue(project.architectures, Architecture.ARMV6))
+			if (project.architectures.remove(Architecture.ARMV5) || project.architectures.remove(Architecture.ARMV6))
 			{
-				Log.warn("The armv5 and armv6 architectures (armeabi) are deprecated on Android, and Lime 9 removes them. The Android NDK dropped armeabi in r17, so build armv7 or arm64 instead.");
+				project.architectures.remove(Architecture.ARMV6);
+				Log.warn("Lime 9 no longer builds the armv5 and armv6 architectures (armeabi) on Android, which the NDK dropped in r17. They are left out of this build. Build armv7 or arm64 instead.");
 			}
 
 			AndroidHelper.initialize(project);
@@ -142,8 +142,6 @@ class AndroidPlatform extends PlatformTarget
 		var hxml = targetDirectory + "/haxe/" + buildType + ".hxml";
 		var sourceSet = destination + "/app/src/main";
 
-		var hasARMV5 = (ArrayTools.containsValue(project.architectures, Architecture.ARMV5)
-			|| ArrayTools.containsValue(project.architectures, Architecture.ARMV6));
 		var hasARMV7 = ArrayTools.containsValue(project.architectures, Architecture.ARMV7);
 		var hasARM64 = ArrayTools.containsValue(project.architectures, Architecture.ARM64);
 		var hasX86 = ArrayTools.containsValue(project.architectures, Architecture.X86);
@@ -151,7 +149,6 @@ class AndroidPlatform extends PlatformTarget
 
 		var architectures:Array<Architecture> = [];
 
-		if (hasARMV5) architectures.push(Architecture.ARMV5);
 		if (hasARMV7) architectures.push(Architecture.ARMV7);
 		if (hasARM64) architectures.push(Architecture.ARM64);
 		if (hasX86) architectures.push(Architecture.X86);
@@ -180,7 +177,7 @@ class AndroidPlatform extends PlatformTarget
 				'PLATFORM=android-$minSDKVer'
 			];
 			var cppParams = ["-Dandroid", '-DPLATFORM_NUMBER=$minSDKVer', '-DPLATFORM=android-$minSDKVer'];
-			var path = sourceSet + "/jniLibs/armeabi";
+			var path = sourceSet + "/jniLibs";
 			var suffix = ".so";
 
 			if (architecture == Architecture.ARMV7)
@@ -230,12 +227,10 @@ class AndroidPlatform extends PlatformTarget
 			System.copyIfNewer(targetDirectory + "/obj/libApplicationMain" + (project.debug ? "-debug" : "") + suffix, path + "/libApplicationMain.so");
 		}
 
-		if (!hasARMV5)
+		// Left by a build with Lime 8, which still built armv5 and armv6
+		if (FileSystem.exists(sourceSet + "/jniLibs/armeabi"))
 		{
-			if (FileSystem.exists(sourceSet + "/jniLibs/armeabi"))
-			{
-				System.removeDirectory(sourceSet + "/jniLibs/armeabi");
-			}
+			System.removeDirectory(sourceSet + "/jniLibs/armeabi");
 		}
 
 		if (!hasARMV7)
@@ -373,8 +368,6 @@ class AndroidPlatform extends PlatformTarget
 
 	public override function rebuild():Void
 	{
-		var armv5 = (/*command == "rebuild" ||*/ ArrayTools.containsValue(project.architectures, Architecture.ARMV5)
-			|| ArrayTools.containsValue(project.architectures, Architecture.ARMV6));
 		var armv7 = (command == "rebuild" || ArrayTools.containsValue(project.architectures, Architecture.ARMV7));
 		var arm64 = (command == "rebuild" || ArrayTools.containsValue(project.architectures, Architecture.ARM64));
 		var x86 = (ArrayTools.containsValue(project.architectures, Architecture.X86));
@@ -386,7 +379,6 @@ class AndroidPlatform extends PlatformTarget
 		// Required for older ndk and gcc toolchain
 		var platformDefine = '-DPLATFORM=android-$minSDKVer';
 
-		if (armv5) commands.push(["-Dandroid", platformDefine]);
 		if (armv7) commands.push(["-Dandroid", "-DHXCPP_ARMV7", platformDefine, platformNumberDefine]);
 		if (arm64) commands.push(["-Dandroid", "-DHXCPP_ARM64", platformDefine, platformNumberDefine]);
 		if (x86) commands.push(["-Dandroid", "-DHXCPP_X86", platformDefine, platformNumberDefine]);
