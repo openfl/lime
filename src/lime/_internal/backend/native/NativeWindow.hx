@@ -837,6 +837,7 @@ class NativeWindow
 					case WAIT: WAIT;
 					case WAIT_ARROW: WAIT_ARROW;
 					case CUSTOM: CUSTOM;
+					case NOT_ALLOWED: NOT_ALLOWED;
 					default: DEFAULT;
 				}
 				#if (!macro && lime_cffi)
@@ -1211,6 +1212,7 @@ class NativeWindow
 	var WAIT = 11;
 	var WAIT_ARROW = 12;
 	var CUSTOM = 13;
+	var NOT_ALLOWED = 14;
 }
 
 #if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract WindowFlags(Int)

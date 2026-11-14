@@ -49,6 +49,7 @@ namespace lime {
 	SDL_Cursor* SDLCursor::crosshairCursor = 0;
 	SDL_Cursor* SDLCursor::customCursor = 0;
 	SDL_Cursor* SDLCursor::moveCursor = 0;
+	SDL_Cursor* SDLCursor::notAllowedCursor = 0;
 	SDL_Cursor* SDLCursor::pointerCursor = 0;
 	SDL_Cursor* SDLCursor::resizeNESWCursor = 0;
 	SDL_Cursor* SDLCursor::resizeNSCursor = 0;
@@ -2189,6 +2190,17 @@ namespace lime {
 					}
 
 					SDL_SetCursor (SDLCursor::waitCursor);
+					break;
+
+				case NOT_ALLOWED:
+
+					if (!SDLCursor::notAllowedCursor) {
+
+						SDLCursor::notAllowedCursor = SDL_CreateSystemCursor (SDL_SYSTEM_CURSOR_NO);
+
+					}
+
+					SDL_SetCursor (SDLCursor::notAllowedCursor);
 					break;
 
 				case WAIT_ARROW:

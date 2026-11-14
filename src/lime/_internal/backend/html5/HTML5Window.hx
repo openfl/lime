@@ -1545,7 +1545,9 @@ class HTML5Window
 					case RESIZE_WE: "ew-resize";
 					case TEXT: "text";
 					case WAIT: "wait";
-					case WAIT_ARROW: "wait";
+					// An arrow with a sign of work going on: the page can still be used
+					case WAIT_ARROW: "progress";
+					case NOT_ALLOWED: "not-allowed";
 					case CUSTOM: customCursor != null ? customCursor : "auto";
 					default: "auto";
 				}

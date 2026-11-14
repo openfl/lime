@@ -234,6 +234,31 @@ class WindowTest extends Test
 		Assert.isFalse(window.keyboardGrab, "the keyboard grab was not released");
 	}
 
+	public function testEverySystemCursorCanBeShown():Void
+	{
+		var window = create(false);
+
+		if (window == null)
+		{
+			canCreateWindows();
+			return;
+		}
+
+		// Each one is made by the platform the first time it's shown
+		for (cursor in Type.allEnums(MouseCursor))
+		{
+			if (cursor == CUSTOM) continue;
+			window.cursor = cursor;
+			Assert.equals(cursor, window.cursor, "the " + cursor + " cursor was not shown");
+		}
+
+		window.cursor = null;
+		Assert.isNull(window.cursor, "the cursor was not hidden");
+		window.cursor = NOT_ALLOWED;
+		Assert.equals(MouseCursor.NOT_ALLOWED, window.cursor, "a cursor shown after a hidden one was not shown");
+		window.cursor = DEFAULT;
+	}
+
 	public function testCustomCursorIsMadeFromAnImage():Void
 	{
 		var window = create(false);
