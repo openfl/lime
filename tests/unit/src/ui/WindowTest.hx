@@ -4,6 +4,8 @@ import haxe.Timer;
 import lime.app.Application;
 import lime.graphics.Image;
 import lime.math.Rectangle;
+import lime.system.Display;
+import lime.system.System;
 import lime.ui.MouseCursor;
 import lime.ui.Window;
 import lime.ui.WindowAppearance;
@@ -488,6 +490,93 @@ class WindowTest extends Test
 		info.movementY = preciseY;
 		@:privateAccess backend.handleMouseEvent();
 	}
+
+	#if windows
+	/**
+		A window that moves to a display of another scale keeps its size in points, and SDL tells of
+		the move with a size event of the same size. The size in pixels is what changed, so the event
+		is dispatched: the window learns its new scale, and is drawn at its new size in pixels. It
+		needs two displays of different scales, and is not run where there are none.
+	**/
+	@:timeout(15000)
+	public function testAWindowMovedToADisplayOfAnotherScaleHearsOfIt(async:Async):Void
+	{
+		var from:Display = null;
+		var to:Display = null;
+
+		for (i in 0...System.numDisplays)
+		{
+			for (j in 0...System.numDisplays)
+			{
+				var a = System.getDisplay(i);
+				var b = System.getDisplay(j);
+				if (from == null && a != null && b != null && a.dpi != b.dpi)
+				{
+					from = a;
+					to = b;
+				}
+			}
+		}
+
+		if (from == null)
+		{
+			trace("There are not two displays of different scales here, so a window moved between them was not tested");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		// One that is left open, so closing the one moved here doesn't close the application's last
+		if (!canCreateWindows())
+		{
+			async.done();
+			return;
+		}
+
+		var window = Application.current.createWindow({
+			width: 240,
+			height: 160,
+			x: Std.int(from.bounds.x) + 40,
+			y: Std.int(from.bounds.y) + 40,
+			title: "WindowTest"
+		});
+
+		if (window == null)
+		{
+			async.done();
+			return;
+		}
+
+		var scaleBefore = 0.0;
+		var changes = 0;
+		var resizes = 0;
+		window.onDisplayScaleChange.add(function() changes++);
+		window.onResize.add(function(_, _) resizes++);
+
+		// Once the window is shown on the first display
+		Timer.delay(function()
+		{
+			scaleBefore = window.scale;
+			changes = 0;
+			resizes = 0;
+			window.move(Std.int(to.bounds.x) + 40, Std.int(to.bounds.y) + 40);
+
+			Timer.delay(function()
+			{
+				var scaleAfter = window.scale;
+				var width = window.width;
+				var height = window.height;
+				window.close();
+
+				Assert.isTrue(scaleAfter != scaleBefore, "a window moved from a display of " + from.dpi + " dpi to one of " + to.dpi
+					+ " kept the scale " + scaleBefore);
+				Assert.isTrue(changes >= 1, "a window moved from a display of " + from.dpi + " dpi to one of " + to.dpi + ", at "
+					+ width + "x" + height + " points, dispatched onDisplayScaleChange " + changes + " times and onResize " + resizes + " times");
+				async.done();
+			}, 2000);
+		}, 1000);
+	}
+	#end
 
 	private static function create(transparent:Bool):Window
 	{

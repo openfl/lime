@@ -2347,8 +2347,17 @@ namespace lime
 			if (window)
 				SDL_GetWindowSize(window, &event->window.data1, &event->window.data2);
 		}
-		std::pair<int, int> size(event->window.data1, event->window.data2);
-		std::map<Uint32, std::pair<int, int>>::iterator previous = dispatchedWindowSizes.find(event->window.windowID);
+		std::pair<int, int> points(event->window.data1, event->window.data2);
+		std::pair<int, int> pixels(0, 0);
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+		// A window that moves to a display of another scale keeps its size in points, and SDL
+		// says so with a size event of the same size. Its size in pixels is what changed.
+		SDL_Window *sized = SDL_GetWindowFromID(event->window.windowID);
+		if (sized)
+			SDL_GetWindowSizeInPixels(sized, &pixels.first, &pixels.second);
+#endif
+		std::pair<std::pair<int, int>, std::pair<int, int>> size(points, pixels);
+		std::map<Uint32, std::pair<std::pair<int, int>, std::pair<int, int>>>::iterator previous = dispatchedWindowSizes.find(event->window.windowID);
 		if (previous != dispatchedWindowSizes.end() && previous->second == size)
 			return false;
 		dispatchedWindowSizes[event->window.windowID] = size;

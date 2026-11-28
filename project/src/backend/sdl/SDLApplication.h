@@ -281,7 +281,8 @@ namespace lime {
 			SDL_Event modalFrameEvent;
 			bool modalFramePending;
 			std::exception_ptr modalNativeException;
-			std::map<Uint32, std::pair<int, int>> dispatchedWindowSizes;
+			// The size last dispatched for each window, in points and in pixels
+			std::map<Uint32, std::pair<std::pair<int, int>, std::pair<int, int>>> dispatchedWindowSizes;
 #endif
 
 	};
