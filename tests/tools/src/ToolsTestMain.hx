@@ -42,6 +42,7 @@ class ToolsTestMain
 		runner.addCase(new BuildEnvironmentTest());
 		runner.addCase(new CPPHelperTest());
 		runner.addCase(new LaunchArgumentsTest());
+		runner.addCase(new SourceWatcherTest());
 
 		// Each test is named as it starts, so a run that stops (the tools exit on errors) shows where
 		runner.onTestStart.add(function(handler)
