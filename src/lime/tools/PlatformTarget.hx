@@ -4,6 +4,7 @@ import haxe.rtti.Meta;
 import hxp.*;
 import lime.tools.AssetHelper;
 import lime.tools.CommandHelper;
+import lime.tools.SourceWatcher;
 import sys.FileSystem;
 import sys.io.File;
 
@@ -195,7 +196,8 @@ class PlatformTarget
 		});
 
 		var command = ProjectHelper.getCurrentCommand();
-		System.watch(command, dirs);
+		// hxp's System.watch runs a Node.js script that Lime no longer bundles
+		SourceWatcher.watch(command, dirs);
 	}
 
 	// Common functionality used by subclasses
