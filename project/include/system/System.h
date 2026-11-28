@@ -30,6 +30,11 @@ namespace lime {
 			static void GCExitBlocking ();
 			static void GCTryEnterBlocking ();
 			static void GCTryExitBlocking ();
+			#ifdef LIME_HASHLINK
+			// Memory of HashLink's collector that holds no pointers, for the buffer of a
+			// HashLink object, or null where the collector can't be asked for it
+			static void* GCAllocateBytes (int size);
+			#endif
 			static bool GetAllowScreenTimeout ();
 			static std::wstring* GetDeviceModel ();
 			static std::wstring* GetDeviceVendor ();
