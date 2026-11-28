@@ -93,6 +93,35 @@ namespace lime {
 	}
 
 
+	int System::GCLeaveBlocking () {
+
+		int depth = gcBlockingDepth;
+
+		if (depth > 0) {
+
+			// The outermost exit is the one that reaches the collector
+			gcBlockingDepth = 1;
+			GCExitBlocking ();
+
+		}
+
+		return depth;
+
+	}
+
+
+	void System::GCReturnBlocking (int depth) {
+
+		if (depth > 0) {
+
+			GCEnterBlocking ();
+			gcBlockingDepth = depth;
+
+		}
+
+	}
+
+
 	#if defined (HX_WINDOWS) && !defined (HX_WINRT)
 	std::wstring* GetWMIValue (BSTR query, BSTR field) {
 

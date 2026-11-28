@@ -28,6 +28,10 @@ namespace lime {
 
 			static void GCEnterBlocking ();
 			static void GCExitBlocking ();
+			// Leave the blocking region this thread is in, however deep, to read Haxe
+			// objects or allocate on the Haxe heap, then return to it at that depth
+			static int GCLeaveBlocking ();
+			static void GCReturnBlocking (int depth);
 			static void GCTryEnterBlocking ();
 			static void GCTryExitBlocking ();
 			static bool GetAllowScreenTimeout ();
