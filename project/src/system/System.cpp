@@ -69,6 +69,38 @@ namespace lime {
 	}
 
 
+	#ifdef LIME_HASHLINK
+	void* System::GCAllocateBytes (int size) {
+
+		// Not on a thread the collector doesn't know of, which it would stop at
+		if (!_isHL || size <= 0 || !hl_get_thread ()) return 0;
+
+		// Nor while this thread has said it is blocked in native code, so it leaves
+		// for the allocation, however deep it is, and comes back
+		int depth = gcBlockingDepth;
+
+		if (depth > 0) {
+
+			gcBlockingDepth = 0;
+			hl_blocking (false);
+
+		}
+
+		void* data = hl_gc_alloc_noptr (size);
+
+		if (depth > 0) {
+
+			hl_blocking (true);
+			gcBlockingDepth = depth;
+
+		}
+
+		return data;
+
+	}
+	#endif
+
+
 	void System::GCTryEnterBlocking () {
 
 		if (!_isHL) {
