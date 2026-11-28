@@ -241,6 +241,30 @@ class ImageBlurNativeTest extends Test
 		}
 	}
 
+	public function testTiming():Void
+	{
+		seed = 1;
+		var size = #if neko 256 #else 512 #end;
+		var image = randomImage(size, size, RGBA32, true);
+
+		for (alphaOnly in [false, true])
+		{
+			for (quality in [1, 3])
+			{
+				var expected = copy(image);
+				var actual = copy(image);
+				var start = haxe.Timer.stamp();
+				haxeGaussianBlur(expected, expected, expected.rect, new Vector2(), 16, 16, quality, 1.5, alphaOnly);
+				var middle = haxe.Timer.stamp();
+				ImageDataUtil.gaussianBlur(actual, actual, actual.rect, new Vector2(), 16, 16, quality, 1.5, null, alphaOnly);
+				var end = haxe.Timer.stamp();
+				trace("TIMING gaussianBlur " + size + "x" + size + " premultiplied, blur 16, quality " + quality + (alphaOnly ? ", alpha only" : "")
+					+ ": Haxe " + Std.int((middle - start) * 1000) + " ms, native " + Std.int((end - middle) * 1000) + " ms");
+				assertSameBytes(expected.buffer.data, actual.buffer.data, "timing");
+			}
+		}
+	}
+
 	#if (lime_cffi && !disable_cffi && !macro)
 	// The native blur on its own, called as gaussianBlur calls it, against StackBlur's
 	public function testNativeBlurWritesTheBytesStackBlurWrites():Void
