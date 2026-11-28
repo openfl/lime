@@ -46,6 +46,7 @@ class TestMain extends Application
 		runner.addCase(new graphics.ImageCodecTest());
 		runner.addCase(new graphics.ImageCopyTest());
 		runner.addCase(new graphics.ImageDataUtilTest());
+		runner.addCase(new graphics.ImageDecodeBufferTest());
 		runner.addCase(new graphics.ImageDecodeOutputTest());
 		runner.addCase(new graphics.ImageEncodeOutputTest());
 		runner.addCase(new graphics.ImageFillTest());
