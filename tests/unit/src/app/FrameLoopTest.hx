@@ -1428,11 +1428,20 @@ class FrameLoopTest extends Test
 	**/
 	private function swapsWait(async:Async, check:Window->Float->Float->Bool->Void):Void
 	{
-		var window = Application.current.window;
-		var drawn = window != null && window.context != null && !window.hidden && !window.minimized
-			&& (window.context.type == RenderContextType.OPENGL || window.context.type == RenderContextType.OPENGLES);
+		// The tests start before the application's own window opens, so a hidden window another test
+		// made first can be Application.current.window: any window shown and drawn with OpenGL will do
+		var window:Window = null;
+		for (shown in Application.current.windows)
+		{
+			if (shown.context != null && !shown.hidden && !shown.minimized
+				&& (shown.context.type == RenderContextType.OPENGL || shown.context.type == RenderContextType.OPENGLES))
+			{
+				window = shown;
+				break;
+			}
+		}
 
-		if (!drawn)
+		if (window == null)
 		{
 			trace("There is no window drawn with OpenGL here, so frames paced by vertical sync were not tested");
 			Assert.pass();
