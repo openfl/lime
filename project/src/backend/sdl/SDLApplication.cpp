@@ -66,6 +66,17 @@ namespace lime
 	// Swaps made by every window, counted on the main thread
 	static unsigned int s_contextFlips = 0;
 
+	// The swaps that were timed, and how long they took, in performance counter ticks
+	static unsigned int s_timedSwaps = 0;
+	static Uint64 s_swapTicks = 0;
+	static Uint64 s_swapStart = 0;
+
+	// Frames that swapped and started under this part of a refresh after the one before, this
+	// many times running, show that swaps don't wait for the display. A display that paces
+	// frames can't bring them closer than a refresh for longer than its queue of frames is deep.
+	static const double UNPACED_SWAP_INTERVAL = 0.85;
+	static const int UNPACED_SWAP_COUNT = 5;
+
 	// Set by RequestFrame on any thread, and taken by the loop
 	static SDL_atomic_t s_frameRequested;
 
@@ -930,9 +941,21 @@ namespace lime
 		if (renderFrame)
 		{
 			unsigned int flips = s_contextFlips;
+			unsigned int timedSwaps = s_timedSwaps;
+			Uint64 swapTicks = s_swapTicks;
 			double renderStart = swapPaced ? GetCurrentTimeMs() : 0.0;
 			RenderEvent::Dispatch(&renderEvent);
-			if (swapPaced) PaceFrameAfterRender(s_contextFlips != flips, GetCurrentTimeMs() - renderStart);
+
+			if (swapPaced)
+			{
+				// How long the swaps took, apart from the drawing before them. Vulkan presents
+				// outside ContextFlip, so its swaps aren't timed and the whole render stands for them.
+				double swapMs = GetCurrentTimeMs() - renderStart;
+				if (s_timedSwaps != timedSwaps && performanceFrequency != 0)
+					swapMs = ((double)(s_swapTicks - swapTicks) * 1000.0) / (double)performanceFrequency;
+
+				PaceFrameAfterRender(s_contextFlips != flips, swapMs);
+			}
 		}
 	}
 
@@ -952,16 +975,21 @@ namespace lime
 
 		System::GCEnterBlocking();
 		s_swapWasBlocking = SDL_AtomicSet(&s_waitEventBlocking, 1);
+		s_swapStart = SDL_GetPerformanceCounter();
 	}
 
 	void SDLApplication::ExitSwapBlocking()
 	{
 
+		// Before leaving the blocking section, which waits for a collection under way
+		s_swapTicks += SDL_GetPerformanceCounter() - s_swapStart;
+		s_timedSwaps++;
+
 		SDL_AtomicSet(&s_waitEventBlocking, s_swapWasBlocking);
 		System::GCExitBlocking();
 	}
 
-	void SDLApplication::PaceFrameAfterRender(bool swapped, double renderMs)
+	void SDLApplication::PaceFrameAfterRender(bool swapped, double swapMs)
 	{
 
 		double refreshPeriod = 1000.0 / displayRefreshRate;
@@ -981,8 +1009,9 @@ namespace lime
 		if (swapFallback)
 		{
 			// Frames are timed while the swaps don't wait. One that blocks for a good part of a
-			// refresh shows the display pacing them again.
-			if (renderMs >= refreshPeriod * 0.25)
+			// refresh shows the display pacing them again. The time is the swap's own: an
+			// application that takes that long to draw would otherwise leave here every frame.
+			if (swapMs >= refreshPeriod * 0.25)
 			{
 				swapFallback = false;
 				shortSwaps = 0;
@@ -996,13 +1025,13 @@ namespace lime
 
 		// A swap can return at once, as when a driver forces vsync off, in a remote session or
 		// a virtual machine, which would leave update and render running back to back. Frames
-		// that swapped coming well under a refresh apart several times running show that.
+		// that swapped coming under a refresh apart several times running show that.
 		double interval = currentUpdate - lastSwapFrame;
 		lastSwapFrame = currentUpdate;
 
-		if (interval < refreshPeriod * 0.5)
+		if (interval < refreshPeriod * UNPACED_SWAP_INTERVAL)
 		{
-			if (++shortSwaps >= 3)
+			if (++shortSwaps >= UNPACED_SWAP_COUNT)
 			{
 				swapFallback = true;
 				schedulerUnthrottled = false;

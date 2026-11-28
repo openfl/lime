@@ -88,7 +88,7 @@ namespace lime {
 			double NextTimerTime () const;
 			bool IsSchedulerUnthrottled () const;
 			void MakeFrameDue (double now);
-			void PaceFrameAfterRender (bool swapped, double renderMs);
+			void PaceFrameAfterRender (bool swapped, double swapMs);
 			void Reschedule ();
 			void TakeFrameRequest ();
 			void RefreshVSyncState ();
