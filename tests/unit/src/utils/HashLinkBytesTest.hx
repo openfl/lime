@@ -60,8 +60,10 @@ class HashLinkBytesTest extends Test
 
 		hl.Gc.major();
 
-		var grown = residentBytes() - before;
-		Assert.isTrue(grown < 48 * 1024 * 1024, "128 results of 1 MB, each dropped, left the process holding " + Std.int(grown / (1024 * 1024)) + " MB more");
+		var after = residentBytes();
+		var grown = Math.round((after - before) / (1024 * 1024));
+		trace("128 results of 1 MB, each dropped, left the process holding " + grown + " MB more");
+		Assert.isTrue(after >= 0 && grown < 48, "128 results of 1 MB, each dropped, left the process holding " + grown + " MB more");
 	}
 
 	private static function random(length:Int):Bytes
@@ -76,14 +78,19 @@ class HashLinkBytesTest extends Test
 		return bytes;
 	}
 
-	// The memory the process holds, from Linux's /proc, or -1 elsewhere
+	// The memory the process holds, from Linux's /proc, or -1 elsewhere. A file there
+	// says its size is 0, so it is read to its end rather than for that many bytes
 	private static function residentBytes():Float
 	{
 		#if linux
 		try
 		{
-			var statm = StringTools.trim(sys.io.File.getContent("/proc/self/statm")).split(" ");
-			return Std.parseFloat(statm[1]) * 4096;
+			var input = sys.io.File.read("/proc/self/statm", false);
+			var statm = StringTools.trim(input.readAll().toString()).split(" ");
+			input.close();
+
+			var pages = Std.parseFloat(statm[1]);
+			if (!Math.isNaN(pages)) return pages * 4096;
 		}
 		catch (e:Dynamic) {}
 		#end
