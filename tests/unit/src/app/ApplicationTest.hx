@@ -53,7 +53,9 @@ class ApplicationTest extends Test
 
 	// While every window is minimised, frames come at backgroundFrameRate, 30 by default,
 	// however fast the application asks for them. The counts are per second of time
-	// measured, as a timer's second may run long on a busy machine.
+	// measured, as a timer's second may run long on a busy machine. macOS, which saves energy
+	// for an application nobody can see, may give fewer, as FrameOptions says, so there only
+	// the cap is held, and that frames still come.
 	@:timeout(15000)
 	public function testAMinimisedApplicationUpdatesAtItsBackgroundFrameRate(async:Async):Void
 	{
@@ -65,7 +67,8 @@ class ApplicationTest extends Test
 				return;
 			}
 
-			Assert.isTrue(count >= 10 && count <= 40, "a minimised application asking for 120 frames a second updated " + count + " times in a second; window events:" + windowEvents);
+			var floor = #if mac 1 #else 10 #end;
+			Assert.isTrue(count >= floor && count <= 40, "a minimised application asking for 120 frames a second updated " + count + " times in a second; window events:" + windowEvents);
 			async.done();
 		});
 	}
@@ -75,7 +78,8 @@ class ApplicationTest extends Test
 	{
 		countMinimisedUpdates(withBackgroundFrameRate(10), function(count)
 		{
-			if (count >= 0) Assert.isTrue(count >= 4 && count <= 14, "with a background frame rate of 10, a minimised application updated " + count + " times in a second; window events:" + windowEvents);
+			var floor = #if mac 1 #else 4 #end;
+			if (count >= 0) Assert.isTrue(count >= floor && count <= 14, "with a background frame rate of 10, a minimised application updated " + count + " times in a second; window events:" + windowEvents);
 			async.done();
 		});
 	}
