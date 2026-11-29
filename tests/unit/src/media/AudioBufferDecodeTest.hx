@@ -477,6 +477,7 @@ class AudioBufferDecodeTest extends Test
 	private static function runChildProcess(variable:String, mode:String, prefix:String = "decoded "):String
 	{
 		Sys.putEnv(variable, mode);
+		// Not programPath(), the replacement Haxe suggests: on HashLink that is the bytecode, hlboot.dat, not the program
 		var process = new sys.io.Process(Sys.executablePath(), []);
 		Sys.putEnv(variable, "");
 
