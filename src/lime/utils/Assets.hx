@@ -462,12 +462,19 @@ class Assets
 		{
 			if (symbol.exists(type))
 			{
-				var future = symbol.library.loadAsset(symbol.symbolName, type);
+				var library = symbol.library;
+				var libraryName = symbol.libraryName;
+				var future = library.loadAsset(symbol.symbolName, type);
 
 				if (useCache && cache.enabled)
 				{
-					// As in getAsset(), an asset that loads as null is not kept
-					future.onComplete(function(asset) if (asset != null) cache.set(id, type, asset));
+					// As in getAsset(), an asset that loads as null is not kept. Nor is one that finishes
+					// once the cache is disabled, or once its library is unloaded or replaced, which
+					// cleared what the cache had for it
+					future.onComplete(function(asset)
+					{
+						if (asset != null && cache.enabled && getLibrary(libraryName) == library) cache.set(id, type, asset);
+					});
 				}
 
 				return future;
