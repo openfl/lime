@@ -44,7 +44,7 @@ class WorkflowTest extends Test
 
 			for (step in steps(text))
 			{
-				var runsTests = step.indexOf("haxe test") > -1 || step.indexOf("lime test ") > -1;
+				var runsTests = step.indexOf("haxe test") > -1 || step.indexOf("lime test ") > -1 || step.indexOf("lime run ") > -1;
 				if (runsTests && !jobTimeout && step.indexOf("timeout-minutes:") == -1)
 				{
 					missing.push(job + ": " + stepName(step));
