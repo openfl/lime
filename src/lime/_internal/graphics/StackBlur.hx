@@ -61,7 +61,7 @@ class StackBlur
 
 		var px = image.data;
 		// Rows width pixels long from the start of the data, which has to hold them
-		if (px == null || (width : Float) * height * 4 > px.length) return;
+		if (px == null || width <= 0 || height <= 0 || (width : Float) * height * 4 > px.length) return;
 		var x:Int, y:Int, i:Int, p:Int, yp:Int, yi:Int, yw:Int;
 		var a:Int, pa:Int;
 
@@ -137,7 +137,8 @@ class StackBlur
 					ssy[sy] = pa;
 					if (++sy == divy) sy = 0;
 				}
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 				for (i in 1...(radiusY + 1))
 				{
 					yi = (yp + x) << 2;
@@ -186,7 +187,7 @@ class StackBlur
 
 		var px = image.data;
 		// Rows width pixels long from the start of the data, which has to hold them
-		if (px == null || (width : Float) * height * 4 > px.length) return;
+		if (px == null || width <= 0 || height <= 0 || (width : Float) * height * 4 > px.length) return;
 		var x:Int, y:Int, i:Int, p:Int, yp:Int, yi:Int, yw:Int;
 		var r:Int, g:Int, b:Int, a:Int, pr:Int, pg:Int, pb:Int, pa:Int;
 		var f:Float;
@@ -295,7 +296,8 @@ class StackBlur
 					sy.a = pa;
 					sy = sy.n;
 				}
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 				for (i in 1...(radiusY + 1))
 				{
 					yi = (yp + x) << 2;

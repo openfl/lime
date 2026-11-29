@@ -726,9 +726,9 @@ class ImageDataUtil
 		// }
 
 		#if (lime_cffi && !disable_cffi && !macro)
-		// StackBlur blurs the first width * height pixels of the data, as rows width long, and with
-		// a height of 1 also reads the row after the first. The native blur takes the same steps and
-		// writes the same bytes, where the data holds all of those pixels from the start of its buffer.
+		// StackBlur blurs the first width * height pixels of the data, as rows width long. The native
+		// blur takes the same steps and writes the same bytes, where the data holds all of those pixels
+		// from the start of its buffer.
 		var data = image.buffer.data;
 		var blurWidth = Std.int(sourceRect.width);
 		var blurHeight = Std.int(sourceRect.height);
@@ -740,7 +740,7 @@ class ImageDataUtil
 			&& data.byteOffset == 0
 			&& blurWidth > 0
 			&& blurHeight > 0
-			&& (blurWidth : Float) * (blurHeight == 1 && radiusY > 0 ? 2 : blurHeight) * 4 <= data.length)
+			&& (blurWidth : Float) * blurHeight * 4 <= data.length)
 		{
 			image.copyPixels(sourceImage, sourceRect, destPoint);
 			NativeCFFI.lime_image_data_util_gaussian_blur(image, blurWidth, blurHeight, radiusX, radiusY, quality, strength, alphaOnly);

@@ -99,7 +99,7 @@ class ImageBlurNativeTest extends Test
 					var dest = randomImage(26, 21, format, premultiplied);
 					var source = randomImage(24, 18, FORMATS[next(3)], next(2) == 0);
 
-					// One row: StackBlur also reads the row after it, which the buffer holds
+					// One row, which StackBlur blurs down with itself alone
 					check(label + ", one row", dest, source, new Rectangle(1, 4, 20, 1), new Vector2(2, 5), 6, 6, 2, 1, alphaOnly);
 					check(label + ", one row, no blur down", dest, source, new Rectangle(1, 4, 20, 1), new Vector2(2, 5), 6, 0, 2, 1.5, alphaOnly);
 					check(label + ", one column", dest, source, new Rectangle(5, 1, 1, 15), new Vector2(0, 3), 6, 6, 3, 1, alphaOnly);

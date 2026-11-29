@@ -671,7 +671,8 @@ namespace lime {
 
 				}
 
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 
 				for (i = 1; i < radiusY + 1; i++) {
 
@@ -836,7 +837,8 @@ namespace lime {
 
 				}
 
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 
 				for (i = 1; i < radiusY + 1; i++) {
 
@@ -886,9 +888,8 @@ namespace lime {
 		if (image->buffer->data->buffer->length < length) length = image->buffer->data->buffer->length;
 
 		// StackBlur blurs the first width * height pixels of the data, as rows width
-		// long, and with a height of 1 also reads the row after the first
-		int64_t rows = (height == 1 && radiusY > 0) ? 2 : height;
-		if (!data || width <= 0 || height <= 0 || (int64_t)width * rows * 4 > length) return;
+		// long
+		if (!data || width <= 0 || height <= 0 || (int64_t)width * height * 4 > length) return;
 
 		if (radiusX > gaussianBlurMaxRadius) radiusX = gaussianBlurMaxRadius;
 		if (radiusY > gaussianBlurMaxRadius) radiusY = gaussianBlurMaxRadius;
