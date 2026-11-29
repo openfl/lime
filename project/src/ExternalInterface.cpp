@@ -4182,6 +4182,21 @@ namespace lime {
 	}
 
 
+	void lime_image_data_util_gaussian_blur (value image, int width, int height, int radiusX, int radiusY, int quality, double strength, bool alphaOnly) {
+
+		Image _image = Image (image);
+		ImageDataUtil::GaussianBlur (&_image, width, height, radiusX, radiusY, quality, strength, alphaOnly);
+
+	}
+
+
+	HL_PRIM void HL_NAME(hl_image_data_util_gaussian_blur) (Image* image, int width, int height, int radiusX, int radiusY, int quality, double strength, bool alphaOnly) {
+
+		ImageDataUtil::GaussianBlur (image, width, height, radiusX, radiusY, quality, strength, alphaOnly);
+
+	}
+
+
 	void lime_image_data_util_get_pixels_endian (value image, value rect, int format, value bytes, int endian) {
 
 		Image _image = Image (image);
@@ -15231,6 +15246,7 @@ namespace lime {
 	DEFINE_PRIME7v (lime_image_data_util_copy_pixels);
 	DEFINE_PRIME4v (lime_image_data_util_fill_rect);
 	DEFINE_PRIME5v (lime_image_data_util_flood_fill);
+	DEFINE_PRIME8v (lime_image_data_util_gaussian_blur);
 	DEFINE_PRIME4v (lime_image_data_util_get_pixels);
 	DEFINE_PRIME5v (lime_image_data_util_get_pixels_endian);
 	DEFINE_PRIME8v (lime_image_data_util_merge);
@@ -15646,6 +15662,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_VOID, hl_image_data_util_copy_pixels, _TIMAGE _TIMAGE _TRECTANGLE _TVECTOR2 _TIMAGE _TVECTOR2 _BOOL);
 	DEFINE_HL_PRIM (_VOID, hl_image_data_util_fill_rect, _TIMAGE _TRECTANGLE _I32 _I32);
 	DEFINE_HL_PRIM (_VOID, hl_image_data_util_flood_fill, _TIMAGE _I32 _I32 _I32 _I32);
+	DEFINE_HL_PRIM (_VOID, hl_image_data_util_gaussian_blur, _TIMAGE _I32 _I32 _I32 _I32 _I32 _F64 _BOOL);
 	DEFINE_HL_PRIM (_VOID, hl_image_data_util_get_pixels, _TIMAGE _TRECTANGLE _I32 _TBYTES);
 	DEFINE_HL_PRIM (_VOID, hl_image_data_util_get_pixels_endian, _TIMAGE _TRECTANGLE _I32 _TBYTES _I32);
 	DEFINE_HL_PRIM (_VOID, hl_image_data_util_merge, _TIMAGE _TIMAGE _TRECTANGLE _TVECTOR2 _I32 _I32 _I32 _I32);
