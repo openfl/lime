@@ -122,7 +122,9 @@ END
 	// or the changelog says it no longer does, as the issue takes either.
 	//
 	// The build is a dry run, so the test writes the executable the skipped haxe and hxcpp commands
-	// would have linked. The icon is drawn, which takes Lime's native library: test-native.hxml. It is
+	// would have linked, and the MinGW runtime libraries a build copies beside it on any other host than
+	// Windows, where it is a MinGW cross build; a copy of a file that isn't there ends the tools, and
+	// every test after this one with them. The icon is drawn, which takes Lime's native library: test-native.hxml. It is
 	// drawn from a PNG, as Lime's default SVG icon takes svg.n, which a checkout doesn't have until it
 	// is built, or Java for Batik
 	public function testACppBuildLeavesTheIconBesideTheExecutableOrTheChangelogSaysItNoLongerDoes():Void
@@ -144,7 +146,10 @@ END
 
 		output.update(xml);
 
-		sys.io.File.saveContent(output.path("obj/ApplicationMain.exe"), "");
+		for (file in ["ApplicationMain.exe", "libwinpthread-1.dll", "libstdc++-6.dll", "libgcc_s_seh-1.dll", "libgcc_s_dw2-1.dll"])
+		{
+			sys.io.File.saveContent(output.path("obj/" + file), "");
+		}
 		output.build(xml, null, true);
 
 		Assert.isTrue(output.exists("bin/MyApplication.exe"), "the build didn't get as far as copying the executable");
