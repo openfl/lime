@@ -327,6 +327,9 @@ class WebServerTest extends Test
 		try
 		{
 			server.kill();
+			// Windows ends a process after kill() returns, and won't remove the fixture's
+			// folder while the server still has it as its working directory
+			server.exitCode(true);
 			server.close();
 		}
 		catch (e:Dynamic) {}
