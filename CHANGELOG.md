@@ -357,6 +357,7 @@ All changes:
 - Fixed `Image.floodFill()` not filling a lone pixel, reading a start point outside the image, and filling past an image that is part of a larger buffer.
 - Fixed `Image.threshold()` comparing the masked pixel with the whole threshold, and comparing colours byte by byte rather than as ARGB numbers.
 - Fixed `ImageDataUtil.gaussianBlur()` ignoring its strength, so OpenFL's glows and drop shadows drawn in software came out as the same faint halo whatever their strength.
+- Fixed `ImageDataUtil.gaussianBlur()` with a source rectangle larger than the image writing past the image's pixels, as OpenFL's `BitmapData.applyFilter()` can. As in Flash, it blurs the part of the rectangle inside both images.
 - Fixed writing a premultiplied colour changing the caller's colour, and native code premultiplying with different rounding.
 - Fixed `ARGB.readUInt8()` reading some formats' bytes into the wrong channels.
 - Fixed `ImageBuffer.clone()` on Flash sharing the original's pixel data.

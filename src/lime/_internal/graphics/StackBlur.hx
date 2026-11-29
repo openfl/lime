@@ -60,6 +60,8 @@ class StackBlur
 		if (iterations > 3) iterations = 3;
 
 		var px = image.data;
+		// Rows width pixels long from the start of the data, which has to hold them
+		if (px == null || (width : Float) * height * 4 > px.length) return;
 		var x:Int, y:Int, i:Int, p:Int, yp:Int, yi:Int, yw:Int;
 		var a:Int, pa:Int;
 
@@ -183,6 +185,8 @@ class StackBlur
 		if (iterations > 3) iterations = 3;
 
 		var px = image.data;
+		// Rows width pixels long from the start of the data, which has to hold them
+		if (px == null || (width : Float) * height * 4 > px.length) return;
 		var x:Int, y:Int, i:Int, p:Int, yp:Int, yi:Int, yw:Int;
 		var r:Int, g:Int, b:Int, a:Int, pr:Int, pg:Int, pb:Int, pa:Int;
 		var f:Float;
