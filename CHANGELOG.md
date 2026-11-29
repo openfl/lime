@@ -332,6 +332,7 @@ Changelog
 - Fixed a native window's size and position reading uninitialised memory when SDL can't read the window.
 - Fixed an iOS project without assets failing to build with Xcode 27, as the assets folder its Xcode project names wasn't made. tvOS projects get the folder too.
 - Fixed HashLink keeping the memory of each `Bytes` that native code filled, as compressing and decoding do, after the `Bytes` itself was collected, and crashing when native code resized a `Bytes` that already had memory.
+- Fixed `<library name="..." embed="true" />` not embedding the library's asset manifest, which is now embedded in the application as the default library's is on HTML5. The library is registered when the application starts, so loading it from an HTML5 preloader no longer waits for its manifest while the default library's assets load first, and with `preload="true"` it is preloaded with the default library rather than after it.
 - Fixed `-watch` failing with "Could not run Lime tools from this directory" for a project whose path has a space in it, as the command it runs again split the path in two.
 
 8.3.2 (05/13/2026)
