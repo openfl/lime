@@ -188,6 +188,11 @@ class WindowsPlatform extends PlatformTarget
 			targetType = "cpp";
 		}
 
+		if (targetType == "neko" && System.hostPlatform != WINDOWS && command != "display" && command != "clean" && command != "rebuild")
+		{
+			warnNekoFromOtherHost();
+		}
+
 		for (architecture in project.architectures)
 		{
 			if (architecture == Architecture.X64)
@@ -1356,6 +1361,25 @@ class WindowsPlatform extends PlatformTarget
 			process.close();
 		}
 		// TODO 		if (targetType == "winrt" && project.targetFlags.exists("appx"))
+	}
+
+	// On another host, the Windows target is Neko unless a target is given, and Neko boots the
+	// host's own executable, which is copied in as the .exe, so Windows can't start it
+	private function warnNekoFromOtherHost():Void
+	{
+		var host = System.hostPlatform == MAC ? "macOS" : "Linux";
+		var instead = "-cpp to compile the application for Windows with MinGW-w64, or -hl to run it on HashLink.";
+
+		if (targetFlags != null && targetFlags.exists("neko"))
+		{
+			Log.warn("Neko makes a " + host + " executable, which Windows can't start, so a Windows build made on " + host + " with -neko won't run on Windows. Use "
+				+ instead);
+		}
+		else
+		{
+			Log.warn("Windows builds made on " + host + " use Neko unless -cpp or -hl is given, and Neko makes a " + host
+				+ " executable, which Windows can't start. Add " + instead);
+		}
 	}
 
 	public function winrtRun(arguments:Array<String>):Void
