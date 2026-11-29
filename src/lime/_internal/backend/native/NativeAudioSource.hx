@@ -111,6 +111,8 @@ class NativeAudioSource
 	private var sdlSoundStreamBytes:Bytes;
 	private var samples:Int;
 	private var stream:Bool;
+	// Whether the stream decodes with SDL_sound, chosen when it opens: the buffer can be disposed of while it plays
+	private var streamSDLSound:Bool;
 
 	#if lime_audio_test_hooks
 	/**
@@ -352,6 +354,7 @@ class NativeAudioSource
 		dataLength = 0;
 		format = 0;
 		stream = false;
+		streamSDLSound = false;
 		streamByteRate = 0;
 		streamCanSeek = false;
 		streamExhausted = false;
@@ -393,6 +396,7 @@ class NativeAudioSource
 			if (openSDLSoundStream())
 			{
 				stream = true;
+				streamSDLSound = true;
 				if (parent.buffer.__srcSDLSoundDuration > 0)
 				{
 					dataLength = Std.int(Math.ceil(parent.buffer.__srcSDLSoundDuration * streamByteRate / 1000));
@@ -1215,7 +1219,7 @@ class NativeAudioSource
 			return;
 		}
 
-		var useSDLSound = hasSDLSoundStreamSource();
+		var useSDLSound = streamSDLSound;
 		var hasKnownStreamLength = (dataLength > 0);
 		var vorbisFile = null;
 		var position = 0;
@@ -1599,7 +1603,7 @@ class NativeAudioSource
 				AL.sourceStop(handle);
 				var streamTime = value + parent.offset;
 
-				if (hasSDLSoundStreamSource())
+				if (streamSDLSound)
 				{
 					if (!resetSDLSoundStream(streamTime))
 					{
@@ -1719,7 +1723,7 @@ class NativeAudioSource
 			return length;
 		}
 
-		if (stream && hasSDLSoundStreamSource() && parent.buffer.__srcSDLSoundDuration > 0)
+		if (stream && streamSDLSound && parent.buffer.__srcSDLSoundDuration > 0)
 		{
 			return parent.buffer.__srcSDLSoundDuration - parent.offset;
 		}
