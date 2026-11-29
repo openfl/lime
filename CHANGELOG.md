@@ -328,6 +328,7 @@ Changelog
 - Fixed a native window's size and position reading uninitialised memory when SDL can't read the window.
 - Fixed an iOS project without assets failing to build with Xcode 27, as the assets folder its Xcode project names wasn't made. tvOS projects get the folder too.
 - Fixed HashLink keeping the memory of each `Bytes` that native code filled, as compressing and decoding do, after the `Bytes` itself was collected, and crashing when native code resized a `Bytes` that already had memory.
+- Fixed `-watch` failing with "Could not run Lime tools from this directory" for a project whose path has a space in it, as the command it runs again split the path in two.
 
 8.3.2 (05/13/2026)
 ------------------
