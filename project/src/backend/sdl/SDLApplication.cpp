@@ -1452,6 +1452,20 @@ namespace lime
 #endif
 	}
 
+#if !defined(ANDROID) && !defined(IPHONE) && !defined(EMSCRIPTEN)
+	static bool IsWindowOpen(const std::vector<SDLWindow*> &windows, Uint32 windowID)
+	{
+
+		for (std::vector<SDLWindow*>::const_iterator iter = windows.begin (); iter != windows.end (); ++iter)
+		{
+			if (*iter && (*iter)->sdlWindow && SDL_GetWindowID ((*iter)->sdlWindow) == windowID)
+				return true;
+		}
+
+		return false;
+	}
+#endif
+
 	void SDLApplication::HandleEvent(SDL_Event *event)
 	{
 
@@ -1710,15 +1724,26 @@ namespace lime
 
 			{
 				// Closing a window unregisters it, so iterate over a copy.
-				std::vector<SDLWindow*> openWindows (windows);
+				// Of their IDs: a close listener may close another window, which a collection
+				// then frees, so each is looked up again before it is asked. The application's
+				// own window, the first, is asked first. One still open after it was asked
+				// canceled its close, which ends the request, and the rest stay open.
+				std::vector<Uint32> windowIDs;
 
-				for (std::vector<SDLWindow*>::const_iterator iter = openWindows.begin (); iter != openWindows.end (); ++iter)
+				for (std::vector<SDLWindow*>::const_iterator iter = windows.begin (); iter != windows.end (); ++iter)
 				{
-					if (!(*iter)->sdlWindow) continue;
+					if (*iter && (*iter)->sdlWindow) windowIDs.push_back (SDL_GetWindowID ((*iter)->sdlWindow));
+				}
+
+				for (std::vector<Uint32>::const_iterator id = windowIDs.begin (); id != windowIDs.end (); ++id)
+				{
+					if (!IsWindowOpen (windows, *id)) continue;
 
 					windowEvent.type = WINDOW_CLOSE;
-					windowEvent.windowID = SDL_GetWindowID ((*iter)->sdlWindow);
+					windowEvent.windowID = *id;
 					WindowEvent::Dispatch (&windowEvent);
+
+					if (!active || IsWindowOpen (windows, *id)) break;
 				}
 			}
 #endif
