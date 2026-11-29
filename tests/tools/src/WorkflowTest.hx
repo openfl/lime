@@ -137,27 +137,29 @@ class WorkflowTest extends Test
 	}
 
 	// The unit tests ran on every target but HTML5, whose only job builds the samples, so the HTML5-only
-	// tests and the HTML5 side of the shared ones were only ever run by hand (#2623). A job runs them in a
-	// headless browser, narrowed by the same tests input as the others
+	// tests and the HTML5 side of the shared ones were only ever run by hand (#2623). A job builds them for
+	// HTML5, narrowed by the same tests input as the others, and runs them in a headless browser: in the same
+	// step with lime test, or in a step after it, as a Playwright script does
 	public function testTheUnitTestsRunOnHTML5InAHeadlessBrowser():Void
 	{
-		var found = [];
+		var found = 0;
 
 		for (name in jobs.keys())
 		{
-			for (step in steps(jobs.get(name)))
+			var text = jobs.get(name);
+			var builds = [for (step in steps(text)) if (~/lime (build|test) html5\b/.match(step) && step.indexOf("tests/unit") > -1) step];
+			if (builds.length == 0) continue;
+
+			found++;
+			Assert.isTrue(~/headless|playwright|puppeteer|chromium|chrome/i.match(text), "the " + name + " job runs no headless browser");
+
+			for (step in builds)
 			{
-				if (~/lime test html5\b/.match(step) && step.indexOf("tests/unit") > -1) found.push(name + ": " + step);
+				Assert.isTrue(step.indexOf("UTEST_ARGS") > -1, "the step isn't narrowed by the tests input: " + name + ": " + stepName(step));
 			}
 		}
 
-		Assert.isTrue(found.length > 0, "no step runs lime test html5 in tests/unit");
-
-		for (step in found)
-		{
-			Assert.isTrue(~/headless|chromium|chrome/i.match(step), "the step runs no headless browser: " + stepName(step));
-			Assert.isTrue(step.indexOf("UTEST_ARGS") > -1, "the step isn't narrowed by the tests input: " + stepName(step));
-		}
+		Assert.isTrue(found > 0, "no job builds the unit tests in tests/unit for HTML5");
 	}
 
 	private function assertJobRuns(name:String, text:String, what:String, ?pos:haxe.PosInfos):Void
