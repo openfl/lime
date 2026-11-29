@@ -110,9 +110,11 @@ class Window
 	 * pacing to the display, and with `VSyncMode.AUTO` and no vertical sync, a
 	 * cap above the refresh rate is held to it.
 	 *
-	 * On HTML5, a frame rate of 0, or of 60 or greater, renders on each
-	 * animation frame of the browser, which will perform more quickly on
-	 * displays with a higher refresh rate.
+	 * On HTML5, a frame rate of 0 renders on each animation frame of the
+	 * browser, which will perform more quickly on displays with a higher
+	 * refresh rate. Any other rate is a cap on the animation frames, so one at
+	 * or above the display's refresh rate renders on each of them, and one
+	 * below renders on as many as the rate allows.
 	**/
 	public var frameRate(get, set):Float;
 
