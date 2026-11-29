@@ -596,6 +596,13 @@ namespace lime {
 	static std::map<int, Uint32> dragWindows;
 
 
+	static void CallDragDispatch (void* event) {
+
+		DragEvent::Dispatch ((DragEvent*)event);
+
+	}
+
+
 	static int DesktopDragHandler (const native_desktop::DragEvent& event, native_desktop::DragData* data, void*) {
 
 		DragEvent dragEvent;
@@ -628,7 +635,8 @@ namespace lime {
 
 		native_desktop::DragData* previous = currentDragData;
 		currentDragData = data;
-		DragEvent::Dispatch (&dragEvent);
+		// The system calls this while the application waits for events
+		SDLApplication::CallFromEventPump (CallDragDispatch, &dragEvent);
 		currentDragData = previous;
 
 		return dragEvent.action;
@@ -642,7 +650,7 @@ namespace lime {
 		dragEvent.action = action;
 		dragEvent.type = DRAG_COMPLETE;
 		dragEvent.windowID = id;
-		DragEvent::Dispatch (&dragEvent);
+		SDLApplication::CallFromEventPump (CallDragDispatch, &dragEvent);
 
 		std::map<int, Uint32>::iterator found = dragWindows.find (id);
 		if (found == dragWindows.end ()) return;
