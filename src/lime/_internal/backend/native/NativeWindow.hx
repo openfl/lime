@@ -175,6 +175,9 @@ class NativeWindow
 		#if software_gl
 		flags |= cast WindowFlags.WINDOW_FLAG_SOFTWARE_OPENGL;
 		#end
+		#if lime_keep_compositor
+		flags |= cast WindowFlags.WINDOW_FLAG_KEEP_COMPOSITOR;
+		#end
 
 		var width = Reflect.hasField(attributes, "width") ? attributes.width : #if desktop 800 #else 0 #end;
 
@@ -1213,4 +1216,5 @@ class NativeWindow
 	var WINDOW_FLAG_SOFTWARE_OPENGL = 0x00080000;
 	var WINDOW_FLAG_POSITION_X = 0x00100000;
 	var WINDOW_FLAG_POSITION_Y = 0x00200000;
+	var WINDOW_FLAG_KEEP_COMPOSITOR = 0x00400000;
 }
