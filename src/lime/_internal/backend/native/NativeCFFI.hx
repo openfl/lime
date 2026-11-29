@@ -6230,6 +6230,8 @@ class NativeCFFI
 
 	@:cffi private static function lime_curl_version_info(type:Int):Dynamic;
 
+	@:cffi private static function lime_curl_get_certificates():Dynamic;
+
 	@:cffi private static function lime_curl_easy_cleanup(handle:CFFIPointer):Void;
 
 	@:cffi private static function lime_curl_easy_duphandle(handle:CFFIPointer):CFFIPointer;
@@ -6285,6 +6287,7 @@ class NativeCFFI
 	private static var lime_curl_global_init = new cpp.Callable<Int->Int>(cpp.Prime._loadPrime("lime", "lime_curl_global_init", "ii", false));
 	private static var lime_curl_version = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_version", "o", false));
 	private static var lime_curl_version_info = new cpp.Callable<Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_version_info", "io", false));
+	private static var lime_curl_get_certificates = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_get_certificates", "o", false));
 	private static var lime_curl_easy_cleanup = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_curl_easy_cleanup", "ov", false));
 	private static var lime_curl_easy_duphandle = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_easy_duphandle", "oo",
 		false));
@@ -6331,6 +6334,7 @@ class NativeCFFI
 	private static var lime_curl_global_init = CFFI.load("lime", "lime_curl_global_init", 1);
 	private static var lime_curl_version = CFFI.load("lime", "lime_curl_version", 0);
 	private static var lime_curl_version_info = CFFI.load("lime", "lime_curl_version_info", 1);
+	private static var lime_curl_get_certificates = CFFI.load("lime", "lime_curl_get_certificates", 0);
 	private static var lime_curl_easy_cleanup = CFFI.load("lime", "lime_curl_easy_cleanup", 1);
 	private static var lime_curl_easy_duphandle = CFFI.load("lime", "lime_curl_easy_duphandle", 1);
 	private static var lime_curl_easy_errorbuffer = CFFI.load("lime", "lime_curl_easy_errorbuffer", 1);
@@ -6377,6 +6381,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_curl_version_info") private static function lime_curl_version_info(type:Int):Dynamic
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_curl_get_certificates") private static function lime_curl_get_certificates():hl.Bytes
 	{
 		return null;
 	}
