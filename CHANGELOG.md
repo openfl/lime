@@ -328,6 +328,7 @@ Changelog
 - Fixed a native window's size and position reading uninitialised memory when SDL can't read the window.
 - Fixed an iOS project without assets failing to build with Xcode 27, as the assets folder its Xcode project names wasn't made. tvOS projects get the folder too.
 - Fixed HashLink keeping the memory of each `Bytes` that native code filled, as compressing and decoding do, after the `Bytes` itself was collected, and crashing when native code resized a `Bytes` that already had memory.
+- Fixed HTML5 on macOS and iOS never dispatching `onKeyUp` for a key released while Command is held, as the browser sends no keyup for it. The key comes up when Command is released.
 
 8.3.2 (05/13/2026)
 ------------------
