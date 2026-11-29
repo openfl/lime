@@ -23,6 +23,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && cpp && windows && !macro)
+		// QuitRequestTest starts a copy of the application to ask it to quit
+		if (app.QuitRequestTest.isChild())
+		{
+			app.QuitRequestTest.startChild(this);
+			return;
+		}
+		#end
+
 		var runner = new Runner();
 		runner.addCase(new app.ApplicationTest());
 		runner.addCase(new app.EventTest());
@@ -31,6 +40,7 @@ class TestMain extends Application
 		runner.addCase(new app.FutureTest());
 		runner.addCase(new app.HTML5FrameTest());
 		runner.addCase(new app.PromiseTest());
+		runner.addCase(new app.QuitRequestTest());
 		runner.addCase(new graphics.CairoArgumentTest());
 		runner.addCase(new graphics.CairoCompositeTest());
 		runner.addCase(new graphics.CairoDrawTest());
