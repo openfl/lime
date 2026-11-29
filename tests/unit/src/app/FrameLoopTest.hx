@@ -886,6 +886,9 @@ class FrameLoopTest extends Test
 			if (++update != 2) return;
 
 			var fired:Array<Float> = [];
+			// Measured from before the timer is made, which it is first due 50 ms after: a first firing
+			// that comes late, and the ones that catch up after it, can't then read as firing too often
+			var started = Timer.stamp();
 			var timer = new Timer(50);
 			cleanups.push(function() timer.stop());
 			timing = true;
@@ -902,8 +905,8 @@ class FrameLoopTest extends Test
 
 				Timer.delay(function()
 				{
-					var passed = (fired[20] - fired[0]) * 1000;
-					Assert.isTrue(passed >= 950 && passed < 1400, "a timer of 50 ms, with an idle frame rate of 2, fired twenty times more in " + round(passed)
+					var passed = (fired[20] - started) * 1000;
+					Assert.isTrue(passed >= 1050 && passed < 1450, "a timer of 50 ms, with an idle frame rate of 2, fired twenty-one times in " + round(passed)
 						+ " ms");
 					Assert.isTrue(updates <= 5, "while a timer of 50 ms fired for " + round(passed) + " ms, with an idle frame rate of 2, there were " + updates
 						+ " updates");
