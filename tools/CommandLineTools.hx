@@ -1854,6 +1854,7 @@ class CommandLineTools
 		}*/
 
 		project.merge(overrides);
+		ProjectHelper.keepWindowScaleForOlderOpenFL(project);
 
 		for (haxelib in project.haxelibs)
 		{
