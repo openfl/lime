@@ -10,7 +10,10 @@ import utest.Test;
 	the issue that found the gap.
 
 	The workflow is read as its own layout gives it: a job is a key two spaces in under `jobs:`, and a
-	step an item six spaces in under the job's `steps:`.
+	step an item six spaces in under the job's `steps:`. Its comments are left out, as they run nothing,
+	so a comment that names a suite doesn't pass for a step that runs it.
+
+	Where an issue's "Expected" takes more than one way of closing the gap, the test takes each.
 **/
 class WorkflowTest extends Test
 {
@@ -24,7 +27,7 @@ class WorkflowTest extends Test
 
 	public function setup():Void
 	{
-		workflow = StringTools.replace(File.getContent(Path.combine(LimeRepo.path(), ".github/workflows/main.yml")), "\r\n", "\n");
+		workflow = read(Path.combine(LimeRepo.path(), ".github/workflows/main.yml"));
 		jobs = readJobs(workflow);
 	}
 
@@ -53,8 +56,8 @@ class WorkflowTest extends Test
 		Fixture.assertSame([], missing);
 	}
 
-	// Each suite in tests/ runs in CI, or isn't kept: tests/frame-loop was built by nothing, and
-	// tests/runtime is a leftover munit suite that can't run (#2641)
+	// Each suite in tests/ runs in CI, or isn't kept, as the issue takes either: tests/frame-loop was
+	// built by nothing, and tests/runtime is a leftover munit suite that can't run (#2641)
 	public function testEverySuiteInTestsRunsInCI():Void
 	{
 		var unrun = [];
@@ -71,8 +74,9 @@ class WorkflowTest extends Test
 	}
 
 	// The tools' Windows and macOS paths (path handling, Wine, icon resources, Xcode project output)
-	// are only checked as far as Linux can, and native-desktop and the video smoke test leave out the
-	// platforms with backends of their own (#2641)
+	// are only checked as far as Linux can, native-desktop and the video smoke test leave out the
+	// platforms with backends of their own, and frame-loop, the Windows frame loop bench, is built by
+	// nothing while it is kept (#2641)
 	public function testEachSuiteRunsOnThePlatformsItCovers():Void
 	{
 		assertJobRuns("windows", "working-directory: tests/tools", "the tools tests");
@@ -80,6 +84,11 @@ class WorkflowTest extends Test
 		assertJobRuns("windows", "tests/video-smoke", "the video smoke test, for Media Foundation");
 		assertJobRuns("linux", "tests/native-desktop", "the native-desktop tests");
 		assertJobRuns("macos", "tests/native-desktop", "the native-desktop tests");
+
+		if (FileSystem.exists(Path.combine(LimeRepo.path(), "tests/frame-loop")))
+		{
+			assertJobRuns("windows", "tests/frame-loop", "the frame loop bench");
+		}
 	}
 
 	// tests/unit/soak.py counts the tests that fail now and then, and is only run by hand (#2641)
@@ -90,7 +99,7 @@ class WorkflowTest extends Test
 
 		for (name in FileSystem.readDirectory(workflows))
 		{
-			var text = File.getContent(Path.combine(workflows, name));
+			var text = read(Path.combine(workflows, name));
 			if (text.indexOf("schedule:") > -1 && text.indexOf("soak.py") > -1) scheduled = true;
 		}
 
@@ -98,13 +107,20 @@ class WorkflowTest extends Test
 	}
 
 	// The changelog adds -arm64 for HashLink/C on Apple silicon, with binaries from
-	// `lime rebuild hl -arm64`, but CI never builds, packages or uses them (#2616)
+	// `lime rebuild hl -arm64`, but CI never builds, packages or uses them (#2616). The haxelib carries
+	// them, or the changelog says plainly that it doesn't and they must be rebuilt, as the issue takes
+	// either; the macOS job builds and uses them in both
 	public function testHashLinkForAppleSiliconIsBuiltPackagedAndUsed():Void
 	{
-		Assert.isTrue(~/lime rebuild hl [^\n]*-arm64/.match(job("macos")), "the macos job doesn't run lime rebuild hl -arm64");
+		Assert.isTrue(~/lime rebuild hl\b[^\n]*-arm64/.match(job("macos")), "the macos job doesn't run lime rebuild hl -arm64");
+
 		var packaged = job("package-haxelib");
-		Assert.isTrue(packaged.indexOf("hl/MacArm64") > -1 || packaged.indexOf("MacArm64-Hashlink") > -1, "the haxelib isn't packaged with templates/bin/hl/MacArm64");
-		Assert.isTrue(~/lime build [^\n]* hlc [^\n]*-arm64/.match(workflow), "no sample is built with lime build hlc -arm64");
+		var notShipped = ~/(not|n't) (be )?(included|shipped|packaged|in the haxelib)/;
+		var said = [for (line in Fixture.changelogLines()) if (line.indexOf("-arm64") > -1 && line.indexOf("HashLink") > -1 && notShipped.match(line)) line];
+		Assert.isTrue(packaged.indexOf("hl/MacArm64") > -1 || packaged.indexOf("MacArm64-Hashlink") > -1 || said.length > 0,
+			"the haxelib isn't packaged with templates/bin/hl/MacArm64, and the changelog doesn't say it isn't");
+
+		Assert.isTrue(~/lime build\b[^\n]*\bhlc\b[^\n]*-arm64/.match(workflow), "no sample is built with lime build hlc -arm64");
 	}
 
 	// On Android and iOS CI only builds, so what 8.4 changes at run time there is never run, and tvOS
@@ -122,12 +138,15 @@ class WorkflowTest extends Test
 
 	// Tests gated on an environment variable pass with a trace where it isn't set, and CI never sets
 	// most of them, so microphone and camera capture, new in 8.4, never run, and the system trust
-	// settings test runs on one macOS job of two (#2638)
+	// settings test runs on one macOS job of two (#2638). A test that can't run anywhere in CI may
+	// instead be listed in tests/unit as run by hand, as the issue takes, in a file of its own there.
+	// The two displays of different scales it asks for aren't read from the workflow here
 	public function testGatedTestsRunInSomeJob():Void
 	{
 		for (name in ["LIME_TEST_MICROPHONE", "LIME_TEST_CAMERA"])
 		{
-			Assert.isTrue(new EReg(name + '(: "?1"?|=1)', "").match(workflow), "no job sets " + name);
+			Assert.isTrue(new EReg(name + '(: "?1"?|=1)', "").match(workflow) || listedAsRunByHand(name),
+				"no job sets " + name + ", and tests/unit doesn't list its tests as run by hand");
 		}
 
 		for (name in ["macos", "macos-intel"])
@@ -160,6 +179,29 @@ class WorkflowTest extends Test
 		}
 
 		Assert.isTrue(found > 0, "no job builds the unit tests in tests/unit for HTML5");
+	}
+
+	// Whether a text file of its own in tests/unit, such as a README, names `variable`, as a list of the
+	// tests that are run by hand
+	private static function listedAsRunByHand(variable:String):Bool
+	{
+		var unit = Path.combine(LimeRepo.path(), "tests/unit");
+
+		for (name in FileSystem.readDirectory(unit))
+		{
+			if (!StringTools.endsWith(name, ".md") && !StringTools.endsWith(name, ".txt")) continue;
+			if (File.getContent(Path.combine(unit, name)).indexOf(variable) > -1) return true;
+		}
+
+		return false;
+	}
+
+	// A workflow file without its comment lines, which run nothing, as `#` starts a comment in YAML and
+	// in the shell commands of a `run:`
+	private static function read(path:String):String
+	{
+		var lines = StringTools.replace(File.getContent(path), "\r\n", "\n").split("\n");
+		return [for (line in lines) if (!StringTools.startsWith(StringTools.trim(line), "#")) line].join("\n");
 	}
 
 	private function assertJobRuns(name:String, text:String, what:String, ?pos:haxe.PosInfos):Void
