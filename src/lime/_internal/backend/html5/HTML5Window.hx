@@ -70,6 +70,8 @@ class HTML5Window
 	private var minimizeOnFocusLoss = true;
 	private var cacheElementWidth:Float;
 	private var cacheElementScale:Float;
+	// The scale the canvas has pixels for
+	private var canvasScale:Float;
 	// Reports changes of the element's size, where the browser has it, so the size isn't read every frame
 	private var elementSizeObserver:Dynamic;
 	private var cacheMouseX:Float;
@@ -222,6 +224,7 @@ class HTML5Window
 		{
 			canvas.width = Math.round(parent.__width * scale);
 			canvas.height = Math.round(parent.__height * scale);
+			canvasScale = scale;
 
 			canvas.style.width = parent.__width + "px";
 			canvas.style.height = parent.__height + "px";
@@ -1899,7 +1902,11 @@ class HTML5Window
 
 	private function updateSize():Void
 	{
-		if (!parent.__resizable) return;
+		if (!parent.__resizable)
+		{
+			updateCanvasScale();
+			return;
+		}
 
 		var elementWidth:Float;
 		var elementHeight:Float;
@@ -1945,6 +1952,7 @@ class HTML5Window
 							{
 								canvas.width = Math.round(elementWidth * scale);
 								canvas.height = Math.round(elementHeight * scale);
+								canvasScale = scale;
 
 								canvas.style.width = elementWidth + "px";
 								canvas.style.height = elementHeight + "px";
@@ -2000,9 +2008,28 @@ class HTML5Window
 						div.style.marginLeft = marginLeft + "px";
 						div.style.marginTop = marginTop + "px";
 					}
+
+					updateCanvasScale();
 				}
 			}
 		}
+	}
+
+	// A window of a fixed size keeps its size in points, and its canvas has as many pixels for each
+	// as the scale gives, as when it opened. onResize lets what draws to it follow, as a resizable
+	// window's does, and as native targets report a change of scale.
+	private function updateCanvasScale():Void
+	{
+		if (canvas == null || canvasScale == scale) return;
+
+		canvasScale = scale;
+		canvas.width = Math.round(parent.__width * scale);
+		canvas.height = Math.round(parent.__height * scale);
+
+		parent.onResize.dispatch(parent.__width, parent.__height);
+
+		// Drawn at its new size without waiting out an idle frame
+		if (parent.application != null) parent.application.requestFrame();
 	}
 
 	// The browser starts a drag as the mouse moves with the button down on a draggable element
