@@ -146,7 +146,6 @@ class OpenALStateTest extends Test
 		Assert.equals(AL.LINEAR_DISTANCE, AL.getInteger(AL.DISTANCE_MODEL));
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testQueriesOfAnUnknownNameSetInvalidEnum():Void
 	{
 		if (!hasContext()) return;
@@ -249,7 +248,6 @@ class OpenALStateTest extends Test
 		Assert.notEquals(AL.NO_ERROR, AL.getError());
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testAnErrorIsReportedOnceThenCleared():Void
 	{
 		if (!hasContext()) return;
@@ -261,7 +259,6 @@ class OpenALStateTest extends Test
 		Assert.equals(AL.NO_ERROR, AL.getError());
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testTheFirstErrorIsKeptUntilItIsRead():Void
 	{
 		if (!hasContext()) return;
@@ -275,7 +272,6 @@ class OpenALStateTest extends Test
 		Assert.equals(AL.NO_ERROR, AL.getError());
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testEachErrorHasItsOwnMessage():Void
 	{
 		if (!hasContext()) return;
@@ -483,9 +479,6 @@ class OpenALStateTest extends Test
 		OpenALSandbox.error(AL.INVALID_ENUM, "getListener3i");
 	}
 
-	#if hl
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
-	#end
 	public function testAnArrayQueryOpenALRefusesGivesZeros():Void
 	{
 		if (!hasContext()) return;

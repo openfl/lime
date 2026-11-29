@@ -100,7 +100,6 @@ class AudioBufferDecodeTest extends Test
 		Assert.equals(describe(AudioBuffer.fromBytes(bytes)), describe(AudioBuffer.fromBytes(bytes)));
 	}
 
-	@Ignored("Waiting on #2126")
 	public function testTheCollectorRunsWhileAWorkerDecodesASound():Void
 	{
 		var bytes = longVorbis(4800);
@@ -115,7 +114,6 @@ class AudioBufferDecodeTest extends Test
 	}
 
 	#if lime_sdl_sound
-	@Ignored("Waiting on #2126")
 	public function testTheCollectorRunsWhileAStreamReadsAhead():Void
 	{
 		// A stream's refill reads what it asks for in one decode. The feeding thread asks for about a second

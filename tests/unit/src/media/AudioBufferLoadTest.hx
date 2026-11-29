@@ -126,7 +126,6 @@ class AudioBufferLoadTest extends Test
 		});
 	}
 
-	@Ignored("Waiting on #2447")
 	@:timeout(60000)
 	public function testTheMainThreadKeepsRunningWhileALongSoundDecodes(async:Async):Void
 	{

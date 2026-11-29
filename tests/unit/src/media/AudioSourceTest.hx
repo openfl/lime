@@ -182,7 +182,6 @@ class AudioSourceTest extends Test
 		source.dispose();
 	}
 
-	@Ignored("Waiting on #2226")
 	public function testSettingAPositionLeavesTheDistanceModelAsTheApplicationSetIt():Void
 	{
 		if (!hasOutput("positions")) return;
@@ -201,7 +200,6 @@ class AudioSourceTest extends Test
 	}
 
 	#if hl
-	@Ignored("Waiting on #2226")
 	public function testReadingAPositionAllocatesNothing():Void
 	{
 		// The position is only ever set through setPosition, so it needn't be asked of OpenAL

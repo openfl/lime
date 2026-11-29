@@ -111,7 +111,6 @@ class CompressionOutputTest extends Test
 		}
 	}
 
-	@Ignored("Waiting on #2233")
 	public function testDecompressingTakesTimeInProportionToTheOutput():Void
 	{
 		// Zeros inflate quickly, so the time is the decompressor's own work on its output. Copying all of the
@@ -123,7 +122,6 @@ class CompressionOutputTest extends Test
 	}
 
 	#if (cpp || hl)
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerCompressesWithZlib():Void
 	{
 		var all = mixedData();
@@ -131,7 +129,6 @@ class CompressionOutputTest extends Test
 		Assert.isFalse(result.waited, "Compressing with zlib on a worker: " + result);
 	}
 
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerDecompressesWithZlib():Void
 	{
 		var stream = Compress.run(mixedData(), 6);
@@ -139,7 +136,6 @@ class CompressionOutputTest extends Test
 		Assert.isFalse(result.waited, "Decompressing with zlib on a worker: " + result);
 	}
 
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerCompressesWithLZMA():Void
 	{
 		var part = mixedData().sub(0, 1024 * 1024);
@@ -147,7 +143,6 @@ class CompressionOutputTest extends Test
 		Assert.isFalse(result.waited, "Compressing with LZMA on a worker: " + result);
 	}
 
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerDecompressesWithLZMA():Void
 	{
 		var stream = (mixedData() : LimeBytes).compress(LZMA);

@@ -98,7 +98,6 @@ class BackgroundWorkerTest extends Test
 		});
 	}
 
-	@Ignored("Waiting on #2240")
 	@:timeout(30000)
 	public function testMessagesSentTogetherArriveWithinAFewFrames(async:Async):Void
 	{
@@ -131,7 +130,6 @@ class BackgroundWorkerTest extends Test
 		worker.run();
 	}
 
-	@Ignored("Waiting on #2240")
 	@:timeout(30000)
 	public function testACanceledWorkerStopsListeningToUpdates(async:Async):Void
 	{

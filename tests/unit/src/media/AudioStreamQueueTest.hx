@@ -58,7 +58,6 @@ class AudioStreamQueueTest extends Test
 		@:privateAccess lime._internal.backend.native.NativeAudioSource.onTestQueue = null;
 	}
 
-	@Ignored("Waiting on #2224")
 	public function testStoppingAStreamDecodesNothing():Void
 	{
 		var source = playingStream();
@@ -70,7 +69,6 @@ class AudioStreamQueueTest extends Test
 		source.dispose();
 	}
 
-	@Ignored("Waiting on #2224")
 	public function testDisposingAPlayingStreamDecodesNothing():Void
 	{
 		var source = playingStream();
@@ -80,7 +78,6 @@ class AudioStreamQueueTest extends Test
 		Assert.equals(0, refills(during), "dispose() emptied the queue and filled it again: " + during.join(", "));
 	}
 
-	@Ignored("Waiting on #2224")
 	public function testSeekingAStoppedStreamDecodesNothingUntilItPlays():Void
 	{
 		var source = playingStream();
@@ -155,7 +152,6 @@ class AudioStreamQueueTest extends Test
 		source.dispose();
 	}
 
-	@Ignored("Waiting on #2225")
 	public function testResumingAPausedStreamKeepsItsQueue():Void
 	{
 		var source = playingStream();

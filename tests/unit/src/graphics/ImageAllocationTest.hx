@@ -44,7 +44,6 @@ class ImageAllocationTest extends Test
 		}
 	}
 
-	@Ignored("Waiting on #2128")
 	public function testGetColorBoundsRectAllocatesTheSameForAnyImageSize():Void
 	{
 		for (format in [RGBA32, BGRA32, ARGB32])

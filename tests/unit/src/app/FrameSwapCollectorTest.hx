@@ -27,7 +27,6 @@ class FrameSwapCollectorTest extends Test
 	}
 
 	#if ((cpp || hl) && lime_cffi && !macro)
-	@Ignored("Waiting on #2237")
 	@:timeout(20000)
 	public function testCollectionsOnAnotherThreadDoNotWaitForTheSwap(async:Async):Void
 	{

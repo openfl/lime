@@ -82,7 +82,6 @@ class FontGlyphOutputTest extends Test
 		Assert.equals(0, differ, differ + " glyphs differ between one call and two");
 	}
 
-	@Ignored("Waiting on #2230")
 	public function testRenderingManyGlyphsAtOnceTakesNoLongerThanOneAtATime():Void
 	{
 		// Growing the bytes by exactly each glyph copies everything rendered so far for every glyph
