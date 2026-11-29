@@ -385,8 +385,12 @@ class AudioBufferDecodeTest extends Test
 		return runChildProcess(CHILD, mode);
 	}
 
-	/** What a copy of the application started with `variable` set to `mode` decoded, or how it ended if it never said **/
-	private static function runChildProcess(variable:String, mode:String):String
+	/**
+		What a copy of the application started with `variable` set to `mode` said on the line starting with `prefix`,
+		or how it ended if it never said, given ten seconds
+	**/
+	@:allow(media.AudioManagerTest)
+	private static function runChildProcess(variable:String, mode:String, prefix:String = "decoded "):String
 	{
 		Sys.putEnv(variable, mode);
 		var process = new sys.io.Process(Sys.executablePath(), []);
@@ -426,7 +430,7 @@ class AudioBufferDecodeTest extends Test
 		for (line in output.split("\n"))
 		{
 			line = StringTools.trim(line);
-			if (StringTools.startsWith(line, "decoded ")) return line.substr(8);
+			if (StringTools.startsWith(line, prefix)) return line.substr(prefix.length);
 		}
 
 		return "no answer, exit code " + code;

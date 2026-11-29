@@ -41,6 +41,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && sys && !macro && lime_openal)
+		// AudioManagerTest starts a copy of the application with no audio output to open
+		if (media.AudioManagerTest.isChild())
+		{
+			media.AudioManagerTest.runChildCheck();
+			Sys.exit(0);
+		}
+		#end
+
 		#if (lime_cffi && cpp && windows && !macro)
 		// QuitRequestTest starts a copy of the application to ask it to quit
 		if (app.QuitRequestTest.isChild())
@@ -107,6 +116,7 @@ class TestMain extends Application
 		runner.addCase(new math.Vector2Test());
 		runner.addCase(new math.Vector4Test());
 		runner.addCase(new media.AudioBufferTest());
+		runner.addCase(new media.AudioManagerTest());
 		runner.addCase(new media.AudioBufferLoadTest());
 		runner.addCase(new media.AudioBufferStreamLoadTest());
 		runner.addCase(new media.AudioBufferDecodeTest());
