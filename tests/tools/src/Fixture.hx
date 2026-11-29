@@ -126,6 +126,43 @@ class Fixture
 	}
 
 	/**
+		Runs the command-line tools on the fixture's folder, as `lime <arguments>` would from inside it,
+		and returns what they printed. The tools are this test program started again, as
+		`LaunchArgumentsTest` starts it, since they read their own command line and exit on errors.
+	**/
+	public function runTools(arguments:Array<String>):String
+	{
+		var program = Path.combine(LimeRepo.path(), "tests/tools/bin/tools-tests.n");
+		var previousConfig = Sys.getEnv("LIME_CONFIG");
+		var cwd = Sys.getCwd();
+
+		Sys.putEnv(LaunchArgumentsTest.RUN_TOOLS, "1");
+		// A config of the fixture's own, which isn't there, rather than the user's
+		Sys.putEnv("LIME_CONFIG", Path.combine(directory, "config.xml"));
+		Sys.setCwd(LimeRepo.path());
+
+		var output = "";
+
+		try
+		{
+			var process = new sys.io.Process("neko", [program, "--haxelib-lime=" + LimeRepo.path(), "-nocolor"].concat(arguments).concat([directory]));
+			output = process.stdout.readAll().toString() + process.stderr.readAll().toString();
+			process.exitCode();
+			process.close();
+		}
+		catch (e:Dynamic)
+		{
+			output = "the tools could not be started: " + e;
+		}
+
+		Sys.setCwd(cwd);
+		Environment.restore("LIME_CONFIG", previousConfig);
+		Environment.restore(LaunchArgumentsTest.RUN_TOOLS, null);
+
+		return output;
+	}
+
+	/**
 		Sets what `lime` sets before it reads a project, so a new `HXProject` matches it.
 	**/
 	public function prepare():Void

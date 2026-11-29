@@ -80,18 +80,31 @@ class ElectronOutputTest extends Test
 		assertOpensLinksExternally(output.read("haxe/ElectronSetup.hx"));
 	}
 
-	// lime build electron -Delectron-external-links
+	// lime update electron -Delectron-external-links, run as the tools run it, since they copy the command
+	// line's defines into the project's haxedefs themselves once it is read. The test used to do that copy
+	// itself, so it passed with the tools' own copy removed (#2693)
 	public function testTheDefineOnTheCommandLineOpensLinksInTheSystemBrowser():Void
 	{
-		fixture.defines.set(DEFINE, "");
+		// Lime's own include.xml gives the templates, as an application's project does
+		fixture.write("project.xml", project('<haxelib name="lime" />'));
 
-		output.update(project(), function(project)
-		{
-			// The tools give the command line's defines to Haxe once the project is read
-			for (name in fixture.defines.keys()) project.haxedefs.set(name, fixture.defines.get(name));
-		});
+		var printed = fixture.runTools(["update", "html5", "-electron", "-D" + DEFINE]);
+		var setup = Path.combine(fixture.directory, "Export/electron/haxe/ElectronSetup.hx");
 
-		assertOpensLinksExternally(output.read("haxe/ElectronSetup.hx"));
+		Assert.isTrue(FileSystem.exists(setup), "lime update electron wrote no ElectronSetup.hx: " + printed);
+		if (FileSystem.exists(setup)) assertOpensLinksExternally(File.getContent(setup));
+	}
+
+	// The same update without the define leaves links in Electron, so the define is what changes it
+	public function testTheToolsWithoutTheDefineLeaveLinksInElectron():Void
+	{
+		fixture.write("project.xml", project('<haxelib name="lime" />'));
+
+		var printed = fixture.runTools(["update", "html5", "-electron"]);
+		var setup = Path.combine(fixture.directory, "Export/electron/haxe/ElectronSetup.hx");
+
+		Assert.isTrue(FileSystem.exists(setup), "lime update electron wrote no ElectronSetup.hx: " + printed);
+		if (FileSystem.exists(setup)) Assert.isTrue(File.getContent(setup).indexOf("openLinksExternally") == -1, "links open in the system's browser without the define");
 	}
 
 	// The written code is compiled as the build compiles it, with a stand-in for hxnodejs

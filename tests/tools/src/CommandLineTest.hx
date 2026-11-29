@@ -1,7 +1,6 @@
 import hxp.Path;
 import sys.FileSystem;
 import sys.io.File;
-import sys.io.Process;
 import utest.Assert;
 import utest.Test;
 
@@ -137,33 +136,6 @@ class CommandLineTest extends Test
 	**/
 	private function runTools(arguments:Array<String>):String
 	{
-		var program = Path.combine(LimeRepo.path(), "tests/tools/bin/tools-tests.n");
-		var previousConfig = Sys.getEnv("LIME_CONFIG");
-		var cwd = Sys.getCwd();
-
-		Sys.putEnv(LaunchArgumentsTest.RUN_TOOLS, "1");
-		// A config of the fixture's own, which isn't there, rather than the user's
-		Sys.putEnv("LIME_CONFIG", Path.combine(fixture.directory, "config.xml"));
-		Sys.setCwd(LimeRepo.path());
-
-		var output = "";
-
-		try
-		{
-			var process = new Process("neko", [program, "--haxelib-lime=" + LimeRepo.path(), "-nocolor"].concat(arguments).concat([fixture.directory]));
-			output = process.stdout.readAll().toString() + process.stderr.readAll().toString();
-			process.exitCode();
-			process.close();
-		}
-		catch (e:Dynamic)
-		{
-			output = "the tools could not be started: " + e;
-		}
-
-		Sys.setCwd(cwd);
-		Environment.restore("LIME_CONFIG", previousConfig);
-		Environment.restore(LaunchArgumentsTest.RUN_TOOLS, null);
-
-		return output;
+		return fixture.runTools(arguments);
 	}
 }
