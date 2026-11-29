@@ -195,9 +195,11 @@ class PlatformTarget
 			return (!Path.startsWith(dir, outputPath));
 		});
 
-		var command = ProjectHelper.getCurrentCommand();
-		// hxp's System.watch runs a Node.js script that Lime no longer bundles
-		SourceWatcher.watch(command, dirs);
+		// hxp's System.watch runs a Node.js script that Lime no longer bundles. The command is
+		// run with its arguments apart, as a project's path may have spaces in it
+		var args = ProjectHelper.getCurrentCommandArgs();
+		var command = args.shift();
+		SourceWatcher.watch(command, args, dirs);
 	}
 
 	// Common functionality used by subclasses
@@ -245,6 +247,9 @@ class PlatformTarget
 
 		for (asset in project.assets)
 		{
+			// An asset packed into its library's pack has no file of its own
+			if (asset.targetPath == null) continue;
+
 			var path = Path.combine(assetDirectory, asset.targetPath);
 
 			if (asset.type == AssetType.TEMPLATE)

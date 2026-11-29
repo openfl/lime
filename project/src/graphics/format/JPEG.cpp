@@ -322,7 +322,9 @@ namespace lime {
 				jpeg_start_decompress (&cinfo);
 
 				int components = cinfo.output_components;
-				imageBuffer->Resize (cinfo.output_width, cinfo.output_height, 32);
+				// May step out of the blocking region to make the image's buffer, the
+				// Haxe buffer itself where that can be written from here
+				imageBuffer->ResizeForDecode (cinfo.output_width, cinfo.output_height, 32);
 
 				// JPEG has no alpha
 				imageBuffer->transparent = false;

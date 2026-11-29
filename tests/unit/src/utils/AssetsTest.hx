@@ -258,6 +258,65 @@ class AssetsTest extends Test
 	}
 
 	@:timeout(5000)
+	public function testLoadedTextAndBytesCanBeCached(async:Async):Void
+	{
+		Assets.cache.clear();
+
+		var pending = 2;
+		function finish():Void
+		{
+			if (--pending == 0)
+			{
+				Assets.cache.clear();
+				async.done();
+			}
+		}
+
+		Assets.loadText(LICENSE, true).onComplete(function(text)
+		{
+			Assert.equals(File.getContent(LICENSE), text);
+			Assert.equals(text, Assets.cache.text.get(LICENSE), "loadText(id, true) didn't cache the text");
+			Assert.equals(text, Assets.getText(LICENSE, true));
+
+			Assets.loadText(LICENSE, true).onComplete(function(again)
+			{
+				Assert.equals(text, again);
+				finish();
+			}).onError(function(error)
+			{
+				Assert.fail("loadText(id, true) failed for cached text: " + error);
+				finish();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("loadText(id, true) failed: " + error);
+			finish();
+		});
+
+		Assets.loadBytes(VIDEO, true).onComplete(function(bytes)
+		{
+			Assert.isTrue(AssetTestFiles.sameBytes(File.getBytes(VIDEO), bytes), "loadBytes(id, true) gave other bytes than the file's");
+			Assert.equals(bytes, Assets.cache.bytes.get(VIDEO), "loadBytes(id, true) didn't cache the bytes");
+			Assert.equals(bytes, Assets.getBytes(VIDEO, true));
+			Assert.notEquals(bytes, Assets.getBytes(VIDEO), "getBytes(id) gave the cached bytes");
+
+			Assets.loadBytes(VIDEO, true).onComplete(function(again)
+			{
+				Assert.equals(bytes, again, "loadBytes(id, true) didn't give the cached bytes");
+				finish();
+			}).onError(function(error)
+			{
+				Assert.fail("loadBytes(id, true) failed for cached bytes: " + error);
+				finish();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("loadBytes(id, true) failed: " + error);
+			finish();
+		});
+	}
+
+	@:timeout(5000)
 	public function testLoadingAnUnknownIdFailsItsFuture(async:Async):Void
 	{
 		var future:Future<String> = null;

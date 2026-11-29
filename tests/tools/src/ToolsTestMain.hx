@@ -22,6 +22,8 @@ class ToolsTestMain
 		runner.addCase(new HaxeArgumentsTest());
 		runner.addCase(new AssetsTest());
 		runner.addCase(new AssetEmbeddingTest());
+		runner.addCase(new PackedLibraryTest());
+		runner.addCase(new EmbeddedLibraryTest());
 		runner.addCase(new ConfigTest());
 		runner.addCase(new ProjectElementsTest());
 		runner.addCase(new ConfigDataTest());

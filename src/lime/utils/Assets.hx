@@ -76,9 +76,21 @@ class Assets
 		{
 			switch (type)
 			{
-				case BINARY, TEXT: // Not cached
+				case BINARY:
+					var bytes = cache.bytes.get(id);
 
-					useCache = false;
+					if (bytes != null)
+					{
+						return bytes;
+					}
+
+				case TEXT:
+					var text = cache.text.get(id);
+
+					if (text != null)
+					{
+						return text;
+					}
 
 				case FONT:
 					var font = cache.font.get(id);
@@ -222,11 +234,14 @@ class Assets
 	 * Gets an instance of an embedded binary asset
 	 * @usage		var bytes = Assets.getBytes("file.zip");
 	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the bytes from the cache, and keep them
+	 * 	there once read (Default: false). Cached bytes are shared, so a change to them is seen
+	 * 	wherever they are given from the cache.
 	 * @return		A new Bytes object
 	 */
-	public static function getBytes(id:String):Bytes
+	public static function getBytes(id:String, useCache:Bool = false):Bytes
 	{
-		return cast getAsset(id, BINARY, false);
+		return cast getAsset(id, BINARY, useCache);
 	}
 
 	/**
@@ -313,11 +328,13 @@ class Assets
 	 * Gets an instance of an embedded text asset
 	 * @usage		var text = Assets.getText("text.txt");
 	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the text from the cache, and keep it there
+	 * 	once read (Default: false)
 	 * @return		A new String object
 	 */
-	public static function getText(id:String):String
+	public static function getText(id:String, useCache:Bool = false):String
 	{
-		return getAsset(id, TEXT, false);
+		return getAsset(id, TEXT, useCache);
 	}
 
 	public static function hasLibrary(name:String):Bool
@@ -391,9 +408,21 @@ class Assets
 		{
 			switch (type)
 			{
-				case BINARY, TEXT: // Not cached
+				case BINARY:
+					var bytes = cache.bytes.get(id);
 
-					useCache = false;
+					if (bytes != null)
+					{
+						return Future.withValue(bytes);
+					}
+
+				case TEXT:
+					var text = cache.text.get(id);
+
+					if (text != null)
+					{
+						return Future.withValue(text);
+					}
 
 				case FONT:
 					var font = cache.font.get(id);
@@ -437,7 +466,8 @@ class Assets
 
 				if (useCache && cache.enabled)
 				{
-					future.onComplete(function(asset) cache.set(id, type, asset));
+					// As in getAsset(), an asset that loads as null is not kept
+					future.onComplete(function(asset) if (asset != null) cache.set(id, type, asset));
 				}
 
 				return future;
@@ -505,9 +535,17 @@ class Assets
 		#end
 	}
 
-	public static function loadBytes(id:String):Future<Bytes>
+	/**
+	 * Loads an embedded binary asset
+	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the bytes from the cache, and keep them
+	 * 	there once loaded (Default: false). Cached bytes are shared, so a change to them is seen
+	 * 	wherever they are given from the cache.
+	 * @return		A Future for a Bytes object
+	 */
+	public static function loadBytes(id:String, useCache:Bool = false):Future<Bytes>
 	{
-		return cast loadAsset(id, BINARY, false);
+		return cast loadAsset(id, BINARY, useCache);
 	}
 
 	public static function loadFont(id:String, useCache:Bool = true):Future<Font>
@@ -613,9 +651,16 @@ class Assets
 		return promise.future;
 	}
 
-	public static function loadText(id:String):Future<String>
+	/**
+	 * Loads an embedded text asset
+	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the text from the cache, and keep it there
+	 * 	once loaded (Default: false)
+	 * @return		A Future for a String
+	 */
+	public static function loadText(id:String, useCache:Bool = false):Future<String>
 	{
-		return cast loadAsset(id, TEXT, false);
+		return cast loadAsset(id, TEXT, useCache);
 	}
 
 	public static function registerLibrary(name:String, library:AssetLibrary):Void

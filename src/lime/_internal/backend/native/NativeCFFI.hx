@@ -319,6 +319,9 @@ class NativeCFFI
 
 	@:cffi private static function lime_image_data_util_flood_fill(image:Dynamic, x:Int, y:Int, rg:Int, ba:Int):Void;
 
+	@:cffi private static function lime_image_data_util_gaussian_blur(image:Dynamic, width:Int, height:Int, radiusX:Int, radiusY:Int, quality:Int,
+		strength:Float, alphaOnly:Bool):Void;
+
 	@:cffi private static function lime_image_data_util_get_pixels_endian(image:Dynamic, rect:Dynamic, format:Int, bytes:Dynamic, endian:Int):Void;
 
 	@:cffi private static function lime_image_data_util_merge(image:Dynamic, sourceImage:Dynamic, sourceRect:Dynamic, destPoint:Dynamic, redMultiplier:Int,
@@ -336,6 +339,41 @@ class NativeCFFI
 		thresholdRG:Int, thresholdBA:Int, colorRG:Int, colorBA:Int, maskRG:Int, maskBA:Int, copySource:Bool):Int;
 
 	@:cffi private static function lime_image_data_util_unmultiply_alpha(image:Dynamic):Void;
+
+	@:cffi private static function lime_image_data_util_color_transform_flat(fields:DataPointer, data:DataPointer, x:Float, y:Float, width:Float,
+		height:Float, colorMatrix:DataPointer):Void;
+
+	@:cffi private static function lime_image_data_util_copy_channel_flat(fields:DataPointer, data:DataPointer, sourceData:DataPointer, sourceX:Float,
+		sourceY:Float, sourceWidth:Float, sourceHeight:Float, destX:Float, destY:Float, srcChannel:Int, destChannel:Int):Void;
+
+	@:cffi private static function lime_image_data_util_copy_pixels_flat(fields:DataPointer, data:DataPointer, sourceData:DataPointer,
+		alphaData:DataPointer, sourceX:Float, sourceY:Float, sourceWidth:Float, sourceHeight:Float, destX:Float, destY:Float, alphaX:Float, alphaY:Float,
+		hasAlphaImage:Bool, mergeAlpha:Bool):Void;
+
+	@:cffi private static function lime_image_data_util_fill_rect_flat(fields:DataPointer, data:DataPointer, x:Float, y:Float, width:Float, height:Float,
+		color:Int):Void;
+
+	@:cffi private static function lime_image_data_util_flood_fill_flat(fields:DataPointer, data:DataPointer, x:Int, y:Int, color:Int):Void;
+
+	@:cffi private static function lime_image_data_util_get_pixels_flat(fields:DataPointer, data:DataPointer, x:Float, y:Float, width:Float, height:Float,
+		format:Int, pixels:DataPointer, pixelsLength:Int, endian:Int):Void;
+
+	@:cffi private static function lime_image_data_util_merge_flat(fields:DataPointer, data:DataPointer, sourceData:DataPointer, sourceX:Float,
+		sourceY:Float, sourceWidth:Float, sourceHeight:Float, destX:Float, destY:Float, redMultiplier:Int, greenMultiplier:Int, blueMultiplier:Int,
+		alphaMultiplier:Int):Void;
+
+	@:cffi private static function lime_image_data_util_multiply_alpha_flat(fields:DataPointer, data:DataPointer):Void;
+
+	@:cffi private static function lime_image_data_util_set_format_flat(fields:DataPointer, data:DataPointer, format:Int):Void;
+
+	@:cffi private static function lime_image_data_util_set_pixels_flat(fields:DataPointer, data:DataPointer, x:Float, y:Float, width:Float, height:Float,
+		bytes:DataPointer, offset:Int, format:Int, endian:Int):Void;
+
+	@:cffi private static function lime_image_data_util_threshold_flat(fields:DataPointer, data:DataPointer, sourceData:DataPointer, sourceX:Float,
+		sourceY:Float, sourceWidth:Float, sourceHeight:Float, destX:Float, destY:Float, operation:Int, threshold:Int, color:Int, mask:Int,
+		copySource:Bool):Int;
+
+	@:cffi private static function lime_image_data_util_unmultiply_alpha_flat(fields:DataPointer, data:DataPointer):Void;
 
 	@:cffi private static function lime_joystick_get_device_guid(id:Int):Dynamic;
 
@@ -1239,6 +1277,8 @@ class NativeCFFI
 		"lime_image_data_util_fill_rect", "ooiiv", false));
 	private static var lime_image_data_util_flood_fill = new cpp.Callable<cpp.Object->Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_image_data_util_flood_fill", "oiiiiv", false));
+	private static var lime_image_data_util_gaussian_blur = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Float->Bool->
+		cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_gaussian_blur", "oiiiiidbv", false));
 	private static var lime_image_data_util_get_pixels_endian = new cpp.Callable<cpp.Object->cpp.Object->Int->cpp.Object->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_image_data_util_get_pixels_endian", "ooioiv", false));
 	private static var lime_image_data_util_merge = new cpp.Callable<cpp.Object->cpp.Object->cpp.Object->cpp.Object->Int->Int->Int->Int->
@@ -1255,6 +1295,34 @@ class NativeCFFI
 		Bool->Int>(cpp.Prime._loadPrime("lime", "lime_image_data_util_threshold", "ooooiiiiiiibi", false));
 	private static var lime_image_data_util_unmultiply_alpha = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_image_data_util_unmultiply_alpha", "ov", false));
+	private static var lime_image_data_util_color_transform_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->Float->Float->Float->
+		Float->lime.utils.DataPointer->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_color_transform_flat", "dddddddv", false));
+	private static var lime_image_data_util_copy_channel_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->lime.utils.DataPointer->
+		Float->Float->Float->Float->Float->Float->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_copy_channel_flat",
+		"dddddddddiiv", false));
+	private static var lime_image_data_util_copy_pixels_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->lime.utils.DataPointer->
+		lime.utils.DataPointer->Float->Float->Float->Float->Float->Float->Float->Float->Bool->Bool->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_image_data_util_copy_pixels_flat", "ddddddddddddbbv", false));
+	private static var lime_image_data_util_fill_rect_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->Float->Float->Float->Float->
+		Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_fill_rect_flat", "ddddddiv", false));
+	private static var lime_image_data_util_flood_fill_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->Int->Int->Int->
+		cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_flood_fill_flat", "ddiiiv", false));
+	private static var lime_image_data_util_get_pixels_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->Float->Float->Float->Float->
+		Int->lime.utils.DataPointer->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_get_pixels_flat", "ddddddidiiv", false));
+	private static var lime_image_data_util_merge_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->lime.utils.DataPointer->Float->
+		Float->Float->Float->Float->Float->Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_merge_flat",
+		"dddddddddiiiiv", false));
+	private static var lime_image_data_util_multiply_alpha_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->
+		cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_multiply_alpha_flat", "ddv", false));
+	private static var lime_image_data_util_set_format_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->Int->
+		cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_set_format_flat", "ddiv", false));
+	private static var lime_image_data_util_set_pixels_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->Float->Float->Float->Float->
+		lime.utils.DataPointer->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_set_pixels_flat", "dddddddiiiv", false));
+	private static var lime_image_data_util_threshold_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->lime.utils.DataPointer->Float->
+		Float->Float->Float->Float->Float->Int->Int->Int->Int->Bool->Int>(cpp.Prime._loadPrime("lime", "lime_image_data_util_threshold_flat",
+		"dddddddddiiiibi", false));
+	private static var lime_image_data_util_unmultiply_alpha_flat = new cpp.Callable<lime.utils.DataPointer->lime.utils.DataPointer->
+		cpp.Void>(cpp.Prime._loadPrime("lime", "lime_image_data_util_unmultiply_alpha_flat", "ddv", false));
 	private static var lime_joystick_get_device_guid = new cpp.Callable<Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_joystick_get_device_guid", "io",
 		false));
 	private static var lime_joystick_get_device_name = new cpp.Callable<Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_joystick_get_device_name", "io",
@@ -1903,6 +1971,7 @@ class NativeCFFI
 	private static var lime_image_data_util_copy_pixels = CFFI.load("lime", "lime_image_data_util_copy_pixels", -1);
 	private static var lime_image_data_util_fill_rect = CFFI.load("lime", "lime_image_data_util_fill_rect", 4);
 	private static var lime_image_data_util_flood_fill = CFFI.load("lime", "lime_image_data_util_flood_fill", 5);
+	private static var lime_image_data_util_gaussian_blur = CFFI.load("lime", "lime_image_data_util_gaussian_blur", -1);
 	private static var lime_image_data_util_get_pixels_endian = CFFI.load("lime", "lime_image_data_util_get_pixels_endian", 5);
 	private static var lime_image_data_util_merge = CFFI.load("lime", "lime_image_data_util_merge", -1);
 	private static var lime_image_data_util_multiply_alpha = CFFI.load("lime", "lime_image_data_util_multiply_alpha", 1);
@@ -2763,6 +2832,9 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_image_data_util_flood_fill") private static function lime_image_data_util_flood_fill(image:Image, x:Int, y:Int, rg:Int,
 		ba:Int):Void {}
+
+	@:hlNative("lime", "hl_image_data_util_gaussian_blur") private static function lime_image_data_util_gaussian_blur(image:Image, width:Int, height:Int,
+		radiusX:Int, radiusY:Int, quality:Int, strength:Float, alphaOnly:Bool):Void {}
 
 	@:hlNative("lime", "hl_image_data_util_get_pixels_endian") private static function lime_image_data_util_get_pixels_endian(image:Image, rect:Rectangle, format:Int,
 		bytes:Bytes, endian:Int):Void {}
@@ -6230,6 +6302,8 @@ class NativeCFFI
 
 	@:cffi private static function lime_curl_version_info(type:Int):Dynamic;
 
+	@:cffi private static function lime_curl_get_certificates():Dynamic;
+
 	@:cffi private static function lime_curl_easy_cleanup(handle:CFFIPointer):Void;
 
 	@:cffi private static function lime_curl_easy_duphandle(handle:CFFIPointer):CFFIPointer;
@@ -6285,6 +6359,7 @@ class NativeCFFI
 	private static var lime_curl_global_init = new cpp.Callable<Int->Int>(cpp.Prime._loadPrime("lime", "lime_curl_global_init", "ii", false));
 	private static var lime_curl_version = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_version", "o", false));
 	private static var lime_curl_version_info = new cpp.Callable<Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_version_info", "io", false));
+	private static var lime_curl_get_certificates = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_get_certificates", "o", false));
 	private static var lime_curl_easy_cleanup = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_curl_easy_cleanup", "ov", false));
 	private static var lime_curl_easy_duphandle = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_curl_easy_duphandle", "oo",
 		false));
@@ -6331,6 +6406,7 @@ class NativeCFFI
 	private static var lime_curl_global_init = CFFI.load("lime", "lime_curl_global_init", 1);
 	private static var lime_curl_version = CFFI.load("lime", "lime_curl_version", 0);
 	private static var lime_curl_version_info = CFFI.load("lime", "lime_curl_version_info", 1);
+	private static var lime_curl_get_certificates = CFFI.load("lime", "lime_curl_get_certificates", 0);
 	private static var lime_curl_easy_cleanup = CFFI.load("lime", "lime_curl_easy_cleanup", 1);
 	private static var lime_curl_easy_duphandle = CFFI.load("lime", "lime_curl_easy_duphandle", 1);
 	private static var lime_curl_easy_errorbuffer = CFFI.load("lime", "lime_curl_easy_errorbuffer", 1);
@@ -6377,6 +6453,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_curl_version_info") private static function lime_curl_version_info(type:Int):Dynamic
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_curl_get_certificates") private static function lime_curl_get_certificates():hl.Bytes
 	{
 		return null;
 	}
