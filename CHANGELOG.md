@@ -216,6 +216,7 @@ Changelog
 - Fixed the main loop freezing on Linux when the system clock changes.
 - Fixed SDL frame timing and event handling, and input and window pacing on Windows.
 - Fixed HTML5 frame pacing at 60 fps.
+- Fixed HTML5 `onUpdate` cutting the fraction off the time it gives, so its times added up to less than the time that passed, as little as 960 ms a second at 60 fps. It is rounded to whole milliseconds, carrying what it rounds off to the next update, as on native targets.
 - Fixed a crash in `HTML5Window` when the display scale differs at startup.
 - Fixed a crash when a native window is closed while it renders, and leaving no OpenGL context current when the window whose context was current is closed.
 - Fixed compressed 3D textures staying empty on desktop OpenGL.

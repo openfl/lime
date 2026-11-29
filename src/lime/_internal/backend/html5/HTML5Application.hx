@@ -32,6 +32,8 @@ class HTML5Application
 	private var accelerometer:Sensor;
 	private var currentUpdate:Float;
 	private var deltaTime:Float;
+	// What onUpdate's last time rounded off, carried to the next
+	private var deltaRemainder:Float = 0;
 	private var framePeriod:Float;
 	// A frame was asked for, which brings the next one forward from the idle rate
 	private var frameRequested:Bool = false;
@@ -523,9 +525,14 @@ class HTML5Application
 			deltaTime = currentUpdate - lastUpdate;
 			parent.frameDeltaTime = deltaTime;
 
+			// Whole milliseconds, which add up to the time that passed, as on native targets
+			var elapsed = deltaTime + deltaRemainder;
+			var rounded = Math.round(elapsed);
+			deltaRemainder = elapsed - rounded;
+
 			for (window in parent.__windows)
 			{
-				parent.onUpdate.dispatch(Std.int(deltaTime));
+				parent.onUpdate.dispatch(rounded);
 				if (window.context != null) window.onRender.dispatch(window.context);
 			}
 
