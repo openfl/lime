@@ -588,6 +588,62 @@ class LocalSocketTest extends Test
 		next();
 	}
 
+	/**
+		Of two servers that start at once, each hearing the other's probe, the one with the lower ID
+		keeps the name. The other is a page here, listening on the name's channel as its server would.
+	**/
+	@:timeout(15000)
+	public function testOfTwoServersThatStartAtOnceTheLowerIDKeepsTheName(async:utest.Async):Void
+	{
+		var backend:Dynamic = lime._internal.backend.html5.HTML5LocalSocket;
+		var createID:Dynamic = backend.createID;
+		var rivals = ["0-lower", "z-higher"];
+
+		var next:Void->Void = null;
+		next = function()
+		{
+			if (rivals.length == 0)
+			{
+				async.done();
+				return;
+			}
+
+			var rival = rivals.shift();
+			var name = uniqueName("atonce");
+			var channel:Dynamic = js.Syntax.code("new BroadcastChannel({0})", backend.channelName(name));
+			channel.onmessage = function(event:Dynamic)
+			{
+				// It heard the server's probe, so answers it, as every server does
+				if (event.data.t == "probe") channel.postMessage({t: "taken", s: rival, to: event.data.s});
+			};
+
+			backend.createID = function() return "m-server";
+			var server = new LocalServer();
+			Assert.isTrue(server.listen(name));
+			backend.createID = createID;
+			// And its own probe, sent as the server started
+			channel.postMessage({t: "probe", s: rival});
+
+			Timer.delay(function()
+			{
+				if (rival < "m-server")
+				{
+					Assert.isFalse(server.listening, "the server kept the name from " + rival + ", which started with it");
+					Assert.equals(LocalSocketError.NAME_IN_USE, server.error);
+				}
+				else
+				{
+					Assert.isTrue(server.listening, "the server gave the name to " + rival + ", which started with it");
+				}
+				server.close();
+				channel.close();
+				next();
+			}, 800);
+		};
+
+		next();
+	}
+
 	private static function finish(async:utest.Async, sockets:Array<LocalSocket>, servers:Array<LocalServer>):Void
 	{
 		for (socket in sockets)
