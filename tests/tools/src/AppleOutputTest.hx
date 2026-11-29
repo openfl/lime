@@ -9,6 +9,8 @@ import utest.Test;
 **/
 class AppleOutputTest extends Test
 {
+	private static inline var TITLE = 'Tom & Jerry <"Space"> */ C:\\Games';
+
 	private var fixture:Fixture;
 	private var output:PlatformFixture;
 
@@ -103,6 +105,107 @@ class AppleOutputTest extends Test
 		var plist = Plist.parse(output.read("MyApplication/MyApplication-Info.plist"));
 		Assert.equals("Scans the code & the <label>", plist.get("NSCameraUsageDescription"));
 		Assert.equals("Hears \"you\" & me", plist.get("NSMicrophoneUsageDescription"));
+	}
+
+	// The title went into the Apple templates as it was, so "&" or "<" made Info.plist invalid XML, and
+	// a quote, a backslash or "*/" broke the strings and comments of the Xcode project (#2608)
+	public function testATitleWithSpecialCharactersKeepsMacInfoPlistValid():Void
+	{
+		fixture.target = MAC;
+		output.update(titledProject());
+
+		var plist = parsePlist("bin/MyApplication.app/Contents/Info.plist");
+		if (plist != null) Assert.equals(TITLE, plist.get("CFBundleName"));
+	}
+
+	public function testATitleWithSpecialCharactersKeepsTheIOSProjectValid():Void
+	{
+		fixture.target = IOS;
+		output.update(titledProject());
+
+		var plist = parsePlist("MyApplication/MyApplication-Info.plist");
+		if (plist != null) Assert.equals(TITLE, plist.get("CFBundleDisplayName"));
+
+		assertXcodeProjectKeepsTheTitle(output.read("MyApplication.xcodeproj/project.pbxproj"));
+	}
+
+	public function testATitleWithSpecialCharactersKeepsTheTVOSProjectValid():Void
+	{
+		fixture.target = TVOS;
+		output.update(titledProject());
+
+		var plist = parsePlist("MyApplication/MyApplication-Info.plist");
+		if (plist != null) Assert.equals(TITLE, plist.get("CFBundleDisplayName"));
+
+		assertXcodeProjectKeepsTheTitle(output.read("MyApplication.xcodeproj/project.pbxproj"));
+	}
+
+	private function parsePlist(file:String):Map<String, Dynamic>
+	{
+		try
+		{
+			return Plist.parse(output.read(file));
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail(file + " isn't valid: " + e);
+			return null;
+		}
+	}
+
+	// The product's name is a quoted string in the Xcode project, and its file reference is named in a
+	// comment, which must not end before the reference does
+	private static function assertXcodeProjectKeepsTheTitle(project:String, ?pos:haxe.PosInfos):Void
+	{
+		Assert.equals(TITLE, pbxString(project, "productName = "), "productName", pos);
+		Assert.equals(TITLE + ".app", pbxString(project, "path = "), "the application's path", pos);
+
+		var reference = project.indexOf("1D6058910D05DD3D006BFB54 /* ");
+		Assert.isTrue(reference > -1, "the project has no file reference for the application", pos);
+		if (reference == -1) return;
+
+		var end = project.indexOf("*/", reference);
+		var rest = project.substr(end + 2, " = {isa = PBXFileReference".length);
+		Assert.equals(" = {isa = PBXFileReference", rest, "the comment naming the application ends early", pos);
+	}
+
+	// The value of the quoted string after `prefix`, read as Xcode reads one, or null where what follows
+	// isn't one string ended by ";"
+	private static function pbxString(project:String, prefix:String):String
+	{
+		var start = project.indexOf(prefix + "\"");
+		if (start == -1) return null;
+
+		var i = start + prefix.length + 1;
+		var value = new StringBuf();
+
+		while (i < project.length)
+		{
+			var char = project.charAt(i++);
+
+			if (char == "\\")
+			{
+				value.add(project.charAt(i++));
+			}
+			else if (char == "\"")
+			{
+				return project.charAt(i) == ";" ? value.toString() : null;
+			}
+			else
+			{
+				value.add(char);
+			}
+		}
+
+		return null;
+	}
+
+	private static function titledProject():String
+	{
+		return '<project>
+			<meta title="Tom &amp; Jerry &lt;&quot;Space&quot;&gt; */ C:\\Games" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+		</project>';
 	}
 
 	private static function escapedProject(platform:String):String

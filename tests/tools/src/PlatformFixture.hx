@@ -118,10 +118,11 @@ class PlatformFixture
 			parsed.environment.set("ANDROID_NDK_ROOT", Path.combine(fixture.directory, "android-ndk"));
 		}
 
-		if (fixture.target == IOS)
+		if (fixture.target == IOS || fixture.target == TVOS)
 		{
-			// Otherwise the iOS target asks Xcode for its SDK version
+			// Otherwise the iOS and tvOS targets ask Xcode for their SDK versions
 			parsed.environment.set("IPHONE_VER", "17.0");
+			parsed.environment.set("TVOS_VER", "17.0");
 		}
 
 		if (configure != null) configure(parsed);
@@ -313,6 +314,7 @@ class PlatformFixture
 			case IOS: new IOSPlatform(command, parsed, fixture.targetFlags);
 			case LINUX: new LinuxPlatform(command, parsed, fixture.targetFlags);
 			case MAC: new MacPlatform(command, parsed, fixture.targetFlags);
+			case TVOS: new TVOSPlatform(command, parsed, fixture.targetFlags);
 			case WINDOWS: new WindowsPlatform(command, parsed, fixture.targetFlags);
 			default: throw "No platform fixture for " + Std.string(fixture.target);
 		}
