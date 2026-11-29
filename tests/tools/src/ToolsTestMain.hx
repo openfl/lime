@@ -29,6 +29,7 @@ class ToolsTestMain
 		runner.addCase(new ConfigDataTest());
 		runner.addCase(new TemplateContextTest());
 		runner.addCase(new HTML5OutputTest());
+		runner.addCase(new ElectronOutputTest());
 		runner.addCase(new AndroidOutputTest());
 		runner.addCase(new LimeNineWarningTest());
 		runner.addCase(new AndroidIconTest());
