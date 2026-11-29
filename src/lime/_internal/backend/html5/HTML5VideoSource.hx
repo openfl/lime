@@ -48,6 +48,7 @@ class HTML5VideoSource
 		completed = false;
 		dropLateFrames = true;
 		frameCallbackID = -1;
+		frameRate = 0;
 		frameTime = -1;
 		gain = 1;
 		rate = 1;
