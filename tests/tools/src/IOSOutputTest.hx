@@ -117,15 +117,107 @@ class IOSOutputTest extends Test
 		Assert.isFalse(lime.tools.IOSHelper.buildsArm64Simulator("toolstest-oldhxcpp"));
 	}
 
+	// On an Apple silicon Mac, where the simulator would otherwise be arm64. The tools tests run on
+	// Linux, where useArm64Simulator is false without -arm64 whatever the flags, so the host's answer
+	// is set where IOSHelper keeps it, or this passes with the x86_64 check removed (#2691)
 	public function testX86_64CanBeAskedForInsteadOfTheArm64Simulator():Void
 	{
-		var project = fixture.parse('<project>
-			<app main="Main" file="MyApplication" />
-		</project>');
-		project.targetFlags.set("simulator", "");
+		var project = arm64SimulatorProject(true);
 		project.targetFlags.set("x86_64", "");
 
-		Assert.isFalse(lime.tools.IOSHelper.useArm64Simulator(project));
+		onAppleSiliconMac(function() Assert.isFalse(IOSHelper.useArm64Simulator(project)));
+	}
+
+	// The decision #2398 added, in the cases where it gives an arm64 simulator build (#2691)
+	public function testAnAppleSiliconMacBuildsTheSimulatorForArm64():Void
+	{
+		var project = arm64SimulatorProject(true);
+
+		onAppleSiliconMac(function() Assert.isTrue(IOSHelper.useArm64Simulator(project), "an Apple silicon Mac with libhxcpp and arm64 simulator ndlls"));
+	}
+
+	public function testArm64AskedForOnAnotherHostBuildsTheSimulatorForArm64():Void
+	{
+		var project = arm64SimulatorProject(true);
+		project.targetFlags.set("arm64", "");
+
+		onAppleSiliconMac(function() Assert.isTrue(IOSHelper.useArm64Simulator(project)), false);
+	}
+
+	public function testAnNdllWithoutAnArm64SimulatorLibraryKeepsTheSimulatorOnX86_64():Void
+	{
+		var project = arm64SimulatorProject(false);
+
+		onAppleSiliconMac(function() Assert.isFalse(IOSHelper.useArm64Simulator(project)));
+	}
+
+	public function testAnHxcppThatCannotBuildForTheArm64SimulatorKeepsItOnX86_64():Void
+	{
+		var project = arm64SimulatorProject(true, "toolstest-oldhxcpp");
+
+		onAppleSiliconMac(function() Assert.isFalse(IOSHelper.useArm64Simulator(project)));
+	}
+
+	// A static library built for devices can't be linked into an arm64 simulator build, so that is
+	// only made when -arm64 asks for it
+	public function testAStaticLibraryDependencyKeepsTheSimulatorOnX86_64UnlessArm64IsAskedFor():Void
+	{
+		var project = arm64SimulatorProject(true, "toolstest-newhxcpp", '<dependency path="libvendor.a" />');
+
+		onAppleSiliconMac(function()
+		{
+			Assert.isFalse(IOSHelper.useArm64Simulator(project), "a .a dependency without -arm64");
+			project.targetFlags.set("arm64", "");
+			Assert.isTrue(IOSHelper.useArm64Simulator(project), "a .a dependency with -arm64");
+		});
+	}
+
+	/**
+		A simulator project built with `hxcpp`, one of the two hxcpp fixtures, and an ndll from an
+		extension, which has an arm64 simulator library or not.
+	**/
+	private function arm64SimulatorProject(ndllHasArm64Simulator:Bool, hxcpp:String = "toolstest-newhxcpp", extra:String = ""):lime.tools.HXProject
+	{
+		fixture.addHaxelib("toolstest-newhxcpp", "<project />", [
+			"toolchain/finish-setup.xml" => '<xml><set name="LIBEXTRA" value=".iphonesim-arm64" if="HXCPP_ARM64"/></xml>'
+		]);
+		fixture.addHaxelib("toolstest-oldhxcpp", "<project />", [
+			"toolchain/finish-setup.xml" => '<xml><set name="LIBEXTRA" value=".iphonesim-64" if="iphonesim"/></xml>'
+		]);
+
+		var files = ["ndll/iPhone/libtoolstest-native.iphoneos-64.a" => ""];
+		if (ndllHasArm64Simulator) files.set("ndll/iPhone/libtoolstest-native.iphonesim-arm64.a", "");
+		fixture.addHaxelib("toolstest-extension", '<project><ndll name="toolstest-native" /></project>', files);
+
+		var project = fixture.parse('<project>
+			<app main="Main" file="MyApplication" />
+			<config:cpp buildLibrary="' + hxcpp + '" />
+			<haxelib name="toolstest-extension" />
+			' + extra + '
+		</project>');
+		project.targetFlags.set("simulator", "");
+
+		Assert.equals(1, project.ndlls.length, "the extension's ndll wasn't added");
+		return project;
+	}
+
+	// Runs `test` with IOSHelper taking the host as an Apple silicon Mac, or as another host
+	private static function onAppleSiliconMac(test:Void->Void, appleSilicon:Bool = true):Void
+	{
+		var previous = @:privateAccess IOSHelper.appleSiliconMac;
+		@:privateAccess IOSHelper.appleSiliconMac = appleSilicon;
+
+		try
+		{
+			test();
+		}
+		catch (e:Dynamic)
+		{
+			@:privateAccess IOSHelper.appleSiliconMac = previous;
+			throw e;
+		}
+
+		@:privateAccess IOSHelper.appleSiliconMac = previous;
 	}
 
 	public function testThePrivacyManifestDeclaresTheAPIsLimeUses():Void
