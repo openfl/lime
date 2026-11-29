@@ -25,6 +25,10 @@ namespace lime {
 		void Resize (int size);
 		void Set (value bytes);
 		void Set (const QuickVec<unsigned char> data);
+		// Gives the Haxe Bytes new memory from the Haxe heap, which this then borrows
+		// as Set (value) does, so Value (bytes) has nothing to copy. Returns the value
+		// that holds the memory, or 0 without one. Not inside a blocking region.
+		value Allocate (value bytes, int size);
 		value Value (value bytes);
 		value Value ();
 
