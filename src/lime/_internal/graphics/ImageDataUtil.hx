@@ -28,6 +28,7 @@ import lime.utils.UInt8Array;
 @:noDebug
 #end
 @:access(lime._internal.backend.native.NativeCFFI)
+@:access(lime.graphics.Image)
 @:access(lime.graphics.ImageBuffer)
 @:access(lime.math.RGBA)
 class ImageDataUtil
@@ -700,6 +701,14 @@ class ImageDataUtil
 			quality:Int = 1, strength:Float = 1, color:Null<Int> = null, alphaOnly:Bool = false):Image
 	{
 		// TODO: Support sourceRect better, do not modify sourceImage
+
+		// As Flash's applyFilter, only the part of the rect inside both images is blurred, the part
+		// copyPixels copies, so the blur reads and writes nothing past the image
+		if (sourceRect == null || destPoint == null) return image;
+		var clippedPoint = new Vector2();
+		sourceRect = image.__clipCopy(sourceImage != null ? sourceImage : image, sourceRect, destPoint, clippedPoint);
+		if (sourceRect == null) return image;
+		destPoint = clippedPoint;
 
 		// TODO: Faster approach
 		// With alphaOnly, for a caller that then gives every pixel one color (a glow, a
