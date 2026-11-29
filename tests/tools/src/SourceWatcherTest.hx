@@ -87,13 +87,15 @@ class SourceWatcherTest extends Test
 		Assert.isFalse(watcher.poll());
 	}
 
-	@:timeout(20000)
+	@:timeout(30000)
 	public function testStoppingARunEndsWhatItStarted():Void
 	{
-		// The command starts a shell of its own, which writes a file after a moment, as lime test
-		// starts a server or the application. Stopped, neither the command nor it may go on
+		// The command starts a process of its own, which writes a file after a moment, as lime test
+		// starts a server or the application. Stopped, neither the command nor it may go on. The
+		// file is written by that one process, so the test can't depend on the order the tree is
+		// ended in: a shell that runs the next command once its child is ended would write it
 		var marker = Path.combine(directory, "marker.txt");
-		var command = System.hostPlatform == WINDOWS ? 'cmd /C "ping -n 3 127.0.0.1 > NUL & echo done> "$marker""' : "sh -c 'sleep 2; echo done > \"" + marker + "\"'";
+		var command = System.hostPlatform == WINDOWS ? 'powershell -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 2; Set-Content -LiteralPath \'$marker\' done"' : "sh -c 'sleep 2; echo done > \"" + marker + "\"'";
 
 		var process = SourceWatcher.run(command);
 		Sys.sleep(0.5);
@@ -104,7 +106,7 @@ class SourceWatcherTest extends Test
 
 		// And a run that is left alone finishes
 		var finished = SourceWatcher.run(command);
-		Sys.sleep(5);
+		Sys.sleep(8);
 		Assert.isTrue(FileSystem.exists(marker), "the command never wrote " + marker + ", so stopping it showed nothing");
 		SourceWatcher.stop(finished);
 	}
