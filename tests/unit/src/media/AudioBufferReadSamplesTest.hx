@@ -226,6 +226,43 @@ class AudioBufferReadSamplesTest extends Test
 	}
 	#end
 
+	#if (lime_cffi && !macro && lime_sdl_sound)
+	// The frame was turned into milliseconds as position * 1000 in Int, which wraps past 2,147,483 frames, 48.7 s at
+	// 44.1 kHz, so the seek was refused or landed early, and reading back through the later part of a sound decoded
+	// it again from its start (#2541). Read back from 59 s to 50 s, the stream seeks, and the samples are right
+	public function testReadingBackPast48SecondsSeeksTheStream():Void
+	{
+		var rate = 44100;
+		var frames = rate * 60;
+		var pcm = Bytes.alloc(frames * 2);
+		for (i in 0...frames)
+		{
+			pcm.setUInt16(i * 2, (i * 7) & 0xFFFF);
+		}
+
+		var stream = AudioBuffer.fromBytesStream(@:privateAccess AudioBufferDecodeTest.wav(pcm, rate, 1, 16));
+		if (stream == null)
+		{
+			cannotStream("a 60 second WAV");
+			return;
+		}
+
+		var output = Bytes.alloc(COUNT * 2);
+		Assert.equals(COUNT, stream.readSamples(rate * 59, COUNT, output), "frames read at 59 s");
+
+		var reader = @:privateAccess stream.__getReader();
+		var opened:Dynamic = reader.sdlSound;
+		var earlier = rate * 50;
+		Assert.equals(COUNT, stream.readSamples(earlier, COUNT, output), "frames read at 50 s");
+		Assert.equals(0, output.compare(pcm.sub(earlier * 2, COUNT * 2)), "the frames read at 50 s differ");
+		// HashLink's == on two native handles reads through them, and the first is freed once a new one is opened
+		var same = opened != null && #if hl hl.Api.comparePointer(reader.sdlSound, opened) == 0 #else reader.sdlSound == opened #end;
+		Assert.isTrue(same, "reading back from 59 s to 50 s opened the stream again to decode it from its start");
+
+		stream.dispose();
+	}
+	#end
+
 	private static function bytes(data:Bytes, offset:Int, length:Int):String
 	{
 		return [for (i in offset...offset + length) data.get(i)].join(",");
