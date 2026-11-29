@@ -23,6 +23,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && sys && !macro)
+		// AudioBufferDecodeTest decodes damaged sounds in a copy of the application, which may crash or hang
+		if (media.AudioBufferDecodeTest.isChild())
+		{
+			media.AudioBufferDecodeTest.runChild();
+			Sys.exit(0);
+		}
+		#end
+
 		#if (lime_cffi && cpp && windows && !macro)
 		// QuitRequestTest starts a copy of the application to ask it to quit
 		if (app.QuitRequestTest.isChild())

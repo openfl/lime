@@ -182,6 +182,186 @@ class AudioBufferDecodeTest extends Test
 		return wide;
 	}
 
+	// SDL_sound limits each 24-bit read to a count of samples, not frames, so near the end of a stereo file a read
+	// could stop half way through a frame, which SDL refused, failing the decode, and the fallback decoder then
+	// gave the 24-bit data as it was, which no OpenAL format plays (#2532). Whatever the length, a 24-bit WAV
+	// comes out as 16-bit samples, every frame of it
+	public function test24BitWAVsOfEveryLengthDecodeTo16Bit():Void
+	{
+		var failures = [];
+
+		for (channels in [1, 2])
+		{
+			for (count in 1000...1100)
+			{
+				var pcm = Bytes.alloc(count * channels * 3);
+				for (i in 0...count * channels)
+				{
+					var sample = Std.int(Math.sin(i * 2 * Math.PI * 440 / 44100) * 0x3FFFFF);
+					pcm.set(i * 3, sample & 0xFF);
+					pcm.set(i * 3 + 1, (sample >> 8) & 0xFF);
+					pcm.set(i * 3 + 2, (sample >> 16) & 0xFF);
+				}
+
+				var buffer = AudioBuffer.fromBytes(wav(pcm, 44100, channels, 24));
+				var name = channels + " channels, " + count + " frames";
+
+				if (buffer == null || buffer.data == null)
+				{
+					failures.push(name + " did not decode");
+				}
+				else if (buffer.bitsPerSample != 16)
+				{
+					failures.push(name + " decoded as " + buffer.bitsPerSample + "-bit");
+				}
+				else if (buffer.data.byteLength != count * channels * 2)
+				{
+					failures.push(name + " decoded to " + buffer.data.byteLength + " bytes of " + (count * channels * 2));
+				}
+			}
+		}
+
+		Assert.equals(0, failures.length, failures.length + " failed: " + failures.slice(0, 8).join("; "));
+	}
+
+	// The fallback decoder, which sees whatever SDL_sound can't decode, copied the RIFF header before looking at the
+	// length, read a whole fmt chunk where only 8 bytes were left, and sized the data chunk from its header before
+	// comparing it with what was left (#2535). Damaged WAVs fail to decode, and nothing is read or kept past them.
+	// Each is decoded in a copy of the application, so one that crashes or hangs fails its test alone
+	public function testAnEmptySoundFailsToDecode():Void
+	{
+		assertFails("empty", "empty bytes");
+		assertFails("riff", "the 4 bytes RIFF");
+	}
+
+	public function testAWAVThatEndsInItsFormatChunkFailsToDecode():Void
+	{
+		for (length in [12, 20, 24])
+		{
+			assertFails("cut" + length, "a WAV cut off after " + length + " bytes, before its fmt chunk ends");
+		}
+	}
+
+	public function testAWAVWhoseDataChunkIsLongerThanTheFileIsNotReadPastItsEnd():Void
+	{
+		// 400 bytes of samples, the chunk said to be 2 GB
+		var result = decodeInChild("long");
+		Assert.isTrue(result == "null" || result == "400" || (Std.parseInt(result) != null && Std.parseInt(result) < 400),
+			"a data chunk said to be 2 GB, in a file with 400 bytes of samples, gave " + result);
+	}
+
+	// From a file, each chunk was skipped with a 32-bit fseek offset where long is 32 bits, so a chunk size of
+	// 0xFFFFFFF8 brought it back to the same chunk, and fromFile() never returned (#2535)
+	public function testAWAVWhoseChunkSizeWrapsTheOffsetFailsToDecode():Void
+	{
+		assertFails("wrap", "fromFile() of a WAV whose chunk size wraps the file offset");
+	}
+
+	private static function assertFails(mode:String, what:String, ?pos:haxe.PosInfos):Void
+	{
+		var result = decodeInChild(mode);
+		Assert.equals("null", result, what + " gave " + result + ", where it should fail to decode", pos);
+	}
+
+	private static inline var CHILD = "LIME_TEST_DECODE";
+
+	/** Whether this is a copy of the application started to decode one damaged sound **/
+	public static function isChild():Bool
+	{
+		var mode = Sys.getEnv(CHILD);
+		return mode != null && mode != "";
+	}
+
+	/** In the copy: decodes the sound named by the environment and writes "decoded " and the data's length, or null **/
+	public static function runChild():Void
+	{
+		var mode = Sys.getEnv(CHILD);
+		var buffer:AudioBuffer = null;
+
+		if (mode == "wrap")
+		{
+			var output = new BytesOutput();
+			output.writeString("RIFF");
+			output.writeInt32(36);
+			output.writeString("WAVE");
+			output.writeString("JUNK");
+			output.writeInt32(0xFFFFFFF8);
+			output.writeString("fmt ");
+			output.writeInt32(16);
+			var path = "AudioBufferDecodeTest-wrap.wav";
+			File.saveBytes(path, output.getBytes());
+			buffer = AudioBuffer.fromFile(path);
+			sys.FileSystem.deleteFile(path);
+		}
+		else
+		{
+			var bytes:Bytes = switch (mode)
+			{
+				case "empty": Bytes.alloc(0);
+				case "riff": Bytes.ofString("RIFF");
+				case "long":
+					var whole = wav(samples(100, 2, 16), 22050, 2, 16);
+					// The data chunk's size, at 40
+					whole.setInt32(40, 0x7FFFFFF0);
+					whole;
+				default:
+					wav(samples(100, 2, 16), 22050, 2, 16).sub(0, Std.parseInt(mode.substr(3)));
+			};
+			buffer = AudioBuffer.fromBytes(bytes);
+		}
+
+		var stdout = Sys.stdout();
+		stdout.writeString("decoded " + (buffer == null || buffer.data == null ? "null" : Std.string(buffer.data.byteLength)) + "\n");
+		stdout.flush();
+	}
+
+	/** What a copy of the application decoded for `mode`, or how it ended if it never said **/
+	private static function decodeInChild(mode:String):String
+	{
+		Sys.putEnv(CHILD, mode);
+		var process = new sys.io.Process(Sys.executablePath(), []);
+		Sys.putEnv(CHILD, "");
+
+		// Read on a thread, as only some targets can ask whether a process has ended without waiting
+		var finished = new sys.thread.Deque<String>();
+		sys.thread.Thread.create(function()
+		{
+			var output = "";
+			try
+			{
+				output = process.stdout.readAll().toString();
+			}
+			catch (_:Dynamic) {}
+			finished.add(output);
+		});
+
+		var output:String = null;
+		var end = haxe.Timer.stamp() + 10;
+		while ((output = finished.pop(false)) == null && haxe.Timer.stamp() < end)
+		{
+			Sys.sleep(0.05);
+		}
+
+		if (output == null)
+		{
+			process.kill();
+			finished.pop(true);
+			process.close();
+			return "no answer in 10 s";
+		}
+
+		var code = process.exitCode();
+		process.close();
+
+		for (line in output.split("\n"))
+		{
+			line = StringTools.trim(line);
+			if (StringTools.startsWith(line, "decoded ")) return line.substr(8);
+		}
+
+		return "no answer, exit code " + code;
+	}
+
 	/** Interleaved samples from a pair of tones, a different one on each channel **/
 	private static function samples(frames:Int, channels:Int, bits:Int):Bytes
 	{

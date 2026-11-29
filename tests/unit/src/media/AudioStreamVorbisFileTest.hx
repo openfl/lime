@@ -208,6 +208,108 @@ class AudioStreamVorbisFileTest extends Test
 		return read == expected.length && queued.compare(expected) == 0;
 	}
 
+	// A stream that loops in place has no completion timer, so the stream timer completes it, and that set its
+	// length from the position SDL_sound's reader keeps, which libvorbis's never moves: a Vorbis stream read 0 ms
+	// long once it had played (#2526). On Neko the buffer's SDL_sound duration is null rather than 0, which
+	// happens to skip that, so it fails on C++ and HashLink
+	@:timeout(15000)
+	public function testAVorbisStreamKeepsItsLengthOnceItHasLoopedThrough(async:utest.Async):Void
+	{
+		if (!hasOutput())
+		{
+			async.done();
+			return;
+		}
+
+		var source = shortVorbisSource(1);
+		var before = source.length;
+
+		playToTheEnd(source, function(completed)
+		{
+			Assert.isTrue(completed, "the stream did not complete");
+			Assert.isTrue(before > 900, "the stream's length before it played was " + before + " ms");
+			Assert.equals(before, source.length, "the stream's length once it had looped through");
+			source.dispose();
+			async.done();
+		});
+	}
+
+	// A loop started from the stream timer made a new stream timer and left the one running, which went on firing
+	// on the source until the application exited, one more each loop (#2526). Once a stream has played its loops
+	// and completed, no timer of its own is left running
+	@:timeout(20000)
+	public function testAStreamLeavesNoTimerRunningOnceItHasPlayedItsLoops(async:utest.Async):Void
+	{
+		if (!hasOutput())
+		{
+			async.done();
+			return;
+		}
+
+		var source = shortVorbisSource(1);
+
+		playToTheEnd(source, function(_)
+		{
+			// Played again, a stream whose length has become 0 completes each pass through the stream timer
+			source.loops = 2;
+			var before = runningTimers();
+
+			playToTheEnd(source, function(completed)
+			{
+				Assert.isTrue(completed, "the stream did not complete when played again");
+				var after = runningTimers();
+				Assert.isTrue(after <= before, (after - before) + " more timers were running once the stream had played its loops and completed");
+				source.dispose();
+				async.done();
+			});
+		});
+	}
+
+	/** About a second of Vorbis, streamed by libvorbis, looping `loops` times **/
+	private static function shortVorbisSource(loops:Int):AudioSource
+	{
+		return new AudioSource(AudioBuffer.fromVorbisFile(VorbisFile.fromBytes(@:privateAccess AudioBufferDecodeTest.longVorbis(10))), 0, null, loops);
+	}
+
+	/** Plays `source` until it completes, and a moment more, or ten seconds pass, from the application's loop **/
+	private static function playToTheEnd(source:AudioSource, done:Bool->Void):Void
+	{
+		var completed = false;
+		var listener = function() completed = true;
+		source.onComplete.add(listener);
+		source.play();
+
+		var end = Timer.stamp() + 10;
+		var check:Void->Void = null;
+		check = function()
+		{
+			if (!completed && Timer.stamp() < end)
+			{
+				Timer.delay(check, 50);
+				return;
+			}
+
+			// The stream timer fires every 100 ms, so a leaked one would still be running after this
+			Timer.delay(function()
+			{
+				source.onComplete.remove(listener);
+				done(completed);
+			}, 300);
+		};
+		check();
+	}
+
+	/** The application's timers still running, which this test's own waits have stopped before they call back **/
+	private static function runningTimers():Int
+	{
+		var count = 0;
+		for (timer in @:privateAccess Timer.sRunningTimers)
+		{
+			if (@:privateAccess timer.mRunning) count++;
+		}
+		return count;
+	}
+
 	private static function hasOutput():Bool
 	{
 		if (ALC.getCurrentContext() == null)
