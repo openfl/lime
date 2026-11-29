@@ -190,12 +190,42 @@ class Fixture
 
 	/**
 		Whether the tools draw icons here, which takes Lime's native library: the tests are built with
-		it, as test-native.hxml builds them, and it loaded from NEKOPATH.
+		it, as test-native.hxml builds them. Whether it also loads is `nativeLibraryLoads()`.
 	**/
 	public static function drawsIcons():Bool
 	{
 		#if (lime_cffi && !macro)
-		return lime.system.CFFI.enabled;
+		return true;
+		#else
+		return false;
+		#end
+	}
+
+	private static var nativeLibraryLoaded:Null<Bool>;
+
+	/**
+		Whether lime.ndll loads, from NEKOPATH or the ndll folder of `haxelib path lime`. `CFFI.enabled`
+		is true in any build with the native library, and with optional-cffi each call only fails once it
+		is made, so one is made, as the tools make theirs when they draw.
+	**/
+	public static function nativeLibraryLoads():Bool
+	{
+		#if (lime_cffi && !macro)
+		if (nativeLibraryLoaded == null)
+		{
+			try
+			{
+				// It gives 0 here, before SDL starts, and throws where lime.ndll isn't found
+				@:privateAccess lime._internal.backend.native.NativeCFFI.lime_system_get_timer();
+				nativeLibraryLoaded = true;
+			}
+			catch (e:Dynamic)
+			{
+				nativeLibraryLoaded = false;
+			}
+		}
+
+		return nativeLibraryLoaded;
 		#else
 		return false;
 		#end
@@ -203,10 +233,18 @@ class Fixture
 
 	/**
 		Passes a test that draws icons, saying why, where they can't be drawn. Returns whether it was skipped.
+		In a build with the native library, which is made to run these tests, a library that doesn't load
+		fails the test instead, saying so, rather than leaving every icon missing for no clear reason.
 	**/
 	public static function skipWithoutIcons(?pos:PosInfos):Bool
 	{
-		if (drawsIcons()) return false;
+		if (drawsIcons())
+		{
+			if (nativeLibraryLoads()) return false;
+
+			Assert.fail("The tests were built with Lime's native library, but lime.ndll didn't load: NEKOPATH must name its folder, and Neko's own, as test-native.hxml says", pos);
+			return true;
+		}
 
 		// utest takes a warning as a failure, so the test passes, saying why
 		haxe.Log.trace("Lime's native library isn't loaded, so no icon is drawn and this isn't tested here. test-native.hxml tests it", pos);
