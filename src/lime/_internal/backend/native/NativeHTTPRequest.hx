@@ -59,6 +59,8 @@ class NativeHTTPRequest
 	// The transfer's bytes when the progress timer last saw them change, and when that was
 	private var idleBytes:Float;
 	private var idleSince:Float;
+	// Where the load started, whose scheme, host and port alone get its credentials
+	private var initialUri:String;
 	private var parent:_IHTTPRequest;
 	private var promise:Promise<Bytes>;
 	private var redirects:Int;
@@ -184,6 +186,7 @@ class NativeHTTPRequest
 			}
 		}
 
+		initialUri = uri;
 		initTransfer(uri, parent.method, data, contentType, null);
 	}
 
@@ -265,10 +268,17 @@ class NativeHTTPRequest
 		var headers = [];
 		headers.push("Expect: ");
 
+		// As for the redirects curl follows itself (CURLOPT_UNRESTRICTED_AUTH), the
+		// Authorization and Cookie headers go only to the origin the load started at
+		var sendCredentials = uri == initialUri || (origin(uri) != null && origin(uri) == origin(initialUri));
+
 		for (header in cast(parent.headers, Array<Dynamic>))
 		{
 			if (header.name != "Content-Type")
 			{
+				var name = Std.string(header.name).toLowerCase();
+				if (!sendCredentials && (name == "authorization" || name == "cookie")) continue;
+
 				headers.push('${header.name}: ${header.value}');
 			}
 		}
@@ -399,6 +409,19 @@ class NativeHTTPRequest
 			multiProgressTimer.run = multiProgressTimer_onRun;
 			multiProgressTimer_onRun();
 		}
+	}
+
+	// The scheme, host and port of a URL, with the scheme's own port when it has none
+	private static function origin(uri:String):String
+	{
+		var parts = ~/^([A-Za-z][A-Za-z0-9+.-]*):\/\/(?:[^@\/?#]*@)?(\[[^\]]*\]|[^:\/?#]*)(?::([0-9]*))?/;
+		if (uri == null || !parts.match(uri)) return null;
+
+		var scheme = parts.matched(1).toLowerCase();
+		var port = parts.matched(3);
+		if (port == null || port == "") port = scheme == "https" ? "443" : scheme == "http" ? "80" : "";
+
+		return scheme + "://" + parts.matched(2).toLowerCase() + ":" + Std.parseInt(port);
 	}
 
 	private function followRedirect(status:Int, uri:String):Void
@@ -848,7 +871,16 @@ class NativeHTTPRequest
 			if (state.result == CURLCode.OK && instance.followManually && state.redirect != null && state.redirect != ""
 				&& [301, 302, 303, 307, 308].indexOf(state.status) > -1)
 			{
-				if (instance.redirects < MAX_REDIRECTS)
+				var location = state.redirect.toLowerCase();
+
+				// Only to HTTP and HTTPS: a file: URL would read a local file, which curl's own
+				// redirects refuse
+				if (!StringTools.startsWith(location, "http://") && !StringTools.startsWith(location, "https://"))
+				{
+					instance.finishLoad(promise);
+					promise.error(new _HTTPRequestErrorResponse(CURL.strerror(CURLCode.UNSUPPORTED_PROTOCOL), null));
+				}
+				else if (instance.redirects < MAX_REDIRECTS)
 				{
 					instance.followRedirect(state.status, state.redirect);
 				}
