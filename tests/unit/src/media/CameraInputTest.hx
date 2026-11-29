@@ -439,6 +439,33 @@ class CameraInputTest extends Test
 	}
 
 	/**
+		A disconnect kept the camera's handle and left disconnected set, so start() afterwards restarted the old
+		capture and readFrame() refused every frame from then on (#2574). The camera here is still there, as when it
+		is plugged back in, so starting again delivers frames.
+	**/
+	public function testStartingAgainAfterADisconnectDeliversFrames(async:Async):Void
+	{
+		if (!canCapture())
+		{
+			async.done();
+			return;
+		}
+
+		input = new CameraInput();
+		capture(null, function(frames, seconds) {}, function()
+		{
+			// What a lost camera leads to in readFrame(): the handle kept, disconnected set and the capture stopped
+			@:privateAccess input.__backend.disconnected = true;
+			input.stop();
+
+			capture(async, function(frames, seconds)
+			{
+				Assert.isTrue(frames.length > 0, "started again after a disconnect, the camera delivered no frame");
+			});
+		});
+	}
+
+	/**
 		Starts `input` and reads frames for two seconds after the first, checks
 		each is newer than the last and is only read once, then calls `check`
 		with copies of what was read, stops the input, and calls `done` or
