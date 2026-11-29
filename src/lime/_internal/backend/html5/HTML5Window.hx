@@ -324,6 +324,11 @@ class HTML5Window
 			elementSizeObserver = null;
 		}
 
+		#if !lime_disable_window_scale_change
+		// A closed window has nothing to scale, and hears no more of the display
+		unwatchDevicePixelRatio();
+		#end
+
 		var element = parent.element;
 		if (element != null)
 		{
@@ -1861,6 +1866,18 @@ class HTML5Window
 			parent.onDisplayScaleChange.dispatch();
 			updateSize();
 		}
+		unwatchDevicePixelRatio();
+		var mediaQueryString = '(resolution: ${scale}dppx)';
+		devicePixelRatioMediaQuery = Browser.window.matchMedia(mediaQueryString);
+		#if haxe4
+		devicePixelRatioMediaQuery.addEventListener("change", watchDevicePixelRatio);
+		#else
+		devicePixelRatioMediaQuery.addListener(watchDevicePixelRatio);
+		#end
+	}
+
+	private function unwatchDevicePixelRatio():Void
+	{
 		if (devicePixelRatioMediaQuery != null)
 		{
 			#if haxe4
@@ -1870,13 +1887,6 @@ class HTML5Window
 			#end
 			devicePixelRatioMediaQuery = null;
 		}
-		var mediaQueryString = '(resolution: ${scale}dppx)';
-		devicePixelRatioMediaQuery = Browser.window.matchMedia(mediaQueryString);
-		#if haxe4
-		devicePixelRatioMediaQuery.addEventListener("change", watchDevicePixelRatio);
-		#else
-		devicePixelRatioMediaQuery.addListener(watchDevicePixelRatio);
-		#end
 	}
 	#end
 
