@@ -485,6 +485,7 @@ All changes:
 - Fixed `getBufferSubData()` reading nothing on OpenGL ES 3 contexts, as on iOS and with `angle`, which now read the buffer through a mapping, as WebGL 2 does over OpenGL ES.
 - Fixed texture frames from `VideoDecoder` on Windows losing the frame at which Direct3D couldn't convert them and decoding went on in memory, the first frame where Direct3D runs in software, as on Microsoft's Basic Render Driver.
 - Fixed a thread spinning forever in Cairo on macOS, Linux, Android, iOS and tvOS when two threads made the application's first image surfaces at the same moment, as Cairo was built there without atomic operations.
+- Fixed `FileDialog` dialogs opened while another is open corrupting each other's paths and memory, as tinyfiledialogs keeps them in the same buffers. A dialog now opens once the one before it closes.
 
 8.3.2 (05/13/2026)
 ------------------

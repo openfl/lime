@@ -1,3 +1,4 @@
+#include <system/Mutex.h>
 #include <system/System.h>
 #include <ui/FileDialog.h>
 #include <stdio.h>
@@ -22,8 +23,17 @@ using string_t = std::basic_string<char_t>;
 
 namespace lime {
 
+	// tinyfiledialogs keeps what a dialog returns, and its other buffers, in static memory that the
+	// next dialog frees or writes, so dialogs on two threads would corrupt each other. One opens at a
+	// time, and what it returns is copied before the next can open.
+	static Mutex dialogMutex;
+
 	static bool is_null_or_empty (const char_t* str) {
 		return str == nullptr || str[0] == 0;
+	}
+
+	static string_t copy_path (const char_t* path) {
+		return is_null_or_empty (path) ? string_t () : string_t (path);
 	}
 
 	static string_t normalize_filter (const string_t& filter) {
@@ -83,7 +93,7 @@ namespace lime {
 
 	}
 
-	const char_t* FileDialog::OpenDirectory (const char_t* title, const char_t* filter, const char_t* defaultPath) {
+	string_t FileDialog::OpenDirectory (const char_t* title, const char_t* filter, const char_t* defaultPath) {
 
 		// TODO: Filter?
 
@@ -92,21 +102,17 @@ namespace lime {
 		// The dialog stays open as long as the user keeps it open, so a collection
 		// another thread starts meanwhile must not wait for this one
 		System::GCEnterBlocking ();
-		const char_t* path = tinyfd_selectFolderDialog(_title.c_str (), _defaultPath.c_str ());
+		dialogMutex.Lock ();
+		string_t path = copy_path (tinyfd_selectFolderDialog(_title.c_str (), _defaultPath.c_str ()));
+		dialogMutex.Unlock ();
 		System::GCExitBlocking ();
 
-		if (!is_null_or_empty(path)) {
-
-			return path;
-
-		}
-
-		return 0;
+		return path;
 
 	}
 
 
-	const char_t* FileDialog::OpenFile (const char_t* title, const char_t* filter, const char_t* defaultPath) {
+	string_t FileDialog::OpenFile (const char_t* title, const char_t* filter, const char_t* defaultPath) {
 
 		std::vector<string_t> filters_vec = normalize_filters (filter);
 
@@ -121,24 +127,20 @@ namespace lime {
 		DialogString _title (title), _defaultPath (defaultPath);
 
 		System::GCEnterBlocking ();
-		const char_t* path = tinyfd_openFileDialog (_title.c_str (), _defaultPath.c_str (), numFilters, filters, NULL, 0);
+		dialogMutex.Lock ();
+		string_t path = copy_path (tinyfd_openFileDialog (_title.c_str (), _defaultPath.c_str (), numFilters, filters, NULL, 0));
+		dialogMutex.Unlock ();
 		System::GCExitBlocking ();
 
 		delete[] filters;
 
-		if (!is_null_or_empty(path)) {
-
-			return path;
-
-		}
-
-		return 0;
+		return path;
 
 	}
 
 
-	std::vector<FileDialog::string_view> FileDialog::OpenFiles (const char_t* title, const char_t* filter, const char_t* defaultPath) {
-		std::vector<string_view> files;
+	std::vector<string_t> FileDialog::OpenFiles (const char_t* title, const char_t* filter, const char_t* defaultPath) {
+		std::vector<string_t> files;
 
 		std::vector<string_t> filters_vec = normalize_filters (filter);
 
@@ -153,10 +155,14 @@ namespace lime {
 		DialogString _title (title), _defaultPath (defaultPath);
 
 		System::GCEnterBlocking ();
-		const char_t* paths = tinyfd_openFileDialog (_title.c_str (), _defaultPath.c_str (), numFilters, filters, NULL, 1);
+		dialogMutex.Lock ();
+		string_t pathsCopy = copy_path (tinyfd_openFileDialog (_title.c_str (), _defaultPath.c_str (), numFilters, filters, NULL, 1));
+		dialogMutex.Unlock ();
 		System::GCExitBlocking ();
 
 		delete[] filters;
+
+		const char_t* paths = pathsCopy.c_str ();
 
 		if (!is_null_or_empty(paths)) {
 
@@ -183,7 +189,7 @@ namespace lime {
 	}
 
 
-	const char_t* FileDialog::SaveFile (const char_t* title, const char_t* filter, const char_t* defaultPath) {
+	string_t FileDialog::SaveFile (const char_t* title, const char_t* filter, const char_t* defaultPath) {
 
 		std::vector<string_t> filters_vec = normalize_filters (filter);
 		const int numFilters = filters_vec.size () > 0 ? 1 : 0;
@@ -192,16 +198,12 @@ namespace lime {
 		DialogString _title (title), _defaultPath (defaultPath);
 
 		System::GCEnterBlocking ();
-		const char_t* path = tinyfd_saveFileDialog (_title.c_str (), _defaultPath.c_str (), numFilters, numFilters > 0 ? filters : NULL, NULL);
+		dialogMutex.Lock ();
+		string_t path = copy_path (tinyfd_saveFileDialog (_title.c_str (), _defaultPath.c_str (), numFilters, numFilters > 0 ? filters : NULL, NULL));
+		dialogMutex.Unlock ();
 		System::GCExitBlocking ();
 
-		if (!is_null_or_empty(path)) {
-
-			return path;
-
-		}
-
-		return 0;
+		return path;
 
 	}
 
