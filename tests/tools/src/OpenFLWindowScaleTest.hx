@@ -1,4 +1,6 @@
 import hxp.Haxelib;
+import hxp.Path;
+import sys.io.Process;
 import lime.tools.HXProject;
 import lime.tools.ProjectHelper;
 import utest.Assert;
@@ -87,5 +89,74 @@ class OpenFLWindowScaleTest extends Test
 	{
 		var project = projectWithOpenFL("9.6.0", '<haxedef name="$DISABLE" />');
 		Assert.isTrue(project.haxedefs.exists(DISABLE));
+	}
+
+	// What the tools give the compiler, from `lime display`, so a define given on the command
+	// line counts as one in the project does
+	public function testTheToolsDefineItForOpenFL952():Void
+	{
+		Assert.isTrue(displayDefinesIt("9.5.2", []));
+	}
+
+	public function testTheToolsLeaveItOutForOpenFL953():Void
+	{
+		Assert.isFalse(displayDefinesIt("9.5.3", []));
+	}
+
+	public function testACommandLineDefineFollowsTheScaleWithOlderOpenFL():Void
+	{
+		Assert.isFalse(displayDefinesIt("9.5.2", ["-Dlime_window_scale_change"]));
+	}
+
+	private function displayDefinesIt(version:String, arguments:Array<String>):Bool
+	{
+		var openfl = fixture.addHaxelib("openfl", "<project />", ["haxelib.json" => '{"name": "openfl", "version": "$version"}']);
+		fixture.write("project.xml", '<project>
+			<meta title="Window Scale" />
+			<app main="Main" file="WindowScale" path="Export" />
+			<haxelib name="openfl" />
+		</project>');
+		fixture.write("Main.hx", "class Main {}");
+
+		var output = runTools(["display", "html5", "--haxelib-openfl=" + openfl].concat(arguments));
+
+		if (output.indexOf("-D tools=") == -1)
+		{
+			Assert.fail("the tools displayed no arguments: " + StringTools.trim(output));
+		}
+
+		return output.indexOf(DISABLE) > -1;
+	}
+
+	// As LaunchArgumentsTest runs them
+	private function runTools(arguments:Array<String>):String
+	{
+		var program = Path.combine(LimeRepo.path(), "tests/tools/bin/tools-tests.n");
+		var previousConfig = Sys.getEnv("LIME_CONFIG");
+		var cwd = Sys.getCwd();
+
+		Sys.putEnv(LaunchArgumentsTest.RUN_TOOLS, "1");
+		Sys.putEnv("LIME_CONFIG", Path.combine(fixture.directory, "config.xml"));
+		Sys.setCwd(LimeRepo.path());
+
+		var output = "";
+
+		try
+		{
+			var process = new Process("neko", [program, "--haxelib-lime=" + LimeRepo.path()].concat(arguments).concat([fixture.directory]));
+			output = process.stdout.readAll().toString() + process.stderr.readAll().toString();
+			process.exitCode();
+			process.close();
+		}
+		catch (e:Dynamic)
+		{
+			output = "the tools could not be started: " + e;
+		}
+
+		Sys.setCwd(cwd);
+		Environment.restore("LIME_CONFIG", previousConfig);
+		Environment.restore(LaunchArgumentsTest.RUN_TOOLS, null);
+
+		return output;
 	}
 }
