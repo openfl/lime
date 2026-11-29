@@ -369,6 +369,116 @@ class VideoBytesTest extends Test
 		});
 	}
 
+	// A looping video opens its next loop's decoder on the same temporary file ahead of the end. Disposing it then
+	// handed that decoder to the loop thread to close later and deleted the file at once, which Windows refuses while
+	// a decoder has it open, and nothing tried again, so a full copy of the video was left for good (#2566)
+	@:timeout(30000)
+	public function testDisposingWhileTheNextLoopIsOpenLeavesNoFileBehind(async:Async):Void
+	{
+		var video = VideoSource.fromBytes(readVideo());
+
+		if (video == null)
+		{
+			didNotOpen();
+			async.done();
+			return;
+		}
+
+		track(video);
+
+		var backend = @:privateAccess video.__backend;
+		var path = temporaryPath(@:privateAccess backend.decoder);
+		var frame = new VideoFrame();
+		video.loops = 1;
+		video.gain = 0;
+		video.play();
+		// Within the two seconds before the end, where the next loop is opened
+		video.currentTime = video.length - 1500;
+
+		waitUntil(function()
+		{
+			video.readFrame(frame);
+			return @:privateAccess backend.loopDecoder != null;
+		}, TIMEOUT, function(opened)
+		{
+			Assert.isTrue(opened, "the next loop was not opened before the end, at " + video.currentTime + " ms of " + video.length);
+			Assert.notNull(path, "the video from bytes had no temporary file");
+
+			video.dispose();
+
+			// The loop thread closes the loop's decoder soon after
+			Timer.delay(function()
+			{
+				if (path != null) Assert.isFalse(sys.FileSystem.exists(path), path + " was left behind after disposing while the next loop was open");
+				async.done();
+			}, 2000);
+		});
+	}
+
+	// Whatever a crash, a kill or an exit without closing left in lime-video stayed there across runs, a full copy of a
+	// video each (#2566). A copy from an earlier run, a day old, is cleared when a video next opens from bytes, and one
+	// of today's, which another running application may be playing, is left
+	public function testOpeningFromBytesClearsCopiesLeftByEarlierRuns():Void
+	{
+		var directory = @:privateAccess VideoDecoder.__getTemporaryDirectory();
+		Assert.notNull(directory, "there is no temporary directory");
+		if (directory == null) return;
+		if (!sys.FileSystem.exists(directory)) sys.FileSystem.createDirectory(directory);
+
+		var stale = haxe.io.Path.join([directory, "video-000000-0123456789abcdef.mp4"]);
+		var fresh = haxe.io.Path.join([directory, "video-ffffff-fedcba9876543210.mp4"]);
+		sys.io.File.saveContent(stale, "left by an earlier run");
+		sys.io.File.saveContent(fresh, "in use by another application");
+
+		if (!makeOld(stale, 2))
+		{
+			Assert.fail("the stale copy's time could not be set");
+			sys.FileSystem.deleteFile(stale);
+			sys.FileSystem.deleteFile(fresh);
+			return;
+		}
+
+		var decoder = VideoDecoder.fromBytes(readVideo());
+		if (decoder != null) decoders.push(decoder);
+
+		var staleLeft = sys.FileSystem.exists(stale);
+		var freshLeft = sys.FileSystem.exists(fresh);
+		if (staleLeft) sys.FileSystem.deleteFile(stale);
+		if (freshLeft) sys.FileSystem.deleteFile(fresh);
+
+		if (decoder == null)
+		{
+			didNotOpen();
+			return;
+		}
+
+		Assert.isFalse(staleLeft, "a copy two days old was left in " + directory + " when a video opened from bytes");
+		Assert.isTrue(freshLeft, "a copy made today, which another application may be playing, was deleted");
+	}
+
+	/** Sets the file's modification time `days` days back, with the system's own tools, as Haxe has no call for it **/
+	private static function makeOld(path:String, days:Int):Bool
+	{
+		var process = if (Sys.systemName() == "Windows")
+		{
+			new sys.io.Process("powershell", [
+				"-NoProfile",
+				"-NonInteractive",
+				"-Command",
+				"(Get-Item -LiteralPath '" + path + "').LastWriteTime = (Get-Date).AddDays(-" + days + ")"
+			]);
+		}
+		else
+		{
+			// touch -t takes [[CC]YY]MMDDhhmm on both GNU and BSD
+			new sys.io.Process("touch", ["-t", DateTools.format(DateTools.delta(Date.now(), -days * 24 * 3600 * 1000), "%Y%m%d%H%M"), path]);
+		}
+
+		var code = process.exitCode();
+		process.close();
+		return code == 0 && Date.now().getTime() - sys.FileSystem.stat(path).mtime.getTime() > (days - 0.5) * 24 * 3600 * 1000;
+	}
+
 	private static function nextFrame(decoder:VideoDecoder, frame:VideoFrame):Bool
 	{
 		var end = Timer.stamp() + TIMEOUT / 1000;
