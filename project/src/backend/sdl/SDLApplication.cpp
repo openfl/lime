@@ -379,7 +379,8 @@ namespace lime
 		SDL_SetHintWithPriority(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0", SDL_HINT_OVERRIDE);
 
 #ifdef LIME_SDL_SOUND
-		if (!Sound_Init ()) {
+		// For each application: the one before may have quit SDL_sound
+		if (!SDLSound::Init ()) {
 
 			printf ("Could not initialize SDL_sound: %s.\n", Sound_GetError ());
 
