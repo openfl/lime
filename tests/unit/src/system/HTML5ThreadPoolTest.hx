@@ -54,7 +54,6 @@ class HTML5ThreadPoolTest extends Test
 		pool.run(countToFive, {count: 0});
 	}
 
-	@Ignored("Waiting on #2243")
 	@:timeout(10000)
 	public function testAWorkerCallsItsWorkFunctionMoreOftenThanATimerAllows(async:Async):Void
 	{

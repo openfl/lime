@@ -39,6 +39,7 @@ class TestMain extends Application
 		runner.addCase(new app.FrameSwapCollectorTest());
 		runner.addCase(new app.FutureTest());
 		runner.addCase(new app.HTML5FrameTest());
+		runner.addCase(new app.HTML5FrameRateTest());
 		runner.addCase(new app.PromiseTest());
 		runner.addCase(new app.QuitRequestTest());
 		runner.addCase(new graphics.CairoArgumentTest());
@@ -110,9 +111,11 @@ class TestMain extends Application
 		runner.addCase(new net.HTTPRequestTest());
 		runner.addCase(new net.HTTPRequestTransferTest());
 		runner.addCase(new net.HTTPSTest());
+		runner.addCase(new net.HTML5HTTPRequestTest());
 		runner.addCase(new net.LocalSocketTest());
 		runner.addCase(new net.NetworkInterfaceTest());
 		runner.addCase(new net.URIParserTest());
+		runner.addCase(new net.HTML5WebSocketTest());
 		runner.addCase(new net.WebSocketTest());
 		runner.addCase(new system.BackgroundWorkerTest());
 		runner.addCase(new system.ClipboardFormatTest());
@@ -133,6 +136,7 @@ class TestMain extends Application
 		runner.addCase(new ui.GamepadTest());
 		runner.addCase(new ui.HighDPITest());
 		runner.addCase(new ui.HTML5KeyEventTest());
+		runner.addCase(new ui.HTML5WindowScaleTest());
 		runner.addCase(new ui.InputEventTest());
 		runner.addCase(new ui.KeyCodeTest());
 		runner.addCase(new ui.KeyModifierTest());
@@ -191,6 +195,13 @@ class TestMain extends Application
 		{
 			Sys.println("Running " + Type.getClassName(Type.getClass(handler.fixture.target)) + "." + handler.fixture.method);
 			Sys.stdout().flush();
+		});
+		#elseif (js && html5)
+		// The same in the browser's console, which is all a headless browser's run can be read from.
+		// Built with -Dtravis, utest's report goes there too, rather than into the page
+		runner.onTestStart.add(function(handler)
+		{
+			js.Browser.console.log("Running " + Type.getClassName(Type.getClass(handler.fixture.target)) + "." + handler.fixture.method);
 		});
 		#end
 

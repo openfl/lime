@@ -73,7 +73,6 @@ class HTML5BytesTest extends Test
 		});
 	}
 
-	@Ignored("Waiting on #2244")
 	@:timeout(10000)
 	public function testAnImageFromBytesIsNotADataURI(async:Async):Void
 	{
@@ -135,7 +134,6 @@ class HTML5BytesTest extends Test
 		}
 	}
 
-	@Ignored("Waiting on #2244")
 	@:timeout(10000)
 	public function testASoundFromBytesIsNotADataURI(async:Async):Void
 	{

@@ -306,6 +306,90 @@ class ClipboardFormatTest extends Test
 		}
 	}
 
+	/**
+		`setData` "returns whether the system took it", and `hasFormat` is "whether the clipboard holds
+		data in `format`". A browser takes no rich text from a page, so after `setData` says it was not
+		taken, the clipboard does not hold it.
+	**/
+	public function testAFormatTheBrowserDoesNotTakeIsNotHeld():Void
+	{
+		Clipboard.clear();
+		var taken = Clipboard.setData(RICH_TEXT, "{\\rtf1 not taken}");
+
+		Assert.isFalse(taken, "a browser took rich text");
+		if (!taken)
+		{
+			Assert.isFalse(Clipboard.hasFormat(RICH_TEXT), "the clipboard holds the rich text the browser did not take");
+			Assert.isNull(Clipboard.getData(RICH_TEXT));
+		}
+
+		Clipboard.clear();
+	}
+
+	/**
+		Text put on the clipboard with `setData` is what `Clipboard.text` reads, as `getData(TEXT)` does.
+		Only where the browser lets the page write the clipboard, which a headless one does with the
+		permission granted.
+	**/
+	@:timeout(10000)
+	public function testTextSetWithSetDataIsTheClipboardsText(async:Async):Void
+	{
+		Clipboard.clear();
+		Clipboard.setData(TEXT, "set with setData");
+
+		var timer = new haxe.Timer(10);
+		var end = haxe.Timer.stamp() + 3;
+		var ended = false;
+		timer.run = function()
+		{
+			if (ended) return;
+			var written = Clipboard.getData(TEXT) == "set with setData";
+			if (!written && haxe.Timer.stamp() < end) return;
+			ended = true;
+			timer.stop();
+
+			if (!written)
+			{
+				trace("The browser did not let the page write the clipboard, so setData's text was not tested");
+				Assert.pass();
+			}
+			else
+			{
+				Assert.isTrue(Clipboard.hasFormat(TEXT));
+				Assert.equals("set with setData", Clipboard.text);
+			}
+
+			Clipboard.clear();
+			async.done();
+		};
+	}
+
+	/**
+		Clearing where the browser does not let the page write the clipboard, as while the page has no
+		focus, fails quietly: the page is left no rejected promise that nothing handles, which the
+		browser reports as an uncaught error
+	**/
+	@:timeout(5000)
+	public function testClearingWhereTheBrowserRefusesLeavesNoUncaughtError(async:Async):Void
+	{
+		var rejections:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			rejections.push(Std.string(event.reason));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("unhandledrejection", listener);
+
+		Clipboard.clear();
+
+		haxe.Timer.delay(function()
+		{
+			js.Browser.window.removeEventListener("unhandledrejection", listener);
+			Assert.equals(0, rejections.length, "clearing left " + rejections.join("; "));
+			async.done();
+		}, 500);
+	}
+
 	private static function paste(transfer:js.html.DataTransfer):js.html.Event
 	{
 		// The externs leave clipboardData out of the event's options
