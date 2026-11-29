@@ -58,9 +58,9 @@ class HTML5HTTPRequest
 		this.parent = parent;
 	}
 
-	private function load(uri:String, progress:Dynamic, readyStateChange:Dynamic):Void
+	private function load(request:XMLHttpRequest, uri:String, progress:Dynamic, readyStateChange:Dynamic):Void
 	{
-		request = new XMLHttpRequest();
+		this.request = request;
 
 		if (parent.method == POST)
 		{
@@ -175,6 +175,8 @@ class HTML5HTTPRequest
 
 	public function loadData(uri:String):Future<Bytes>
 	{
+		release();
+
 		var promise = new Promise<Bytes>();
 
 		if (activeRequests < requestLimit)
@@ -255,6 +257,8 @@ class HTML5HTTPRequest
 
 	public function loadText(uri:String):Future<String>
 	{
+		release();
+
 		var promise = new Promise<String>();
 
 		if (activeRequests < requestLimit)
@@ -302,7 +306,7 @@ class HTML5HTTPRequest
 		}
 	}
 
-	private function processResponse():Void
+	private function processResponse(request:XMLHttpRequest):Void
 	{
 		if (parent.enableResponseHeaders)
 		{
@@ -323,6 +327,27 @@ class HTML5HTTPRequest
 		}
 
 		parent.responseStatus = request.status;
+	}
+
+	// Loading again drops the load under way, or waiting its turn, which reports nothing more,
+	// as on native targets, and gives back its place
+	private function release():Void
+	{
+		if (request != null)
+		{
+			var request = this.request;
+			this.request = null;
+			request.onreadystatechange = null;
+			request.abort();
+
+			activeRequests--;
+			processQueue();
+		}
+
+		for (item in Lambda.filter(requestQueue, function(item) return item.instance == this))
+		{
+			requestQueue.remove(item);
+		}
 	}
 
 	private static inline function __createBlobURIFromBytes(bytes:Bytes, type:String):String
@@ -399,6 +424,9 @@ class HTML5HTTPRequest
 
 	public function __loadData(uri:String, promise:Promise<Bytes>):Void
 	{
+		// Each load has its own, as the instance may be loaded again
+		var request = new XMLHttpRequest();
+
 		var progress = function(event)
 		{
 			promise.progress(event.loaded, event.total);
@@ -407,6 +435,9 @@ class HTML5HTTPRequest
 		var readyStateChange = function(event)
 		{
 			if (request.readyState != 4) return;
+
+			// Done, so a listener can load again
+			this.request = null;
 
 			var bytes = null;
 			if (request.responseType == NONE)
@@ -423,23 +454,21 @@ class HTML5HTTPRequest
 
 			if (request.status != null && ((request.status >= 200 && request.status < 400) || (validStatus0 && request.status == 0)))
 			{
-				processResponse();
+				processResponse(request);
 				promise.complete(bytes);
 			}
 			else
 			{
-				processResponse();
+				processResponse(request);
 				promise.error(new _HTTPRequestErrorResponse(request.status, bytes));
 			}
-
-			request = null;
 
 			activeRequests--;
 			processQueue();
 		}
 
 		binary = true;
-		load(uri, progress, readyStateChange);
+		load(request, uri, progress, readyStateChange);
 	}
 
 	private static function __loadImage(uri:String, promise:Promise<Image>, options:Int):Void
@@ -525,6 +554,8 @@ class HTML5HTTPRequest
 
 	private function __loadText(uri:String, promise:Promise<String>):Void
 	{
+		var request = new XMLHttpRequest();
+
 		var progress = function(event)
 		{
 			promise.progress(event.loaded, event.total);
@@ -534,25 +565,25 @@ class HTML5HTTPRequest
 		{
 			if (request.readyState != 4) return;
 
+			this.request = null;
+
 			if (request.status != null && ((request.status >= 200 && request.status < 400) || (validStatus0 && request.status == 0)))
 			{
-				processResponse();
+				processResponse(request);
 				promise.complete(request.responseText);
 			}
 			else
 			{
-				processResponse();
+				processResponse(request);
 				promise.error(new _HTTPRequestErrorResponse(request.status, request.responseText));
 			}
-
-			request = null;
 
 			activeRequests--;
 			processQueue();
 		}
 
 		binary = false;
-		load(uri, progress, readyStateChange);
+		load(request, uri, progress, readyStateChange);
 	}
 
 	private static function __revokeBlobURI(uri:String, options:Int):Void
