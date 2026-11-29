@@ -217,6 +217,36 @@ class HaxelibTest extends Test
 		}
 	}
 
+	// `haxelib path` also prints the class paths and versions of the library's dependencies, and
+	// theirs. Lime 8.4 is the first Lime with dependencies (wsproto and others), and its path is the
+	// one most often given, with --haxelib-lime, so a project using lime.net.WebSocket failed with
+	// "Type not found : wsproto" (#2565). Each dependency here is at a path of its own too, so
+	// `haxelib` is not run.
+	public function testAHaxelibAtAPathOfItsOwnGivesItsDependencies():Void
+	{
+		fixture.addHaxelib("toolstest-transitive", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-transitive", "version": "3.0.0"}'
+		]);
+		var dependency = fixture.addHaxelib("toolstest-dependency", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-dependency", "version": "2.0.0", "classPath": "src", "dependencies": {"toolstest-transitive": ""}}'
+		]);
+		fixture.addHaxelib("toolstest-dependent", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-dependent", "version": "1.0.0", "dependencies": {"toolstest-dependency": "2.0.0"}}'
+		]);
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-dependent" />
+		</project>');
+
+		var flags = (project.templateContext.HAXE_FLAGS : String).split("\n");
+		Assert.contains("-D toolstest-dependent=1.0.0", flags);
+		Assert.contains("-cp " + Path.standardize(Path.combine(dependency, "src")), flags, "the dependency's class path is missing: " + flags.join(", "));
+		Assert.contains("-D toolstest-dependency=2.0.0", flags, "the dependency's version is missing: " + flags.join(", "));
+		Assert.isTrue([for (flag in flags) if (StringTools.startsWith(flag, "-cp ") && Path.standardize(flag.substr(4)).indexOf("haxelib/toolstest-transitive") > -1) flag].length == 1,
+			"the dependency's own dependency is not given once: " + flags.join(", "));
+		Assert.contains("-D toolstest-transitive=3.0.0", flags);
+	}
+
 	public function testAHaxelibAtAPathOfItsOwnWithoutExtraParamsGivesItsClassPathAndVersion():Void
 	{
 		var path = fixture.addHaxelib("toolstest-plain", "<project />");
