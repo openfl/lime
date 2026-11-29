@@ -67,7 +67,7 @@ class AudioStreamVorbisFileTest extends Test
 	public function testSourcesOfAVorbisFileFromBytesEachDecodeFromTheirOwnTime():Void
 	{
 		var bytes = @:privateAccess AudioBufferDecodeTest.longVorbis(PAGES);
-		playTwoAndSeekOne(VorbisFile.fromBytes(bytes), bytes);
+		playTwoAndSeekOne(VorbisFile.fromBytes(bytes), bytes, null);
 	}
 
 	public function testSourcesOfAVorbisFileFromAFileEachDecodeFromTheirOwnTime():Void
@@ -75,11 +75,11 @@ class AudioStreamVorbisFileTest extends Test
 		var bytes = @:privateAccess AudioBufferDecodeTest.longVorbis(PAGES);
 		var path = "AudioStreamVorbisFileTest.ogg";
 		File.saveBytes(path, bytes);
-		playTwoAndSeekOne(VorbisFile.fromFile(path), bytes);
+		playTwoAndSeekOne(VorbisFile.fromFile(path), bytes, path);
 		FileSystem.deleteFile(path);
 	}
 
-	private function playTwoAndSeekOne(vorbisFile:VorbisFile, bytes:Bytes):Void
+	private function playTwoAndSeekOne(vorbisFile:VorbisFile, bytes:Bytes, path:String):Void
 	{
 		if (!hasOutput()) return;
 
@@ -103,11 +103,14 @@ class AudioStreamVorbisFileTest extends Test
 		var times = [1013, 6371, 2459, 7817, 3907, 5213, 1801, 4643];
 		var end = Timer.stamp() + 2.5;
 		var i = 0;
+		// The time each seek reads back, which is 0 where it could not seek
+		var readBack = [];
 
 		while (Timer.stamp() < end)
 		{
 			askedTime = times[i % times.length];
 			sought.currentTime = askedTime;
+			readBack.push(askedTime + " ms read back as " + sought.currentTime);
 			i++;
 			Sys.sleep(0.1);
 		}
@@ -160,7 +163,8 @@ class AudioStreamVorbisFileTest extends Test
 
 			if (read < expected.length || buffer.bytes.compare(expected) != 0)
 			{
-				failures.push(name + "'s buffer " + count[buffer.source] + " is not its sound played from " + from[buffer.source] + " ms");
+				failures.push(name + "'s buffer " + count[buffer.source] + " is not its sound played from " + from[buffer.source] + " ms"
+					+ (buffer.emptied ? describe(buffer.bytes, bytes, path, buffer.time) : ""));
 			}
 		}
 
@@ -172,7 +176,36 @@ class AudioStreamVorbisFileTest extends Test
 		// The source playing on must have played through its first buffers and been fed more
 		Assert.isTrue(count[0] > 3, "the source playing on queued " + count[0] + " buffers, so it was never fed after it started");
 		Assert.isTrue(count[1] > 3, "the source sought queued " + count[1] + " buffers");
-		Assert.equals(0, failures.length, failures.length + " buffers were not decoded from their source's time: " + failures.slice(0, 6).join("; "));
+		Assert.equals(0, failures.length, failures.length + " buffers were not decoded from their source's time: " + failures.slice(0, 6).join("; ")
+			+ "; seeks: " + readBack.join(", "));
+	}
+
+	// What the first buffer queued after a seek is, where it isn't the sound from the time sought: the
+	// sound from the start, as where a seek fails, or the sound the file's own VorbisFile seeks to
+	private static function describe(queued:Bytes, bytes:Bytes, path:String, time:Int):String
+	{
+		if (matches(queued, VorbisFile.fromBytes(bytes), -1)) return " (it is the sound from 0 ms)";
+		if (path != null && matches(queued, VorbisFile.fromFile(path), time)) return " (it is the sound a VorbisFile of the file seeks to)";
+		return " (nor is it the sound from 0 ms" + (path != null ? ", or the sound a VorbisFile of the file seeks to" : "") + ")";
+	}
+
+	private static function matches(queued:Bytes, reference:VorbisFile, time:Int):Bool
+	{
+		if (reference == null) return false;
+		if (time >= 0) reference.timeSeek(time / 1000);
+
+		var expected = Bytes.alloc(queued.length);
+		var read = 0;
+
+		while (read < expected.length)
+		{
+			var result = reference.read(expected, read, expected.length - read);
+			if (result <= 0) break;
+			read += result;
+		}
+
+		reference.clear();
+		return read == expected.length && queued.compare(expected) == 0;
 	}
 
 	private static function hasOutput():Bool
