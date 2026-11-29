@@ -136,6 +136,30 @@ class WorkflowTest extends Test
 		}
 	}
 
+	// The unit tests ran on every target but HTML5, whose only job builds the samples, so the HTML5-only
+	// tests and the HTML5 side of the shared ones were only ever run by hand (#2623). A job runs them in a
+	// headless browser, narrowed by the same tests input as the others
+	public function testTheUnitTestsRunOnHTML5InAHeadlessBrowser():Void
+	{
+		var found = [];
+
+		for (name in jobs.keys())
+		{
+			for (step in steps(jobs.get(name)))
+			{
+				if (~/lime test html5\b/.match(step) && step.indexOf("tests/unit") > -1) found.push(name + ": " + step);
+			}
+		}
+
+		Assert.isTrue(found.length > 0, "no step runs lime test html5 in tests/unit");
+
+		for (step in found)
+		{
+			Assert.isTrue(~/headless|chromium|chrome/i.match(step), "the step runs no headless browser: " + stepName(step));
+			Assert.isTrue(step.indexOf("UTEST_ARGS") > -1, "the step isn't narrowed by the tests input: " + stepName(step));
+		}
+	}
+
 	private function assertJobRuns(name:String, text:String, what:String, ?pos:haxe.PosInfos):Void
 	{
 		Assert.isTrue(job(name).indexOf(text) > -1, "the " + name + " job doesn't run " + what, pos);
