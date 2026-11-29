@@ -47,10 +47,9 @@ class HTML5HTTPRequest
 
 	public function cancel():Void
 	{
-		if (request != null)
-		{
-			request.abort();
-		}
+		// Nothing more is reported for the load, as with URLLoader.close(), and one waiting its turn
+		// is not made
+		release();
 	}
 
 	public function init(parent:_IHTTPRequest):Void
@@ -329,8 +328,8 @@ class HTML5HTTPRequest
 		parent.responseStatus = request.status;
 	}
 
-	// Loading again drops the load under way, or waiting its turn, which reports nothing more,
-	// as on native targets, and gives back its place
+	// Cancelling, or loading again, drops the load under way, or waiting its turn, which reports
+	// nothing more, as on native targets, and gives back its place
 	private function release():Void
 	{
 		if (request != null)
