@@ -274,6 +274,7 @@ class ImageBlurNativeTest extends Test
 
 			applyStrength(expected, new Rectangle(0, 0, width, height), strength);
 
+			// StackBlur takes the blur sizes and halves them into radii itself, as gaussianBlur does for the native blur
 			NativeCFFI.lime_image_data_util_gaussian_blur(actual, width, height, Math.round(blurX) >> 1, Math.round(blurY) >> 1, quality, strength, alphaOnly);
 
 			assertSameBytes(expected.buffer.data, actual.buffer.data, label);
@@ -437,11 +438,14 @@ class ImageBlurNativeTest extends Test
 		return new Image(copyBuffer, image.offsetX, image.offsetY, image.width, image.height, null, DATA);
 	}
 
-	// Park and Miller's generator, in Float, which holds its products exactly on every target
+	// Park and Miller's generator. Its products are under 2^53, which a Float holds exactly. The
+	// arithmetic is in Float on every target: Neko keeps an Int given to a Float variable as an
+	// Int, whose products overflow its 31 bits.
 	private function next(n:Int):Int
 	{
-		seed = (seed * 16807) % 2147483647;
-		return Std.int(seed % n);
+		var product = seed * 16807.0;
+		seed = product - Math.ffloor(product / 2147483647.0) * 2147483647.0;
+		return Std.int(seed - Math.ffloor(seed / n) * n);
 	}
 
 	private static function formatName(format:PixelFormat):String
