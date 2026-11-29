@@ -75,7 +75,7 @@ class HTML5WebSocket
 		};
 		socket.onmessage = function(event:MessageEvent)
 		{
-			if (Std.isOfType(event.data, String))
+			if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event.data, String))
 			{
 				parent.onText.dispatch(event.data);
 			}

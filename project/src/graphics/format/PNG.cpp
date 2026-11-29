@@ -198,7 +198,9 @@ namespace lime {
 
 			//png_set_bgr (png_ptr);
 
-			imageBuffer->Resize (width, height, 32);
+			// May step out of the blocking region to make the image's buffer, the Haxe
+			// buffer itself where that can be written from here
+			imageBuffer->ResizeForDecode (width, height, 32);
 
 			const unsigned int stride = imageBuffer->Stride ();
 			unsigned char *bytes = imageBuffer->data->buffer->b;

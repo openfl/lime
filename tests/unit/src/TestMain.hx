@@ -23,6 +23,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && cpp && windows && !macro)
+		// QuitRequestTest starts a copy of the application to ask it to quit
+		if (app.QuitRequestTest.isChild())
+		{
+			app.QuitRequestTest.startChild(this);
+			return;
+		}
+		#end
+
 		var runner = new Runner();
 		runner.addCase(new app.ApplicationTest());
 		runner.addCase(new app.EventTest());
@@ -31,6 +40,7 @@ class TestMain extends Application
 		runner.addCase(new app.FutureTest());
 		runner.addCase(new app.HTML5FrameTest());
 		runner.addCase(new app.PromiseTest());
+		runner.addCase(new app.QuitRequestTest());
 		runner.addCase(new graphics.CairoArgumentTest());
 		runner.addCase(new graphics.CairoCompositeTest());
 		runner.addCase(new graphics.CairoDrawTest());
@@ -42,13 +52,17 @@ class TestMain extends Application
 		runner.addCase(new graphics.CairoTransformTest());
 		runner.addCase(new graphics.CairoWorkerTest());
 		runner.addCase(new graphics.ImageBlurTest());
+		runner.addCase(new graphics.ImageBlurNativeTest());
 		runner.addCase(new graphics.ImageAllocationTest());
 		runner.addCase(new graphics.ImageCodecTest());
 		runner.addCase(new graphics.ImageCopyTest());
 		runner.addCase(new graphics.ImageDataUtilTest());
+		runner.addCase(new graphics.ImageDecodeBufferTest());
 		runner.addCase(new graphics.ImageDecodeOutputTest());
 		runner.addCase(new graphics.ImageEncodeOutputTest());
 		runner.addCase(new graphics.ImageFillTest());
+		runner.addCase(new graphics.ImageFlatPrimTest());
+		runner.addCase(new graphics.ImageOperationCostTest());
 		runner.addCase(new graphics.ImageOperationOutputTest());
 		runner.addCase(new graphics.ImagePixelTest());
 		runner.addCase(new graphics.ImageRegionTest());
@@ -71,6 +85,7 @@ class TestMain extends Application
 		runner.addCase(new media.AudioInputOptionsTest());
 		runner.addCase(new media.AudioSourceTest());
 		runner.addCase(new media.AudioStreamQueueTest());
+		runner.addCase(new media.AudioStreamVorbisFileTest());
 		runner.addCase(new media.CameraInputTest());
 		runner.addCase(new media.OpenALSourceTest());
 		runner.addCase(new media.OpenALStateTest());
@@ -116,6 +131,7 @@ class TestMain extends Application
 		runner.addCase(new ui.FileDialogTest());
 		runner.addCase(new ui.GamepadTest());
 		runner.addCase(new ui.HighDPITest());
+		runner.addCase(new ui.HTML5KeyEventTest());
 		runner.addCase(new ui.InputEventTest());
 		runner.addCase(new ui.KeyCodeTest());
 		runner.addCase(new ui.KeyModifierTest());
@@ -124,6 +140,7 @@ class TestMain extends Application
 		runner.addCase(new ui.MouseLockTest());
 		runner.addCase(new ui.TrayIconTest());
 		runner.addCase(new ui.WebViewTest());
+		runner.addCase(new ui.WindowCompositorTest());
 		runner.addCase(new ui.WindowDisplayTest());
 		runner.addCase(new ui.WindowEventTest());
 		runner.addCase(new ui.WindowFullscreenTest());
@@ -137,6 +154,7 @@ class TestMain extends Application
 		runner.addCase(new utils.AssetManifestTest());
 		runner.addCase(new utils.HashLinkBytesTest());
 		runner.addCase(new utils.AssetsTest());
+		runner.addCase(new utils.AssetsLoadCacheTest());
 		runner.addCase(new utils.Base64Test());
 		runner.addCase(new utils.BytesTest());
 		runner.addCase(new utils.CompressionTest());

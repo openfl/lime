@@ -192,6 +192,27 @@ class WindowTest extends Test
 		Assert.equals("adaptive", project.windows[1].vsyncMode);
 	}
 
+	// <window background-fps="0" /> sets FrameOptions.backgroundFrameRate, where 0 keeps the full rate
+	public function testBackgroundFrameRateIsAWholeNumber():Void
+	{
+		var project = fixture.parse('<project>
+			<window background-fps="0" />
+			<window id="1" background-fps="15" />
+		</project>');
+
+		Assert.equals(0, project.windows[0].backgroundFps);
+		Assert.equals(15, project.windows[1].backgroundFps);
+	}
+
+	public function testWithoutABackgroundFrameRateTheWindowHasNone():Void
+	{
+		var project = fixture.parse('<project>
+			<window fps="30" />
+		</project>');
+
+		Assert.isFalse(Reflect.hasField(project.window, "backgroundFps"));
+	}
+
 	public function testInvalidNumbersAreIgnored():Void
 	{
 		var project = fixture.parse('<project>

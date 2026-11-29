@@ -701,11 +701,21 @@ namespace lime {
 			SDL_SetHint (SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, "1");
 			#endif
 
-			#ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR
+		}
+
+		// SDL asks an X11 compositor to bypass each window, which KWin takes as a
+		// request to stop compositing the whole desktop while the window is open. A
+		// transparent window needs the compositor, and lime-keep-compositor keeps it
+		// for every window.
+		#ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR
+		bool keepCompositor = (flags & (WINDOW_FLAG_TRANSPARENT | WINDOW_FLAG_KEEP_COMPOSITOR)) != 0;
+
+		if (keepCompositor) {
+
 			SDL_SetHint (SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
-			#endif
 
 		}
+		#endif
 
 		if (flags & WINDOW_FLAG_HARDWARE) {
 
@@ -836,14 +846,6 @@ namespace lime {
 		}
 		#endif
 
-		#ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR
-		if (flags & WINDOW_FLAG_TRANSPARENT) {
-
-			SDL_ResetHint (SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR);
-
-		}
-		#endif
-
 		#if defined (IPHONE) || defined (APPLETV)
 		if (!useVulkan && sdlWindow && !SDL_GL_CreateContext (sdlWindow)) {
 
@@ -887,6 +889,15 @@ namespace lime {
 				sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
 
 			}
+
+		}
+		#endif
+
+		// Each try above keeps the compositor, and later windows ask for themselves
+		#ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR
+		if (keepCompositor) {
+
+			SDL_ResetHint (SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR);
 
 		}
 		#endif

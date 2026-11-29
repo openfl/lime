@@ -236,6 +236,32 @@ class AudioStreamQueueTest extends Test
 		source.dispose();
 	}
 
+	public function testAStreamPlaysOnAfterItsBufferIsDisposed():Void
+	{
+		// A source keeps the bytes its stream reads, so the stream plays on after its buffer is disposed of. Its
+		// three buffers last about 3.3 seconds, so it must have been fed again to play past them.
+		var source = playingStream();
+		if (source == null) return;
+
+		source.buffer.dispose();
+		var before = source.currentTime;
+		var during = record(function() Sys.sleep(4));
+		var now = source.currentTime;
+
+		Assert.isTrue(during.length > 0, "nothing was queued after the buffer was disposed");
+		if (during.length > 0) assertNear(3.265, during[0].time, "the stream went on from " + during.join(", "));
+		Assert.equals(AL.PLAYING, stateOf(source), "the stream stopped after its buffer was disposed");
+		Assert.isTrue(now >= before + 2000 && now < 9000, "the stream went from " + before + " ms to " + now + " ms in 4 seconds");
+
+		// And can still be sought
+		var sought = record(function() source.currentTime = 6000);
+		assertNear(6.0, firstRefillTime(sought), "the stream was sought to " + sought.join(", "));
+		Assert.isTrue(sought.length > 0 && sought[0].length > 0, "the stream queued nothing after it was sought");
+		assertPlaysFrom(source, 6000);
+
+		source.dispose();
+	}
+
 	// Helpers
 
 	/** A 10 second stream, playing, with a buffer or more played **/
