@@ -1336,8 +1336,11 @@ class FrameLoopTest extends Test
 	// Vertical sync
 
 	/**
-		With vertical sync on, each swap waits for the display, so frames come at its refresh rate,
-		however many more the frame rate allows.
+		With vertical sync on, each swap waits for the display, so frames come as often as the swaps
+		let them, however many more the frame rate allows. That is the display's refresh rate where
+		a swap takes one refresh, and less where it takes more, as on CI's macOS runners, whose swaps
+		reach about half the rate their displays report. So the frames are held to the rate an
+		uncapped loop gets from the swaps, not to the refresh rate.
 	**/
 	@:timeout(30000)
 	public function testVerticalSyncHoldsFramesToTheDisplay(async:Async):Void
@@ -1358,8 +1361,9 @@ class FrameLoopTest extends Test
 			frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 			{
 				var rate = rateOf(times);
-				Assert.isTrue(rate >= refresh * 0.7 && rate <= refresh * 1.3,
-					"with vertical sync on at " + refresh + " Hz, and a frame rate of " + (refresh * 4) + ", there were " + round(rate) + " updates a second");
+				Assert.isTrue(rate >= uncapped * 0.7 && rate <= uncapped * 1.3,
+					"with vertical sync on at " + refresh + " Hz, where swaps allow " + round(uncapped) + " frames a second, and a frame rate of "
+					+ (refresh * 4) + ", there were " + round(rate) + " updates a second");
 				async.done();
 			});
 		});
