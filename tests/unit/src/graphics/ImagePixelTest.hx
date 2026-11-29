@@ -733,6 +733,67 @@ class ImagePixelTest extends Test
 		}
 	}
 
+	public function testGetPixelsReadsAPartOfABufferInEitherOrder():Void
+	{
+		// The 2x2 part at 1, 1 of a 4x3 buffer, whose pixels each name their place
+		for (format in FORMATS)
+		{
+			for (premultiplied in [false, true])
+			{
+				var whole = create(4, 3, 0, format, premultiplied);
+
+				for (y in 0...3)
+				{
+					for (x in 0...4)
+					{
+						poke(whole, x, y, number(x, y));
+					}
+				}
+
+				var part = new Image(whole.buffer, 1, 1, 2, 2, null, DATA);
+				var colors = [number(1, 1), number(2, 1), number(1, 2), number(2, 2)];
+				var label = formatName(format) + (premultiplied ? " premultiplied" : "");
+
+				assertBytes(argbBytes(colors), bytesOf(part.getPixels(new Rectangle(0, 0, 2, 2), ARGB32, BIG_ENDIAN)), label + ", big endian");
+				assertBytes(reversedPixels(argbBytes(colors)), bytesOf(part.getPixels(new Rectangle(0, 0, 2, 2), ARGB32, LITTLE_ENDIAN)),
+					label + ", little endian");
+			}
+		}
+	}
+
+	public function testSetPixelsWritesAPartOfABufferFromAnOffsetInEitherOrder():Void
+	{
+		var colors = [0xFF102030, 0x80405060, 0xFF708090, 0x40A0B0C0];
+
+		for (format in FORMATS)
+		{
+			for (littleEndian in [false, true])
+			{
+				// From 4 bytes into the Bytes, into the 2x2 part at 1, 1 of a 4x3 buffer
+				var bytes = Bytes.alloc(4 + 16);
+				bytes.fill(0, 4, 0xEE);
+				var pixelBytes = argbBytes(colors);
+				if (littleEndian) pixelBytes = reversedPixels(pixelBytes);
+
+				for (i in 0...16)
+				{
+					bytes.set(4 + i, pixelBytes[i]);
+				}
+
+				var whole = create(4, 3, 0xFF000000, format);
+				var part = new Image(whole.buffer, 1, 1, 2, 2, null, DATA);
+				part.setPixels(new Rectangle(0, 0, 2, 2), new BytePointer(bytes, 4), ARGB32, littleEndian ? LITTLE_ENDIAN : BIG_ENDIAN);
+
+				var expected = [for (i in 0...12) 0xFF000000];
+				expected[5] = colors[0];
+				expected[6] = colors[1];
+				expected[9] = colors[2];
+				expected[10] = colors[3];
+				assertPixels(expected, whole, 0, formatName(format) + (littleEndian ? ", little endian" : ", big endian"));
+			}
+		}
+	}
+
 	private static function offsetMatrix():ColorMatrix
 	{
 		var matrix = new ColorMatrix();

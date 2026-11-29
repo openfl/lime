@@ -361,6 +361,80 @@ class ImageFillTest extends Test
 		assertPixels([0x66804020], image, 1);
 	}
 
+	public function testFillRectOnPartOfAnOpaqueImageStoresItOpaque():Void
+	{
+		for (format in FORMATS)
+		{
+			for (premultiplied in [false, true])
+			{
+				var image = create(3, 2, BLACK, format, premultiplied, false);
+
+				image.fillRect(new Rectangle(1, 0, 2, 1), 0x40336699, ARGB32);
+
+				assertPixels([BLACK, 0xFF336699, 0xFF336699, BLACK, BLACK, BLACK], image, 0, formatName(format) + (premultiplied ? " premultiplied" : ""));
+			}
+		}
+	}
+
+	public function testFillRectOfAWholePartOfABufferInEachFormatFillsOnlyThatPart():Void
+	{
+		// A grey over all of an image, which is set byte by byte over a whole buffer,
+		// and so mustn't be here, where the image is the 2x2 part at 1, 1 of a 4x3 buffer
+		for (format in FORMATS)
+		{
+			for (color in [0xFF808080, 0x00000000, 0xFF336699])
+			{
+				var whole = create(4, 3, RED, format);
+				var part = new Image(whole.buffer, 1, 1, 2, 2, null, DATA);
+
+				part.fillRect(new Rectangle(0, 0, 2, 2), color, ARGB32);
+
+				var expected = [for (i in 0...12) RED];
+				for (i in [5, 6, 9, 10]) expected[i] = color;
+				assertPixels(expected, whole, 0, formatName(format) + ", " + hex(color));
+			}
+		}
+	}
+
+	public function testFloodFillInAPartOfABufferInEachFormatStopsAtItsEdges():Void
+	{
+		// The whole buffer is one color, so only the edges of the 3x2 part at 1, 1 stop the fill
+		for (format in FORMATS)
+		{
+			for (premultiplied in [false, true])
+			{
+				var whole = create(5, 4, 0x80FF0000, format, premultiplied);
+				var part = new Image(whole.buffer, 1, 1, 3, 2, null, DATA);
+
+				part.floodFill(1, 0, 0xFF00FF00, ARGB32);
+
+				var expected = [for (i in 0...20) 0x80FF0000];
+				for (i in [6, 7, 8, 11, 12, 13]) expected[i] = 0xFF00FF00;
+				assertPixels(expected, whole, 0, formatName(format) + (premultiplied ? " premultiplied" : ""));
+			}
+		}
+	}
+
+	public function testColorTransformChangesOnlyItsPartOfTheBuffer():Void
+	{
+		// The 2x2 part at 1, 1 of a 4x3 buffer, with a rect past its edges that is cut to it
+		for (format in FORMATS)
+		{
+			var whole = create(4, 3, 0xFF204060, format);
+			var part = new Image(whole.buffer, 1, 1, 2, 2, null, DATA);
+			var matrix = new ColorMatrix();
+			matrix.redMultiplier = 2;
+			matrix.blueMultiplier = 0.5;
+			matrix.greenOffset = 16;
+
+			part.colorTransform(new Rectangle(0, 0, 3, 3), matrix);
+
+			var expected = [for (i in 0...12) 0xFF204060];
+			for (i in [5, 6, 9, 10]) expected[i] = 0xFF405030;
+			assertPixels(expected, whole, 0, formatName(format));
+		}
+	}
+
 	private static function inside(rect:Rectangle, x:Int, y:Int):Bool
 	{
 		return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;

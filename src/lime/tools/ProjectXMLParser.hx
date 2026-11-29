@@ -2286,6 +2286,18 @@ class ProjectXMLParser extends HXProject
 				case "allow-high-dpi":
 					Reflect.setField(windows[id], "allowHighDPI", value == "true");
 
+				// FrameOptions.backgroundFrameRate, where 0 keeps the full rate
+				case "background-fps":
+					var parsedValue = Std.parseInt(value);
+					if (parsedValue == null)
+					{
+						Log.warn("Ignoring unknown " + name + "=\"" + value + "\"");
+					}
+					else
+					{
+						Reflect.setField(windows[id], "backgroundFps", parsedValue);
+					}
+
 				case "color-depth":
 					var parsedValue = Std.parseInt(value);
 					if (parsedValue == null)

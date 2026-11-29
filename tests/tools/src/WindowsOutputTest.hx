@@ -78,6 +78,32 @@ class WindowsOutputTest extends Test
 		if (windows.length == 1) Assert.equals("0", windows[0].get("display"));
 	}
 
+	// <window background-fps="0" /> reaches the application as FrameOptions.backgroundFrameRate
+	public function testTheBackgroundFrameRateTheProjectGivesReachesTheApplication():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+			<window background-fps="0" />
+		</project>');
+
+		var windows = PlatformFixture.windowAttributes(output.read("haxe/ApplicationMain.hx"));
+
+		Assert.equals(1, windows.length);
+		if (windows.length == 1) Assert.equals("{backgroundFrameRate: 0}", windows[0].get("frameOptions"));
+	}
+
+	public function testWithoutABackgroundFrameRateTheApplicationKeepsItsOwn():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+		</project>');
+
+		var windows = PlatformFixture.windowAttributes(output.read("haxe/ApplicationMain.hx"));
+
+		Assert.equals(1, windows.length);
+		if (windows.length == 1) Assert.isFalse(windows[0].exists("frameOptions"));
+	}
+
 	/**
 		The string a resource file's VALUE line gives a name, read as the resource compiler
 		reads it, or null where what follows the name isn't one string.

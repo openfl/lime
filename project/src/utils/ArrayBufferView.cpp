@@ -85,6 +85,37 @@ namespace lime {
 	}
 
 
+	value ArrayBufferView::Allocate (value arrayBufferView, int size) {
+
+		if (!init) {
+
+			id_buffer = val_id ("buffer");
+			id_byteLength = val_id ("byteLength");
+			id_length = val_id ("length");
+			init = true;
+
+		}
+
+		if (!buffer || val_is_null (arrayBufferView)) {
+
+			return 0;
+
+		}
+
+		value memory = buffer->Allocate (val_field (arrayBufferView, id_buffer), size);
+
+		if (memory) {
+
+			byteLength = buffer->length;
+			length = byteLength;
+
+		}
+
+		return memory;
+
+	}
+
+
 	value ArrayBufferView::Value () {
 
 		return Value (alloc_empty_object ());
