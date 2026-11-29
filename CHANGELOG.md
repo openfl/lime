@@ -112,6 +112,7 @@ Changelog
 - Added an `alphaOnly` argument to `ImageDataUtil.gaussianBlur()`, which blurs the alpha alone and leaves the other channels at 0, for glows and drop shadows.
 - Added `Window.setCustomCursor()`, to show an image as the mouse cursor. Building Lime on Linux now needs Xcursor's headers, such as `libxcursor-dev`.
 - Added `System.isHidden()`, whether a file or folder is hidden: on Windows by its hidden attribute, elsewhere by a name that starts with a dot, and on macOS and iOS also by the hidden flag.
+- Added a warning to Windows builds made on Linux or macOS that use Neko, whose executable Windows can't start, naming `-cpp` (MinGW-w64) and `-hl` to build with instead.
 - Changed native streamed audio to refill from a thread of its own, so a stall on the main thread no longer drains a stream's buffers and drops its sound. Define `lime_audio_no_stream_thread` to refill from the main thread as before.
 - Changed native audio loading to decode through SDL_sound first, then Lime's own WAV and Ogg Vorbis decoders.
 - Changed asset copying and embedding to behave consistently across targets.
