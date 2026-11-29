@@ -253,6 +253,50 @@ class Fixture
 	}
 
 	/**
+		Whether a line of CHANGELOG.md's newest release, the one Lime is working towards, holds each of
+		`words`. Some issues let a change be either undone or said in the changelog, and their tests
+		take either.
+	**/
+	public static function changelogSays(words:Array<String>):Bool
+	{
+		for (line in changelogLines())
+		{
+			var all = true;
+			for (word in words)
+			{
+				if (line.indexOf(word) == -1) all = false;
+			}
+			if (all) return true;
+		}
+
+		return false;
+	}
+
+	/**
+		The lines of CHANGELOG.md's newest release, under its heading.
+	**/
+	public static function changelogLines():Array<String>
+	{
+		var lines = StringTools.replace(File.getContent(Path.combine(LimeRepo.path(), "CHANGELOG.md")), "\r\n", "\n").split("\n");
+		var newest = [];
+		var releases = 0;
+
+		for (i in 0...lines.length)
+		{
+			// A release is a line underlined with dashes
+			if (i + 1 < lines.length && ~/^-{3,}$/.match(lines[i + 1]))
+			{
+				if (++releases > 1) break;
+				continue;
+			}
+
+			if (releases == 1 && !~/^-{3,}$/.match(lines[i])) newest.push(lines[i]);
+		}
+
+		return newest;
+	}
+
+	/**
 		Writes a square PNG of one colour under the fixture's folder, as an icon to draw from. The colour is
 		ARGB, half transparent unless given.
 	**/
