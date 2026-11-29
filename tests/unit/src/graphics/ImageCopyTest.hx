@@ -579,6 +579,221 @@ class ImageCopyTest extends Test
 		assertPixels([0x80FF8040], dest, 1);
 	}
 
+	public function testCopyPixelsReadsAnAlphaImageThatIsPartOfABufferFromItsOwnPart():Void
+	{
+		// Each pixel of a 6x4 buffer has an alpha of its own, and the alpha image is its 3x2 part at 2, 1
+		var alphaBuffer = create(6, 4);
+
+		for (y in 0...4)
+		{
+			for (x in 0...6)
+			{
+				poke(alphaBuffer, x, y, argb(alphaAt(x, y), 0x12, 0x34, 0x56));
+			}
+		}
+
+		var alphaImage = new Image(alphaBuffer.buffer, 2, 1, 3, 2, null, DATA);
+		var source = create(3, 2, 0xFF336699);
+		var expected = [for (y in 0...2) for (x in 0...3) argb(alphaAt(x + 2, y + 1), 0x33, 0x66, 0x99)];
+
+		forEachCopyPath(function(path)
+		{
+			var fromCorner = create(3, 2);
+			fromCorner.copyPixels(source, new Rectangle(0, 0, 3, 2), new Vector2(0, 0), alphaImage, new Vector2(0, 0));
+			assertPixels(expected, fromCorner, 0, path);
+
+			// Without an alphaPoint, from the alpha image's corner too
+			var withoutPoint = create(3, 2);
+			withoutPoint.copyPixels(source, new Rectangle(0, 0, 3, 2), new Vector2(0, 0), alphaImage, null);
+			assertPixels(expected, withoutPoint, 0, path + ", without an alphaPoint");
+
+			// From 1, 1, which leaves the alpha image 2x1 pixels to give: the buffer's pixels past its
+			// right and bottom edges aren't its own, and copy nothing
+			var fromInside = create(3, 2);
+			fromInside.copyPixels(source, new Rectangle(0, 0, 3, 2), new Vector2(0, 0), alphaImage, new Vector2(1, 1));
+			assertPixels([argb(alphaAt(3, 2), 0x33, 0x66, 0x99), argb(alphaAt(4, 2), 0x33, 0x66, 0x99), 0, 0, 0, 0], fromInside, 0,
+				path + ", from 1, 1");
+		});
+	}
+
+	public function testCopyPixelsThroughAnAlphaImageInAnotherFormatReadsOnlyItsAlpha():Void
+	{
+		// Alpha is the same premultiplied or not, and the alpha image's colors are never read
+		for (alphaFormat in FORMATS)
+		{
+			for (premultiplied in [false, true])
+			{
+				var alphaImage = fromRows([[0x40FFFFFF, 0x80102030, 0xC0FF0000, 0x00FFFFFF]], alphaFormat, premultiplied);
+				var source = fromRows([[RED, GREEN, BLUE, 0xFF808080]], nextFormat(alphaFormat));
+				var label = "alpha image " + formatName(alphaFormat) + (premultiplied ? " premultiplied" : "");
+
+				forEachCopyPath(function(path)
+				{
+					var dest = create(4, 1, 0, nextFormat(nextFormat(alphaFormat)));
+					dest.copyPixels(source, new Rectangle(0, 0, 4, 1), new Vector2(0, 0), alphaImage, new Vector2(0, 0));
+					assertPixels([0x40FF0000, 0x8000FF00, 0xC00000FF, 0x00808080], dest, 0, label + ", " + path);
+				});
+			}
+		}
+	}
+
+	public function testCopyPixelsFromAnOpaqueSourceReplacesThePixels():Void
+	{
+		// Merged or not, into an image in another format
+		for (format in FORMATS)
+		{
+			var source = create(2, 1, BLACK, format, false, false);
+			poke(source, 0, 0, 0xFF336699);
+			poke(source, 1, 0, BLUE);
+
+			forEachCopyPath(function(path)
+			{
+				for (mergeAlpha in [false, true])
+				{
+					var dest = create(3, 1, 0x80FF0000, nextFormat(format));
+					dest.copyPixels(source, new Rectangle(0, 0, 2, 1), new Vector2(1, 0), null, null, mergeAlpha);
+					assertPixels([0x80FF0000, 0xFF336699, BLUE], dest, 0, formatName(format) + (mergeAlpha ? ", merged, " : ", ") + path);
+				}
+			});
+		}
+	}
+
+	public function testCopyChannelBetweenFormatsCopiesTheChannelItNames():Void
+	{
+		for (sourceFormat in FORMATS)
+		{
+			for (destFormat in FORMATS)
+			{
+				var source = fromRows([[0xFF102030, 0x80405060]], sourceFormat);
+				var label = formatName(sourceFormat) + " into " + formatName(destFormat);
+
+				forEachCopyPath(function(path)
+				{
+					var dest = fromRows([[0xFFA0B0C0, 0xFFD0E0F0]], destFormat);
+					dest.copyChannel(source, new Rectangle(0, 0, 2, 1), new Vector2(0, 0), ImageChannel.RED, ImageChannel.BLUE);
+					assertPixels([0xFFA0B010, 0xFFD0E040], dest, 0, label + ", red into blue, " + path);
+
+					var alpha = fromRows([[0xFFA0B0C0, 0xFFD0E0F0]], destFormat);
+					alpha.copyChannel(source, new Rectangle(0, 0, 2, 1), new Vector2(0, 0), ImageChannel.ALPHA, ImageChannel.GREEN);
+					assertPixels([0xFFA0FFC0, 0xFFD080F0], alpha, 0, label + ", alpha into green, " + path);
+				});
+			}
+		}
+	}
+
+	public function testMergeBetweenFormatsBlendsEachChannel():Void
+	{
+		var sourceColors = [0xFF204060, 0x80FF0000];
+		var destColors = [0xFF6040A0, 0xFF0000FF];
+
+		for (sourceFormat in FORMATS)
+		{
+			for (destFormat in FORMATS)
+			{
+				var source = fromRows([sourceColors], sourceFormat);
+				var label = formatName(sourceFormat) + " into " + formatName(destFormat);
+
+				forEachCopyPath(function(path)
+				{
+					var dest = fromRows([destColors], destFormat);
+					dest.merge(source, new Rectangle(0, 0, 2, 1), new Vector2(0, 0), 0x40, 0x80, 0xC0, 0x100);
+					assertPixels([for (i in 0...2) merged(sourceColors[i], destColors[i], 0x40, 0x80, 0xC0, 0x100)], dest, 0, label + ", " + path);
+				});
+			}
+		}
+	}
+
+	public function testCopyChannelAndMergeReadAndWriteOnlyTheirParts():Void
+	{
+		// The source is the 2x1 part at 1, 1 of a 4x3 buffer, and the destination the 3x1 part at
+		// 1, 2 of another, so a source rect wider than the source is cut to it
+		var sourceBuffer = create(4, 3, 0xFFFFFFFF);
+		var source = new Image(sourceBuffer.buffer, 1, 1, 2, 1, null, DATA);
+		poke(source, 0, 0, 0xFF102030);
+		poke(source, 1, 0, 0xFF405060);
+
+		forEachCopyPath(function(path)
+		{
+			var channelBuffer = create(4, 3, BLACK);
+			var channelDest = new Image(channelBuffer.buffer, 1, 2, 3, 1, null, DATA);
+			channelDest.copyChannel(source, new Rectangle(0, 0, 3, 1), new Vector2(0, 0), ImageChannel.GREEN, ImageChannel.RED);
+
+			var expected = [for (i in 0...12) BLACK];
+			expected[9] = 0xFF200000;
+			expected[10] = 0xFF500000;
+			assertPixels(expected, channelBuffer, 0, "copyChannel, " + path);
+
+			var mergeBuffer = create(4, 3, BLACK);
+			var mergeDest = new Image(mergeBuffer.buffer, 1, 2, 3, 1, null, DATA);
+			mergeDest.merge(source, new Rectangle(0, 0, 3, 1), new Vector2(0, 0), 0x80, 0x80, 0x80, 0x80);
+
+			expected = [for (i in 0...12) BLACK];
+			expected[9] = merged(0xFF102030, BLACK, 0x80, 0x80, 0x80, 0x80);
+			expected[10] = merged(0xFF405060, BLACK, 0x80, 0x80, 0x80, 0x80);
+			assertPixels(expected, mergeBuffer, 0, "merge, " + path);
+		});
+	}
+
+	public function testThresholdReadsAndWritesOnlyThePartsItIsGiven():Void
+	{
+		// The source is the 3x2 part at 1, 1 of a 5x4 buffer whose other pixels would pass the test
+		// too, and the destination the 3x2 part at 2, 1 of a 6x4 one
+		var sourceBuffer = create(5, 4, GREEN);
+		var source = new Image(sourceBuffer.buffer, 1, 1, 3, 2, null, DATA);
+		poke(source, 0, 0, RED);
+		poke(source, 2, 1, RED);
+
+		forEachCopyPath(function(path)
+		{
+			for (copySource in [false, true])
+			{
+				var destBuffer = create(6, 4, BLUE);
+				var dest = new Image(destBuffer.buffer, 2, 1, 3, 2, null, DATA);
+
+				var count = dest.threshold(source, new Rectangle(0, 0, 3, 2), new Vector2(0, 0), "==", GREEN, BLACK, 0xFFFFFFFF, copySource, ARGB32);
+
+				var expected = [for (i in 0...24) BLUE];
+
+				for (y in 0...2)
+				{
+					for (x in 0...3)
+					{
+						var passes = !((x == 0 && y == 0) || (x == 2 && y == 1));
+						if (passes || copySource) expected[(y + 1) * 6 + x + 2] = passes ? BLACK : RED;
+					}
+				}
+
+				var label = (copySource ? "copySource, " : "") + path;
+				assertPixels(expected, destBuffer, 0, label);
+				Assert.equals(4, count, label);
+			}
+		});
+	}
+
+	private static inline function alphaAt(x:Int, y:Int):Int
+	{
+		return 0x10 + y * 0x30 + x * 0x08;
+	}
+
+	/**
+		What Flash's `merge` makes of two unmultiplied ARGB colors: each channel is
+		`(source * multiplier + dest * (256 - multiplier)) / 256`, rounded down.
+	**/
+	private static function merged(source:Int, dest:Int, redMultiplier:Int, greenMultiplier:Int, blueMultiplier:Int, alphaMultiplier:Int):Int
+	{
+		inline function channel(shift:Int, multiplier:Int):Int
+		{
+			return Std.int((((source >>> shift) & 0xFF) * multiplier + ((dest >>> shift) & 0xFF) * (256 - multiplier)) / 256);
+		}
+
+		return argb(channel(24, alphaMultiplier), channel(16, redMultiplier), channel(8, greenMultiplier), channel(0, blueMultiplier));
+	}
+
+	private static function nextFormat(format:PixelFormat):PixelFormat
+	{
+		return FORMATS[(FORMATS.indexOf(format) + 1) % FORMATS.length];
+	}
+
 	/**
 		What Flash leaves in `dest` after copying `sourceRect` to `destPoint`:
 		each pixel of the rect that is inside the source lands at `destPoint`
