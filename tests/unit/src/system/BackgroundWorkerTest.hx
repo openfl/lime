@@ -99,6 +99,55 @@ class BackgroundWorkerTest extends Test
 	}
 
 	@:timeout(30000)
+	public function testARunCanceledAndRunAgainHearsOnlyTheNewRun(async:Async):Void
+	{
+		// The canceled job's thread keeps going, and run() gave the worker a new queue and cleared
+		// canceled, so the old job's completion was heard as the new run's, which then went unheard,
+		// and a job that polls canceled saw false again (#2553)
+		var worker = new BackgroundWorker();
+		var heard = [];
+		var releaseOld = new sys.thread.Lock();
+		var releaseNew = new sys.thread.Lock();
+		var oldSawCanceled = new sys.thread.Deque<Bool>();
+
+		worker.doWork.add(function(message:Dynamic)
+		{
+			if (message == "old")
+			{
+				releaseOld.wait(10);
+				oldSawCanceled.add(worker.canceled);
+				worker.sendProgress("old");
+				worker.sendComplete("old");
+			}
+			else
+			{
+				releaseNew.wait(10);
+				worker.sendComplete("new");
+			}
+		});
+		worker.onProgress.add(function(message:Dynamic) heard.push(Std.string(message)));
+		worker.onComplete.add(function(message:Dynamic) heard.push("complete " + message));
+
+		worker.run("old");
+		worker.cancel();
+		worker.run("new");
+		releaseOld.release();
+
+		waitFrames(30, function()
+		{
+			Assert.equals("", heard.join(","), "the canceled run's messages were heard while the new run worked");
+			Assert.equals(true, oldSawCanceled.pop(false), "the canceled job did not see that it was canceled once run() was called again");
+			releaseNew.release();
+
+			waitFrames(30, function()
+			{
+				Assert.equals("complete new", heard.join(","));
+				async.done();
+			});
+		});
+	}
+
+	@:timeout(30000)
 	public function testMessagesSentTogetherArriveWithinAFewFrames(async:Async):Void
 	{
 		// 600 progress messages, which at one a frame take ten seconds at 60 frames a second
