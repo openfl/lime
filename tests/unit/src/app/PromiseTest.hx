@@ -354,6 +354,46 @@ class PromiseTest extends Test
 		Sys.sleep(state.seconds);
 		output.sendComplete(1);
 	}
+
+	#if target.threaded
+	// complete() cancels the job of its promise's completeAsync(), and a canceled job still on the threads'
+	// shared queue was taken by the next free thread and run anyway (#2549)
+	public function testSettlingAPromiseBeforeItsAsyncJobStartsSkipsTheJob():Void
+	{
+		// One thread, held by a future queued first, so the promise's job waits behind it
+		var threads = @:privateAccess FutureWork.maxThreads;
+		@:privateAccess FutureWork.maxThreads = 1;
+
+		var release = new sys.thread.Deque<Bool>();
+		var started = new sys.thread.Deque<Bool>();
+		var holding = new Future(function()
+		{
+			release.pop(true);
+			return true;
+		}, true);
+
+		var promise = new Promise<String>();
+		promise.completeAsync(recordStart, {started: started}, MULTI_THREADED);
+		promise.complete("settled");
+		release.add(true);
+
+		// A future queued after the job completes once the thread has dealt with the job
+		holding.result(3000);
+		var after = new Future(function() return true, true);
+		var finished = after.result(3000);
+		@:privateAccess FutureWork.maxThreads = threads;
+
+		Assert.isTrue(finished, "the future queued after the job never completed");
+		Assert.isNull(started.pop(false), "the job of a promise settled before the job started was run");
+		Assert.equals("settled", promise.future.value);
+	}
+
+	private static function recordStart(state:Dynamic, output:WorkOutput):Void
+	{
+		(state.started : sys.thread.Deque<Bool>).add(true);
+		output.sendComplete("from the job");
+	}
+	#end
 	#end
 
 	// Only whether a flag was set; that the flags start out false is tested on its own
