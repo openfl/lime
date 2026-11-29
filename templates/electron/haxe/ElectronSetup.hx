@@ -63,6 +63,9 @@ class ElectronSetup
 						webgl: window.hardware
 					};
 				ElectronSetup.window = new ElectronBrowserWindow(config);
+				::if (DEFINE_ELECTRON_EXTERNAL_LINKS)::
+				openLinksExternally(ElectronSetup.window.webContents);
+				::end::
 
 				ElectronSetup.window.on('closed', function()
 				{
@@ -79,6 +82,40 @@ class ElectronSetup
 			});
 		}
 	}
+	::if (DEFINE_ELECTRON_EXTERNAL_LINKS)::
+
+	// The web and mailto: links the application opens in a new window, as System.openURL() and
+	// target="_blank" do, open in the system's browser or mail application instead
+	static function openLinksExternally(webContents:Dynamic):Void
+	{
+		if (webContents.setWindowOpenHandler != null)
+		{
+			webContents.setWindowOpenHandler(function(details:Dynamic)
+			{
+				if (!isExternalLink(details.url)) return {action: 'allow'};
+
+				ElectronShell.openExternal(details.url);
+				return {action: 'deny'};
+			});
+		}
+		else
+		{
+			// Electron 11 and earlier have no window open handler
+			webContents.on('new-window', function(event:Dynamic, url:String)
+			{
+				if (!isExternalLink(url)) return;
+
+				event.preventDefault();
+				ElectronShell.openExternal(url);
+			});
+		}
+	}
+
+	static function isExternalLink(url:String):Bool
+	{
+		return url != null && ~/^(https?|mailto):/i.match(url);
+	}
+	::end::
 }
 
 typedef OpenFLWindow =
@@ -122,4 +159,9 @@ typedef OpenFLWindow =
 	public function new(?options:Dynamic);
 	public function loadURL(url:String, ?options:Dynamic):Dynamic;
 	public function on(type:Dynamic, callback:Dynamic):Dynamic;
+}
+
+@:jsRequire("electron", "shell") extern class ElectronShell
+{
+	public static function openExternal(url:String, ?options:Dynamic):Dynamic;
 }
