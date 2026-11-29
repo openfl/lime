@@ -991,6 +991,78 @@ class FrameLoopTest extends Test
 		});
 	}
 
+	/** A window the application resizes in every update keeps the frame rate, as any change it makes does **/
+	@:timeout(15000)
+	public function testAWindowResizedInEveryUpdateKeepsTheFrameRate(async:Async):Void
+	{
+		var application = Application.current;
+		var window = application.createWindow({
+			width: 200,
+			height: 150,
+			title: "FrameLoopTest resized"
+		});
+
+		if (window == null)
+		{
+			trace("No window can be created here, so a window resized in every update was not tested");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		cleanups.push(function() window.close());
+		pace(FrameProfile.BALANCED, 30);
+
+		var settle = 5;
+		var times:Array<Float> = [];
+		var resizes = 0;
+		var onResize = function(width:Int, height:Int) resizes++;
+		var listener:Int->Void = null;
+
+		listener = function(_:Int)
+		{
+			if (settle-- > 0) return;
+
+			times.push(Timer.stamp());
+
+			if (times.length <= 60)
+			{
+				window.resize(window.width + 1, window.height + 1);
+				return;
+			}
+
+			application.onUpdate.remove(listener);
+			window.onResize.remove(onResize);
+			restorePace();
+
+			Timer.delay(function()
+			{
+				var period = 1000 / 30;
+				var mean = elapsed(times) / (times.length - 1);
+
+				if (resizes == 0)
+				{
+					trace("A resized window gives no resize event here, so a window resized in every update was not tested");
+					Assert.pass();
+				}
+				else
+				{
+					Assert.isTrue(mean >= period * 0.8, "a window resized in every update at 30 frames a second had updates " + round(mean) + " ms apart, with " + resizes + " resize events");
+				}
+
+				async.done();
+			}, 1);
+		};
+
+		window.onResize.add(onResize);
+		application.onUpdate.add(listener);
+		cleanups.push(function()
+		{
+			application.onUpdate.remove(listener);
+			window.onResize.remove(onResize);
+		});
+	}
+
 	// What is delivered between frames
 
 	/**
