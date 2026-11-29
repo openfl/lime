@@ -84,6 +84,10 @@ namespace lime
 	// nothing, and the loop isn't woken for it.
 	static SDL_atomic_t s_idleRate;
 
+	// Whether timers run between frames: with an idle frame rate, or while frames are timed at
+	// the background frame rate. Elsewhere they run with the next update, which is soon.
+	static SDL_atomic_t s_timedBetweenFrames;
+
 	// The earliest time RequestTimer has asked to be woken at since timers last ran, on the
 	// loop's clock, or below zero for none
 	static SDL_SpinLock s_timedLock = 0;
@@ -338,6 +342,7 @@ namespace lime
 		timersRanAt = 0.0;
 		SDL_AtomicSet(&s_frameRequested, 0);
 		SDL_AtomicSet(&s_idleRate, 0);
+		SDL_AtomicSet(&s_timedBetweenFrames, 0);
 		SDL_AtomicSet(&s_timedChanged, 0);
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 		// Windows 10 1803 and later; without it a wait ends on the system's timer tick, and the
@@ -445,6 +450,8 @@ namespace lime
 		requestedBackgroundFrameRate = 30.0;
 		requestedBusyWaitMode = MAIN_LOOP_BUSY_WAIT_AUTO;
 		windowsHidden = false;
+		backgroundLimited = false;
+		timerPeriod = 1000.0 / 60.0;
 		requestedFrameRate = 60.0;
 		requestedProfile = MAIN_LOOP_PROFILE_BALANCED;
 		requestedTimePrecisionMode = MAIN_LOOP_TIME_PRECISION_AUTO;
@@ -611,9 +618,10 @@ namespace lime
 		if (sooner)
 		{
 			// As with a frame that is asked for, the loop is woken only where frames come at
-			// an idle rate. Elsewhere the timers run with the next update, which is soon.
+			// an idle rate, or the background frame rate. Elsewhere the timers run with the next
+			// update, which is soon.
 			SDL_AtomicSet(&s_timedChanged, 1);
-			if (SDL_AtomicGet(&s_idleRate) != 0 && SDL_ThreadID() != mainThreadID)
+			if (SDL_AtomicGet(&s_timedBetweenFrames) != 0 && SDL_ThreadID() != mainThreadID)
 				Wake();
 		}
 	}
@@ -648,6 +656,7 @@ namespace lime
 		requestedIdleFrameRate = rate;
 		idlePeriod = (rate > 0.0) ? 1000.0 / rate : 0.0;
 		SDL_AtomicSet(&s_idleRate, idlePeriod > 0.0 ? 1 : 0);
+		SDL_AtomicSet(&s_timedBetweenFrames, (idlePeriod > 0.0 || backgroundLimited) ? 1 : 0);
 		Reschedule();
 	}
 
@@ -708,9 +717,12 @@ namespace lime
 
 		framePeriod = 1000.0 / effectiveFrameRate;
 
+		// Timers keep the time they have at the frame rate, while the frames are slowed
+		timerPeriod = framePeriod;
+
 		// While every window is minimised or hidden, nothing shows the frames, so they are
 		// timed at no more than the background frame rate, whatever the profile
-		bool backgroundLimited = windowsHidden && requestedBackgroundFrameRate > 0.0;
+		backgroundLimited = windowsHidden && requestedBackgroundFrameRate > 0.0;
 
 		if (backgroundLimited)
 		{
@@ -776,6 +788,7 @@ namespace lime
 
 		idlePeriod = (requestedIdleFrameRate > 0.0) ? 1000.0 / requestedIdleFrameRate : 0.0;
 		activePeriod = framePeriod;
+		SDL_AtomicSet(&s_timedBetweenFrames, (idlePeriod > 0.0 || backgroundLimited) ? 1 : 0);
 
 		bool samePacing = mainLoopApplied && wasUnthrottled == schedulerUnthrottled && wasSwapPaced == swapPaced &&
 			wasDisplayDriven == useDisplayDrivenFallback && wasBusyWaitOnly == busyWaitOnly;
@@ -1084,13 +1097,14 @@ namespace lime
 	double SDLApplication::NextTimerTime() const
 	{
 
-		// Only with an idle frame rate. Without one, timers keep to the updates, as they always have.
-		if (idlePeriod <= 0.0 || timedUpdate < 0.0)
+		// Only with an idle frame rate, or while frames are timed at the background frame rate.
+		// Without either, timers keep to the updates, as they always have.
+		if ((idlePeriod <= 0.0 && !backgroundLimited) || timedUpdate < 0.0)
 			return -1.0;
 
 		// No sooner after they last ran than a frame period, which is how often they run where
 		// frames keep coming. A timer of no time at all would otherwise be all the loop did.
-		double earliest = timersRanAt + (framePeriod > 1.0 ? framePeriod : 1.0);
+		double earliest = timersRanAt + (timerPeriod > 1.0 ? timerPeriod : 1.0);
 		return (timedUpdate > earliest) ? timedUpdate : earliest;
 	}
 
