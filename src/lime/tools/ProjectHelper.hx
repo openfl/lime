@@ -220,9 +220,15 @@ class ProjectHelper
 	**/
 	public static function keepWindowScaleForOlderOpenFL(project:HXProject):Void
 	{
-		if (project.haxedefs.exists("lime_disable_window_scale_change") || project.haxedefs.exists("lime_window_scale_change"))
+		for (define in project.haxedefs.keys())
 		{
-			return;
+			// Haxe reads dashes in a define's name as underscores, so lime-window-scale-change is the same define
+			var name = StringTools.replace(define, "-", "_");
+
+			if (name == "lime_disable_window_scale_change" || name == "lime_window_scale_change")
+			{
+				return;
+			}
 		}
 
 		for (haxelib in project.haxelibs)
