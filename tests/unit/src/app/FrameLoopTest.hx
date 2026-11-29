@@ -1063,6 +1063,88 @@ class FrameLoopTest extends Test
 		});
 	}
 
+	/**
+		While every window is hidden, updates come at no more than the background frame rate, and a
+		`haxe.Timer` still runs as often as it did at the full frame rate
+	**/
+	@:timeout(15000)
+	public function testATimerKeepsItsTimeWhileEveryWindowIsHidden(async:Async):Void
+	{
+		backgroundTimer(true, function(updates:Float, ticks:Float)
+		{
+			Assert.isTrue(updates <= 35, "with every window hidden there were " + round(updates) + " updates a second, at a background frame rate of 30");
+			Assert.isTrue(ticks >= 50, "with every window hidden a timer of 10 ms ran " + round(ticks) + " times a second, at a frame rate of 60");
+			async.done();
+		});
+	}
+
+	/** While a window is shown, a timer that is always due runs with the updates, once in each **/
+	@:timeout(15000)
+	public function testATimerRunsWithTheUpdatesWhileAWindowIsShown(async:Async):Void
+	{
+		backgroundTimer(false, function(updates:Float, ticks:Float)
+		{
+			Assert.isTrue(Math.abs(ticks - updates) <= 2, "with a window shown a timer of 10 ms ran " + round(ticks) + " times a second, with " + round(updates) + " updates");
+			async.done();
+		});
+	}
+
+	// Counts the updates and the runs of a timer of 10 ms for a second, a second each, at 60 frames
+	// a second and a background frame rate of 30, with every window hidden or as they are
+	private function backgroundTimer(hide:Bool, done:Float->Float->Void):Void
+	{
+		var application = Application.current;
+		var backend = @:privateAccess application.__backend;
+		var options = application.frameOptions;
+		options.backgroundFrameRate = 30;
+		options.idleFrameRate = 0;
+		paced = true;
+		backend.configureFrameTiming(FrameProfile.BALANCED, 60, options);
+		backend.setVSyncMode(VSyncMode.OFF);
+
+		var hidden = hide ? [for (window in application.windows) if (window.visible) window] : [];
+		var show = function()
+		{
+			for (window in hidden) window.visible = true;
+			hidden = [];
+		};
+
+		for (window in hidden) window.visible = false;
+		cleanups.push(show);
+
+		var updates = 0;
+		var ticks = 0;
+		var counting = false;
+		var listener = function(_:Int) if (counting) updates++;
+		application.onUpdate.add(listener);
+		cleanups.push(function() application.onUpdate.remove(listener));
+
+		Timer.delay(function()
+		{
+			var start = Timer.stamp();
+			var timer = new Timer(10);
+			counting = true;
+
+			timer.run = function()
+			{
+				ticks++;
+
+				var seconds = Timer.stamp() - start;
+				if (seconds < 1) return;
+
+				timer.stop();
+				counting = false;
+				application.onUpdate.remove(listener);
+				show();
+				restorePace();
+
+				done(updates / seconds, ticks / seconds);
+			};
+
+			cleanups.push(function() timer.stop());
+		}, 300);
+	}
+
 	// What is delivered between frames
 
 	/**
