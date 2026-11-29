@@ -341,6 +341,88 @@ class PackedAssetLibraryTest extends Test
 		});
 	}
 
+	// A pack shorter than its manifest says, as a download cut short or a stale .pak beside a newer manifest
+	// gives, made reading an asset throw from inside the pack's completion listener, so the preloads after
+	// it never started and load() neither completed nor failed (#2558). It fails the load instead
+	@:timeout(5000)
+	public function testAPackShorterThanItsManifestFailsTheLoad(async:Async):Void
+	{
+		var manifest = shortPack("short-preloaded.pak");
+		for (asset in manifest.assets) asset.preload = true;
+
+		var library = AssetLibrary.fromManifest(manifest);
+		var future:Future<AssetLibrary> = null;
+
+		try
+		{
+			future = library.load();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("load() of a short pack threw " + e);
+			async.done();
+			return;
+		}
+
+		future.onComplete(function(_)
+		{
+			Assert.fail("load() completed, though its pack doesn't hold what the manifest says");
+			async.done();
+		}).onError(function(_)
+		{
+			Assert.pass();
+			async.done();
+		});
+	}
+
+	// And an asset the pack doesn't hold all of fails its own load, and the getters give null (#2558)
+	@:timeout(5000)
+	public function testAnAssetPastTheEndOfItsPackFailsItsLoad(async:Async):Void
+	{
+		var library = AssetLibrary.fromManifest(shortPack("short.pak"));
+
+		library.load().onComplete(function(_)
+		{
+			Assert.isNull(getOrThrown(function() return library.getBytes("binary")), "getBytes()");
+
+			var future:Future<lime.utils.Bytes> = null;
+
+			try
+			{
+				future = library.loadBytes("binary");
+			}
+			catch (e:Dynamic)
+			{
+				Assert.fail("loadBytes() of an asset past the end of its pack threw " + e);
+				async.done();
+				return;
+			}
+
+			future.onComplete(function(bytes)
+			{
+				Assert.fail("loadBytes() of an asset past the end of its pack gave " + bytes);
+				async.done();
+			}).onError(function(_)
+			{
+				Assert.pass();
+				async.done();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("load() failed, though nothing was preloaded: " + error);
+			async.done();
+		});
+	}
+
+	// A pack whose file stops partway through its second asset
+	private function shortPack(name:String):AssetManifest
+	{
+		var manifest = pack(name, "pak");
+		var full = sys.io.File.getBytes(files.path("lib/" + name));
+		files.write("lib/" + name, full.sub(0, "lime-asset-pack".length + 5 + 10));
+		return manifest;
+	}
+
 	#if lime_cffi
 	// Sounds are packed as other assets are, as their files, and decoded when asked for
 	@:timeout(5000)

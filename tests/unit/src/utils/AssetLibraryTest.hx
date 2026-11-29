@@ -506,4 +506,71 @@ class AssetLibraryTest extends Test
 		return AssetTestFiles.manifest(rootPath, [{id: "text", path: "a.txt", size: TEXT_SIZE, type: "TEXT"}]);
 	}
 	#end
+
+	// unload() set the library's promise to null, so the next load() preloads again, and left the loads load()
+	// had started running, so the first of them to report progress, fail or finish threw a null access from
+	// its handler (#2544). They are ignored now, and the library loads again
+	public function testUnloadingDuringALoadIgnoresTheLoadsItStarted():Void
+	{
+		var library = new DeferredLibrary(["a", "b", "c"]);
+		library.load();
+		library.unload();
+
+		try
+		{
+			library.progress("a", 1, 2);
+			library.finish("a", "alpha");
+			library.fail("b", "failed");
+			library.finish("c", "gamma");
+			Assert.pass();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("a load that unload() left running threw as it ended: " + e);
+		}
+
+		var loaded = false;
+		library.load().onComplete(function(_) loaded = true);
+		for (id in ["a", "b", "c"]) library.finish(id, id);
+		Assert.isTrue(loaded, "the library didn't load again after unload()");
+	}
+}
+
+// A library of text assets to preload, whose loads report progress, fail or finish when the test says
+private class DeferredLibrary extends lime.utils.AssetLibrary
+{
+	private var loads:Map<String, lime.app.Promise<String>> = new Map();
+
+	public function new(ids:Array<String>)
+	{
+		super();
+
+		for (id in ids)
+		{
+			types.set(id, TEXT);
+			preload.set(id, true);
+		}
+	}
+
+	override public function loadText(id:String):lime.app.Future<String>
+	{
+		var promise = new lime.app.Promise<String>();
+		loads.set(id, promise);
+		return promise.future;
+	}
+
+	public function progress(id:String, loaded:Int, total:Int):Void
+	{
+		loads.get(id).progress(loaded, total);
+	}
+
+	public function finish(id:String, text:String):Void
+	{
+		loads.get(id).complete(text);
+	}
+
+	public function fail(id:String, error:String):Void
+	{
+		loads.get(id).error(error);
+	}
 }
