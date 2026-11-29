@@ -335,6 +335,7 @@ Changelog
 - Fixed `-watch` failing with "Could not run Lime tools from this directory" for a project whose path has a space in it, as the command it runs again split the path in two.
 - Fixed `<library name="..." embed="true" />` not embedding the library's asset manifest, which is now embedded in the application as the default library's is on HTML5. The library is registered when the application starts, so loading it from an HTML5 preloader no longer waits for its manifest while the default library's assets load first, and with `preload="true"` it is preloaded with the default library rather than after it.
 - Fixed packed asset libraries (`type="pak"`, `deflate`, `zip` or `gzip`) failing to build when an asset was given as text rather than a file, as a library handler can add, or when one of their files was newer than the output folder, which the tools then tried to copy it onto.
+- Fixed HTML5 on macOS and iOS never dispatching `onKeyUp` for a key released while Command is held, as the browser sends no keyup for it. The key comes up when Command is released.
 
 8.3.2 (05/13/2026)
 ------------------

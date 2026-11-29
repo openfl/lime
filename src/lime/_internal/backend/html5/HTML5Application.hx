@@ -48,7 +48,14 @@ class HTML5Application
 	private var gamepadEvents:Bool;
 	private var gamepadsConnected:Int = 0;
 	private var hidden:Bool;
+	// Where metaHidesKeyUp, the keys other than modifiers that onKeyDown was dispatched for and
+	// onKeyUp not yet, in the order they went down
+	private var keysDown:Array<KeyCode> = [];
+	// Keys given their onKeyUp when Command was released, which can still be held
+	private var keysUpWithMeta:Array<KeyCode> = [];
 	private var lastUpdate:Float;
+	// Browsers on macOS and iOS dispatch no keyup for a key released while Command is held
+	private var metaHidesKeyUp:Bool;
 	private var nextUpdate:Float;
 	private var parent:Application;
 	private var preferVisibilityChange:Bool;
@@ -94,6 +101,8 @@ class HTML5Application
 		{
 			hidden = Browser.document.hidden;
 		}
+
+		metaHidesKeyUp = ~/Mac|iPhone|iPad|iPod/.match(Browser.navigator.platform);
 
 		AudioManager.init();
 		accelerometer = Sensor.registerSensor(SensorType.ACCELEROMETER, 0);
@@ -589,6 +598,8 @@ class HTML5Application
 					return;
 				}
 
+				if (metaHidesKeyUp && !trackKeyDown(event, timestamp, keyCode, modifier)) return;
+
 				@:privateAccess parent.window.onKeyDown.__dispatchWithTimestamp(timestamp, keyCode, modifier);
 
 				if (parent.window.onKeyDown.canceled && event.cancelable)
@@ -598,6 +609,8 @@ class HTML5Application
 			}
 			else
 			{
+				if (metaHidesKeyUp && !trackKeyUp(event, timestamp, keyCode, modifier)) return;
+
 				@:privateAccess parent.window.onKeyUp.__dispatchWithTimestamp(timestamp, keyCode, modifier);
 
 				if (parent.window.onKeyUp.canceled && event.cancelable)
@@ -605,6 +618,67 @@ class HTML5Application
 					event.preventDefault();
 				}
 			}
+		}
+	}
+
+	private function trackKeyDown(event:KeyboardEvent, timestamp:Int, keyCode:KeyCode, modifier:KeyModifier):Bool
+	{
+		// Modifier keys dispatch their keyup while Command is held, and a key an input method takes
+		// has the code 229 on its keydown but its own code on its keyup
+		if (isModifierKey(keyCode) || event.keyCode == 229) return true;
+
+		keysUpWithMeta.remove(keyCode);
+
+		if (keysDown.indexOf(keyCode) == -1)
+		{
+			keysDown.push(keyCode);
+		}
+		else if (event.metaKey && !event.repeat)
+		{
+			// Pressed again while Command is held, not by key repeat, so it was released in between
+			@:privateAccess parent.window.onKeyUp.__dispatchWithTimestamp(timestamp, keyCode, modifier);
+			return parent.window != null;
+		}
+
+		return true;
+	}
+
+	private function trackKeyUp(event:KeyboardEvent, timestamp:Int, keyCode:KeyCode, modifier:KeyModifier):Bool
+	{
+		if (!keysDown.remove(keyCode) && keysUpWithMeta.remove(keyCode))
+		{
+			// Its onKeyUp was dispatched when Command was released, while it was still held
+			return false;
+		}
+
+		if ((keyCode == KeyCode.LEFT_META || keyCode == KeyCode.RIGHT_META) && !event.metaKey && keysDown.length > 0)
+		{
+			// The last Command key is up. The browser dispatched no keyup for the keys released while it
+			// was held, so the keys still down dispatch their onKeyUp now, ahead of the Command key's own
+			var released = keysDown;
+			keysDown = [];
+
+			for (key in released)
+			{
+				keysUpWithMeta.push(key);
+			}
+
+			for (key in released)
+			{
+				@:privateAccess parent.window.onKeyUp.__dispatchWithTimestamp(timestamp, key, modifier | KeyModifier.META);
+				if (parent.window == null) return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static function isModifierKey(keyCode:KeyCode):Bool
+	{
+		return switch (keyCode)
+		{
+			case LEFT_SHIFT, RIGHT_SHIFT, LEFT_CTRL, RIGHT_CTRL, LEFT_ALT, RIGHT_ALT, LEFT_META, RIGHT_META, CAPS_LOCK: true;
+			default: false;
 		}
 	}
 
@@ -628,6 +702,9 @@ class HTML5Application
 					}
 
 				case "blur":
+					// Keys released while the page has no focus dispatch no keyup to it
+					keysDown = [];
+
 					if (!preferVisibilityChange && !hidden)
 					{
 						parent.window.onFocusOut.dispatch();
@@ -636,6 +713,8 @@ class HTML5Application
 					}
 
 				case "visibilitychange":
+					if (Browser.document.hidden) keysDown = [];
+
 					if (Browser.document.hidden && !hidden)
 					{
 						parent.window.onFocusOut.dispatch();
