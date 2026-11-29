@@ -659,7 +659,7 @@ class ImageDataUtil
 	public static function gaussianBlur(image:Image, sourceImage:Image, sourceRect:Rectangle, destPoint:Vector2, blurX:Float = 4, blurY:Float = 4,
 			quality:Int = 1, strength:Float = 1, color:Null<Int> = null, alphaOnly:Bool = false):Image
 	{
-		// TODO: Support sourceRect better, do not modify sourceImage, create C++ implementation for native
+		// TODO: Support sourceRect better, do not modify sourceImage
 
 		// TODO: Faster approach
 		// With alphaOnly, for a caller that then gives every pixel one color (a glow, a
@@ -676,29 +676,53 @@ class ImageDataUtil
 
 		// }
 
-		if (alphaOnly)
+		#if (lime_cffi && !disable_cffi && !macro)
+		// StackBlur blurs the first width * height pixels of the data, as rows width long, and with
+		// a height of 1 also reads the row after the first. The native blur takes the same steps and
+		// writes the same bytes, where the data holds all of those pixels from the start of its buffer.
+		var data = image.buffer.data;
+		var blurWidth = Std.int(sourceRect.width);
+		var blurHeight = Std.int(sourceRect.height);
+		var radiusX = Math.round(blurX) >> 1;
+		var radiusY = Math.round(blurY) >> 1;
+
+		if (CFFI.enabled
+			&& data != null
+			&& data.byteOffset == 0
+			&& blurWidth > 0
+			&& blurHeight > 0
+			&& (blurWidth : Float) * (blurHeight == 1 && radiusY > 0 ? 2 : blurHeight) * 4 <= data.length)
 		{
-			StackBlur.blurAlpha(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+			image.copyPixels(sourceImage, sourceRect, destPoint);
+			NativeCFFI.lime_image_data_util_gaussian_blur(image, blurWidth, blurHeight, radiusX, radiusY, quality, strength, alphaOnly);
 		}
 		else
+		#end
 		{
-			StackBlur.blur(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
-		}
-
-		if (strength != 1)
-		{
-			// as in Flash, the blurred alpha is multiplied by the strength, over the pixels StackBlur wrote
-			var data = image.data;
-			var alphaOffset = image.buffer.format == ARGB32 ? 0 : 3;
-			var end = Std.int(Math.min(Std.int(sourceRect.width) * Std.int(sourceRect.height) * 4, data.length));
-			var i = alphaOffset;
-			var alpha:Float;
-
-			while (i < end)
+			if (alphaOnly)
 			{
-				alpha = data[i] * strength;
-				data[i] = alpha >= 0xFF ? 0xFF : (alpha <= 0 ? 0 : Std.int(alpha));
-				i += 4;
+				StackBlur.blurAlpha(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+			}
+			else
+			{
+				StackBlur.blur(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+			}
+
+			if (strength != 1)
+			{
+				// as in Flash, the blurred alpha is multiplied by the strength, over the pixels StackBlur wrote
+				var data = image.data;
+				var alphaOffset = image.buffer.format == ARGB32 ? 0 : 3;
+				var end = Std.int(Math.min(Std.int(sourceRect.width) * Std.int(sourceRect.height) * 4, data.length));
+				var i = alphaOffset;
+				var alpha:Float;
+
+				while (i < end)
+				{
+					alpha = data[i] * strength;
+					data[i] = alpha >= 0xFF ? 0xFF : (alpha <= 0 ? 0 : Std.int(alpha));
+					i += 4;
+				}
 			}
 		}
 

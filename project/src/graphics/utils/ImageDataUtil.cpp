@@ -413,6 +413,422 @@ namespace lime {
 	}
 
 
+	// The tables of StackBlur.hx: for a radius, a sum of radius * 2 + 1 values is
+	// multiplied by the first and shifted right by the second, which divides it
+	static const int gaussianBlurMulTable[257] = {
+		1, 171, 205, 293, 57, 373, 79, 137, 241, 27, 391, 357, 41, 19, 283, 265, 497, 469, 443, 421, 25, 191, 365, 349,
+		335, 161, 155, 149, 9, 278, 269, 261, 505, 245, 475, 231, 449, 437, 213, 415, 405, 395, 193, 377, 369, 361, 353, 345,
+		169, 331, 325, 319, 313, 307, 301, 37, 145, 285, 281, 69, 271, 267, 263, 259, 509, 501, 493, 243, 479, 118, 465, 459,
+		113, 446, 55, 435, 429, 423, 209, 413, 51, 403, 199, 393, 97, 3, 379, 375, 371, 367, 363, 359, 355, 351, 347, 43,
+		85, 337, 333, 165, 327, 323, 5, 317, 157, 311, 77, 305, 303, 75, 297, 294, 73, 289, 287, 71, 141, 279, 277, 275,
+		68, 135, 67, 133, 33, 262, 260, 129, 511, 507, 503, 499, 495, 491, 61, 121, 481, 477, 237, 235, 467, 232, 115, 457,
+		227, 451, 7, 445, 221, 439, 218, 433, 215, 427, 425, 211, 419, 417, 207, 411, 409, 203, 202, 401, 399, 396, 197, 49,
+		389, 387, 385, 383, 95, 189, 47, 187, 93, 185, 23, 183, 91, 181, 45, 179, 89, 177, 11, 175, 87, 173, 345, 343,
+		341, 339, 337, 21, 167, 83, 331, 329, 327, 163, 81, 323, 321, 319, 159, 79, 315, 313, 39, 155, 309, 307, 153, 305,
+		303, 151, 75, 299, 149, 37, 295, 147, 73, 291, 145, 289, 287, 143, 285, 71, 141, 281, 35, 279, 139, 69, 275, 137,
+		273, 17, 271, 135, 269, 267, 133, 265, 33, 263, 131, 261, 130, 259, 129, 257, 1
+	};
+
+	static const int gaussianBlurShgTable[257] = {
+		0, 9, 10, 11, 9, 12, 10, 11, 12, 9, 13, 13, 10, 9, 13, 13, 14, 14, 14, 14, 10, 13, 14, 14,
+		14, 13, 13, 13, 9, 14, 14, 14, 15, 14, 15, 14, 15, 15, 14, 15, 15, 15, 14, 15, 15, 15, 15, 15,
+		14, 15, 15, 15, 15, 15, 15, 12, 14, 15, 15, 13, 15, 15, 15, 15, 16, 16, 16, 15, 16, 14, 16, 16,
+		14, 16, 13, 16, 16, 16, 15, 16, 13, 16, 15, 16, 14, 9, 16, 16, 16, 16, 16, 16, 16, 16, 16, 13,
+		14, 16, 16, 15, 16, 16, 10, 16, 15, 16, 14, 16, 16, 14, 16, 16, 14, 16, 16, 14, 15, 16, 16, 16,
+		14, 15, 14, 15, 13, 16, 16, 15, 17, 17, 17, 17, 17, 17, 14, 15, 17, 17, 16, 16, 17, 16, 15, 17,
+		16, 17, 11, 17, 16, 17, 16, 17, 16, 17, 17, 16, 17, 17, 16, 17, 17, 16, 16, 17, 17, 17, 16, 14,
+		17, 17, 17, 17, 15, 16, 14, 16, 15, 16, 13, 16, 15, 16, 14, 16, 15, 16, 12, 16, 15, 16, 17, 17,
+		17, 17, 17, 13, 16, 15, 17, 17, 17, 16, 15, 17, 17, 17, 16, 15, 17, 17, 14, 16, 17, 17, 16, 17,
+		17, 16, 15, 17, 16, 14, 17, 16, 15, 17, 16, 17, 17, 16, 17, 15, 16, 17, 14, 17, 16, 15, 17, 16,
+		17, 13, 17, 16, 17, 17, 16, 17, 14, 17, 16, 17, 16, 17, 16, 17, 9
+	};
+
+	static const int gaussianBlurMaxRadius = 256;
+
+
+	struct GaussianBlurStack {
+
+		int r;
+		int g;
+		int b;
+		int a;
+
+	};
+
+
+	// StackBlur.__stackBlurCanvasRGBA, step for step, so that it writes the same bytes.
+	// Its BlurStack rings are arrays here, walked by an index that wraps.
+	static void GaussianBlurRGBA (uint8_t* px, int width, int height, int radiusX, int radiusY, int iterations) {
+
+		int x, y, i, p, yp, yi, yw, sx, sy, si;
+		int r, g, b, a, pr, pg, pb, pa;
+		int ms, ss;
+		double f;
+
+		int divx = (radiusX + radiusX + 1);
+		int divy = (radiusY + radiusY + 1);
+		int w = width;
+		int h = height;
+
+		int w1 = w - 1;
+		int h1 = h - 1;
+		int rxp1 = radiusX + 1;
+		int ryp1 = radiusY + 1;
+
+		GaussianBlurStack ssx[gaussianBlurMaxRadius * 2 + 1];
+		GaussianBlurStack ssy[gaussianBlurMaxRadius * 2 + 1];
+
+		int mtx = gaussianBlurMulTable[radiusX];
+		int stx = gaussianBlurShgTable[radiusX];
+		int mty = gaussianBlurMulTable[radiusY];
+		int sty = gaussianBlurShgTable[radiusY];
+
+		while (iterations > 0) {
+
+			iterations--;
+			yw = yi = 0;
+			ms = mtx;
+			ss = stx;
+			y = h;
+
+			do {
+
+				r = rxp1 * (pr = px[yi]);
+				g = rxp1 * (pg = px[yi + 1]);
+				b = rxp1 * (pb = px[yi + 2]);
+				a = rxp1 * (pa = px[yi + 3]);
+				sx = 0;
+				i = rxp1;
+
+				do {
+
+					ssx[sx].r = pr;
+					ssx[sx].g = pg;
+					ssx[sx].b = pb;
+					ssx[sx].a = pa;
+					if (++sx == divx) sx = 0;
+
+				} while (--i > -1);
+
+				for (i = 1; i < rxp1; i++) {
+
+					p = yi + ((w1 < i ? w1 : i) << 2);
+					r += (ssx[sx].r = px[p]);
+					g += (ssx[sx].g = px[p + 1]);
+					b += (ssx[sx].b = px[p + 2]);
+					a += (ssx[sx].a = px[p + 3]);
+					if (++sx == divx) sx = 0;
+
+				}
+
+				si = 0;
+
+				for (x = 0; x < w; x++) {
+
+					px[yi] = ((unsigned int)(r * ms)) >> ss;
+					px[yi + 1] = ((unsigned int)(g * ms)) >> ss;
+					px[yi + 2] = ((unsigned int)(b * ms)) >> ss;
+					px[yi + 3] = ((unsigned int)(a * ms)) >> ss;
+					yi += 4;
+					p = x + radiusX + 1;
+					p = (yw + (p < w1 ? p : w1)) << 2;
+					r -= ssx[si].r - px[p];
+					ssx[si].r = px[p];
+					g -= ssx[si].g - px[p + 1];
+					ssx[si].g = px[p + 1];
+					b -= ssx[si].b - px[p + 2];
+					ssx[si].b = px[p + 2];
+					a -= ssx[si].a - px[p + 3];
+					ssx[si].a = px[p + 3];
+					if (++si == divx) si = 0;
+
+				}
+
+				yw += w;
+
+			} while (--y > 0);
+
+			ms = mty;
+			ss = sty;
+
+			for (x = 0; x < w; x++) {
+
+				yi = x << 2;
+				r = ryp1 * (pr = px[yi]);
+				g = ryp1 * (pg = px[yi + 1]);
+				b = ryp1 * (pb = px[yi + 2]);
+				a = ryp1 * (pa = px[yi + 3]);
+				sy = 0;
+
+				for (i = 0; i < ryp1; i++) {
+
+					ssy[sy].r = pr;
+					ssy[sy].g = pg;
+					ssy[sy].b = pb;
+					ssy[sy].a = pa;
+					if (++sy == divy) sy = 0;
+
+				}
+
+				yp = w;
+
+				for (i = 1; i < radiusY + 1; i++) {
+
+					yi = (yp + x) << 2;
+					r += (ssy[sy].r = px[yi]);
+					g += (ssy[sy].g = px[yi + 1]);
+					b += (ssy[sy].b = px[yi + 2]);
+					a += (ssy[sy].a = px[yi + 3]);
+					if (++sy == divy) sy = 0;
+
+					if (i < h1) {
+
+						yp += w;
+
+					}
+
+				}
+
+				yi = x;
+				si = 0;
+
+				for (y = 0; y < h; y++) {
+
+					p = yi << 2;
+					px[p + 3] = pa = ((unsigned int)(a * ms)) >> ss;
+
+					if (pa > 0) {
+
+						if (iterations > 0) {
+
+							px[p] = ((unsigned int)(r * ms)) >> ss;
+							px[p + 1] = ((unsigned int)(g * ms)) >> ss;
+							px[p + 2] = ((unsigned int)(b * ms)) >> ss;
+
+						} else {
+
+							// The last pass unmultiplies, as StackBlur's does
+							f = 255 / (double)pa;
+							pr = (int)((((unsigned int)(r * ms)) >> ss) * f);
+							pg = (int)((((unsigned int)(g * ms)) >> ss) * f);
+							pb = (int)((((unsigned int)(b * ms)) >> ss) * f);
+							px[p] = pr > 255 ? 255 : pr;
+							px[p + 1] = pg > 255 ? 255 : pg;
+							px[p + 2] = pb > 255 ? 255 : pb;
+
+						}
+
+					} else {
+
+						px[p] = px[p + 1] = px[p + 2] = 0;
+
+					}
+
+					p = y + ryp1;
+					p = (x + ((p < h1 ? p : h1) * w)) << 2;
+					r -= ssy[si].r - px[p];
+					ssy[si].r = px[p];
+					g -= ssy[si].g - px[p + 1];
+					ssy[si].g = px[p + 1];
+					b -= ssy[si].b - px[p + 2];
+					ssy[si].b = px[p + 2];
+					a -= ssy[si].a - px[p + 3];
+					ssy[si].a = px[p + 3];
+					if (++si == divy) si = 0;
+					yi += w;
+
+				}
+
+			}
+
+		}
+
+	}
+
+
+	// StackBlur.__stackBlurCanvasAlpha, step for step, so that it writes the same bytes
+	static void GaussianBlurAlpha (uint8_t* px, int width, int height, int radiusX, int radiusY, int iterations) {
+
+		int x, y, i, p, yp, yi, yw, sx, sy, si;
+		int a, pa;
+		int ms, ss;
+
+		int divx = (radiusX + radiusX + 1);
+		int divy = (radiusY + radiusY + 1);
+		int w = width;
+		int h = height;
+
+		int w1 = w - 1;
+		int h1 = h - 1;
+		int rxp1 = radiusX + 1;
+		int ryp1 = radiusY + 1;
+
+		int ssx[gaussianBlurMaxRadius * 2 + 1];
+		int ssy[gaussianBlurMaxRadius * 2 + 1];
+
+		int mtx = gaussianBlurMulTable[radiusX];
+		int stx = gaussianBlurShgTable[radiusX];
+		int mty = gaussianBlurMulTable[radiusY];
+		int sty = gaussianBlurShgTable[radiusY];
+
+		while (iterations > 0) {
+
+			iterations--;
+			yw = yi = 0;
+			ms = mtx;
+			ss = stx;
+			y = h;
+
+			do {
+
+				a = rxp1 * (pa = px[yi + 3]);
+				sx = 0;
+				i = rxp1;
+
+				do {
+
+					ssx[sx] = pa;
+					if (++sx == divx) sx = 0;
+
+				} while (--i > -1);
+
+				for (i = 1; i < rxp1; i++) {
+
+					p = yi + ((w1 < i ? w1 : i) << 2);
+					a += (ssx[sx] = px[p + 3]);
+					if (++sx == divx) sx = 0;
+
+				}
+
+				si = 0;
+
+				for (x = 0; x < w; x++) {
+
+					px[yi + 3] = ((unsigned int)(a * ms)) >> ss;
+					yi += 4;
+					p = x + radiusX + 1;
+					p = (yw + (p < w1 ? p : w1)) << 2;
+					pa = px[p + 3];
+					a -= ssx[si] - pa;
+					ssx[si] = pa;
+					if (++si == divx) si = 0;
+
+				}
+
+				yw += w;
+
+			} while (--y > 0);
+
+			ms = mty;
+			ss = sty;
+
+			for (x = 0; x < w; x++) {
+
+				yi = x << 2;
+				a = ryp1 * (pa = px[yi + 3]);
+				sy = 0;
+
+				for (i = 0; i < ryp1; i++) {
+
+					ssy[sy] = pa;
+					if (++sy == divy) sy = 0;
+
+				}
+
+				yp = w;
+
+				for (i = 1; i < radiusY + 1; i++) {
+
+					yi = (yp + x) << 2;
+					a += (ssy[sy] = px[yi + 3]);
+					if (++sy == divy) sy = 0;
+
+					if (i < h1) {
+
+						yp += w;
+
+					}
+
+				}
+
+				yi = x;
+				si = 0;
+
+				for (y = 0; y < h; y++) {
+
+					p = yi << 2;
+					px[p] = px[p + 1] = px[p + 2] = 0;
+					px[p + 3] = ((unsigned int)(a * ms)) >> ss;
+					p = y + ryp1;
+					p = (x + ((p < h1 ? p : h1) * w)) << 2;
+					pa = px[p + 3];
+					a -= ssy[si] - pa;
+					ssy[si] = pa;
+					if (++si == divy) si = 0;
+					yi += w;
+
+				}
+
+			}
+
+		}
+
+	}
+
+
+	void ImageDataUtil::GaussianBlur (Image* image, int width, int height, int radiusX, int radiusY, int quality, double strength, bool alphaOnly) {
+
+		if (!image->buffer || !image->buffer->data || !image->buffer->data->buffer) return;
+
+		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
+		int length = image->buffer->data->length;
+		if (image->buffer->data->buffer->length < length) length = image->buffer->data->buffer->length;
+
+		// StackBlur blurs the first width * height pixels of the data, as rows width
+		// long, and with a height of 1 also reads the row after the first
+		int64_t rows = (height == 1 && radiusY > 0) ? 2 : height;
+		if (!data || width <= 0 || height <= 0 || (int64_t)width * rows * 4 > length) return;
+
+		if (radiusX > gaussianBlurMaxRadius) radiusX = gaussianBlurMaxRadius;
+		if (radiusY > gaussianBlurMaxRadius) radiusY = gaussianBlurMaxRadius;
+
+		if (radiusX >= 0 && radiusY >= 0) {
+
+			int iterations = quality;
+			if (iterations < 1) iterations = 1;
+			if (iterations > 3) iterations = 3;
+
+			if (alphaOnly) {
+
+				GaussianBlurAlpha (data, width, height, radiusX, radiusY, iterations);
+
+			} else {
+
+				GaussianBlurRGBA (data, width, height, radiusX, radiusY, iterations);
+
+			}
+
+		}
+
+		if (strength != 1) {
+
+			// As in Flash, the blurred alpha is multiplied by the strength
+			int alphaOffset = (image->buffer->format == ARGB32 ? 0 : 3);
+			int end = width * height * 4;
+			double alpha;
+
+			for (int i = alphaOffset; i < end; i += 4) {
+
+				alpha = data[i] * strength;
+				data[i] = alpha >= 0xFF ? 0xFF : (alpha > 0 ? (int)alpha : 0);
+
+			}
+
+		}
+
+	}
+
+
 	void ImageDataUtil::GetPixels (Image* image, Rectangle* rect, PixelFormat format, Bytes* pixels, Endian endian) {
 
 		int length = int (rect->width * rect->height);
