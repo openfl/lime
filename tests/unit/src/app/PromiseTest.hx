@@ -263,6 +263,50 @@ class PromiseTest extends Test
 		}, 500);
 	}
 
+	// A job on the main thread completes inside the pool's update, and complete() cancelled the job of its
+	// own completeAsync(), at the front of the pool's queue, so the pool's own shift after it took the next
+	// job, which never ran and never settled its promise (#2551). Flash, AIR and WebAssembly run every job
+	// this way
+	@:timeout(5000)
+	public function testEachSingleThreadedCompleteAsyncJobRuns(async:Async):Void
+	{
+		var count = 4;
+		var results:Array<Int> = [];
+		var finished = false;
+
+		function finish():Void
+		{
+			if (finished) return;
+			finished = true;
+			results.sort(Reflect.compare);
+			Assert.same([0, 1, 2, 3], results, "the jobs that completed: " + results);
+			async.done();
+		}
+
+		for (i in 0...count)
+		{
+			var promise = new Promise<Int>();
+			promise.future.onComplete(function(value)
+			{
+				results.push(value);
+				if (results.length == count) finish();
+			});
+			promise.future.onError(function(error)
+			{
+				Assert.fail("job " + i + " failed with " + error);
+			});
+			promise.completeAsync(sendValue, {value: i}, SINGLE_THREADED);
+		}
+
+		// The jobs run one an update, so all of them have long finished by now
+		Timer.delay(finish, 2000);
+	}
+
+	private static function sendValue(state:Dynamic, output:WorkOutput):Void
+	{
+		output.sendComplete(state.value);
+	}
+
 	private static function expectCountToThree(mode:ThreadMode, async:Async):Void
 	{
 		var promise = new Promise<Int>();
