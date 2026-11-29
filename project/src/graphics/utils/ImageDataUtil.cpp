@@ -7,13 +7,69 @@
 namespace lime {
 
 
+	ImagePixels::ImagePixels (Image* image) {
+
+		ImageBuffer* buffer = image->buffer;
+		ArrayBufferView* view = buffer ? buffer->data : 0;
+
+		data = (view && view->buffer) ? (uint8_t*)view->buffer->b : 0;
+		length = view ? view->length : 0;
+		byteLength = view ? view->byteLength : 0;
+		bufferWidth = buffer ? buffer->width : 0;
+		bufferHeight = buffer ? buffer->height : 0;
+		bitsPerPixel = buffer ? buffer->bitsPerPixel : 32;
+		format = buffer ? buffer->format : RGBA32;
+		premultiplied = buffer ? buffer->premultiplied : false;
+		transparent = buffer ? buffer->transparent : false;
+		width = image->width;
+		height = image->height;
+		offsetX = image->offsetX;
+		offsetY = image->offsetY;
+
+	}
+
+
+	ImagePixels::ImagePixels (const int* fields, uint8_t* data) {
+
+		this->data = data;
+		length = fields[IMAGE_PIXELS_LENGTH];
+		byteLength = fields[IMAGE_PIXELS_BYTE_LENGTH];
+		bufferWidth = fields[IMAGE_PIXELS_BUFFER_WIDTH];
+		bufferHeight = fields[IMAGE_PIXELS_BUFFER_HEIGHT];
+		bitsPerPixel = fields[IMAGE_PIXELS_BITS_PER_PIXEL];
+		format = (PixelFormat)fields[IMAGE_PIXELS_FORMAT];
+		premultiplied = fields[IMAGE_PIXELS_PREMULTIPLIED] != 0;
+		transparent = fields[IMAGE_PIXELS_TRANSPARENT] != 0;
+		width = fields[IMAGE_PIXELS_WIDTH];
+		height = fields[IMAGE_PIXELS_HEIGHT];
+		offsetX = fields[IMAGE_PIXELS_OFFSET_X];
+		offsetY = fields[IMAGE_PIXELS_OFFSET_Y];
+
+	}
+
+
+	int ImagePixels::Stride () {
+
+		// As ImageBuffer::Stride ()
+		return bufferWidth * (((bitsPerPixel + 3) & ~0x3) >> 3);
+
+	}
+
+
 	void ImageDataUtil::ColorTransform (Image* image, Rectangle* rect, ColorMatrix* colorMatrix) {
 
-		PixelFormat format = image->buffer->format;
-		bool premultiplied = image->buffer->premultiplied;
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
+		ImagePixels _image (image);
+		ColorTransform (&_image, rect, colorMatrix);
 
-		Rectangle* _rect = (Rectangle*)(image->type);
+	}
+
+
+	void ImageDataUtil::ColorTransform (ImagePixels* image, Rectangle* rect, ColorMatrix* colorMatrix) {
+
+		PixelFormat format = image->format;
+		bool premultiplied = image->premultiplied;
+		uint8_t* data = image->data;
+
 		ImageDataView dataView = ImageDataView (image, rect);
 
 		// Locals, not globals: two threads transforming images at once must not share the tables
@@ -51,17 +107,26 @@ namespace lime {
 
 	void ImageDataUtil::CopyChannel (Image* image, Image* sourceImage, Rectangle* sourceRect, Vector2* destPoint, int srcChannel, int destChannel) {
 
-		uint8_t* srcData = (uint8_t*)sourceImage->buffer->data->buffer->b;
-		uint8_t* destData = (uint8_t*)image->buffer->data->buffer->b;
+		ImagePixels _image (image);
+		ImagePixels _sourceImage (sourceImage);
+		CopyChannel (&_image, &_sourceImage, sourceRect, destPoint, srcChannel, destChannel);
+
+	}
+
+
+	void ImageDataUtil::CopyChannel (ImagePixels* image, ImagePixels* sourceImage, Rectangle* sourceRect, Vector2* destPoint, int srcChannel, int destChannel) {
+
+		uint8_t* srcData = sourceImage->data;
+		uint8_t* destData = image->data;
 
 		ImageDataView srcView = ImageDataView (sourceImage, sourceRect);
 		Rectangle destRect = Rectangle (destPoint->x, destPoint->y, srcView.width, srcView.height);
 		ImageDataView destView = ImageDataView (image, &destRect);
 
-		PixelFormat srcFormat = sourceImage->buffer->format;
-		PixelFormat destFormat = image->buffer->format;
-		bool srcPremultiplied = sourceImage->buffer->premultiplied;
-		bool destPremultiplied = image->buffer->premultiplied;
+		PixelFormat srcFormat = sourceImage->format;
+		PixelFormat destFormat = image->format;
+		bool srcPremultiplied = sourceImage->premultiplied;
+		bool destPremultiplied = image->premultiplied;
 
 		int srcPosition, destPosition;
 		RGBA srcPixel, destPixel;
@@ -109,8 +174,27 @@ namespace lime {
 
 	void ImageDataUtil::CopyPixels (Image* image, Image* sourceImage, Rectangle* sourceRect, Vector2* destPoint, Image* alphaImage, Vector2* alphaPoint, bool mergeAlpha) {
 
-		uint8_t* sourceData = (uint8_t*)sourceImage->buffer->data->buffer->b;
-		uint8_t* destData = (uint8_t*)image->buffer->data->buffer->b;
+		ImagePixels _image (image);
+		ImagePixels _sourceImage (sourceImage);
+
+		if (alphaImage) {
+
+			ImagePixels _alphaImage (alphaImage);
+			CopyPixels (&_image, &_sourceImage, sourceRect, destPoint, &_alphaImage, alphaPoint, mergeAlpha);
+
+		} else {
+
+			CopyPixels (&_image, &_sourceImage, sourceRect, destPoint, 0, alphaPoint, mergeAlpha);
+
+		}
+
+	}
+
+
+	void ImageDataUtil::CopyPixels (ImagePixels* image, ImagePixels* sourceImage, Rectangle* sourceRect, Vector2* destPoint, ImagePixels* alphaImage, Vector2* alphaPoint, bool mergeAlpha) {
+
+		uint8_t* sourceData = sourceImage->data;
+		uint8_t* destData = image->data;
 
 		if (!sourceData || !destData) return;
 
@@ -118,20 +202,20 @@ namespace lime {
 		Rectangle destRect = Rectangle (destPoint->x, destPoint->y, sourceView.width, sourceView.height);
 		ImageDataView destView = ImageDataView (image, &destRect);
 
-		PixelFormat sourceFormat = sourceImage->buffer->format;
-		PixelFormat destFormat = image->buffer->format;
+		PixelFormat sourceFormat = sourceImage->format;
+		PixelFormat destFormat = image->format;
 
 		int sourcePosition, destPosition;
 		float sourceAlpha, destAlpha, oneMinusSourceAlpha, blendAlpha;
 		RGBA sourcePixel, destPixel;
 
-		bool sourcePremultiplied = sourceImage->buffer->premultiplied;
-		bool destPremultiplied = image->buffer->premultiplied;
-		int sourceBytesPerPixel = sourceImage->buffer->bitsPerPixel / 8;
-		int destBytesPerPixel = image->buffer->bitsPerPixel / 8;
+		bool sourcePremultiplied = sourceImage->premultiplied;
+		bool destPremultiplied = image->premultiplied;
+		int sourceBytesPerPixel = sourceImage->bitsPerPixel / 8;
+		int destBytesPerPixel = image->bitsPerPixel / 8;
 
-		bool useAlphaImage = (alphaImage && alphaImage->buffer->transparent);
-		bool blend = (mergeAlpha || (useAlphaImage && !image->buffer->transparent) || (!mergeAlpha && !image->buffer->transparent && sourceImage->buffer->transparent));
+		bool useAlphaImage = (alphaImage && alphaImage->transparent);
+		bool blend = (mergeAlpha || (useAlphaImage && !image->transparent) || (!mergeAlpha && !image->transparent && sourceImage->transparent));
 
 		if (!useAlphaImage) {
 
@@ -211,9 +295,9 @@ namespace lime {
 
 		} else {
 
-			uint8_t* alphaData = (uint8_t*)alphaImage->buffer->data->buffer->b;
-			PixelFormat alphaFormat = alphaImage->buffer->format;
-			bool alphaPremultiplied = alphaImage->buffer->premultiplied;
+			uint8_t* alphaData = alphaImage->data;
+			PixelFormat alphaFormat = alphaImage->format;
+			bool alphaPremultiplied = alphaImage->premultiplied;
 			int alphaPosition;
 			RGBA alphaPixel;
 
@@ -295,20 +379,28 @@ namespace lime {
 
 	void ImageDataUtil::FillRect (Image* image, Rectangle* rect, int32_t color) {
 
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		PixelFormat format = image->buffer->format;
-		bool premultiplied = image->buffer->premultiplied;
+		ImagePixels _image (image);
+		FillRect (&_image, rect, color);
+
+	}
+
+
+	void ImageDataUtil::FillRect (ImagePixels* image, Rectangle* rect, int32_t color) {
+
+		uint8_t* data = image->data;
+		PixelFormat format = image->format;
+		bool premultiplied = image->premultiplied;
 		RGBA fillColor (color);
 
 		// Only when the image is its whole buffer, and premultiplying would leave
 		// the colour as it is, is the result the same as the loop below
-		bool wholeBuffer = image->offsetX == 0 && image->offsetY == 0 && image->width == image->buffer->width && image->height == image->buffer->height;
+		bool wholeBuffer = image->offsetX == 0 && image->offsetY == 0 && image->width == image->bufferWidth && image->height == image->bufferHeight;
 
 		if (wholeBuffer && rect->x == 0 && rect->y == 0 && rect->width == image->width && rect->height == image->height && (!premultiplied || fillColor.a == 0xFF || fillColor.a == 0)) {
 
 			if (fillColor.a == fillColor.r && fillColor.r == fillColor.g && fillColor.g == fillColor.b) {
 
-				memset (data, fillColor.a, image->buffer->data->byteLength);
+				memset (data, fillColor.a, image->byteLength);
 				return;
 
 			}
@@ -337,16 +429,24 @@ namespace lime {
 
 	void ImageDataUtil::FloodFill (Image* image, int x, int y, int32_t color) {
 
+		ImagePixels _image (image);
+		FloodFill (&_image, x, y, color);
+
+	}
+
+
+	void ImageDataUtil::FloodFill (ImagePixels* image, int x, int y, int32_t color) {
+
 		// A start point outside the image changes nothing, as with setPixel32
 		if (x < 0 || y < 0 || x >= image->width || y >= image->height) return;
 
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		PixelFormat format = image->buffer->format;
-		bool premultiplied = image->buffer->premultiplied;
-		bool transparent = image->buffer->transparent;
+		uint8_t* data = image->data;
+		PixelFormat format = image->format;
+		bool premultiplied = image->premultiplied;
+		bool transparent = image->transparent;
 
 		// Within the image's own part of the buffer, whose rows are stride long
-		int stride = image->buffer->Stride ();
+		int stride = image->Stride ();
 		int originX = image->offsetX;
 		int originY = image->offsetY;
 
@@ -418,11 +518,19 @@ namespace lime {
 		int length = int (rect->width * rect->height);
 		pixels->Resize (length * 4);
 
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		uint8_t* destData = (uint8_t*)pixels->b;
+		ImagePixels _image (image);
+		GetPixels (&_image, rect, format, (uint8_t*)pixels->b, endian);
 
-		PixelFormat sourceFormat = image->buffer->format;
-		bool premultiplied = image->buffer->premultiplied;
+	}
+
+
+	void ImageDataUtil::GetPixels (ImagePixels* image, Rectangle* rect, PixelFormat format, uint8_t* pixels, Endian endian) {
+
+		uint8_t* data = image->data;
+		uint8_t* destData = pixels;
+
+		PixelFormat sourceFormat = image->format;
+		bool premultiplied = image->premultiplied;
 
 		ImageDataView dataView = ImageDataView (image, rect);
 		int position, destPosition = 0;
@@ -462,16 +570,25 @@ namespace lime {
 
 	void ImageDataUtil::Merge (Image* image, Image* sourceImage, Rectangle* sourceRect, Vector2* destPoint, int redMultiplier, int greenMultiplier, int blueMultiplier, int alphaMultiplier) {
 
+		ImagePixels _image (image);
+		ImagePixels _sourceImage (sourceImage);
+		Merge (&_image, &_sourceImage, sourceRect, destPoint, redMultiplier, greenMultiplier, blueMultiplier, alphaMultiplier);
+
+	}
+
+
+	void ImageDataUtil::Merge (ImagePixels* image, ImagePixels* sourceImage, Rectangle* sourceRect, Vector2* destPoint, int redMultiplier, int greenMultiplier, int blueMultiplier, int alphaMultiplier) {
+
 		ImageDataView sourceView = ImageDataView (sourceImage, sourceRect);
 		Rectangle destRect = Rectangle (destPoint->x, destPoint->y, sourceView.width, sourceView.height);
 		ImageDataView destView = ImageDataView (image, &destRect);
 
-		uint8_t* sourceData = (uint8_t*)sourceImage->buffer->data->buffer->b;
-		uint8_t* destData = (uint8_t*)image->buffer->data->buffer->b;
-		PixelFormat sourceFormat = sourceImage->buffer->format;
-		PixelFormat destFormat = image->buffer->format;
-		bool sourcePremultiplied = sourceImage->buffer->premultiplied;
-		bool destPremultiplied = image->buffer->premultiplied;
+		uint8_t* sourceData = sourceImage->data;
+		uint8_t* destData = image->data;
+		PixelFormat sourceFormat = sourceImage->format;
+		PixelFormat destFormat = image->format;
+		bool sourcePremultiplied = sourceImage->premultiplied;
+		bool destPremultiplied = image->premultiplied;
 
 		int sourcePosition, destPosition;
 		RGBA sourcePixel, destPixel;
@@ -505,9 +622,17 @@ namespace lime {
 
 	void ImageDataUtil::MultiplyAlpha (Image* image) {
 
-		PixelFormat format = image->buffer->format;
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		int length = int (image->buffer->data->length / 4);
+		ImagePixels _image (image);
+		MultiplyAlpha (&_image);
+
+	}
+
+
+	void ImageDataUtil::MultiplyAlpha (ImagePixels* image) {
+
+		PixelFormat format = image->format;
+		uint8_t* data = image->data;
+		int length = int (image->length / 4);
 
 		// Alpha is the first byte of an ARGB32 pixel and the last of the others,
 		// and the three colour bytes follow or come before it
@@ -609,16 +734,24 @@ namespace lime {
 
 	void ImageDataUtil::SetFormat (Image* image, PixelFormat format) {
 
+		ImagePixels _image (image);
+		SetFormat (&_image, format);
+
+	}
+
+
+	void ImageDataUtil::SetFormat (ImagePixels* image, PixelFormat format) {
+
 		int index;
-		int length = image->buffer->data->length / 4;
-		PixelFormat sourceFormat = image->buffer->format;
+		int length = image->length / 4;
+		PixelFormat sourceFormat = image->format;
 
 		if (sourceFormat == format) return;
 
 		if ((sourceFormat == RGBA32 && format == BGRA32) || (sourceFormat == BGRA32 && format == RGBA32)) {
 
 			// Only red and blue change places
-			unsigned char* data = image->buffer->data->buffer->b;
+			unsigned char* data = image->data;
 			unsigned char swap;
 
 			for (int i = 0; i < length; i++) {
@@ -636,7 +769,7 @@ namespace lime {
 		int r1, g1, b1, a1, r2, g2, b2, a2;
 		int r, g, b, a;
 
-		switch (image->buffer->format) {
+		switch (image->format) {
 
 			case RGBA32:
 
@@ -692,7 +825,7 @@ namespace lime {
 
 		}
 
-		unsigned char* data = image->buffer->data->buffer->b;
+		unsigned char* data = image->data;
 
 		for (int i = 0; i < length; i++) {
 
@@ -715,17 +848,25 @@ namespace lime {
 
 	void ImageDataUtil::SetPixels (Image* image, Rectangle* rect, Bytes* bytes, int offset, PixelFormat format, Endian endian) {
 
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		PixelFormat sourceFormat = image->buffer->format;
-		bool premultiplied = image->buffer->premultiplied;
+		ImagePixels _image (image);
+		SetPixels (&_image, rect, (const uint8_t*)bytes->b, offset, format, endian);
+
+	}
+
+
+	void ImageDataUtil::SetPixels (ImagePixels* image, Rectangle* rect, const uint8_t* bytes, int offset, PixelFormat format, Endian endian) {
+
+		uint8_t* data = image->data;
+		PixelFormat sourceFormat = image->format;
+		bool premultiplied = image->premultiplied;
 		ImageDataView dataView = ImageDataView (image, rect);
 		int row;
 		RGBA pixel;
 
-		uint8_t* byteArray = (uint8_t*)bytes->b;
+		uint8_t* byteArray = (uint8_t*)bytes;
 		int srcPosition = offset;
 
-		bool transparent = image->buffer->transparent;
+		bool transparent = image->transparent;
 
 		for (int y = 0; y < dataView.height; y++) {
 
@@ -811,20 +952,29 @@ namespace lime {
 
 	int ImageDataUtil::Threshold (Image* image, Image* sourceImage, Rectangle* sourceRect, Vector2* destPoint, int operation, int32_t threshold, int32_t color, int32_t mask, bool copySource) {
 
+		ImagePixels _image (image);
+		ImagePixels _sourceImage (sourceImage);
+		return Threshold (&_image, &_sourceImage, sourceRect, destPoint, operation, threshold, color, mask, copySource);
+
+	}
+
+
+	int ImageDataUtil::Threshold (ImagePixels* image, ImagePixels* sourceImage, Rectangle* sourceRect, Vector2* destPoint, int operation, int32_t threshold, int32_t color, int32_t mask, bool copySource) {
+
 		RGBA _color (color);
 		int hits = 0;
 
-		uint8_t* srcData = (uint8_t*)sourceImage->buffer->data->buffer->b;
-		uint8_t* destData = (uint8_t*)image->buffer->data->buffer->b;
+		uint8_t* srcData = sourceImage->data;
+		uint8_t* destData = image->data;
 
 		ImageDataView srcView = ImageDataView (sourceImage, sourceRect);
 		Rectangle destRect = Rectangle (destPoint->x, destPoint->y, srcView.width, srcView.height);
 		ImageDataView destView = ImageDataView (image, &destRect);
 
-		PixelFormat srcFormat = sourceImage->buffer->format;
-		PixelFormat destFormat = image->buffer->format;
-		bool srcPremultiplied = sourceImage->buffer->premultiplied;
-		bool destPremultiplied = image->buffer->premultiplied;
+		PixelFormat srcFormat = sourceImage->format;
+		PixelFormat destFormat = image->format;
+		bool srcPremultiplied = sourceImage->premultiplied;
+		bool destPremultiplied = image->premultiplied;
 
 		int srcPosition, destPosition, value;
 		RGBA srcPixel, destPixel;
@@ -884,9 +1034,17 @@ namespace lime {
 
 	void ImageDataUtil::UnmultiplyAlpha (Image* image) {
 
-		PixelFormat format = image->buffer->format;
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		int length = int (image->buffer->data->length / 4);
+		ImagePixels _image (image);
+		UnmultiplyAlpha (&_image);
+
+	}
+
+
+	void ImageDataUtil::UnmultiplyAlpha (ImagePixels* image) {
+
+		PixelFormat format = image->format;
+		uint8_t* data = image->data;
+		int length = int (image->length / 4);
 		RGBA pixel;
 
 		for (int i = 0; i < length; i++) {
@@ -899,7 +1057,7 @@ namespace lime {
 	}
 
 
-	ImageDataView::ImageDataView (Image* image, Rectangle* rect) {
+	ImageDataView::ImageDataView (ImagePixels* image, Rectangle* rect) {
 
 		this->image = image;
 		this->rect = Rectangle(rect->x, rect->y, rect->width, rect->height);
@@ -911,7 +1069,7 @@ namespace lime {
 		if (this->rect.width < 0) this->rect.width = 0;
 		if (this->rect.height < 0) this->rect.height = 0;
 
-		stride = image->buffer->Stride ();
+		stride = image->Stride ();
 
 		__Update ();
 

@@ -4339,6 +4339,166 @@ namespace lime {
 	}
 
 
+	// The flat prims below do what the prims above of the same name do, for hxcpp, which
+	// passes each image's fields as ints, written in order on its stack, and the address
+	// of the first byte of each image's data as a DataPointer, with the rects and points
+	// as numbers. Nothing is read from a Haxe value and no C++ object is built for each
+	// call. The caller keeps the memory alive, and the operations neither allocate on
+	// the Haxe heap nor let the collector run, so it can't move or be freed meanwhile.
+
+	inline const int* lime_image_data_util_fields (double fields, int image) {
+
+		return (const int*)DataPointerToAddress (fields) + image * IMAGE_PIXELS_FIELD_COUNT;
+
+	}
+
+
+	inline uint8_t* lime_image_data_util_data (double data) {
+
+		return (uint8_t*)DataPointerToAddress (data);
+
+	}
+
+
+	void lime_image_data_util_color_transform_flat (double fields, double data, double x, double y, double width, double height, double colorMatrix) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		Rectangle _rect (x, y, width, height);
+
+		// As ColorMatrix (value) reads them, from the first byte of the matrix's buffer
+		ColorMatrix _colorMatrix;
+		const float* src = (const float*)DataPointerToAddress (colorMatrix);
+
+		for (int i = 0; i < 20; i++) {
+
+			_colorMatrix.data[i] = src[i];
+
+		}
+
+		ImageDataUtil::ColorTransform (&_image, &_rect, &_colorMatrix);
+
+	}
+
+
+	void lime_image_data_util_copy_channel_flat (double fields, double data, double sourceData, double sourceX, double sourceY, double sourceWidth, double sourceHeight, double destX, double destY, int srcChannel, int destChannel) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImagePixels _sourceImage (lime_image_data_util_fields (fields, 1), lime_image_data_util_data (sourceData));
+		Rectangle _sourceRect (sourceX, sourceY, sourceWidth, sourceHeight);
+		Vector2 _destPoint (destX, destY);
+		ImageDataUtil::CopyChannel (&_image, &_sourceImage, &_sourceRect, &_destPoint, srcChannel, destChannel);
+
+	}
+
+
+	void lime_image_data_util_copy_pixels_flat (double fields, double data, double sourceData, double alphaData, double sourceX, double sourceY, double sourceWidth, double sourceHeight, double destX, double destY, double alphaX, double alphaY, bool hasAlphaImage, bool mergeAlpha) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImagePixels _sourceImage (lime_image_data_util_fields (fields, 1), lime_image_data_util_data (sourceData));
+		Rectangle _sourceRect (sourceX, sourceY, sourceWidth, sourceHeight);
+		Vector2 _destPoint (destX, destY);
+
+		if (!hasAlphaImage) {
+
+			ImageDataUtil::CopyPixels (&_image, &_sourceImage, &_sourceRect, &_destPoint, 0, 0, mergeAlpha);
+
+		} else {
+
+			ImagePixels _alphaImage (lime_image_data_util_fields (fields, 2), lime_image_data_util_data (alphaData));
+			Vector2 _alphaPoint (alphaX, alphaY);
+			ImageDataUtil::CopyPixels (&_image, &_sourceImage, &_sourceRect, &_destPoint, &_alphaImage, &_alphaPoint, mergeAlpha);
+
+		}
+
+	}
+
+
+	void lime_image_data_util_fill_rect_flat (double fields, double data, double x, double y, double width, double height, int color) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		Rectangle _rect (x, y, width, height);
+		ImageDataUtil::FillRect (&_image, &_rect, color);
+
+	}
+
+
+	void lime_image_data_util_flood_fill_flat (double fields, double data, int x, int y, int color) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImageDataUtil::FloodFill (&_image, x, y, color);
+
+	}
+
+
+	void lime_image_data_util_get_pixels_flat (double fields, double data, double x, double y, double width, double height, int format, double pixels, int pixelsLength, int endian) {
+
+		// The prim above resizes the Bytes it's given to this length if they aren't, which
+		// keeps what it writes from reaching them, so nothing is written here then
+		int length = int (width * height);
+		if (pixelsLength != length * 4) return;
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		Rectangle _rect (x, y, width, height);
+		ImageDataUtil::GetPixels (&_image, &_rect, (PixelFormat)format, lime_image_data_util_data (pixels), (Endian)endian);
+
+	}
+
+
+	void lime_image_data_util_merge_flat (double fields, double data, double sourceData, double sourceX, double sourceY, double sourceWidth, double sourceHeight, double destX, double destY, int redMultiplier, int greenMultiplier, int blueMultiplier, int alphaMultiplier) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImagePixels _sourceImage (lime_image_data_util_fields (fields, 1), lime_image_data_util_data (sourceData));
+		Rectangle _sourceRect (sourceX, sourceY, sourceWidth, sourceHeight);
+		Vector2 _destPoint (destX, destY);
+		ImageDataUtil::Merge (&_image, &_sourceImage, &_sourceRect, &_destPoint, redMultiplier, greenMultiplier, blueMultiplier, alphaMultiplier);
+
+	}
+
+
+	void lime_image_data_util_multiply_alpha_flat (double fields, double data) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImageDataUtil::MultiplyAlpha (&_image);
+
+	}
+
+
+	void lime_image_data_util_set_format_flat (double fields, double data, int format) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImageDataUtil::SetFormat (&_image, (PixelFormat)format);
+
+	}
+
+
+	void lime_image_data_util_set_pixels_flat (double fields, double data, double x, double y, double width, double height, double bytes, int offset, int format, int endian) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		Rectangle _rect (x, y, width, height);
+		ImageDataUtil::SetPixels (&_image, &_rect, lime_image_data_util_data (bytes), offset, (PixelFormat)format, (Endian)endian);
+
+	}
+
+
+	int lime_image_data_util_threshold_flat (double fields, double data, double sourceData, double sourceX, double sourceY, double sourceWidth, double sourceHeight, double destX, double destY, int operation, int threshold, int color, int mask, bool copySource) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImagePixels _sourceImage (lime_image_data_util_fields (fields, 1), lime_image_data_util_data (sourceData));
+		Rectangle _sourceRect (sourceX, sourceY, sourceWidth, sourceHeight);
+		Vector2 _destPoint (destX, destY);
+		return ImageDataUtil::Threshold (&_image, &_sourceImage, &_sourceRect, &_destPoint, operation, threshold, color, mask, copySource);
+
+	}
+
+
+	void lime_image_data_util_unmultiply_alpha_flat (double fields, double data) {
+
+		ImagePixels _image (lime_image_data_util_fields (fields, 0), lime_image_data_util_data (data));
+		ImageDataUtil::UnmultiplyAlpha (&_image);
+
+	}
+
+
 	double lime_jni_getenv () {
 
 		#ifdef ANDROID
@@ -15080,6 +15240,18 @@ namespace lime {
 	DEFINE_PRIME6v (lime_image_data_util_set_pixels);
 	DEFINE_PRIME12 (lime_image_data_util_threshold);
 	DEFINE_PRIME1v (lime_image_data_util_unmultiply_alpha);
+	DEFINE_PRIME7v (lime_image_data_util_color_transform_flat);
+	DEFINE_PRIME11v (lime_image_data_util_copy_channel_flat);
+	DEFINE_PRIME14v (lime_image_data_util_copy_pixels_flat);
+	DEFINE_PRIME7v (lime_image_data_util_fill_rect_flat);
+	DEFINE_PRIME5v (lime_image_data_util_flood_fill_flat);
+	DEFINE_PRIME10v (lime_image_data_util_get_pixels_flat);
+	DEFINE_PRIME13v (lime_image_data_util_merge_flat);
+	DEFINE_PRIME2v (lime_image_data_util_multiply_alpha_flat);
+	DEFINE_PRIME3v (lime_image_data_util_set_format_flat);
+	DEFINE_PRIME10v (lime_image_data_util_set_pixels_flat);
+	DEFINE_PRIME14 (lime_image_data_util_threshold_flat);
+	DEFINE_PRIME2v (lime_image_data_util_unmultiply_alpha_flat);
 	DEFINE_PRIME4 (lime_image_encode);
 	DEFINE_PRIME2 (lime_image_load);
 	DEFINE_PRIME2 (lime_image_load_bytes);
