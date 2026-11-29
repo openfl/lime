@@ -96,6 +96,34 @@ class AudioSourceTest extends Test
 		source.dispose();
 	}
 
+	// OpenAL Soft here can reopen a lost output in place, which the test above takes, so the fallback that closes the
+	// context and makes a new one, where the recovered output has to be suspended again, was never run (#2664)
+	public function testSoundRecoveredOnANewContextWhileSuspendedStaysPaused():Void
+	{
+		if (ALC.getCurrentContext() == null)
+		{
+			trace("There is no audio output here, so recovery was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2))), 0, null, 10);
+		source.play();
+		AudioManager.suspend();
+
+		var canReopen = @:privateAccess AudioManager.outputDeviceCanReopen;
+		@:privateAccess AudioManager.outputDeviceCanReopen = false;
+		@:privateAccess AudioManager.recoverOutputDevice();
+		@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+
+		var before = source.currentTime;
+		Sys.sleep(0.3);
+		Assert.equals(before, source.currentTime, "the sound played on while suspended, once the output was recovered on a new context");
+
+		AudioManager.resume();
+		source.dispose();
+	}
+
 	public function testPlayTogetherStartsTheSourcesInTheSameMixerUpdate():Void
 	{
 		if (ALC.getCurrentContext() == null)
@@ -110,8 +138,24 @@ class AudioSourceTest extends Test
 		var vocals = new AudioSource(AudioBuffer.fromBytes(bytes));
 		var other = new AudioSource(AudioBuffer.fromBytes(bytes));
 
+		// How each source is started. Two alSourcePlay calls in a row nearly always land in one mixer update as well,
+		// so the offsets alone would pass for sources started one by one (#2674)
+		#if lime_audio_test_hooks
+		var starts = [];
+		@:privateAccess lime._internal.backend.native.NativeAudioSource.onTestStart = function(source:AudioSource, how:String)
+		{
+			starts.push((source == instrumental ? "instrumental" : source == vocals ? "vocals" : "other") + " " + how);
+		};
+		#end
+
 		// Missing and repeated sources are passed over
 		AudioSource.playTogether([instrumental, null, vocals, instrumental]);
+
+		#if lime_audio_test_hooks
+		@:privateAccess lime._internal.backend.native.NativeAudioSource.onTestStart = null;
+		starts.sort(Reflect.compare);
+		Assert.equals("instrumental together,vocals together", starts.join(","), "how playTogether started its sources");
+		#end
 
 		Assert.equals(AL.PLAYING, stateOf(instrumental));
 		Assert.equals(AL.PLAYING, stateOf(vocals));
