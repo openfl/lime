@@ -34,6 +34,7 @@ import neko.vm.Thread;
 #end
 @:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime.media.AudioBuffer)
+@:access(lime.media.vorbis.VorbisFile)
 class NativeAudioSource
 {
 	private static var STREAM_BUFFER_SIZE = 48000;
@@ -751,8 +752,12 @@ class NativeAudioSource
 		}
 		else if (parent.buffer.__srcVorbisFile != null)
 		{
-			vorbisStream = parent.buffer.__srcVorbisFile;
-			ownsVorbisStream = false;
+			// Opened again from the same bytes or file: other sources may play the buffer on other threads, each
+			// from a time of its own
+			var vorbisFile = parent.buffer.__srcVorbisFile;
+			if (vorbisFile.bytes != null) vorbisStream = VorbisFile.fromBytes(vorbisFile.bytes);
+			else if (vorbisFile.path != null) vorbisStream = VorbisFile.fromFile(vorbisFile.path);
+			ownsVorbisStream = (vorbisStream != null);
 		}
 
 		if (vorbisStream != null)

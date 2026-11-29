@@ -690,7 +690,8 @@ class AudioBuffer
 		again from `position`, apart from any source playing them. Reading on
 		from where the last read ended does not seek. A streamed buffer made
 		with `fromVorbisFile` reads that `VorbisFile` and puts back its
-		position, so read it on the thread that plays it.
+		position, so read it on the thread that uses that `VorbisFile`, if
+		any. Sources playing the buffer decode it with their own.
 
 		@return	The number of frames copied, fewer near the end, and `0` where
 		nothing can be read
