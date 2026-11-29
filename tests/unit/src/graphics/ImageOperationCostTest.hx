@@ -65,6 +65,7 @@ class ImageOperationCostTest extends Test
 		rect16 = new Rectangle(5, 5, 16, 16);
 		small = ImageFixture.create(16, 16, 0x80FFFFFF);
 
+		trace("ImageOperationCost: ImageDataUtil calls the " + #if lime_disable_flat_cffi "object" #else "flat" #end + " prims, and times are in ns a call");
 		report("fillRect 1x1", 0, 1, 2);
 		report("fillRect 4x4", 3, 4, -1);
 		report("copyPixels 16x16", 5, 6, 7);

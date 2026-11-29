@@ -403,9 +403,10 @@ class ImageFlatPrimTest extends Test
 	/**
 		Runs `operation` on two copies of each round's images, through the flat prim and through
 		the object prim, which must leave the same bytes in every buffer and return the same.
-		The parameters are drawn from a generator seeded the same for both. At least a quarter of
+		The parameters are drawn from a generator seeded the same for both. At least a tenth of
 		the rounds must change a buffer or return something, so that the comparison isn't of
-		nothing.
+		nothing: a copy changes nothing when its source, its rect, its destination or its point
+		leaves nothing to copy, so only a fifth or so of those change anything.
 	**/
 	private static function check(salt:Int, operation:Scene->Random->Bool->String, ?pos:haxe.PosInfos):Void
 	{
@@ -442,7 +443,7 @@ class ImageFlatPrimTest extends Test
 		}
 
 		Assert.equals(0, failures.length, failures.length + " of " + ROUNDS + " rounds differ:\n" + failures.slice(0, 5).join("\n"), pos);
-		Assert.isTrue(changed >= ROUNDS / 4, 'only $changed of $ROUNDS rounds changed anything', pos);
+		Assert.isTrue(changed >= ROUNDS / 10, 'only $changed of $ROUNDS rounds changed anything', pos);
 	}
 
 	private static function randomPoint(random:Random, image:Image):Vector2
@@ -463,11 +464,12 @@ class ImageFlatPrimTest extends Test
 	}
 
 	/**
-		A value from a few before 0 to a few past `size`, a quarter of them fractional.
+		A value from 0 to `size`, or for a quarter of them from a few before 0 to a few past
+		`size`, and a quarter of them fractional.
 	**/
 	private static function coordinate(random:Random, size:Int):Float
 	{
-		var value:Float = random.range(-3, size + 3);
+		var value:Float = random.chance(3, 4) ? random.int(size + 1) : random.range(-3, size + 3);
 		if (random.chance(1, 4)) value += [0.25, 0.5, 0.75][random.int(3)];
 		return value;
 	}
