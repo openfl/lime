@@ -319,6 +319,7 @@ Changelog
 - Fixed decoding sounds from bytes on macOS and iOS crashing when SDL_sound's Core Audio decoder tries them, as it does for M4A, AAC and CAF data and for bytes that aren't a sound.
 - Fixed HTML5 `-minify` and `-final` builds minifying the embedded JavaScript libraries along with the application, so libraries such as howler.min.js were minified a second time. Only the application is minified now, and the embedded libraries are added as they are.
 - Fixed the `Assets` getters giving null with no error when an asset exists but fails to load, such as an Ogg file the decoder can't read, or throwing an unclear cache error for a sound or image. They now report it with `Log.error`, as for a missing asset, and leave it out of the cache.
+- Fixed `Assets` loaders keeping an image, sound or font in `Assets.cache` that finished loading after its library was unloaded or replaced, so the next library of that name was given the old one's, or after the cache was disabled.
 - Fixed C++ builds with the build folder outside the project running hxcpp from the global haxelib repository, rather than the project's local repository.
 - Fixed `lime run` and `lime test` not accepting `--args` as they do `-args` and `--`, reading the arguments after it as a project path rather than passing them at launch.
 - Fixed the iOS App Store icon keeping its transparency and alpha channel, which App Store Connect rejects. It is now drawn over white and written without an alpha channel.
