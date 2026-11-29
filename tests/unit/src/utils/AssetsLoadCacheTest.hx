@@ -223,6 +223,40 @@ class AssetsLoadCacheTest extends Test
 		Assert.isTrue(Assets.cache.exists("kept", TEXT), "text of the default library was cleared with another library");
 	}
 
+	// removeLibrary() cleared the cache by the prefix "default:", but the default library's assets are asked
+	// for by their bare IDs, so none of theirs was cleared, and the next default library was given the
+	// removed one's assets (#2543). The application's own default library is set aside and put back.
+	public function testRemovingTheDefaultLibraryClearsWhatItsBareIDsCached():Void
+	{
+		var original = Assets.getLibrary("default");
+		if (original != null) Assets.removeLibrary("default", false);
+
+		var first = new CountingLibrary();
+		var second = new CountingLibrary();
+		// So the second library's text can be told from the first's
+		second.loads = 100;
+
+		try
+		{
+			Assets.registerLibrary("default", first);
+			var cached = Assets.getText("data.txt", true);
+			Assert.isTrue(Assets.cache.exists("data.txt", TEXT), "the text wasn't cached under its bare ID");
+
+			Assets.removeLibrary("default", false);
+			Assert.isFalse(Assets.cache.exists("data.txt", TEXT), "the removed default library's text is still cached");
+
+			Assets.registerLibrary("default", second);
+			Assert.notEquals(cached, Assets.getText("data.txt", true), "the next default library was given the removed one's text");
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("replacing the default library failed: " + e);
+		}
+
+		Assets.removeLibrary("default", false);
+		if (original != null) Assets.registerLibrary("default", original);
+	}
+
 	/**
 		`unloadLibrary()` clears what the cache keeps for the library's IDs, so they are the next
 		library's of that name to give. A load the unloaded library had under way, finishing after,
