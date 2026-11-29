@@ -60,6 +60,30 @@ class ProjectHelper
 		}
 	}
 
+	/**
+		The running command without `-watch`, as the program and then each of its
+		arguments, for `-watch` to run again. Unlike `getCurrentCommand`, an
+		argument with spaces in it, such as the project's path, stays one argument.
+	**/
+	public static function getCurrentCommandArgs(args:Array<String> = null):Array<String>
+	{
+		args = (args != null ? args : Sys.args()).copy();
+		args.remove("-watch");
+
+		if (Haxelib.pathOverrides.exists("lime-tools"))
+		{
+			var tools = Haxelib.pathOverrides.get("lime-tools");
+
+			return ["neko", tools + "/tools.n"].concat(args);
+		}
+		else
+		{
+			args.pop();
+
+			return ["lime"].concat(args);
+		}
+	}
+
 	public static function getCurrentCommand():String
 	{
 		var args = Sys.args();
