@@ -23,6 +23,7 @@ class ToolsTestMain
 		runner.addCase(new HaxeArgumentsTest());
 		runner.addCase(new AssetsTest());
 		runner.addCase(new AssetEmbeddingTest());
+		runner.addCase(new NativeAssetOutputTest());
 		runner.addCase(new PackedLibraryTest());
 		runner.addCase(new EmbeddedLibraryTest());
 		runner.addCase(new ConfigTest());
@@ -45,8 +46,11 @@ class ToolsTestMain
 		runner.addCase(new OpenURLTest());
 		runner.addCase(new NativeSourcesTest());
 		runner.addCase(new BuildEnvironmentTest());
+		runner.addCase(new DiagnoseTest());
 		runner.addCase(new CPPHelperTest());
 		runner.addCase(new LaunchArgumentsTest());
+		runner.addCase(new CommandLineTest());
+		runner.addCase(new WebServerTest());
 		runner.addCase(new SourceWatcherTest());
 
 		// Each test is named as it starts, so a run that stops (the tools exit on errors) shows where

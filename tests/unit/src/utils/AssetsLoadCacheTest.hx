@@ -223,6 +223,85 @@ class AssetsLoadCacheTest extends Test
 		Assert.isTrue(Assets.cache.exists("kept", TEXT), "text of the default library was cleared with another library");
 	}
 
+	/**
+		`unloadLibrary()` clears what the cache keeps for the library's IDs, so they are the next
+		library's of that name to give. A load the unloaded library had under way, finishing after,
+		keeps nothing for those IDs either: the bytes and text are those of a library that is gone.
+	**/
+	public function testBytesAndTextLoadingWhenTheirLibraryIsUnloadedAreNotCached():Void
+	{
+		library.deferred = true;
+
+		var bytes = Assets.loadBytes(BIN, true);
+		var text = Assets.loadText(TXT, true);
+
+		Assets.unloadLibrary(NAME);
+		library.completeLoads();
+
+		Assert.isTrue(bytes.isComplete && text.isComplete, "the loads didn't complete");
+		Assert.isFalse(Assets.cache.exists(BIN), "bytes of the unloaded library were cached after it was unloaded");
+		Assert.isFalse(Assets.cache.exists(TXT), "text of the unloaded library was cached after it was unloaded");
+
+		var next = new CountingLibrary();
+		next.loads = 100;
+		Assets.registerLibrary(NAME, next);
+
+		Assert.equals("data.txt 101", Assets.getText(TXT, true), "the next library of the name was given the unloaded one's text");
+		Assert.equals("data.bin 102", Std.string(Assets.getBytes(BIN, true)), "the next library of the name was given the unloaded one's bytes");
+	}
+
+	/**
+		`registerLibrary()` with another library of a registered name unloads the first, as
+		`unloadLibrary()` does, so a load the first had under way caches nothing once it finishes.
+	**/
+	public function testBytesAndTextLoadingWhenTheirLibraryIsReplacedAreNotCached():Void
+	{
+		library.deferred = true;
+
+		Assets.loadBytes(BIN, true);
+		Assets.loadText(TXT, true);
+
+		var next = new CountingLibrary();
+		next.loads = 100;
+		Assets.registerLibrary(NAME, next);
+		library.completeLoads();
+
+		Assert.equals("data.txt 101", Assets.getText(TXT, true), "the replacing library was given the replaced one's text");
+		Assert.equals("data.bin 102", Std.string(Assets.getBytes(BIN, true)), "the replacing library was given the replaced one's bytes");
+	}
+
+	// Images are loaded into the cache as bytes and text are, so one of a library unloaded while it loads isn't kept either
+	public function testAnImageLoadingWhenItsLibraryIsUnloadedIsNotCached():Void
+	{
+		library.deferred = true;
+
+		var image = Assets.loadImage(PNG, true);
+
+		Assets.unloadLibrary(NAME);
+		library.completeLoads();
+
+		Assert.isTrue(image.isComplete, "the load didn't complete");
+		Assert.isFalse(Assets.cache.exists(PNG), "the image of the unloaded library was cached after it was unloaded");
+	}
+
+	/**
+		While `Assets.cache.enabled` is false, `Assets` neither reads the cache nor fills it, as the
+		class comment says: a load that finishes while it is disabled keeps nothing, whenever the load began.
+	**/
+	public function testBytesAndTextThatFinishLoadingWhileTheCacheIsDisabledAreNotCached():Void
+	{
+		library.deferred = true;
+
+		Assets.loadBytes(BIN, true);
+		Assets.loadText(TXT, true);
+
+		Assets.cache.enabled = false;
+		library.completeLoads();
+
+		Assert.isFalse(Assets.cache.exists(BIN), "bytes were cached while the cache was disabled");
+		Assert.isFalse(Assets.cache.exists(TXT), "text was cached while the cache was disabled");
+	}
+
 	public function testBytesAndTextThatLoadAsNullAreNotCached():Void
 	{
 		library.giveNull = true;
@@ -355,6 +434,11 @@ private class CountingLibrary extends AssetLibrary
 	override public function loadImage(id:String):Future<Image>
 	{
 		loads++;
-		return Future.withValue(giveNull ? null : new Image(null, 0, 0, 1, 1));
+		var image = giveNull ? null : new Image(null, 0, 0, 1, 1);
+		if (!deferred) return Future.withValue(image);
+
+		var promise = new Promise<Image>();
+		waiting.push(function() promise.complete(image));
+		return promise.future;
 	}
 }

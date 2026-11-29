@@ -85,6 +85,14 @@ class OpenFLWindowScaleTest extends Test
 		Assert.isFalse(project.haxedefs.exists(DISABLE));
 	}
 
+	// Haxe takes a define's dashes as underscores, so -D lime-window-scale-change is lime_window_scale_change
+	// to the code that reads it, as project.xml often spells defines
+	public function testLimeWindowScaleChangeWithDashesFollowsTheScaleWithOlderOpenFL():Void
+	{
+		var project = projectWithOpenFL("9.5.2", '<haxedef name="lime-window-scale-change" />');
+		Assert.isFalse(project.haxedefs.exists(DISABLE));
+	}
+
 	public function testAProjectThatKeepsTheScaleStillDoesWithNewerOpenFL():Void
 	{
 		var project = projectWithOpenFL("9.6.0", '<haxedef name="$DISABLE" />');
@@ -106,6 +114,11 @@ class OpenFLWindowScaleTest extends Test
 	public function testACommandLineDefineFollowsTheScaleWithOlderOpenFL():Void
 	{
 		Assert.isFalse(displayDefinesIt("9.5.2", ["-Dlime_window_scale_change"]));
+	}
+
+	public function testACommandLineDefineWithDashesFollowsTheScaleWithOlderOpenFL():Void
+	{
+		Assert.isFalse(displayDefinesIt("9.5.2", ["-Dlime-window-scale-change"]));
 	}
 
 	private function displayDefinesIt(version:String, arguments:Array<String>):Bool

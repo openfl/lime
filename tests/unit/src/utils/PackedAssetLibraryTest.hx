@@ -276,6 +276,166 @@ class PackedAssetLibraryTest extends Test
 		});
 	}
 
+	// An asset is local where a getter gives it now, as for every other library, where an id the library
+	// doesn't have, or doesn't have as that type, is not local (CHANGELOG 8.4.0: "isLocal() and
+	// Assets.list() giving ids that don't work")
+	@:timeout(5000)
+	public function testOnlyWhatThePackHoldsIsLocal(async:Async):Void
+	{
+		var library = AssetLibrary.fromManifest(pack("local.pak", "deflate"));
+		Assets.registerLibrary(NAME, library);
+
+		library.load().onComplete(function(_)
+		{
+			Assert.isTrue(library.isLocal("text", AssetType.TEXT), "the packed text isn't local");
+			Assert.isFalse(library.isLocal("missing", null), "an id the pack doesn't hold is local");
+			Assert.isFalse(library.isLocal("missing", AssetType.TEXT), "an id the pack doesn't hold is local as text");
+			Assert.isFalse(library.isLocal("text", AssetType.IMAGE), "the packed text is local as an image");
+			Assert.isFalse(Assets.isLocal(NAME + ":missing"), "Assets.isLocal() gives an id the pack doesn't hold");
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("load() failed: " + error);
+			async.done();
+		});
+	}
+
+	// Asked for an id it doesn't have, a loaded packed library gives nothing, as other libraries do, and its
+	// loaders fail rather than throwing
+	@:timeout(5000)
+	public function testAnIdThePackDoesNotHoldGivesNothing(async:Async):Void
+	{
+		var library = AssetLibrary.fromManifest(pack("unknown.pak", "deflate"));
+
+		library.load().onComplete(function(_)
+		{
+			Assert.isNull(getOrThrown(function() return library.getBytes("missing")), "getBytes()");
+			Assert.isNull(getOrThrown(function() return library.getText("missing")), "getText()");
+
+			var future:Future<String> = null;
+
+			try
+			{
+				future = library.loadText("missing");
+			}
+			catch (e:Dynamic)
+			{
+				Assert.fail("loadText() of an id the pack doesn't hold threw " + e);
+				async.done();
+				return;
+			}
+
+			future.onComplete(function(text)
+			{
+				Assert.isNull(text, "loadText() of an id the pack doesn't hold gave " + text);
+				async.done();
+			}).onError(function(_)
+			{
+				Assert.pass();
+				async.done();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("load() failed: " + error);
+			async.done();
+		});
+	}
+
+	#if lime_cffi
+	// Sounds are packed as other assets are, as their files, and decoded when asked for
+	@:timeout(5000)
+	public function testAPackedSoundIsDecoded(async:Async):Void
+	{
+		var library = AssetLibrary.fromManifest(pack("sound.pak", "deflate"));
+
+		library.load().onComplete(function(_)
+		{
+			Assert.isTrue(library.exists("sound", AssetType.SOUND));
+			assertTheTone(library.getAudioBuffer("sound"), "getAudioBuffer()");
+
+			library.loadAudioBuffer("sound").onComplete(function(buffer)
+			{
+				assertTheTone(buffer, "loadAudioBuffer()");
+				async.done();
+			}).onError(function(error)
+			{
+				Assert.fail("loadAudioBuffer() failed: " + error);
+				async.done();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("load() failed: " + error);
+			async.done();
+		});
+	}
+
+	// Assets.getAudioBufferStream() "Gets a sound that is decoded as it plays" from any library that holds it,
+	// as CHANGELOG 8.4.0 adds it for streamed sound assets: a packed sound streams from its bytes in the pack
+	@:timeout(5000)
+	public function testAPackedSoundStreams(async:Async):Void
+	{
+		var library = AssetLibrary.fromManifest(pack("stream.pak", "deflate"));
+		Assets.registerLibrary(NAME, library);
+
+		Assets.loadLibrary(NAME).onComplete(function(_)
+		{
+			assertStreamsTheTone(Assets.getAudioBufferStream(NAME + ":sound", false), "Assets.getAudioBufferStream()");
+			assertStreamsTheTone(library.getAudioBufferStream("sound"), "getAudioBufferStream()");
+
+			library.loadAudioBufferStream("sound").onComplete(function(buffer)
+			{
+				assertStreamsTheTone(buffer, "loadAudioBufferStream()");
+				async.done();
+			}).onError(function(error)
+			{
+				Assert.fail("loadAudioBufferStream() failed: " + error);
+				async.done();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("loadLibrary() failed: " + error);
+			async.done();
+		});
+	}
+
+	private static function assertStreamsTheTone(buffer:lime.media.AudioBuffer, what:String, ?pos:haxe.PosInfos):Void
+	{
+		Assert.notNull(buffer, what + " gave nothing for the packed sound", pos);
+		if (buffer == null) return;
+
+		Assert.equals(1, buffer.channels, what, pos);
+		Assert.equals(22050, buffer.sampleRate, what, pos);
+
+		// Its samples, read as a source playing it reads them
+		var samples = Bytes.alloc(2205 * 2);
+		Assert.equals(2205, buffer.readSamples(0, 2205, samples), what + " has other samples", pos);
+	}
+
+	private static function assertTheTone(buffer:lime.media.AudioBuffer, what:String, ?pos:haxe.PosInfos):Void
+	{
+		Assert.notNull(buffer, what + " gave nothing", pos);
+		if (buffer == null) return;
+
+		Assert.equals(1, buffer.channels, what, pos);
+		Assert.equals(22050, buffer.sampleRate, what, pos);
+		Assert.equals(16, buffer.bitsPerSample, what, pos);
+		Assert.isTrue(buffer.data != null && buffer.data.length == 2205 * 2, what + " decoded " + (buffer.data == null ? "nothing" : buffer.data.length + " bytes"), pos);
+	}
+	#end
+
+	/** What `get` gives, or a description of what it threw, which is not null **/
+	private static function getOrThrown(get:Void->Dynamic):Dynamic
+	{
+		try
+		{
+			return get();
+		}
+		catch (e:Dynamic)
+		{
+			return "threw " + Std.string(e);
+		}
+	}
+
 	private static function getQuietly(get:Void->Dynamic):Dynamic
 	{
 		try
@@ -353,6 +513,7 @@ class PackedAssetLibraryTest extends Test
 
 		#if lime_cffi
 		contents.push({id: "image", type: "IMAGE", data: png});
+		contents.push({id: "sound", type: "SOUND", data: media.AudioBufferTest.createWAV(media.AudioBufferTest.tone(2205))});
 		#end
 
 		var output = new BytesOutput();
