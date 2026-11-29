@@ -7,6 +7,21 @@ import utest.Test;
 **/
 class WindowsOutputTest extends Test
 {
+	// The start of Lime 8.3.2's templates/windows/resource/ApplicationMain.rc, which has no ICON line
+	private static inline var RESOURCE_FILE_8_3 = '#include "winres.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_UK
+
+VS_VERSION_INFO VERSIONINFO
+	FILEVERSION ::VERSION_NUMBER::
+	PRODUCTVERSION ::VERSION_NUMBER::
+BEGIN
+END
+';
+
+	// Stands in for the icon the update step draws
+	private static inline var ICON = "not really an icon";
+
 	private var fixture:Fixture;
 	private var output:PlatformFixture;
 
@@ -102,6 +117,64 @@ class WindowsOutputTest extends Test
 
 		Assert.equals(1, windows.length);
 		if (windows.length == 1) Assert.isFalse(windows[0].exists("frameOptions"));
+	}
+
+	// Up to 8.3.2 a C++ build wrote the icon to bin/icon.ico and set it on the executable with
+	// ReplaceVistaIcon. Since 8.4 the icon is compiled in through the resource file, and installers
+	// and packaging scripts that take bin/icon.ico find it missing (#2604).
+	//
+	// These tests are built without Lime's native library, which draws icons, so the test writes the
+	// icon the update step would have made, and the executable the skipped haxe and hxcpp commands
+	// would have linked.
+	public function testACppBuildLeavesTheIconBesideTheExecutable():Void
+	{
+		var xml = '<project>
+			<app main="Main" file="MyApplication" />
+		</project>';
+
+		output.update(xml);
+
+		sys.io.File.saveContent(output.path("obj/ApplicationMain.ico"), ICON);
+		sys.io.File.saveContent(output.path("obj/ApplicationMain.exe"), "");
+		output.build(xml, null, true);
+
+		Assert.isTrue(output.exists("bin/MyApplication.exe"), "the build didn't get as far as copying the executable");
+		Assert.isTrue(output.exists("bin/icon.ico"), "bin/icon.ico wasn't written");
+		if (output.exists("bin/icon.ico")) Assert.equals(ICON, output.read("bin/icon.ico"), "bin/icon.ico isn't the application's icon");
+	}
+
+	// A project that overrides windows/resource/ApplicationMain.rc with one made from 8.3's has no ICON
+	// line, and ReplaceVistaIcon no longer runs, so its executable gets no icon, and nothing says so (#2604).
+	// Which template is used is known without drawing the icon, so this holds without the native library.
+	public function testAResourceFileFromLime83WithoutAnIconIsWarnedAbout():Void
+	{
+		fixture.write("templates/windows/resource/ApplicationMain.rc", RESOURCE_FILE_8_3);
+		PlatformFixture.forgetWarnings("ApplicationMain.rc");
+		output.mute = false;
+
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+			<template path="templates" />
+		</project>');
+
+		var resource = output.read("obj/ApplicationMain.rc");
+		Assert.isTrue(resource.indexOf("VS_VERSION_INFO") > -1, "no resource file was written");
+		Assert.isTrue(resource.indexOf("StringFileInfo") == -1, "the project's own resource file wasn't used");
+		Assert.isTrue(PlatformFixture.warned("ApplicationMain.rc"), "a resource file with no icon wasn't warned about");
+	}
+
+	// Lime's own template has the ICON line, whether or not the icon could be drawn
+	public function testTheResourceFileLimeGivesIsNotWarnedAbout():Void
+	{
+		PlatformFixture.forgetWarnings("ApplicationMain.rc");
+		output.mute = false;
+
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+		</project>');
+
+		Assert.isTrue(output.exists("obj/ApplicationMain.rc"), "no resource file was written");
+		Assert.isFalse(PlatformFixture.warned("ApplicationMain.rc"), "Lime's own resource file was warned about");
 	}
 
 	/**

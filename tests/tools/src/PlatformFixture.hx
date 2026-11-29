@@ -16,6 +16,13 @@ import sys.io.File;
 class PlatformFixture
 {
 	public var fixture(default, null):Fixture;
+
+	/**
+		Whether hxp's Log is muted while a step runs. hxp only keeps the warnings it prints, so a
+		test that reads them with `warned()` sets this to false.
+	**/
+	public var mute:Bool = true;
+
 	public var platform(default, null):PlatformTarget;
 
 	/**
@@ -68,16 +75,17 @@ class PlatformFixture
 	/**
 		Parses a project file, then runs the build step of the fixture's target on what an earlier
 		`update()` wrote, as `lime build -noupdate` does. The commands the build runs, such as
-		`haxe`, are run, as `-dryrun` would skip them.
+		`haxe`, are run, as `-dryrun` would skip them, unless `dryRun` skips them too. Files the
+		skipped commands would have made, such as the executable a build copies, are the test's to write.
 	**/
-	public function build(xml:String, configure:HXProject->Void = null):Void
+	public function build(xml:String, configure:HXProject->Void = null, dryRun:Bool = false):Void
 	{
 		var noupdate = fixture.targetFlags.exists("noupdate");
 		fixture.targetFlags.set("noupdate", "");
 
 		try
 		{
-			execute(xml, "build", false, configure, null);
+			execute(xml, "build", dryRun, configure, null);
 		}
 		catch (e:Dynamic)
 		{
@@ -133,7 +141,7 @@ class PlatformFixture
 
 		Sys.setCwd(fixture.directory);
 		System.dryRun = dryRun;
-		Log.mute = true;
+		Log.mute = mute;
 		Haxelib.pathOverrides.set("lime", LimeRepo.path());
 
 		try
@@ -206,6 +214,33 @@ class PlatformFixture
 		}
 
 		return value.toString();
+	}
+
+	/**
+		Whether a warning that contains `text` was printed since `forgetWarnings(text)`. The step must
+		have run with `mute` set to false.
+	**/
+	public static function warned(text:String):Bool
+	{
+		for (warning in @:privateAccess Log.sentWarnings.keys())
+		{
+			if (warning.indexOf(text) > -1) return true;
+		}
+
+		return false;
+	}
+
+	/**
+		Forgets the warnings that contain `text`, so `warned(text)` reads only what a later step prints.
+	**/
+	public static function forgetWarnings(text:String):Void
+	{
+		var sent = @:privateAccess Log.sentWarnings;
+
+		for (warning in [for (key in sent.keys()) key])
+		{
+			if (warning.indexOf(text) > -1) sent.remove(warning);
+		}
 	}
 
 	/**
