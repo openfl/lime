@@ -2454,8 +2454,9 @@ namespace lime
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 			try {
 				// A new size is drawn at once, due or not: until a frame is drawn at that size
-				// the window shows the last one stretched to it
-				if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event->window.event == SDL_WINDOWEVENT_RESIZED)
+				// the window shows the last one stretched to it. Only while Windows resizes it: a size
+				// the application set asks for a frame, which comes when one is due.
+				if ((event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event->window.event == SDL_WINDOWEVENT_RESIZED) && SDL_AtomicGet(&s_nativeModalLoopDepth) != 0)
 					frameForced = true;
 				WindowEvent::Dispatch(&windowEvent);
 				if (modalExceptionPending && (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event->window.event == SDL_WINDOWEVENT_RESIZED))
