@@ -176,7 +176,12 @@ class NativeImageDataUtil
 
 	@:noCompletion private static inline function __address(fields:RawPointer<Int>):DataPointer
 	{
+		// The docs are built without DataPointer's conversions from cpp.Pointer
+		#if doc_gen
+		return 0;
+		#else
 		return DataPointer.fromPointer(Pointer.fromRaw(fields));
+		#end
 	}
 
 	/**
