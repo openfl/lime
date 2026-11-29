@@ -1893,6 +1893,7 @@ jobs:
             native-ipc 1.0.0
             StageWebView 1.1.1
             wsproto 1.1.2
+            hxp 1.3.1
 
       - name: Install Haxe dependencies from git
         shell: bash
@@ -1913,6 +1914,30 @@ jobs:
         run: |
           lime create HelloWorld -verbose -nocolor
           lime build HelloWorld neko -release -verbose -nocolor
+
+      # A .hxp project is compiled with the Haxe it is built with, against Lime's own project
+      # classes, so they must compile on every Haxe version Lime supports (#2599)
+      - name: Build a .hxp project
+        shell: bash
+        run: |
+          mkdir -p HxpProject/Source
+          cat > HxpProject/project.hxp <<'EOF'
+          import lime.tools.HXProject;
+
+          class Project extends HXProject
+          {
+          	public function new()
+          	{
+          		super();
+          		meta.title = "Hxp Project";
+          		app.main = "Main";
+          		app.file = "HxpProject";
+          		sources.push("Source");
+          	}
+          }
+          EOF
+          printf 'class Main extends lime.app.Application {}\n' > HxpProject/Source/Main.hx
+          lime build HxpProject/project.hxp neko -release -verbose -nocolor
 
       - name: Build SimpleImage sample
         run: |
