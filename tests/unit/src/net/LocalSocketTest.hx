@@ -538,6 +538,56 @@ class LocalSocketTest extends Test
 		});
 	}
 
+	/**
+		`LocalServer`: on HTML5 "`listen` returns `true`, and a moment later the server stops listening,
+		with `error` set to `NAME_IN_USE`, if the name was taken". Whichever of the two servers' IDs is
+		the lower, the name was taken by the one already listening, so the second stops and the first
+		goes on. The IDs are random, so each order is made here.
+	**/
+	@:timeout(15000)
+	public function testTheServerListeningFirstKeepsTheNameWhicheverIDIsLower(async:utest.Async):Void
+	{
+		var backend:Dynamic = lime._internal.backend.html5.HTML5LocalSocket;
+		var createID:Dynamic = backend.createID;
+		var orders = [["b-first", "a-second"], ["a-first", "b-second"]];
+
+		var next:Void->Void = null;
+		next = function()
+		{
+			if (orders.length == 0)
+			{
+				backend.createID = createID;
+				async.done();
+				return;
+			}
+
+			var ids = orders.shift();
+			var given = 0;
+			backend.createID = function() return given < ids.length ? ids[given++] : createID();
+
+			var name = uniqueName("order");
+			var first = new LocalServer();
+			var second = new LocalServer();
+			Assert.isTrue(first.listen(name));
+			Assert.isTrue(second.listen(name));
+			backend.createID = createID;
+
+			// Past the time a server waits for its probe to be answered
+			Timer.delay(function()
+			{
+				var order = ids.join(" then ");
+				Assert.isTrue(first.listening, "with IDs " + order + ", the server listening first stopped, with error " + first.error);
+				Assert.isFalse(second.listening, "with IDs " + order + ", the second server kept listening on a name in use");
+				Assert.equals(LocalSocketError.NAME_IN_USE, second.error, "with IDs " + order);
+				first.close();
+				second.close();
+				next();
+			}, 800);
+		};
+
+		next();
+	}
+
 	private static function finish(async:utest.Async, sockets:Array<LocalSocket>, servers:Array<LocalServer>):Void
 	{
 		for (socket in sockets)

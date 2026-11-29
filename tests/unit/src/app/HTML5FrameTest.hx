@@ -27,7 +27,6 @@ class HTML5FrameTest extends Test
 	}
 
 	#if (js && html5)
-	@Ignored("Waiting on #2133")
 	@:timeout(10000)
 	public function testTheElementSizeIsNotReadEveryFrame(async:Async):Void
 	{
@@ -116,7 +115,6 @@ class HTML5FrameTest extends Test
 		});
 	}
 
-	@Ignored("Waiting on #2132")
 	@:timeout(10000)
 	public function testGamepadsAreNotPolledBeforeOneConnects(async:Async):Void
 	{
@@ -163,7 +161,6 @@ class HTML5FrameTest extends Test
 		});
 	}
 
-	@Ignored("Waiting on #2445")
 	@:timeout(10000)
 	public function testAGamepadThatConnectsAgainAtItsIndexStartsAfresh(async:Async):Void
 	{

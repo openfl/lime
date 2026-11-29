@@ -273,6 +273,42 @@ class AudioSourceTest extends Test
 	#end
 
 	#if (js && html5 && lime_howlerjs)
+	/** `loops` is "the number of times to loop the audio": played that many times more, then `onComplete`, once **/
+	@:timeout(10000)
+	public function testASourceThatLoopsCompletesOnceAfterItsLoops(async:utest.Async):Void
+	{
+		lime.media.AudioBuffer.loadFromFile("assets/tone.wav").onComplete(function(buffer)
+		{
+			var context:Dynamic = js.Syntax.code("(typeof Howler != 'undefined' && Howler.usingWebAudio) ? Howler.ctx : null");
+			if (context == null || context.state != "running")
+			{
+				trace("No running AudioContext here, which a browser starts only from a user gesture, so playing was not tested");
+				Assert.pass();
+				async.done();
+				return;
+			}
+
+			// The tone is 100 ms long, so it and two loops take 300 ms
+			var source = new lime.media.AudioSource(buffer, 0, null, 2);
+			var completed:Array<Float> = [];
+			var started = haxe.Timer.stamp();
+			source.onComplete.add(function() completed.push((haxe.Timer.stamp() - started) * 1000));
+			source.play();
+
+			haxe.Timer.delay(function()
+			{
+				Assert.equals(1, completed.length, "onComplete was dispatched " + completed.length + " times");
+				if (completed.length > 0) Assert.isTrue(completed[0] >= 250, "a 100 ms sound that loops twice completed after " + Math.round(completed[0]) + " ms");
+				source.dispose();
+				async.done();
+			}, 1500);
+		}).onError(function(error)
+		{
+			Assert.fail("assets/tone.wav did not load: " + error);
+			async.done();
+		});
+	}
+
 	@:timeout(15000)
 	public function testSourcesPlayedTogetherStartOnOneWebAudioTime(async:utest.Async):Void
 	{

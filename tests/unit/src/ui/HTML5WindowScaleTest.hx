@@ -1,0 +1,232 @@
+package ui;
+
+#if (js && html5)
+import lime.app.Application;
+import lime.ui.Window;
+import lime.ui.WindowAttributes;
+#end
+import utest.Assert;
+import utest.Async;
+import utest.Test;
+
+/**
+	An HTML5 window's scale and its canvas, on a page whose `devicePixelRatio` is not 1.
+
+	The 8.4.0 changelog: `HTML5Window` no longer crashes when the display scale differs at startup,
+	a window without `allowHighDPI` keeps a scale of 1, and `Window.scale` follows changes to the
+	display scale, which `onDisplayScaleChange` reports. A high-DPI window's canvas has
+	`scale` pixels for each point of its size, as the window makes it.
+
+	The page's ratio is set for each test, and the change the browser reports through
+	`matchMedia` is dispatched on the media query the window listens to, as the browser would
+	once the ratio changed.
+**/
+class HTML5WindowScaleTest extends Test
+{
+	public function new()
+	{
+		super();
+	}
+
+	#if (js && html5)
+	private var cleanups:Array<Void->Void> = [];
+
+	/** The first tests of a run start before the application has made its window **/
+	public function setup(async:Async):Void
+	{
+		var wait:Void->Void = null;
+		wait = function()
+		{
+			if (Application.current != null && Application.current.window != null) async.done();
+			else haxe.Timer.delay(wait, 50);
+		};
+		wait();
+	}
+
+	public function teardown():Void
+	{
+		var list = cleanups;
+		cleanups = [];
+		list.reverse();
+		for (cleanup in list) cleanup();
+	}
+
+	public function testAWindowWithoutHighDPIOpensWithAScaleOf1OnAScaledDisplay():Void
+	{
+		setRatio(2);
+		var window = open({width: 100, height: 50, allowHighDPI: false});
+		if (window == null) return;
+
+		Assert.equals(1.0, window.scale);
+		Assert.equals(100, canvasOf(window).width);
+		Assert.equals(50, canvasOf(window).height);
+	}
+
+	public function testAHighDPIWindowOpensAtTheDisplaysScale():Void
+	{
+		setRatio(2);
+		var window = open({width: 100, height: 50, allowHighDPI: true});
+		if (window == null) return;
+
+		Assert.equals(2.0, window.scale);
+		Assert.equals(200, canvasOf(window).width);
+		Assert.equals(100, canvasOf(window).height);
+		Assert.equals("100px", canvasOf(window).style.width);
+	}
+
+	public function testAResizableHighDPIWindowFollowsAChangeOfScale():Void
+	{
+		setRatio(1);
+		var window = open({allowHighDPI: true, resizable: true}, 100, 50);
+		if (window == null) return;
+
+		var heard = 0;
+		window.onDisplayScaleChange.add(function() heard++);
+
+		setRatio(2);
+		changeScale(window);
+
+		Assert.equals(1, heard, "onDisplayScaleChange was dispatched " + heard + " times");
+		Assert.equals(2.0, window.scale);
+		Assert.equals(200, canvasOf(window).width);
+		Assert.equals(100, canvasOf(window).height);
+	}
+
+	/**
+		A window of a fixed size has as many points after the change, and its canvas as many pixels
+		as the new scale gives them, as it had when it opened
+	**/
+	public function testAHighDPIWindowOfAFixedSizeFollowsAChangeOfScale():Void
+	{
+		setRatio(1);
+		var window = open({width: 100, height: 50, allowHighDPI: true});
+		if (window == null) return;
+
+		var heard = 0;
+		window.onDisplayScaleChange.add(function() heard++);
+
+		setRatio(2);
+		changeScale(window);
+
+		Assert.equals(1, heard, "onDisplayScaleChange was dispatched " + heard + " times");
+		Assert.equals(2.0, window.scale);
+		Assert.equals(100, window.width);
+		Assert.equals(200, canvasOf(window).width, "the canvas is " + canvasOf(window).width + " pixels wide for 100 points at a scale of 2");
+		Assert.equals(100, canvasOf(window).height);
+	}
+
+	/**
+		The same for a window of a fixed size that may be resized, which a project's
+		`<window width="..." height="..." />` makes by default: it is fitted into its element, and its
+		canvas still has `scale` pixels for each point of its own size
+	**/
+	public function testAResizableHighDPIWindowOfAFixedSizeFollowsAChangeOfScale():Void
+	{
+		setRatio(1);
+		var window = open({width: 100, height: 50, allowHighDPI: true, resizable: true}, 100, 50);
+		if (window == null) return;
+
+		Assert.equals(100, canvasOf(window).width);
+
+		setRatio(2);
+		changeScale(window);
+
+		Assert.equals(2.0, window.scale);
+		Assert.equals(100, window.width);
+		Assert.equals(200, canvasOf(window).width, "the canvas is " + canvasOf(window).width + " pixels wide for 100 points at a scale of 2");
+		Assert.equals(100, canvasOf(window).height);
+	}
+
+	/** A window that was closed has no canvas to resize, and hears nothing more **/
+	public function testAClosedWindowHearsNoChangeOfScale():Void
+	{
+		setRatio(1);
+		var window = open({allowHighDPI: true, resizable: true}, 100, 50);
+		if (window == null) return;
+
+		var query:Dynamic = @:privateAccess window.__backend.devicePixelRatioMediaQuery;
+		var heard = 0;
+		window.onDisplayScaleChange.add(function() heard++);
+		window.close();
+
+		var errors:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			errors.push(Std.string(event.message));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("error", listener);
+
+		setRatio(2);
+		if (query != null) query.dispatchEvent(new js.html.Event("change"));
+
+		js.Browser.window.removeEventListener("error", listener);
+
+		Assert.equals(0, errors.length, "the change of scale threw: " + errors.join("; "));
+		Assert.equals(0, heard, "onDisplayScaleChange was dispatched for a closed window");
+	}
+
+	// Helpers
+
+	/** Gives the page a `devicePixelRatio` of `value` until the test ends **/
+	private function setRatio(value:Float):Void
+	{
+		var saved:Dynamic = js.Syntax.code("Object.getOwnPropertyDescriptor(window, 'devicePixelRatio')");
+		js.Syntax.code("Object.defineProperty(window, 'devicePixelRatio', { value: {0}, configurable: true, writable: true })", value);
+		cleanups.push(function()
+		{
+			if (saved != null) js.Syntax.code("Object.defineProperty(window, 'devicePixelRatio', {0})", saved);
+			else js.Syntax.code("delete window.devicePixelRatio");
+		});
+	}
+
+	/** What the browser does once the ratio changes: the window's media query no longer matches **/
+	private static function changeScale(window:Window):Void
+	{
+		var query:Dynamic = @:privateAccess window.__backend.devicePixelRatioMediaQuery;
+		if (query == null)
+		{
+			Assert.fail("the window does not watch the display's scale");
+			return;
+		}
+		query.dispatchEvent(new js.html.Event("change"));
+	}
+
+	/** A window in an element of its own, `width` by `height` where it fills it **/
+	private function open(attributes:WindowAttributes, width:Int = 0, height:Int = 0):Window
+	{
+		var element = js.Browser.document.createDivElement();
+		if (width > 0)
+		{
+			element.style.width = width + "px";
+			element.style.height = height + "px";
+		}
+		js.Browser.document.body.appendChild(element);
+		attributes.element = element;
+		attributes.context = {type: CANVAS};
+
+		var window:Window = null;
+		try
+		{
+			window = Application.current.createWindow(attributes);
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("the window could not be made: " + e);
+		}
+
+		cleanups.push(function()
+		{
+			if (window != null && Application.current.windows.indexOf(window) > -1) window.close();
+			if (element.parentNode != null) element.parentNode.removeChild(element);
+		});
+
+		return window;
+	}
+
+	private static function canvasOf(window:Window):js.html.CanvasElement
+	{
+		return @:privateAccess window.__backend.canvas;
+	}
+	#end
+}
