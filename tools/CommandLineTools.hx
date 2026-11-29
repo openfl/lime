@@ -1854,7 +1854,6 @@ class CommandLineTools
 		}*/
 
 		project.merge(overrides);
-		ProjectHelper.keepWindowScaleForOlderOpenFL(project);
 
 		for (haxelib in project.haxelibs)
 		{
@@ -1985,6 +1984,7 @@ class CommandLineTools
 		}
 
 		MapTools.copyKeysDynamic(userDefines, project.haxedefs);
+		ProjectHelper.keepWindowScaleForOlderOpenFL(project);
 
 		getBuildNumber(project, (project.command == "build" || project.command == "test"));
 
