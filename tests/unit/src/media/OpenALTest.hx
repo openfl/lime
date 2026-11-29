@@ -24,6 +24,8 @@ import utest.Test;
 class OpenALTest extends Test
 {
 	#if (lime_cffi && lime_openal)
+	private static inline var ALC_HRTF_SOFT:Int = 0x1992;
+
 	private var buffers:Array<ALBuffer>;
 	#end
 
@@ -711,6 +713,34 @@ class OpenALTest extends Test
 		Assert.equals(AL.NO_ERROR, AL.getError());
 
 		deleteSource(source);
+	}
+
+	/**
+		CHANGELOG 8.4.0: "Changed OpenAL Soft HRTF to be disabled by default". OpenAL Soft turns
+		HRTF on for headphones unless the context asks it not to (ALC_SOFT_HRTF), so the output
+		Lime opens has none, nor once Lime has moved it to a new output. This box has no headphones:
+		an OpenAL Soft configuration with `stereo-mode = headphones`, in a file `ALSOFT_CONF` names,
+		makes OpenAL Soft treat the output as headphones.
+	**/
+	public function testLimesOutputHasNoHRTF():Void
+	{
+		if (!hasContext()) return;
+
+		var device = ALC.getContextsDevice(ALC.getCurrentContext());
+
+		if (!ALC.isExtensionPresent(device, "ALC_SOFT_HRTF"))
+		{
+			Assert.pass("This OpenAL has no HRTF");
+			return;
+		}
+
+		// As when the output changes, and after any test that reopened it with OpenAL Soft's defaults
+		if (ALC.isExtensionPresent(device, "ALC_SOFT_reopen_device"))
+		{
+			@:privateAccess AudioManager.recoverOutputDevice();
+		}
+
+		Assert.equals(ALC.FALSE, ALC.getIntegerv(device, ALC_HRTF_SOFT, 1)[0], "HRTF is on");
 	}
 
 	private function hasContext():Bool
