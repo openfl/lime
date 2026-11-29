@@ -1,6 +1,7 @@
 package net;
 
 #if (js && html5)
+import haxe.io.Bytes;
 import haxe.Timer;
 import lime.net.HTTPRequest;
 #end
@@ -63,17 +64,35 @@ class HTML5HTTPRequestTest extends Test
 		request.enableResponseHeaders = true;
 		request.load(TEXT).onComplete(function(text)
 		{
+			var encoding:String = null;
 			var length:String = null;
+			var type:String = null;
 			if (request.responseHeaders != null)
 			{
 				for (header in request.responseHeaders)
 				{
-					if (header.name.toLowerCase() == "content-length") length = header.value;
+					switch (header.name.toLowerCase())
+					{
+						case "content-encoding": encoding = header.value;
+						case "content-length": length = header.value;
+						case "content-type": type = header.value;
+						default:
+					}
 				}
 			}
 
 			Assert.equals(200, request.responseStatus);
-			Assert.equals(Std.string(text.length), length, "the headers were " + request.responseHeaders);
+			Assert.isTrue(type != null && type.indexOf("text/plain") == 0, "the headers were " + request.responseHeaders);
+
+			// A server that compresses the file, as the test server may, gives the length of what it sent
+			if (encoding == null || encoding == "identity")
+			{
+				Assert.equals(Std.string(Bytes.ofString(text).length), length, "the headers were " + request.responseHeaders);
+			}
+			else
+			{
+				Assert.isTrue(length == null || Std.parseInt(length) > 0, "the headers were " + request.responseHeaders);
+			}
 			async.done();
 		}).onError(function(error)
 		{
