@@ -71,6 +71,28 @@ import flash.media.Sound;
 		#end
 	}
 
+	public override function getAudioBufferStream(id:String):AudioBuffer
+	{
+		#if (js && html5)
+		return super.getAudioBufferStream(id);
+		#else
+		if (cachedAudioBuffers.exists(id))
+		{
+			var cachedBuffer = cachedAudioBuffers.get(id);
+
+			if (AssetLibrary.__isValidAudioBuffer(cachedBuffer))
+			{
+				return cachedBuffer;
+			}
+
+			cachedAudioBuffers.remove(id);
+		}
+
+		var bytes = __unpack(id);
+		return bytes == null ? null : AudioBuffer.fromBytesStream(bytes);
+		#end
+	}
+
 	public override function getBytes(id:String):Bytes
 	{
 		if (cachedBytes.exists(id))
@@ -136,7 +158,13 @@ import flash.media.Sound;
 
 	public override function isLocal(id:String, type:String):Bool
 	{
-		return true;
+		// What the pack holds is read at once, but only while the pack is loaded
+		if (positions.exists(id))
+		{
+			return packedData != null && exists(id, type);
+		}
+
+		return super.isLocal(id, type);
 	}
 
 	public override function load():Future<AssetLibrary>
@@ -274,6 +302,27 @@ import flash.media.Sound;
 		#end
 	}
 
+	public override function loadAudioBufferStream(id:String):Future<AudioBuffer>
+	{
+		#if (js && html5)
+		return super.loadAudioBufferStream(id);
+		#else
+		if (cachedAudioBuffers.exists(id))
+		{
+			var cachedBuffer = cachedAudioBuffers.get(id);
+
+			if (AssetLibrary.__isValidAudioBuffer(cachedBuffer))
+			{
+				return Future.withValue(cachedBuffer);
+			}
+
+			cachedAudioBuffers.remove(id);
+		}
+
+		return __whenPacked(id, function(bytes) return Future.withValue(AudioBuffer.fromBytesStream(bytes)));
+		#end
+	}
+
 	public override function loadBytes(id:String):Future<Bytes>
 	{
 		if (cachedBytes.exists(id))
@@ -399,10 +448,10 @@ import flash.media.Sound;
 	}
 
 	// The asset's bytes from the pack, decompressed, or null while there is no
-	// pack, before load() has read it or after unload()
+	// pack, before load() has read it or after unload(), or for an id it doesn't hold
 	@:noCompletion private function __unpack(id:String):Bytes
 	{
-		if (packedData == null) return null;
+		if (packedData == null || !positions.exists(id) || !lengths.exists(id)) return null;
 
 		var bytes = Bytes.alloc(lengths[id]);
 		bytes.blit(0, packedData, positions[id], lengths[id]);
@@ -412,9 +461,15 @@ import flash.media.Sound;
 	}
 
 	// Reads the asset once the pack has loaded. While load() is reading the pack
-	// it waits for it, and before load() is called it fails rather than throwing.
+	// it waits for it, and before load() is called it fails rather than throwing,
+	// as it does for an id the pack doesn't hold.
 	@:noCompletion private function __whenPacked<T>(id:String, read:Bytes->Future<T>):Future<T>
 	{
+		if (!positions.exists(id) || !lengths.exists(id))
+		{
+			return cast Future.withError("There is no asset with an ID of \"" + id + "\" in the pack");
+		}
+
 		if (packedData != null)
 		{
 			return read(__unpack(id));
