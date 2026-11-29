@@ -175,9 +175,22 @@ class VideoSourceEventTest extends Test
 		{
 			if (failed)
 			{
-				// utest takes a warning as a failure, so the test passes, saying why
-				trace("Cannot load " + PATH + " here, so loadFromFile was not tested");
-				Assert.pass();
+				// A failed load was taken as a skip wherever video was supported, so a loadFromFile() that always
+				// failed passed (#2689). It skips only where the video can't be opened at all
+				var video = new VideoSource();
+				var opens = video.open(PATH);
+				video.dispose();
+
+				if (opens)
+				{
+					Assert.fail("loadFromFile(" + PATH + ") failed, where open() of the same file works");
+				}
+				else
+				{
+					// utest takes a warning as a failure, so the test passes, saying why
+					trace("Cannot decode H.264 and AAC here, so loadFromFile was not tested");
+					Assert.pass();
+				}
 			}
 			else
 			{

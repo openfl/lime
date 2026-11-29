@@ -212,10 +212,21 @@ class AudioBufferReadSamplesTest extends Test
 		stream.dispose();
 	}
 
-	private static function cannotStream(path:String):Void
+	private static function cannotStream(path:String, ?pos:haxe.PosInfos):Void
 	{
+		// A stream that failed to open was taken as a skip, so a change that broke streaming altogether passed (#2689).
+		// Where its decoder is built, it fails: SDL_sound streams every format here, and libvorbis Vorbis
+		var vorbis = StringTools.endsWith(path, ".ogg");
+		var streamable = #if lime_sdl_sound true #elseif lime_vorbis vorbis #else false #end;
+
+		if (streamable)
+		{
+			Assert.fail("Cannot stream " + path + ", though its stream decoder is built", pos);
+			return;
+		}
+
 		// utest takes a warning as a failure, so the test passes, saying why
-		trace("Cannot stream " + path + " here, so reading it was not tested");
+		trace("Cannot stream " + path + " here, as its stream decoder is not built, so reading it was not tested");
 		Assert.pass();
 	}
 
