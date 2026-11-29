@@ -61,6 +61,8 @@ jobs:
           sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev g++-multilib gcc-multilib libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
           # GStreamer decodes video in the unit tests
           sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav xvfb libgl1-mesa-dri
+          # WindowCompositorTest reads what each window asks of the compositor with xprop
+          sudo apt-get install -y x11-utils
           # OpenAL Soft needs C++20, and GCC 11 is the Ubuntu 22.04 default
           sudo apt-get install -y g++-12 g++-12-multilib
           echo "CXX=g++-12" >> $GITHUB_ENV
@@ -182,6 +184,15 @@ jobs:
           xvfb-run -a lime test neko -release -verbose -nocolor -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
           xvfb-run -a lime test hl -release -verbose -nocolor -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
           xvfb-run -a lime test linux -release -verbose -nocolor -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
+
+      - name: Run compositor tests with lime-keep-compositor
+        if: ${{ !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 10
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          xvfb-run -a lime test neko -release -verbose -nocolor -Dlime-keep-compositor -DUTEST_PATTERN=WindowCompositorTest
 
       - name: Check window creation failure and recovery
         if: ${{ !inputs.tests }}

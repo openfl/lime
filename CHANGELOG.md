@@ -112,6 +112,7 @@ Changelog
 - Added an `alphaOnly` argument to `ImageDataUtil.gaussianBlur()`, which blurs the alpha alone and leaves the other channels at 0, for glows and drop shadows.
 - Added `Window.setCustomCursor()`, to show an image as the mouse cursor. Building Lime on Linux now needs Xcursor's headers, such as `libxcursor-dev`.
 - Added `System.isHidden()`, whether a file or folder is hidden: on Windows by its hidden attribute, elsewhere by a name that starts with a dot, and on macOS and iOS also by the hidden flag.
+- Added the `lime-keep-compositor` define, so windows on Linux with X11 no longer ask the compositor to bypass them, which KWin does by suspending compositing for the whole desktop while the window is open.
 - Added the `electron-external-links` define, which opens the web and `mailto:` links an Electron application opens in a new window, with `System.openURL()`, `window.open()` or `target="_blank"`, in the system's browser or mail application instead of a new Electron window.
 - Added a `useCache` argument to `Assets.getBytes()`, `getText()`, `loadBytes()` and `loadText()`, which keeps bytes and text in `Assets.cache` as images, sounds and fonts are kept. Without it, they are not cached, as before.
 - Changed native streamed audio to refill from a thread of its own, so a stall on the main thread no longer drains a stream's buffers and drops its sound. Define `lime_audio_no_stream_thread` to refill from the main thread as before.
