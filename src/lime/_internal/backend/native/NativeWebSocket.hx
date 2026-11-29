@@ -3,6 +3,7 @@ package lime._internal.backend.native;
 import haxe.io.Bytes;
 import lime.net.WebSocket;
 import lime.net.WebSocketError;
+import lime.system.CFFI;
 #if (haxe4 && (cpp || hl || neko))
 import wsproto.socket.Connection;
 import wsproto.socket.ConnectionError;
@@ -34,6 +35,10 @@ class NativeWebSocket
 	// Lime's own, so a library polling wsproto's shared loop from a thread
 	// of its own is not polled here as well
 	private static var loop:Loop;
+	#if (!macro && lime_cffi && lime_curl)
+	private static var trustedCertificates:sys.ssl.Certificate;
+	private static var trustedCertificatesLoaded:Bool = false;
+	#end
 	#end
 
 	private var parent:WebSocket;
@@ -81,6 +86,9 @@ class NativeWebSocket
 		connection.maxQueuedBytes = maxQueuedBytes;
 		connection.pingInterval = pingInterval / 1000;
 		connection.verifyCertificates = parent.verifyCertificates;
+		#if (!macro && lime_cffi && lime_curl)
+		if (parent.verifyCertificates) connection.certificateAuthority = getTrustedCertificates();
+		#end
 		adopt(connection);
 
 		connection.connect(url, protocols, timeout > 0 ? timeout / 1000 : 0);
@@ -299,6 +307,28 @@ class NativeWebSocket
 
 		return loop;
 	}
+
+	#if (!macro && lime_cffi && lime_curl)
+	// The authorities native HTTPRequest trusts: the system's, and Lime's own
+	// list where the system's cannot be read, as on iOS. Null leaves wsproto
+	// to load the system's.
+	private static function getTrustedCertificates():sys.ssl.Certificate
+	{
+		if (!trustedCertificatesLoaded)
+		{
+			trustedCertificatesLoaded = true;
+
+			try
+			{
+				var pem = CFFI.stringValue(NativeCFFI.lime_curl_get_certificates());
+				if (pem != null && pem != "") trustedCertificates = sys.ssl.Certificate.fromString(pem);
+			}
+			catch (_:Dynamic) {}
+		}
+
+		return trustedCertificates;
+	}
+	#end
 
 	// The connection there was, let go of without events: one still open
 	// finishes its closing handshake on its own

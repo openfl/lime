@@ -110,6 +110,61 @@ class VorbisFileTest extends Test
 		return samples;
 	}
 
+	#if target.threaded
+	/**
+		Streams are decoded on a thread of their own while the main thread reads others, so
+		each call gives its own result, whatever another thread reads at the same time: the
+		count of bytes `read()` gives, and the position `pcmTell()` gives, are those of its file.
+	**/
+	public function testReadsOnTwoThreadsGiveTheirOwnResults():Void
+	{
+		var bytes = @:privateAccess AudioBufferDecodeTest.longVorbis(100);
+		var expected = decodeAll(bytes);
+		var rounds = 20;
+		var mismatches = [0, 0];
+		var done = new sys.thread.Lock();
+
+		sys.thread.Thread.create(function()
+		{
+			for (i in 0...rounds)
+			{
+				if (!decodeAll(bytes).equals(expected)) mismatches[1]++;
+			}
+
+			done.release();
+		});
+
+		for (i in 0...rounds)
+		{
+			if (!decodeAll(bytes).equals(expected)) mismatches[0]++;
+		}
+
+		done.wait();
+
+		Assert.equals(0, mismatches[0], mismatches[0] + " of " + rounds + " decodes on the main thread differed from a decode on its own");
+		Assert.equals(0, mismatches[1], mismatches[1] + " of " + rounds + " decodes on another thread differed from a decode on its own");
+	}
+
+	private static function decodeAll(bytes:Bytes):Decoded
+	{
+		var file = VorbisFile.fromBytes(bytes);
+		var decoded = new Decoded();
+		var buffer = Bytes.alloc(4096);
+
+		while (true)
+		{
+			var read = file.read(buffer, 0, buffer.length, false, 2, true);
+			if (read <= 0) break;
+
+			decoded.samples.addBytes(buffer, 0, read);
+			decoded.positions.push(haxe.Int64.toStr(file.pcmTell()));
+		}
+
+		file.clear();
+		return decoded;
+	}
+	#end
+
 	// Reads a few frames at a time, so reads end partway through the decoder's blocks
 	private static function readAllFloats(file:VorbisFile, channels:Int, frames:Int):Array<Float>
 	{
@@ -131,3 +186,22 @@ class VorbisFileTest extends Test
 	}
 	#end
 }
+
+#if (lime_cffi && lime_vorbis && target.threaded)
+private class Decoded
+{
+	public var samples = new haxe.io.BytesBuffer();
+	public var positions:Array<String> = [];
+
+	private var bytes:Bytes;
+
+	public function new() {}
+
+	public function equals(other:Decoded):Bool
+	{
+		if (bytes == null) bytes = samples.getBytes();
+		if (other.bytes == null) other.bytes = other.samples.getBytes();
+		return bytes.compare(other.bytes) == 0 && positions.join(",") == other.positions.join(",");
+	}
+}
+#end

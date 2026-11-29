@@ -529,6 +529,10 @@ class System
 
 	/**
 		Opens a URL with the specified target web browser window.
+
+		On Electron, a URL opened in a new window opens in a new Electron window.
+		With the `electron-external-links` define, a web or `mailto:` URL opens
+		in the system's browser or mail application instead.
 	**/
 	public static function openURL(url:String, target:String = "_blank"):Void
 	{

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <algorithm>
 #include <map>
+#include <string>
 #include <vector>
 
 #if defined (LIME_MBEDTLS) && defined (_WIN32)
@@ -67,6 +68,7 @@ namespace lime {
 	std::vector<std::pair<void*, CURLM*> > curlMultiFinalized;
 	Mutex curl_finalized_mutex;
 
+	const std::string& CURL_GetCertificates ();
 	void CURL_SetCertificates (CURL* curl);
 	void CURL_UseOwnCertificates (CURL* curl, int option);
 
@@ -3505,6 +3507,24 @@ namespace lime {
 	}
 
 
+	// The certificates every handle trusts, as PEM, for TLS that is not curl's
+	value lime_curl_get_certificates () {
+
+		const std::string& pem = CURL_GetCertificates ();
+		return pem.empty () ? alloc_null () : alloc_string_len (pem.c_str (), (int)pem.size ());
+
+	}
+
+
+	HL_PRIM vbyte* HL_NAME(hl_curl_get_certificates) () {
+
+		const std::string& pem = CURL_GetCertificates ();
+		if (pem.empty ()) return NULL;
+		return hl_copy_bytes ((const vbyte*)pem.c_str (), (int)pem.size () + 1);
+
+	}
+
+
 	DEFINE_PRIME1v (lime_curl_easy_cleanup);
 	DEFINE_PRIME1 (lime_curl_easy_duphandle);
 	DEFINE_PRIME1 (lime_curl_easy_errorbuffer);
@@ -3536,6 +3556,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_curl_multi_wakeup);
 	DEFINE_PRIME0 (lime_curl_version);
 	DEFINE_PRIME1 (lime_curl_version_info);
+	DEFINE_PRIME0 (lime_curl_get_certificates);
 
 
 	#define _TBYTES _OBJ (_I32 _BYTES)
@@ -3572,6 +3593,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_I32, hl_curl_multi_wakeup, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_BYTES, hl_curl_version, _NO_ARG);
 	DEFINE_HL_PRIM (_DYN, hl_curl_version_info, _I32);
+	DEFINE_HL_PRIM (_BYTES, hl_curl_get_certificates, _NO_ARG);
 
 
 }

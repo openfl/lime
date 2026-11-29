@@ -416,6 +416,135 @@ class HTTPRequestTransferTest extends Test
 		}
 	}
 
+	@:timeout(15000)
+	public function testACancelledFileLoadDoesNotFinish(async:Async):Void
+	{
+		// The load thread is busy with a large file, so the cancelled load is still
+		// queued when it is cancelled, and when it is loaded again
+		var large = Sys.getCwd() + "lime-test-cancel-large.bin";
+		var first = Sys.getCwd() + "lime-test-cancel-first.txt";
+		var second = Sys.getCwd() + "lime-test-cancel-second.txt";
+		sys.io.File.saveBytes(large, Bytes.alloc(32 * 1024 * 1024));
+		sys.io.File.saveContent(first, "first");
+		sys.io.File.saveContent(second, "second");
+
+		var busy = new HTTPRequest<Bytes>();
+		var cancelled = new HTTPRequest<String>();
+		var reloaded = new HTTPRequest<String>();
+
+		var cancelledOutcome:LoadOutcome<String> = null;
+		var staleOutcome:LoadOutcome<String> = null;
+		var reloadedOutcome:LoadOutcome<String> = null;
+
+		LoadOutcome.watch(busy.load(large), async, function(_) {});
+		LoadOutcome.watch(cancelled.load(first), async, function(result) cancelledOutcome = result);
+		cancelled.cancel();
+		LoadOutcome.watch(reloaded.load(first), async, function(result) staleOutcome = result);
+		reloaded.cancel();
+		LoadOutcome.watch(reloaded.load(second), async, function(result) reloadedOutcome = result);
+
+		ScriptedServer.poll(function() return reloadedOutcome != null, 10, function(finished)
+		{
+			// A moment for the cancelled loads to show
+			haxe.Timer.delay(function()
+			{
+				Assert.isTrue(finished, "the load after cancelling never finished");
+				if (reloadedOutcome != null)
+				{
+					Assert.isTrue(reloadedOutcome.completed, Std.string(reloadedOutcome));
+					Assert.equals("second", reloadedOutcome.value);
+				}
+				Assert.isNull(cancelledOutcome, "the cancelled load " + cancelledOutcome);
+				Assert.isNull(staleOutcome, "the load cancelled before loading again " + staleOutcome);
+				for (path in [large, first, second]) sys.FileSystem.deleteFile(path);
+				async.done();
+			}, 300);
+		});
+	}
+
+	@:timeout(15000)
+	public function testCancellingAnotherRequestFromAProgressHandler(async:Async):Void
+	{
+		// Both bodies come in pieces, so both requests report progress on the same ticks
+		var server = serve(function(_)
+		{
+			var response = ScriptedResponse.bytes(200, Bytes.alloc(64 * 1024));
+			response.pieceSize = 1024;
+			response.pause = 0.002;
+			return response;
+		});
+
+		var first = new HTTPRequest<Bytes>();
+		var second = new HTTPRequest<Bytes>();
+		var firstOutcome:LoadOutcome<Bytes> = null;
+		var secondOutcome:LoadOutcome<Bytes> = null;
+		var secondProgressAfterCancel = false;
+		var cancelledSecond = false;
+
+		var firstFuture = first.load(server.url("/first"));
+		firstFuture.onProgress(function(_, _)
+		{
+			if (!cancelledSecond)
+			{
+				cancelledSecond = true;
+				second.cancel();
+			}
+		});
+		LoadOutcome.watch(firstFuture, async, function(result) firstOutcome = result);
+		var future = second.load(server.url("/second"));
+		future.onProgress(function(_, _) if (cancelledSecond) secondProgressAfterCancel = true);
+		LoadOutcome.watch(future, async, function(result) secondOutcome = result);
+
+		ScriptedServer.poll(function() return firstOutcome != null, 10, function(finished)
+		{
+			haxe.Timer.delay(function()
+			{
+				Assert.isTrue(finished, "the first request never finished");
+				Assert.isTrue(firstOutcome != null && firstOutcome.completed, Std.string(firstOutcome));
+				Assert.isTrue(cancelledSecond, "the first request reported no progress");
+				Assert.isFalse(secondProgressAfterCancel, "the cancelled request reported progress");
+				Assert.isNull(secondOutcome, "the cancelled request " + secondOutcome);
+				async.done();
+			}, 300);
+		});
+	}
+
+	@:timeout(10000)
+	public function testCancellingFromTheLastProgressReport(async:Async):Void
+	{
+		// A chunked body has no length, so only the last report has loaded == total
+		var server = serve(function(_)
+		{
+			var response = new ScriptedResponse(200);
+			response.chunks = [Bytes.ofString("first "), Bytes.ofString("last")];
+			return response;
+		});
+
+		var request = new HTTPRequest<String>();
+		var outcome:LoadOutcome<String> = null;
+		var cancelled = false;
+		var future = request.load(server.url("/chunked"));
+		future.onProgress(function(loaded, total)
+		{
+			if (loaded > 0 && loaded == total && !cancelled)
+			{
+				cancelled = true;
+				request.cancel();
+			}
+		});
+		LoadOutcome.watch(future, async, function(result) outcome = result);
+
+		ScriptedServer.poll(function() return cancelled, 5, function(_)
+		{
+			haxe.Timer.delay(function()
+			{
+				Assert.isTrue(cancelled, "the last progress report never came");
+				Assert.isNull(outcome, "the load cancelled from its progress handler " + outcome);
+				async.done();
+			}, 300);
+		});
+	}
+
 	private function serve(answer:RecordedRequest->ScriptedResponse):ScriptedServer
 	{
 		var server = new ScriptedServer(answer);

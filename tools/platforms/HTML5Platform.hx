@@ -448,6 +448,9 @@ class HTML5Platform extends PlatformTarget
 
 		for (asset in project.assets)
 		{
+			// An asset packed into its library's pack has no file of its own
+			if (asset.targetPath == null) continue;
+
 			var path = Path.combine(destination, asset.targetPath);
 
 			if (asset.type != AssetType.TEMPLATE)

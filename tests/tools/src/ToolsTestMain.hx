@@ -22,11 +22,14 @@ class ToolsTestMain
 		runner.addCase(new HaxeArgumentsTest());
 		runner.addCase(new AssetsTest());
 		runner.addCase(new AssetEmbeddingTest());
+		runner.addCase(new PackedLibraryTest());
+		runner.addCase(new EmbeddedLibraryTest());
 		runner.addCase(new ConfigTest());
 		runner.addCase(new ProjectElementsTest());
 		runner.addCase(new ConfigDataTest());
 		runner.addCase(new TemplateContextTest());
 		runner.addCase(new HTML5OutputTest());
+		runner.addCase(new ElectronOutputTest());
 		runner.addCase(new AndroidOutputTest());
 		runner.addCase(new LimeNineWarningTest());
 		runner.addCase(new AndroidIconTest());
