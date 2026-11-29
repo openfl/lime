@@ -621,4 +621,47 @@ class WindowTest extends Test
 		return @:privateAccess lime._internal.backend.native.NativeCFFI.lime_window_get_transparent(window.__backend.handle);
 	}
 	#end
+
+	#if (js && html5)
+	// setCursor() and setCustomCursor() wrote to the element's style with no element to write to, and threw a
+	// TypeError for a window made without one, where setCustomCursor() is documented to return whether the
+	// cursor could be made (#2626)
+	public function testCursorsOnAWindowWithoutAnElementDoNotThrow():Void
+	{
+		var window:Window = null;
+
+		try
+		{
+			window = Application.current.createWindow({width: 32, height: 32, context: {type: CANVAS}});
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("the window could not be made: " + e);
+			return;
+		}
+
+		Assert.isNull(window.element, "the window was given an element");
+
+		try
+		{
+			window.cursor = POINTER;
+			Assert.equals(POINTER, window.cursor);
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("setting the cursor threw " + e);
+		}
+
+		try
+		{
+			Assert.isFalse(window.setCustomCursor(new Image(null, 0, 0, 4, 4, 0xFF0000FF)), "a custom cursor was made with no element to show it");
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("setCustomCursor() threw " + e);
+		}
+
+		window.close();
+	}
+	#end
 }

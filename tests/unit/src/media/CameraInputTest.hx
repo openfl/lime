@@ -774,6 +774,95 @@ class CameraInputTest extends Test
 		});
 	}
 
+	/**
+		stop() didn't cancel a request start() had made, and the callback only checked dispose(), so a camera the
+		browser gave after stop() was opened, and ran with the application thinking it stopped (#2572)
+	**/
+	@:timeout(5000)
+	public function testACameraGivenAfterStopIsNotOpened(async:Async):Void
+	{
+		var streams:Array<Dynamic> = [];
+		if (!stubCamera(function(_) {}, null, function(stream) streams.push(stream)))
+		{
+			async.done();
+			return;
+		}
+
+		var answers = holdAnswers();
+		input = new CameraInput();
+		input.start();
+		input.stop();
+		for (answer in answers) answer();
+
+		Timer.delay(function()
+		{
+			Assert.isFalse(input.running, "the camera given after stop() was opened");
+			Assert.equals("", liveTracks(streams), "tracks left live from a camera given after stop()");
+			async.done();
+		}, 300);
+	}
+
+	/**
+		stop() cleared the request start() had made, so starting again made a second, and open() put the second
+		stream over the first without stopping it, which kept the camera until the page closed (#2572)
+	**/
+	@:timeout(5000)
+	public function testStartingAgainBeforeTheCameraIsGivenLeavesOneStreamLive(async:Async):Void
+	{
+		var streams:Array<Dynamic> = [];
+		if (!stubCamera(function(_) {}, null, function(stream) streams.push(stream)))
+		{
+			async.done();
+			return;
+		}
+
+		var answers = holdAnswers();
+		input = new CameraInput();
+		input.start();
+		input.stop();
+		input.start();
+		for (answer in answers) answer();
+
+		Timer.delay(function()
+		{
+			Assert.isTrue(input.running, "the camera started again did not open");
+			var live = 0;
+			for (stream in streams) if (liveTracks([stream]) != "") live++;
+			Assert.equals(1, live, "streams live after start(), stop() and start(), of " + streams.length + " given");
+
+			input.stop();
+			Assert.equals("", liveTracks(streams), "tracks left live once the camera was stopped");
+			async.done();
+		}, 300);
+	}
+
+	/** Each getUserMedia answer waits, as while the browser asks the user, until its function is called **/
+	private function holdAnswers():Array<Void->Void>
+	{
+		var answers:Array<Void->Void> = [];
+		var answer:Dynamic = mediaDevices.getUserMedia;
+		mediaDevices.getUserMedia = function(constraints:Dynamic):Dynamic
+		{
+			return new js.lib.Promise(function(resolve, _)
+			{
+				answers.push(function() resolve(answer(constraints)));
+			});
+		};
+		return answers;
+	}
+
+	/** The video tracks of `streams` that are still live, by their ids **/
+	private static function liveTracks(streams:Array<Dynamic>):String
+	{
+		var live = [];
+		for (stream in streams)
+		{
+			var tracks:Array<Dynamic> = stream.getVideoTracks();
+			for (track in tracks) if (track.readyState != "ended") live.push(track.id);
+		}
+		return live.join(",");
+	}
+
 	/** What is rejected with nothing to handle it, until the test ends **/
 	private function catchRejections():Array<String>
 	{

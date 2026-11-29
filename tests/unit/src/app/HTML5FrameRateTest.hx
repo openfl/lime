@@ -128,6 +128,47 @@ class HTML5FrameRateTest extends Test
 	}
 
 	/**
+		A frame was due 2 ms early, so a cap whose period was within 2 ms of the display's let every animation
+		frame through: 120 fps on a 144 Hz display ran at 144, and 100 fps on 120 Hz at 120 (#2621). The frames
+		are given a steady display's times, which a real page's frames are too uneven to show
+	**/
+	public function testACapJustBelowTheDisplaysRateIsApplied():Void
+	{
+		var backend:Dynamic = @:privateAccess Application.current.__backend;
+		var window = Application.current.window;
+		var previousRate = window.frameRate;
+		var nextUpdate:Float = backend.nextUpdate;
+		var lastUpdate:Float = backend.lastUpdate;
+		var updates = 0;
+		// Later than any real frame, and all in one task, so none comes between them
+		var start:Float = js.Browser.window.performance.now() + 60000;
+
+		for (pair in [[120, 144], [100, 120]])
+		{
+			var cap = pair[0];
+			var refresh = pair[1];
+			window.frameRate = cap;
+			updates = 0;
+
+			// Two seconds on from the last, so each starts afresh
+			start += 2000;
+			for (i in 0...refresh)
+			{
+				// A frame that updates is the one the next is timed from
+				var time = start + i * 1000 / refresh;
+				backend.handleApplicationEvent(time);
+				if (backend.lastUpdate == time) updates++;
+			}
+
+			Assert.isTrue(updates <= cap + 1, "at " + cap + " fps on a " + refresh + " Hz display there were " + updates + " updates in a second");
+		}
+
+		window.frameRate = previousRate;
+		backend.nextUpdate = nextUpdate;
+		backend.lastUpdate = lastUpdate;
+	}
+
+	/**
 		`Application.frameDeltaTime`: `onUpdate` "gives the same time rounded to whole milliseconds,
 		carrying what it rounds off to the next update", so its times add up to the time that passed,
 		as `frameDeltaTime`'s do. Only Flash and AIR are said to give whole milliseconds.

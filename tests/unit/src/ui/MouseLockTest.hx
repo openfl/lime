@@ -109,6 +109,77 @@ class MouseLockTest extends Test
 	}
 
 	@:timeout(10000)
+	public function testMouseLockTurnedOffWhileTheRequestIsPendingStaysOff(async:Async):Void
+	{
+		// mouseLock = false exited only a lock already held, and nothing heard the lock that came after, so a
+		// request granted after the application turned mouseLock off left the pointer locked (#2559)
+		withWindow(async, function(window)
+		{
+			var lock = new PointerLockStandIn(window.element, true, true);
+
+			try
+			{
+				window.mouseLock = true;
+				Assert.equals(1, lock.requests, "requests for pointer lock");
+				window.mouseLock = false;
+				lock.grantPending();
+			}
+			catch (e:Dynamic)
+			{
+				Assert.fail("threw " + e);
+			}
+
+			haxe.Timer.delay(function()
+			{
+				var held = (Browser.document : Dynamic).pointerLockElement == window.element;
+				lock.restore();
+
+				Assert.isFalse(held, "the pointer stayed locked after mouseLock was turned off while the request was pending");
+				Assert.isFalse(window.mouseLock, "mouseLock after it was turned off while the request was pending");
+				async.done();
+			}, 100);
+		});
+	}
+
+	@:timeout(10000)
+	public function testClosingAWindowExitsItsMouseLock(async:Async):Void
+	{
+		// close() left the lock on the window's element, which stays in the page, so the pointer stayed locked
+		// and hidden over an element nothing draws to (#2559)
+		withWindow(async, function(_)
+		{
+			var element = Browser.document.createDivElement();
+			element.style.width = "32px";
+			element.style.height = "32px";
+			Browser.document.body.appendChild(element);
+
+			var window:Window = null;
+			var lock:PointerLockStandIn = null;
+
+			try
+			{
+				window = Application.current.createWindow({element: element, context: {type: CANVAS}});
+				lock = new PointerLockStandIn(window.element, true);
+				window.mouseLock = true;
+				Assert.isTrue(window.mouseLock, "mouseLock once the browser has locked the pointer");
+
+				window.close();
+				Assert.equals(1, lock.exits, "exits from pointer lock when the window closed");
+				Assert.isFalse((Browser.document : Dynamic).pointerLockElement == element, "the closed window's element kept the pointer locked");
+			}
+			catch (e:Dynamic)
+			{
+				Assert.fail("threw " + e);
+			}
+
+			if (lock != null) lock.restore();
+			if (window != null && Application.current.windows.indexOf(window) > -1) window.close();
+			if (element.parentNode != null) element.parentNode.removeChild(element);
+			async.done();
+		});
+	}
+
+	@:timeout(10000)
 	public function testWhileLockedRelativeMotionIsTheEventsMovement(async:Async):Void
 	{
 		withWindow(async, function(window)
@@ -333,14 +404,18 @@ private class PointerLockStandIn
 	public var requestedOn(default, null):Dynamic = null;
 	public var requests(default, null) = 0;
 
+	private var deferred:Bool;
 	private var element:Dynamic;
 	private var grant:Bool;
 	private var locked:Dynamic = null;
+	private var pending:Bool = false;
 
-	public function new(element:Element, grant:Bool)
+	/** A `deferred` lock is granted only by `grantPending()`, as a browser grants it after the request **/
+	public function new(element:Element, grant:Bool, deferred:Bool = false)
 	{
 		this.element = element;
 		this.grant = grant;
+		this.deferred = deferred;
 
 		var document:Dynamic = Browser.document;
 		js.lib.Object.defineProperty(document, "pointerLockElement", {configurable: true, get: function() return locked});
@@ -350,6 +425,12 @@ private class PointerLockStandIn
 		{
 			requests++;
 			requestedOn = js.Lib.nativeThis;
+
+			if (this.grant && this.deferred)
+			{
+				pending = true;
+				return js.lib.Promise.resolve(null);
+			}
 
 			if (this.grant)
 			{
@@ -367,6 +448,15 @@ private class PointerLockStandIn
 			exits++;
 			release();
 		};
+	}
+
+	/** The browser granting a request made earlier **/
+	public function grantPending():Void
+	{
+		if (!pending) return;
+		pending = false;
+		locked = element;
+		Browser.document.dispatchEvent(new js.html.Event("pointerlockchange"));
 	}
 
 	/** The browser ending the lock, as when the user presses Escape **/

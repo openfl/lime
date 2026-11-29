@@ -169,6 +169,74 @@ class HTML5WindowScaleTest extends Test
 	// Helpers
 
 	/** Gives the page a `devicePixelRatio` of `value` until the test ends **/
+	// A window in an element hears the element's size from a ResizeObserver, which browsers call after the
+	// frame's animation callbacks, just before paint, and setting the canvas's size there cleared the frame
+	// Lime had drawn, so the page was painted blank (#2556). Whatever the window's own observer does, the
+	// canvas still holds a frame when the page is painted, and the new size comes in
+	@:timeout(10000)
+	public function testAnElementOnlyResizeLeavesAFrameOnTheCanvas(async:Async):Void
+	{
+		setRatio(1);
+		var window = open({context: {type: CANVAS}}, 64, 48);
+		if (window == null)
+		{
+			async.done();
+			return;
+		}
+
+		var canvas = canvasOf(window);
+		var element = window.element;
+		var frames = 0;
+		window.onRender.add(function(context)
+		{
+			var context2D = context.canvas2D;
+			context2D.fillStyle = "#ff0000";
+			context2D.fillRect(0, 0, canvas.width, canvas.height);
+			frames++;
+		});
+
+		// Called after the window's own, which was made first, and once at the start for the size it observes
+		var observations = 0;
+		var alphas = [];
+		var observer:Dynamic = js.Syntax.code("new ResizeObserver({0})", function(_, _)
+		{
+			if (++observations == 1) return;
+			alphas.push(canvas.getContext2d().getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3]);
+		});
+		cleanups.push(function() observer.disconnect());
+
+		whenTrue(function() return frames >= 2, function()
+		{
+			observer.observe(element);
+
+			haxe.Timer.delay(function()
+			{
+				element.style.width = "96px";
+				element.style.height = "72px";
+				var framesAtResize = frames;
+
+				whenTrue(function() return alphas.length > 0 && frames >= framesAtResize + 2, function()
+				{
+					Assert.equals(255, alphas[0], "the canvas's alpha where the page was painted after the element's size changed");
+					Assert.equals("96x72", canvas.width + "x" + canvas.height, "the canvas's size two frames after the element's changed");
+					async.done();
+				});
+			}, 100);
+		});
+	}
+
+	private static function whenTrue(condition:Void->Bool, then:Void->Void):Void
+	{
+		var end = haxe.Timer.stamp() + 5;
+		var check:Void->Void = null;
+		check = function()
+		{
+			if (condition() || haxe.Timer.stamp() > end) then();
+			else haxe.Timer.delay(check, 10);
+		};
+		check();
+	}
+
 	private function setRatio(value:Float):Void
 	{
 		var saved:Dynamic = js.Syntax.code("Object.getOwnPropertyDescriptor(window, 'devicePixelRatio')");
