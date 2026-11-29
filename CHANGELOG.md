@@ -283,6 +283,7 @@ Changelog
 - Fixed `HTTPRequest.timeout` being ignored on native targets, so a server that never answered, or stopped partway, was waited on for good. It is how long a request may go without receiving or sending data, as OpenFL's `URLRequest.idleTimeout`, which sets it, so a download or upload still under way carries on past it.
 - Fixed `HTTPRequest.cancel()` not stopping the transfer, and a redirect that turns a request into a GET keeping its content.
 - Fixed loading a local file again with a native `HTTPRequest` before its last load finished, which could complete the new load with the earlier file.
+- Fixed loading an HTML5 `HTTPRequest` again before its last load finished, which held one of the page's 17 places for loads under way for good, so that once they were all held every load waited forever. The earlier load is dropped, as on native targets.
 - Fixed `HTTPRequest` error statuses losing the response body, text responses keeping a BOM, and `responseHeaders` coming from an earlier response of a redirect and splitting values at every colon.
 - Fixed the last progress report of a native `HTTPRequest` missing the end of the body, and a new request waiting up to a second while others waited on their servers.
 - Fixed a PUT without data reading its body from standard input, and text POST and PUT bodies, such as OpenFL's `URLLoader` sends by default, going out chunked and with their line endings changed outside Windows.
