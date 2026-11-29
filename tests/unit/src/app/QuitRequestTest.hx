@@ -16,6 +16,7 @@ import utest.Test;
 	The request is made in a copy of the application started for it, as one that isn't canceled ends
 	the application. Windows only, where the copy sends itself Ctrl+C, and on C++, which can.
 **/
+#if (lime_cffi && cpp && windows && !macro)
 @:cppFileCode('
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -59,6 +60,7 @@ static bool lime_test_send_ctrl_c ()
 	return lime_test_has_console && GenerateConsoleCtrlEvent (CTRL_C_EVENT, 0) != 0;
 }
 ')
+#end
 class QuitRequestTest extends Test
 {
 	public function new()
