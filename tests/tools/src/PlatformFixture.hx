@@ -15,6 +15,11 @@ import sys.io.File;
 **/
 class PlatformFixture
 {
+	/**
+		The version the Android target reads from the fixture's NDK.
+	**/
+	public static inline var ANDROID_NDK_VERSION = "27.2.12479018";
+
 	public var fixture(default, null):Fixture;
 
 	/**
@@ -109,9 +114,11 @@ class PlatformFixture
 
 		if (fixture.target == ANDROID)
 		{
-			// The Android target only checks that these folders exist
+			// The Android target only checks that these folders exist, and reads the NDK's version from
+			// its source.properties, which gives the Gradle files their ndkVersion lines
 			FileSystem.createDirectory(Path.combine(fixture.directory, "android-sdk/build-tools/35.0.0"));
 			FileSystem.createDirectory(Path.combine(fixture.directory, "android-ndk"));
+			File.saveContent(Path.combine(fixture.directory, "android-ndk/source.properties"), "Pkg.Desc = Android NDK\nPkg.Revision = " + ANDROID_NDK_VERSION + "\n");
 
 			parsed.environment.set("ANDROID_SETUP", "true");
 			parsed.environment.set("ANDROID_SDK", Path.combine(fixture.directory, "android-sdk"));
