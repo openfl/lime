@@ -139,10 +139,12 @@ class WindowCompositorTest extends Test
 		process.exitCode();
 		process.close();
 
-		// "_NET_WM_BYPASS_COMPOSITOR = 1", or "_NET_WM_BYPASS_COMPOSITOR:  not found."
+		// "_NET_WM_BYPASS_COMPOSITOR = 1", or "_NET_WM_BYPASS_COMPOSITOR:  not found.", or, where no
+		// window has ever set it, so the X server has no such atom, "_NET_WM_BYPASS_COMPOSITOR:  no
+		// such atom on any window."
 		var equals = output.indexOf(" = ");
 		if (equals > -1) return StringTools.trim(output.substr(equals + 3));
-		if (output.indexOf("not found") > -1) return NOT_SET;
+		if (output.indexOf("not found") > -1 || output.indexOf("no such atom") > -1) return NOT_SET;
 		return "xprop gave \"" + output + "\" and \"" + error + "\"";
 	}
 
