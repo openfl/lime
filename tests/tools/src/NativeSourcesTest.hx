@@ -117,6 +117,66 @@ class NativeSourcesTest extends Test
 		Assert.notNull(NativeSourcesHelper.getStaleMessage(path), "an edit made after the rebuild wasn't noticed");
 	}
 
+	// The check is made where a build uses a library: the update step of each desktop target, for a
+	// static C++ build, warns about an extension's library built from older sources than its checkout
+	// has. The other tests call the helper themselves, so nothing ran the call each target makes (#2698)
+	public function testAStaticBuildWarnsAboutAnExtensionsStaleLibrary():Void
+	{
+		var extension = new GitLibrary("toolstest-stale");
+		extension.commit("include.xml", '<project><ndll name="toolstest-stale" /></project>');
+		// The files each target looks for, for an x86_64 or an arm64 host, and on Windows with Visual
+		// Studio 2015 and later, which the fixture's environment doesn't name, or without
+		extension.rebuild([
+			"Windows64/libtoolstest-stale.lib",
+			"Windows64/libtoolstest-stale-19.lib",
+			"Linux64/libtoolstest-stale.a",
+			"LinuxArm64/libtoolstest-stale.a",
+			"Mac64/libtoolstest-stale.a",
+			"MacArm64/libtoolstest-stale.a"
+		]);
+		extension.commit("project/src/Code.cpp", "int changed;");
+
+		var fixture = new Fixture();
+		fixture.write("Main.hx", "class Main {}");
+		fixture.targetFlags.set("cpp", "");
+		fixture.targetFlags.set("static", "");
+		hxp.Haxelib.pathOverrides.set("toolstest-stale", extension.root);
+
+		var output = new PlatformFixture(fixture);
+		output.mute = false;
+		var host = @:privateAccess System._hostPlatform;
+
+		var hosts:Array<hxp.HostPlatform> = [WINDOWS, LINUX, MAC];
+
+		for (target in [lime.tools.Platform.WINDOWS, lime.tools.Platform.LINUX, lime.tools.Platform.MAC])
+		{
+			// Each target builds C++ on its own host, and Neko elsewhere
+			fixture.target = target;
+			@:privateAccess System._hostPlatform = hosts.shift();
+			PlatformFixture.forgetWarnings("libtoolstest-stale");
+
+			try
+			{
+				output.update('<project>
+					<app main="Main" file="MyApplication" />
+					<haxelib name="toolstest-stale" />
+				</project>');
+			}
+			catch (e:Dynamic)
+			{
+				@:privateAccess System._hostPlatform = host;
+				Assert.fail("lime update " + Std.string(target) + " -static failed: " + e);
+				continue;
+			}
+
+			Assert.isTrue(PlatformFixture.warned("libtoolstest-stale"), "lime update " + Std.string(target) + " -static didn't warn about the extension's stale library");
+		}
+
+		@:privateAccess System._hostPlatform = host;
+		fixture.dispose();
+		extension.dispose();
+	}
+
 	public function testCommitOutsideTheNativeSourcesLeavesTheLibraryCurrent():Void
 	{
 		library.rebuild(["Windows64/lime.ndll"]);
