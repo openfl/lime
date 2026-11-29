@@ -173,6 +173,25 @@ jobs:
           xvfb-run -a lime test hl -release -verbose -nocolor ${{ env.UTEST_ARGS }}
           xvfb-run -a lime test linux -release -verbose -nocolor ${{ env.UTEST_ARGS }}
 
+      # A run that ends before its report, as one whose last window a test closes does, and a fixed
+      # UTEST_PATTERN that matches no test, as a renamed test class gives, must fail, or the step that
+      # runs them turns green with nothing tested (#2700, #2703)
+      - name: Check that a unit test run that tests nothing fails
+        if: ${{ !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 15
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          if xvfb-run -a lime test neko -release -nocolor -DUTEST_PATTERN=HarnessExitTest -Dlime_test_harness_exit; then
+            echo "A run that ended before its report, when its last window was closed, passed"
+            exit 1
+          fi
+          if xvfb-run -a lime test neko -release -nocolor -DUTEST_PATTERN=NoTestIsNamedThis; then
+            echo "A run whose UTEST_PATTERN matches no test passed"
+            exit 1
+          fi
+
       - name: Check a plain hxml HashLink build
         if: ${{ !inputs.tests }}
         working-directory: tests/plain-hxml

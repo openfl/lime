@@ -40,6 +40,10 @@ class TestMain extends Application
 		runner.addCase(new app.FutureTest());
 		runner.addCase(new app.HTML5FrameTest());
 		runner.addCase(new app.HTML5FrameRateTest());
+		#if lime_test_harness_exit
+		// Ends the run early, for the CI step that checks such a run fails
+		runner.addCase(new app.HarnessExitTest());
+		#end
 		runner.addCase(new app.PromiseTest());
 		runner.addCase(new app.QuitRequestTest());
 		runner.addCase(new graphics.CairoArgumentTest());
