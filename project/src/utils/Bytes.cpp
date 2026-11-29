@@ -112,6 +112,53 @@ namespace lime {
 
 	bool Bytes::TryResize (int size) {
 
+		#ifdef LIME_HASHLINK
+		// A HashLink Bytes is the collector's object, and its memory has to be the
+		// collector's too: memory from malloc would never be freed with it, and
+		// realloc can't take the collector's. The memory it had is the collector's
+		// to free.
+		if (t && t != BORROWED_TYPE) {
+
+			if (size == length && (size <= 0 || b)) {
+
+				return true;
+
+			}
+
+			unsigned char* data = 0;
+
+			if (size > 0) {
+
+				data = (unsigned char*)System::GCAllocateBytes (size);
+
+				if (!data) {
+
+					// Where the collector can't be asked, as before, and never freed
+					data = (unsigned char*)malloc (sizeof (char) * size);
+
+				}
+
+				if (!data) {
+
+					return false;
+
+				}
+
+				if (b && length) {
+
+					memcpy (data, b, length < size ? length : size);
+
+				}
+
+			}
+
+			b = data;
+			length = size > 0 ? size : 0;
+			return true;
+
+		}
+		#endif
+
 		if (size != length || (length > 0 && !b)) {
 
 			unsigned char* data = 0;
