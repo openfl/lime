@@ -2741,6 +2741,17 @@ namespace lime
 
 			DispatchFrame(currentUpdate);
 		}
+#if defined(IPHONE) || defined(EMSCRIPTEN)
+		// SDL or the browser calls for an update at each refresh of the display, and no wait runs
+		// the timers between frames, so an update without a frame runs those that are due
+		else if (!inBackground && IsTimerDue(currentUpdate))
+		{
+			int top = 0;
+			gc_set_top_of_stack(&top, false);
+
+			DispatchTimers();
+		}
+#endif
 
 		frameForced = false;
 		return active;
