@@ -90,6 +90,33 @@ class NativeSourcesTest extends Test
 		Assert.notNull(NativeSourcesHelper.getStaleMessage(library.path("ndll/Windows64/lime.ndll")));
 	}
 
+	// The usual way of working on the native code: edit project/, rebuild, test, then commit. The
+	// record held the committed tree of HEAD:project, not the sources on disk, so the commit made the
+	// library look built from older sources, though it was built from exactly what was committed (#2602)
+	public function testCommittingTheSourcesALibraryWasBuiltFromLeavesItCurrent():Void
+	{
+		library.write("project/src/Code.cpp", "int edited;");
+		library.rebuild(["Windows64/lime.ndll"]);
+
+		library.git(["add", "-A"]);
+		library.git(["commit", "-q", "-m", "Commit what was built"]);
+
+		var path = library.path("ndll/Windows64/lime.ndll");
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+		Assert.isNull(NativeSourcesHelper.getStaleMessage(path), "committing the sources the library was built from made it stale");
+	}
+
+	// And the reverse: sources edited after the rebuild, and not committed, are not what the library was built from (#2602)
+	public function testAnEditAfterTheRebuildMakesTheLibraryStale():Void
+	{
+		library.rebuild(["Windows64/lime.ndll"]);
+		library.write("project/src/Code.cpp", "int edited;");
+
+		var path = library.path("ndll/Windows64/lime.ndll");
+		Fixture.assertSame(["project"], NativeSourcesHelper.getChanges(path));
+		Assert.notNull(NativeSourcesHelper.getStaleMessage(path), "an edit made after the rebuild wasn't noticed");
+	}
+
 	public function testCommitOutsideTheNativeSourcesLeavesTheLibraryCurrent():Void
 	{
 		library.rebuild(["Windows64/lime.ndll"]);
