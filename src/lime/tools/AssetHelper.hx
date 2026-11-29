@@ -157,6 +157,23 @@ class AssetHelper
 		}
 	}
 
+	// The bytes copyAsset() writes for an asset given as data: base64 decoded, bytes as they are, or anything else as text
+	private static function getDataBytes(asset:Asset):Bytes
+	{
+		if (asset.encoding == AssetEncoding.BASE64)
+		{
+			return Base64.decode(asset.data);
+		}
+		else if ((asset.data is HaxeBytes))
+		{
+			return asset.data;
+		}
+		else
+		{
+			return Bytes.ofString(Std.string(asset.data));
+		}
+	}
+
 	public static function createManifest(project:HXProject, library:String = null, targetPath:String = null):AssetManifest
 	{
 		var manifest = new AssetManifest();
@@ -404,7 +421,7 @@ class AssetHelper
 					case "deflate", "zip":
 						if (asset.data != null)
 						{
-							var bytes:Bytes = asset.data;
+							var bytes = getDataBytes(asset);
 							bytes = bytes.compress(DEFLATE);
 							output.writeBytes(bytes, 0, bytes.length);
 						}
@@ -418,7 +435,7 @@ class AssetHelper
 					case "gzip":
 						if (asset.data != null)
 						{
-							var bytes:Bytes = asset.data;
+							var bytes = getDataBytes(asset);
 							bytes = bytes.compress(GZIP);
 							output.writeBytes(bytes, 0, bytes.length);
 						}
@@ -432,7 +449,8 @@ class AssetHelper
 					default:
 						if (asset.data != null)
 						{
-							output.writeBytes(asset.data, 0, asset.data.length);
+							var bytes = getDataBytes(asset);
+							output.writeBytes(bytes, 0, bytes.length);
 						}
 						else if (asset.sourcePath != null)
 						{

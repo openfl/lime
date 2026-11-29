@@ -328,6 +328,7 @@ Changelog
 - Fixed a native window's size and position reading uninitialised memory when SDL can't read the window.
 - Fixed an iOS project without assets failing to build with Xcode 27, as the assets folder its Xcode project names wasn't made. tvOS projects get the folder too.
 - Fixed HashLink keeping the memory of each `Bytes` that native code filled, as compressing and decoding do, after the `Bytes` itself was collected, and crashing when native code resized a `Bytes` that already had memory.
+- Fixed packed asset libraries (`type="pak"`, `deflate`, `zip` or `gzip`) failing to build when an asset was given as text rather than a file, as a library handler can add, or when one of their files was newer than the output folder, which the tools then tried to copy it onto.
 
 8.3.2 (05/13/2026)
 ------------------
