@@ -45,6 +45,7 @@ import ::APP_MAIN::;
 				display: ::display::,
 				element: null,
 				frameRate: ::fps::,
+				::if (backgroundFps != null)::frameOptions: {backgroundFrameRate: ::backgroundFps::},::end::
 				#if !web fullscreen: ::fullscreen::, #end
 				height: ::height::,
 				hidden: #if munit true #else ::hidden:: #end,
