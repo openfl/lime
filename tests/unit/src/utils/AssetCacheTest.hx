@@ -1,5 +1,6 @@
 package utils;
 
+import haxe.io.Bytes;
 import lime.graphics.Image;
 import lime.media.AudioBuffer;
 import lime.utils.AssetCache;
@@ -12,8 +13,8 @@ import utest.Async;
 import utest.Test;
 
 /**
-	The cache keeps images, sounds and fonts by ID, each kind in a map of its
-	own. `Assets` fills it with the ID an asset was asked for, which for
+	The cache keeps images, sounds, fonts, bytes and text by ID, each kind in a
+	map of its own. `Assets` fills it with the ID an asset was asked for, which for
 	libraries other than the default starts with the library's name and a
 	colon, and `Assets.unloadLibrary()` clears the IDs with that prefix. While
 	`enabled` is false, `Assets` neither reads nor fills it.
@@ -76,6 +77,8 @@ class AssetCacheTest extends Test
 		Assert.equals(0, count(cache.image));
 		Assert.equals(0, count(cache.audio));
 		Assert.equals(0, count(cache.font));
+		Assert.equals(0, count(cache.bytes));
+		Assert.equals(0, count(cache.text));
 		Assert.isFalse(cache.exists("missing"));
 	}
 
@@ -116,6 +119,90 @@ class AssetCacheTest extends Test
 		Assert.equals(1, count(cache.font));
 		Assert.equals(0, count(cache.image));
 		Assert.equals(0, count(cache.audio));
+	}
+
+	public function testBytesAreKeptInTheBytesMap():Void
+	{
+		var cache = new AssetCache();
+		var bytes = Bytes.ofString("bytes");
+		cache.set("bytes", BINARY, bytes);
+
+		Assert.equals(bytes, cache.bytes.get("bytes"));
+		Assert.equals(1, count(cache.bytes));
+		Assert.equals(0, count(cache.text));
+		Assert.equals(0, count(cache.image));
+		Assert.equals(0, count(cache.audio));
+		Assert.equals(0, count(cache.font));
+	}
+
+	public function testTextIsKeptInTheTextMap():Void
+	{
+		var cache = new AssetCache();
+		cache.set("text", TEXT, "text");
+
+		Assert.equals("text", cache.text.get("text"));
+		Assert.equals(1, count(cache.text));
+		Assert.equals(0, count(cache.bytes));
+		Assert.equals(0, count(cache.image));
+		Assert.equals(0, count(cache.audio));
+		Assert.equals(0, count(cache.font));
+	}
+
+	public function testBytesAndTextExistOnlyAsTheirOwnKind():Void
+	{
+		var cache = new AssetCache();
+		cache.set("bytes", BINARY, Bytes.ofString("bytes"));
+		cache.set("text", TEXT, "text");
+
+		Assert.isTrue(cache.exists("bytes", BINARY));
+		Assert.isFalse(cache.exists("bytes", TEXT), "bytes exist as text");
+		Assert.isFalse(cache.exists("bytes", IMAGE), "bytes exist as an image");
+		Assert.isFalse(cache.exists("bytes", SOUND), "bytes exist as a sound");
+		Assert.isFalse(cache.exists("bytes", FONT), "bytes exist as a font");
+
+		Assert.isTrue(cache.exists("text", TEXT));
+		Assert.isFalse(cache.exists("text", BINARY), "text exists as bytes");
+		Assert.isFalse(cache.exists("text", IMAGE), "text exists as an image");
+		Assert.isFalse(cache.exists("text", SOUND), "text exists as a sound");
+		Assert.isFalse(cache.exists("text", FONT), "text exists as a font");
+
+		Assert.isTrue(cache.exists("bytes"), "the cache doesn't find bytes without their type");
+		Assert.isTrue(cache.exists("text"), "the cache doesn't find text without its type");
+	}
+
+	public function testBytesAndTextOfOneIdAreKeptApart():Void
+	{
+		var cache = new AssetCache();
+		var bytes = Bytes.ofString("bytes");
+		cache.set("asset", BINARY, bytes);
+		cache.set("asset", TEXT, "text");
+
+		Assert.equals(bytes, cache.bytes.get("asset"));
+		Assert.equals("text", cache.text.get("asset"));
+	}
+
+	public function testBytesAndTextOfAnotherKindAreRefused():Void
+	{
+		var cache = new AssetCache();
+
+		Assert.raises(function() cache.set("text", BINARY, "text"));
+		Assert.raises(function() cache.set("bytes", TEXT, Bytes.ofString("bytes")));
+		Assert.raises(function() cache.set("picture", BINARY, picture()));
+		Assert.raises(function() cache.set("none", BINARY, null));
+		Assert.raises(function() cache.set("none", TEXT, null));
+
+		Assert.isFalse(cache.exists("text"), "text refused as bytes was kept");
+		Assert.isFalse(cache.exists("bytes"), "bytes refused as text were kept");
+		Assert.isFalse(cache.exists("picture"), "an image refused as bytes was kept");
+		Assert.isFalse(cache.exists("none"), "null was kept");
+	}
+
+	public function testTemplatesAreNotCachable():Void
+	{
+		var cache = new AssetCache();
+
+		Assert.raises(function() cache.set("template", TEMPLATE, "template"));
+		Assert.isFalse(cache.exists("template"));
 	}
 
 	public function testExistsLooksInTheMapOfTheTypeAskedFor():Void
@@ -162,7 +249,7 @@ class AssetCacheTest extends Test
 		Assert.isFalse(cache.exists("missing"));
 	}
 
-	public function testTypesTheCacheDoesNotKeepNeverExist():Void
+	public function testImagesSoundsAndFontsAreNotFoundAsTextOrBytes():Void
 	{
 		var cache = new AssetCache();
 		cache.set("asset", IMAGE, picture());
@@ -287,6 +374,48 @@ class AssetCacheTest extends Test
 		Assert.equals(kept.length, count(cache.image));
 		Assert.equals(kept.length, count(cache.audio));
 		Assert.equals(kept.length, count(cache.font));
+	}
+
+	public function testClearEmptiesTheBytesAndTextMaps():Void
+	{
+		var cache = new AssetCache();
+		cache.set("bytes", BINARY, Bytes.ofString("bytes"));
+		cache.set("text", TEXT, "text");
+
+		cache.clear();
+
+		Assert.equals(0, count(cache.bytes));
+		Assert.equals(0, count(cache.text));
+		Assert.isFalse(cache.exists("bytes"));
+		Assert.isFalse(cache.exists("text"));
+	}
+
+	public function testClearingALibrarysPrefixClearsItsBytesAndTextOnly():Void
+	{
+		var cache = new AssetCache();
+		var kept = ["bytes", "two:bytes", "onetwo:bytes", "ONE:bytes"];
+		for (id in kept)
+		{
+			cache.set(id, BINARY, Bytes.ofString(id));
+			cache.set(id, TEXT, id);
+		}
+
+		cache.set("one:bytes", BINARY, Bytes.ofString("one"));
+		cache.set("one:text", TEXT, "one");
+
+		cache.clear("one:");
+
+		Assert.isFalse(cache.exists("one:bytes"), "the library's bytes were not cleared");
+		Assert.isFalse(cache.exists("one:text"), "the library's text was not cleared");
+
+		for (id in kept)
+		{
+			Assert.isTrue(cache.exists(id, BINARY), "the bytes \"" + id + "\" were cleared with the prefix \"one:\"");
+			Assert.isTrue(cache.exists(id, TEXT), "the text \"" + id + "\" was cleared with the prefix \"one:\"");
+		}
+
+		Assert.equals(kept.length, count(cache.bytes));
+		Assert.equals(kept.length, count(cache.text));
 	}
 
 	public function testClearingAPrefixNothingHasLeavesTheCacheAsItWas():Void
