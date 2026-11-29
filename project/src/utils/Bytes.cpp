@@ -300,6 +300,57 @@ namespace lime {
 	}
 
 
+	value Bytes::Allocate (value bytes, int size) {
+
+		_initializeBytes ();
+
+		if (val_is_null (bytes) || size <= 0) {
+
+			return 0;
+
+		}
+
+		// The memory Value () would give the Haxe Bytes, given before it is written
+		value data;
+		unsigned char* memory;
+
+		if (useBuffer) {
+
+			buffer _buffer = alloc_buffer_len (size);
+			data = buffer_val (_buffer);
+			memory = (unsigned char*)buffer_data (_buffer);
+
+		} else {
+
+			data = alloc_raw_string (size);
+			memory = (unsigned char*)val_string (data);
+
+		}
+
+		if (!memory) {
+
+			return 0;
+
+		}
+
+		alloc_field (bytes, id_b, data);
+		alloc_field (bytes, id_length, alloc_int (size));
+
+		if (b && t != BORROWED_TYPE) {
+
+			free (b);
+
+		}
+
+		t = BORROWED_TYPE;
+		b = memory;
+		length = size;
+
+		return data;
+
+	}
+
+
 	value Bytes::Value () {
 
 		return alloc_null ();
