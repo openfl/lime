@@ -226,6 +226,97 @@ class AudioSourceTest extends Test
 	}
 	#end
 
+	// Every native source joined a static list for device recovery, which only dispose() left, so a source that was
+	// dropped undisposed was never collected and kept its OpenAL source, and once OpenAL Soft's 256 were held new
+	// sounds got none (#2537). More sources than that, each dropped as it's made, all get one
+	public function testUndisposedSourcesAreCollectedWithTheirOpenALSources():Void
+	{
+		if (!hasOutput("undisposed sources")) return;
+
+		var buffer = AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(100)));
+		var failed:String = null;
+
+		for (i in 0...300)
+		{
+			try
+			{
+				var source = new AudioSource(buffer);
+				if (handleOf(source) == null) failed = "source " + i + " got no OpenAL source";
+			}
+			catch (e:Dynamic)
+			{
+				failed = "source " + i + " threw " + e;
+			}
+
+			if (failed != null) break;
+			if (i % 32 == 31) collect();
+		}
+
+		disposeSourcesOf(buffer);
+		Assert.isNull(failed, "making 300 sources, each dropped undisposed: " + failed);
+	}
+
+	// With every OpenAL source held, AL.createSource() gives null, which went on to AL.sourcei() unchecked, and
+	// HashLink's binding read through it (#2537). A source made then has no OpenAL source, and nothing throws
+	public function testASourceMadeWhenOpenALHasNoneLeftDoesNotThrow():Void
+	{
+		if (!hasOutput("sources beyond OpenAL's")) return;
+
+		var buffer = AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(100)));
+		var held = [];
+		var thrown:String = null;
+		var withoutHandle = 0;
+
+		for (i in 0...300)
+		{
+			try
+			{
+				var source = new AudioSource(buffer);
+				held.push(source);
+				if (handleOf(source) == null) withoutHandle++;
+			}
+			catch (e:Dynamic)
+			{
+				thrown = "source " + i + " threw " + e;
+				break;
+			}
+
+			if (withoutHandle >= 4) break;
+		}
+
+		for (source in held) source.dispose();
+		disposeSourcesOf(buffer);
+
+		Assert.isNull(thrown, "making sources until OpenAL had none left: " + thrown);
+		Assert.isTrue(withoutHandle > 0 || thrown != null, "300 sources were all given an OpenAL source, so none was made without one");
+
+		var after = new AudioSource(buffer);
+		Assert.notNull(handleOf(after), "a source made once the others were disposed got no OpenAL source");
+		after.dispose();
+	}
+
+	/** Disposes of the sources still listed for device recovery that play `buffer`, which a failed test can leave **/
+	private static function disposeSourcesOf(buffer:AudioBuffer):Void
+	{
+		var sources:Array<Dynamic> = @:privateAccess lime._internal.backend.native.NativeAudioSource.activeSources;
+		for (source in sources.copy())
+		{
+			var parent:AudioSource = source.parent;
+			if (parent != null && parent.buffer == buffer) parent.dispose();
+		}
+	}
+
+	private static function collect():Void
+	{
+		#if cpp
+		cpp.vm.Gc.run(true);
+		#elseif neko
+		neko.vm.Gc.run(true);
+		#elseif hl
+		hl.Gc.major();
+		#end
+	}
+
 	private static function hasOutput(what:String):Bool
 	{
 		if (ALC.getCurrentContext() == null)

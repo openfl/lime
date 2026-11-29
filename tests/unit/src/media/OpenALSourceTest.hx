@@ -154,6 +154,24 @@ class OpenALSourceTest extends Test
 		AL.deleteSource(source);
 	}
 
+	// OpenALAudioContext.getSourcefv() took a count and didn't pass it on, so AL.getSourcefv() gave OpenAL room for
+	// one float, OpenAL wrote three past it, and the context gave back one (#2538)
+	public function testTheContextsGetSourcefvGivesTheCountAskedFor():Void
+	{
+		if (!hasContext()) return;
+
+		var context = @:privateAccess new lime.media.OpenALAudioContext();
+		var source = AL.createSource();
+		AL.source3f(source, AL.POSITION, 1.5, -2.25, 3.75);
+		AL.source3f(source, AL.VELOCITY, -4.5, 5.25, 6.75);
+
+		OpenALSandbox.floats([1.5, -2.25, 3.75], context.getSourcefv(source, AL.POSITION, 3), "the context's position");
+		OpenALSandbox.floats([-4.5, 5.25, 6.75], context.getSourcefv(source, AL.VELOCITY, 3), "the context's velocity");
+		OpenALSandbox.error(AL.NO_ERROR);
+
+		AL.deleteSource(source);
+	}
+
 	public function testGetSource3fGivesThreeValuesInOrder():Void
 	{
 		if (!hasContext()) return;
