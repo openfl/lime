@@ -35,6 +35,30 @@ class VorbisFileTest extends Test
 		assertReadFloatGivesWhatReadGives("assets/tone-stereo.ogg", 2);
 	}
 
+	// The binding was registered as returning nothing, so on Neko its wrapper gave null where ov_crosslap's result
+	// was, and a failed crosslap couldn't be told from one that worked (#2681)
+	public function testCrosslapGivesItsResult():Void
+	{
+		var first = VorbisFile.fromFile(PATH);
+		var second = VorbisFile.fromFile(PATH);
+		if (first == null || second == null)
+		{
+			Assert.fail("could not open " + PATH);
+			return;
+		}
+
+		// Both decoding, part of the way into the sound, as a crosslap from one into the other needs
+		var buffer = Bytes.alloc(1024);
+		first.read(buffer, 0, buffer.length);
+		second.read(buffer, 0, buffer.length);
+
+		var result:Null<Int> = first.crosslap(second);
+		Assert.equals(0, result, "crosslap() between two files that are decoding gave " + result);
+
+		first.clear();
+		second.clear();
+	}
+
 	private static function assertReadFloatGivesWhatReadGives(path:String, expectedChannels:Int, ?pos:haxe.PosInfos):Void
 	{
 		var shorts = VorbisFile.fromFile(path);
