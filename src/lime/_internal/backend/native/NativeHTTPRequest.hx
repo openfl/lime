@@ -350,7 +350,8 @@ class NativeHTTPRequest
 				localThreadPool.onError.add(localThreadPool_onError);
 			}
 
-			localThreadPool.run(localThreadPool_doWork, {instance: this, uri: uri});
+			// The promise is taken here, as cancel() and a later load change the instance's
+			localThreadPool.run(localThreadPool_doWork, {instance: this, promise: promise, uri: uri});
 		}
 		else
 		{
@@ -650,6 +651,7 @@ class NativeHTTPRequest
 	private static function localThreadPool_doWork(state:Dynamic, output:WorkOutput):Void
 	{
 		var instance:NativeHTTPRequest = state.instance;
+		var promise:Promise<Bytes> = state.promise;
 		var path:String = state.uri;
 
 		var index = path.indexOf("?");
@@ -698,26 +700,26 @@ class NativeHTTPRequest
 
 		if (path == null #if (sys && !android) || !FileSystem.exists(path) #end)
 		{
-			output.sendError({instance: instance, promise: instance.promise, error: "Cannot load file: " + path});
+			output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
 		}
 		else
 		{
-			instance.bytes = lime.utils.Bytes.fromFile(path);
+			var bytes:Bytes = lime.utils.Bytes.fromFile(path);
 
-			if (instance.bytes != null)
+			if (bytes != null)
 			{
 				output.sendProgress(
 					{
 						instance: instance,
-						promise: instance.promise,
-						bytesLoaded: instance.bytes.length,
-						bytesTotal: instance.bytes.length
+						promise: promise,
+						bytesLoaded: bytes.length,
+						bytesTotal: bytes.length
 					});
-				output.sendComplete({instance: instance, promise: instance.promise, result: instance.bytes});
+				output.sendComplete({instance: instance, promise: promise, result: bytes});
 			}
 			else
 			{
-				output.sendError({instance: instance, promise: instance.promise, error: "Cannot load file: " + path});
+				output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
 			}
 		}
 	}
@@ -909,11 +911,15 @@ class NativeHTTPRequest
 						promise.progress(loaded, total);
 					}
 
-					instance.finishLoad(promise);
-
-					if (!promise.isError)
+					// Unless a progress handler cancelled it, or loaded it again
+					if (instance.promise == promise)
 					{
-						promise.complete(data);
+						instance.finishLoad(promise);
+
+						if (!promise.isError)
+						{
+							promise.complete(data);
+						}
 					}
 				}
 				else
@@ -943,6 +949,9 @@ class NativeHTTPRequest
 		// A request that times out leaves the list
 		for (instance in activeInstances.copy())
 		{
+			// Cancelled by another request's handler
+			if (instance.promise == null) continue;
+
 			// The timeout counts from the last data either way, as OpenFL's
 			// URLRequest.idleTimeout, which it sets it from, does: a download or upload
 			// that is still under way carries on past it
