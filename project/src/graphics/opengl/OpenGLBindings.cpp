@@ -5826,7 +5826,7 @@ namespace lime {
 
 	void lime_gl_vertex_attrib_lformat (int attribindex, int size, int type, int relativeoffset)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
 		if (glVertexAttribLFormat) {
 			glVertexAttribLFormat (attribindex, size, type, relativeoffset);
 		}
@@ -5836,7 +5836,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attrib_lformat) (int attribindex, int size, int type, int relativeoffset)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
 		if (glVertexAttribLFormat) {
 			glVertexAttribLFormat (attribindex, size, type, relativeoffset);
 		}
