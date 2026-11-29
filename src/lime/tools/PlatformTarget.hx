@@ -195,9 +195,11 @@ class PlatformTarget
 			return (!Path.startsWith(dir, outputPath));
 		});
 
-		var command = ProjectHelper.getCurrentCommand();
-		// hxp's System.watch runs a Node.js script that Lime no longer bundles
-		SourceWatcher.watch(command, dirs);
+		// hxp's System.watch runs a Node.js script that Lime no longer bundles. The command is
+		// run with its arguments apart, as a project's path may have spaces in it
+		var args = ProjectHelper.getCurrentCommandArgs();
+		var command = args.shift();
+		SourceWatcher.watch(command, args, dirs);
 	}
 
 	// Common functionality used by subclasses

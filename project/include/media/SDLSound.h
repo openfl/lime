@@ -26,8 +26,10 @@ namespace lime {
 	struct SDLSoundStream {
 
 		Sound_Sample* sample;
+		// The SDL_sound it was opened in, as each Quit frees every sample
+		int generation;
 
-		SDLSoundStream () : sample (NULL) {}
+		SDLSoundStream () : sample (NULL), generation (0) {}
 
 	};
 
@@ -45,6 +47,8 @@ namespace lime {
 			static bool SeekStream (SDLSoundStream *stream, int ms);
 			static void CloseStream (SDLSoundStream *stream);
 
+			// Initializes SDL_sound, again after Quit for a later application
+			static bool Init ();
 			// Waits for calls under way, refuses later ones, then quits SDL_sound
 			static void Quit ();
 

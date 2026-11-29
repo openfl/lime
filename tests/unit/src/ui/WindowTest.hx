@@ -495,7 +495,8 @@ class WindowTest extends Test
 	/**
 		A window that moves to a display of another scale keeps its size in points, and SDL tells of
 		the move with a size event of the same size. The size in pixels is what changed, so the event
-		is dispatched: the window learns its new scale, and is drawn at its new size in pixels. It
+		is dispatched: the window learns its new scale, and is drawn at its new size in pixels. The
+		window is moved there and back, as its first size event is dispatched whatever its size. It
 		needs two displays of different scales, and is not run where there are none.
 	**/
 	@:timeout(15000)
@@ -563,16 +564,29 @@ class WindowTest extends Test
 
 			Timer.delay(function()
 			{
-				var scaleAfter = window.scale;
-				var width = window.width;
-				var height = window.height;
-				window.close();
+				var scaleThere = window.scale;
+				var changesThere = changes;
 
-				Assert.isTrue(scaleAfter != scaleBefore, "a window moved from a display of " + from.dpi + " dpi to one of " + to.dpi
-					+ " kept the scale " + scaleBefore);
-				Assert.isTrue(changes >= 1, "a window moved from a display of " + from.dpi + " dpi to one of " + to.dpi + ", at "
-					+ width + "x" + height + " points, dispatched onDisplayScaleChange " + changes + " times and onResize " + resizes + " times");
-				async.done();
+				// The move there was the window's first size event, which is dispatched whatever its size.
+				// Back on the first display it has the same size in points as the one last dispatched
+				changes = 0;
+				resizes = 0;
+				window.move(Std.int(from.bounds.x) + 40, Std.int(from.bounds.y) + 40);
+
+				Timer.delay(function()
+				{
+					var scaleBack = window.scale;
+					var width = window.width;
+					var height = window.height;
+					window.close();
+
+					Assert.isTrue(scaleThere != scaleBefore && changesThere >= 1, "a window moved from a display of " + from.dpi + " dpi to one of "
+						+ to.dpi + " went from the scale " + scaleBefore + " to " + scaleThere + ", with " + changesThere + " onDisplayScaleChange");
+					Assert.isTrue(scaleBack == scaleBefore && changes >= 1, "a window moved back to a display of " + from.dpi + " dpi, at " + width + "x"
+						+ height + " points, went from the scale " + scaleThere + " to " + scaleBack + ", with " + changes
+						+ " onDisplayScaleChange and " + resizes + " onResize");
+					async.done();
+				}, 2000);
 			}, 2000);
 		}, 1000);
 	}

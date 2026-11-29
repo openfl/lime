@@ -13,16 +13,20 @@ namespace lime {
 	static Mutex sdlSoundMutex;
 	static bool sdlSoundQuit = false;
 	static int sdlSoundCalls = 0;
+	// Counts each Quit, so a stream opened before one is refused after Init
+	static int sdlSoundGeneration = 0;
 
 
 	struct SDLSoundCall {
 
 		bool entered;
+		int generation;
 
 		SDLSoundCall () {
 
 			sdlSoundMutex.Lock ();
 			entered = !sdlSoundQuit;
+			generation = sdlSoundGeneration;
 			if (entered) sdlSoundCalls++;
 			sdlSoundMutex.Unlock ();
 
@@ -40,11 +44,26 @@ namespace lime {
 	};
 
 
+	bool SDLSound::Init () {
+
+		// After a Quit no call is under way, as it waited for them and refused the rest. Held, so no call
+		// enters before SDL_sound is ready.
+		sdlSoundMutex.Lock ();
+		bool initialized = (Sound_Init () != 0);
+		if (initialized) sdlSoundQuit = false;
+		sdlSoundMutex.Unlock ();
+
+		return initialized;
+
+	}
+
+
 	void SDLSound::Quit () {
 
 		sdlSoundMutex.Lock ();
 		bool quit = sdlSoundQuit;
 		sdlSoundQuit = true;
+		if (!quit) sdlSoundGeneration++;
 		sdlSoundMutex.Unlock ();
 
 		if (quit) return;
@@ -513,6 +532,7 @@ namespace lime {
 
 		SDLSoundStream* stream = new SDLSoundStream ();
 		stream->sample = sample;
+		stream->generation = call.generation;
 		return stream;
 
 	}
@@ -523,7 +543,7 @@ namespace lime {
 		SDLSoundCall call;
 		if (!call.entered) return -1;
 
-		if (!stream || !stream->sample || !buffer || length <= 0) {
+		if (!stream || !stream->sample || stream->generation != call.generation || !buffer || length <= 0) {
 
 			return -1;
 
@@ -596,7 +616,7 @@ namespace lime {
 		SDLSoundCall call;
 		if (!call.entered) return false;
 
-		if (!stream || !stream->sample) {
+		if (!stream || !stream->sample || stream->generation != call.generation) {
 
 			return false;
 
@@ -616,7 +636,7 @@ namespace lime {
 		SDLSoundCall call;
 		if (!call.entered) return false;
 
-		if (!stream || !stream->sample || ms < 0) {
+		if (!stream || !stream->sample || stream->generation != call.generation || ms < 0) {
 
 			return false;
 
@@ -643,7 +663,7 @@ namespace lime {
 		// After Quit, Sound_Quit has freed every sample
 		SDLSoundCall call;
 
-		if (stream->sample && call.entered) {
+		if (stream->sample && call.entered && stream->generation == call.generation) {
 
 			Sound_FreeSample (stream->sample);
 			stream->sample = NULL;

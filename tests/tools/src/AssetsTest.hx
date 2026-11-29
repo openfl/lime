@@ -33,6 +33,15 @@ class AssetsTest extends Test
 		fixture.dispose();
 	}
 
+	// A file of zero bytes, which the tools read as binary rather than text
+	private function writeBytes(path:String, length:Int):Void
+	{
+		var fullPath = fixture.write(path, "");
+		var bytes = haxe.io.Bytes.alloc(length);
+		bytes.fill(0, length, 0);
+		sys.io.File.saveBytes(fullPath, bytes);
+	}
+
 	// "The path attribute can point to either a file or a directory."
 	public function testAssetPathCanPointToAFile():Void
 	{
@@ -168,6 +177,47 @@ class AssetsTest extends Test
 		Assert.equals(AssetType.TEXT, type("i.json"));
 		Assert.equals(AssetType.TEXT, type("j.xml"));
 		Assert.equals(AssetType.BINARY, type("k.bin"));
+	}
+
+	// Audio that not every target plays stays BINARY, as in 8.3.2, so an HTML5 build
+	// still loads its bytes. A project can still give it type="sound".
+	public function testAudioNotEveryTargetPlaysIsBinary():Void
+	{
+		var files = ["a.flac", "b.mid", "c.midi", "d.spx", "e.au", "f.aiff", "g.oga"];
+
+		for (file in files)
+		{
+			writeBytes("assets/types/" + file, 512);
+		}
+
+		var project = fixture.parse('<project>
+			<assets path="assets/types" rename="types" />
+		</project>');
+
+		for (file in files)
+		{
+			var asset = Fixture.findAsset(project, "types/" + file);
+			Assert.notNull(asset, file);
+			if (asset != null) Assert.equals(AssetType.BINARY, asset.type, file + " is " + asset.type);
+		}
+	}
+
+	// An ogg file of more than 1 MiB is music, a smaller one a sound
+	public function testOggTypeFollowsItsSize():Void
+	{
+		writeBytes("assets/types/small.ogg", 1024 * 1024);
+		writeBytes("assets/types/large.ogg", 1024 * 1024 + 1);
+
+		var project = fixture.parse('<project>
+			<assets path="assets/types" rename="types" />
+		</project>');
+
+		var small = Fixture.findAsset(project, "types/small.ogg");
+		var large = Fixture.findAsset(project, "types/large.ogg");
+		Assert.notNull(small);
+		Assert.notNull(large);
+		if (small != null) Assert.equals(AssetType.SOUND, small.type);
+		if (large != null) Assert.equals(AssetType.MUSIC, large.type);
 	}
 
 	// "you can use the type attribute to set it for the file or directory yourself"

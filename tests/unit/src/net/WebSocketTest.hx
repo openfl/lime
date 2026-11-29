@@ -293,6 +293,36 @@ class WebSocketTest extends Test
 		Assert.equals(WebSocketError.CERTIFICATE_REJECTED, errors[0], messages.join("; "));
 	}
 
+	// Neko's connection to this server ends before the upgrade is answered, with
+	// either set of authorities
+	#if (!neko && lime_curl && target.threaded)
+	public function testSecureWebSocketsTrustWhatHTTPRequestTrusts():Void
+	{
+		// A public wss:// server whose certificate native HTTPRequest trusts verifies
+		// here too, from the same authorities. Needs a network.
+		var result = HTTPSTest.fetch("https://echo.websocket.org/");
+		if (result.code != lime.net.curl.CURLCode.OK)
+		{
+			// utest takes a warning as a failure, as in HTTPSTest's public internet test
+			Sys.println("WARNING: WebSocket certificates not checked: " + lime.net.curl.CURL.strerror(result.code));
+			Assert.pass();
+			return;
+		}
+
+		var client = track(new WebSocket());
+		var heard:Array<String> = [];
+		var echoed:String = null;
+		client.onConnect.add(function() client.sendText("over the internet"));
+		client.onText.add(function(text) if (text == "over the internet") echoed = text);
+		client.onError.add(function(error, message) heard.push((error : Int) + " " + message));
+		client.connect("wss://echo.websocket.org/", null, 10000);
+		Assert.isTrue(pump(function() return echoed != null || heard.length > 0, 15), "nothing came back over wss://");
+		Assert.same([], heard, heard.join("; "));
+		Assert.equals("over the internet", echoed);
+		Assert.notNull(lime._internal.backend.native.NativeWebSocket.trustedCertificates, "the WebSocket was not given HTTPRequest's authorities");
+	}
+	#end
+
 	public function testASecureConnectToAServerWithoutTlsFails():Void
 	{
 		// A plain listener that answers HTTP: no certificate was presented, so none was rejected. The

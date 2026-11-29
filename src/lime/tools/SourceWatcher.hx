@@ -42,7 +42,7 @@ class SourceWatcher
 		and runs it again after a source file changes. It returns only when the
 		process is ended.
 	**/
-	public static function watch(command:String, directories:Array<String>, interval:Float = 0.5):Void
+	public static function watch(command:String, args:Array<String>, directories:Array<String>, interval:Float = 0.5):Void
 	{
 		for (directory in directories)
 		{
@@ -50,7 +50,7 @@ class SourceWatcher
 		}
 
 		var watcher = new SourceWatcher(directories);
-		var process = run(command);
+		var process = run(command, args);
 
 		while (true)
 		{
@@ -64,7 +64,7 @@ class SourceWatcher
 
 				stop(process);
 				Log.info("> Rebuilding...");
-				process = run(command);
+				process = run(command, args);
 			}
 		}
 	}
@@ -121,11 +121,12 @@ class SourceWatcher
 	}
 
 	/**
-		Runs `command` through the shell, with what it prints passed on.
+		Runs `command` with `args`, each passed whole, or with no `args`, runs
+		`command` through the shell. What it prints is passed on.
 	**/
-	public static function run(command:String):SourceWatcherRun
+	public static function run(command:String, args:Array<String> = null):SourceWatcherRun
 	{
-		return new SourceWatcherRun(command);
+		return new SourceWatcherRun(command, args);
 	}
 
 	/**
@@ -241,12 +242,13 @@ class SourceWatcherRun
 {
 	public var process(default, null):Process;
 	public var ended(default, null):Bool = false;
+	public var exitCode(default, null):Null<Int> = null;
 
 	private var waited:Lock;
 
-	public function new(command:String)
+	public function new(command:String, args:Array<String> = null)
 	{
-		process = new Process(command);
+		process = new Process(command, args);
 		SourceWatcher.pipe(process.stdout, Sys.stdout());
 		SourceWatcher.pipe(process.stderr, Sys.stderr());
 
@@ -255,7 +257,7 @@ class SourceWatcherRun
 		{
 			try
 			{
-				process.exitCode();
+				exitCode = process.exitCode();
 			}
 			catch (e:Dynamic) {}
 

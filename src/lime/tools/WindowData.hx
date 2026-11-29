@@ -9,6 +9,7 @@ abstract WindowData({
 	@:optional var background:Null<Int>;
 	@:optional var parameters:String;
 	@:optional var fps:Int;
+	@:optional var backgroundFps:Int;
 	@:optional var hardware:Bool;
 	@:optional var display:Int;
 	@:optional var resizable:Bool;
@@ -46,6 +47,7 @@ abstract WindowData({
 			background: 0,
 			parameters: "",
 			fps: 0,
+			backgroundFps: 0,
 			hardware: false,
 			display: 0,
 			resizable: false,

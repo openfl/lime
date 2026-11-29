@@ -26,6 +26,8 @@ namespace lime {
 		void Resize (int size);
 		void Set (value bytes);
 		void Set (const QuickVec<unsigned char> data);
+		// As Bytes::Allocate, for the Haxe view's buffer
+		value Allocate (value arrayBufferView, int size);
 		value Value ();
 		value Value (value arrayBufferView);
 
