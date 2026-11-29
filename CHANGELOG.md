@@ -112,6 +112,7 @@ Changelog
 - Added an `alphaOnly` argument to `ImageDataUtil.gaussianBlur()`, which blurs the alpha alone and leaves the other channels at 0, for glows and drop shadows.
 - Added `Window.setCustomCursor()`, to show an image as the mouse cursor. Building Lime on Linux now needs Xcursor's headers, such as `libxcursor-dev`.
 - Added `System.isHidden()`, whether a file or folder is hidden: on Windows by its hidden attribute, elsewhere by a name that starts with a dot, and on macOS and iOS also by the hidden flag.
+- Added a `useCache` argument to `Assets.getBytes()`, `getText()`, `loadBytes()` and `loadText()`, which keeps bytes and text in `Assets.cache` as images, sounds and fonts are kept. Without it, they are not cached, as before.
 - Changed native streamed audio to refill from a thread of its own, so a stall on the main thread no longer drains a stream's buffers and drops its sound. Define `lime_audio_no_stream_thread` to refill from the main thread as before.
 - Changed native audio loading to decode through SDL_sound first, then Lime's own WAV and Ogg Vorbis decoders.
 - Changed asset copying and embedding to behave consistently across targets.
@@ -121,7 +122,7 @@ Changelog
 - Changed `Window.alert()` to also request attention on macOS and Linux.
 - Changed Windows to show input methods' own composition and candidate windows.
 - Changed `FrameProfile.UNCAPPED` to uncap the frame loop.
-- Changed native desktop applications to update and render at no more than 30 frames a second while every window is minimised or hidden. Set `FrameOptions.backgroundFrameRate` to another rate, or to `0` to keep the full rate.
+- Changed native desktop applications to update and render at no more than 30 frames a second while every window is minimised or hidden. Timers still run on time, other than where macOS slows the whole application. Set `FrameOptions.backgroundFrameRate`, or `<window background-fps="" />` in project.xml, to another rate, or to `0` to keep the full rate.
 - Changed HTML5 asset URLs to carry a version made from each asset's content, so a build that only changes code or other assets leaves an asset's URL, and the browser's cached copy, as they were. `lime-assets-version` still gives every asset the same version, and `lime-disable-assets-version` none.
 - Changed libraries made from asset bundles to decode images, sounds and fonts when they are first asked for, or at `load()` when marked to preload, and to stream music from the bundle. Reading a bundle lets go of each compressed file once it is inflated.
 - Changed the default Android target SDK to 36, which Google Play requires, with Android Gradle plugin 8.9.1 and Gradle 8.11.1. On Android 16, the back gesture and back key still reach the application as `APP_CONTROL_BACK`, and an Android application is a game by default (`android:appCategory="game"`), so it keeps its orientation on large screens.
@@ -235,6 +236,7 @@ Changelog
 - Fixed `CURLOption.ERRORBUFFER` handing libcurl a string to write errors to, which corrupted memory when a transfer failed. The handle now has a buffer of its own, read with `CURL.getErrorBuffer()`.
 - Fixed a `VorbisFile` opened from bytes reading them after they were collected.
 - Fixed a small memory leak for each `VorbisFile`.
+- Fixed `VorbisFile.read()`, `info()` and the methods that give a position or a length giving another thread's result when two threads used VorbisFiles at once, as a streamed sound does while the main thread plays or seeks another.
 - Fixed `Font` glyph lookups for characters beyond U+FFFF, such as emoji, and for UTF-8 led by the bytes 0xE0, 0xED, and 0xF0, such as Devanagari and Thai.
 - Fixed `Window.maxWidth` setting the minimum size.
 - Fixed `Window.maximized` staying `true` after the system restores a maximized window, from its title bar or a keyboard shortcut.
@@ -277,6 +279,7 @@ Changelog
 - Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4.
 - Fixed `HTTPRequest.timeout` being ignored on native targets, so a server that never answered, or stopped partway, was waited on for good. It is how long a request may go without receiving or sending data, as OpenFL's `URLRequest.idleTimeout`, which sets it, so a download or upload still under way carries on past it.
 - Fixed `HTTPRequest.cancel()` not stopping the transfer, and a redirect that turns a request into a GET keeping its content.
+- Fixed loading a local file again with a native `HTTPRequest` before its last load finished, which could complete the new load with the earlier file.
 - Fixed `HTTPRequest` error statuses losing the response body, text responses keeping a BOM, and `responseHeaders` coming from an earlier response of a redirect and splitting values at every colon.
 - Fixed the last progress report of a native `HTTPRequest` missing the end of the body, and a new request waiting up to a second while others waited on their servers.
 - Fixed a PUT without data reading its body from standard input, and text POST and PUT bodies, such as OpenFL's `URLLoader` sends by default, going out chunked and with their line endings changed outside Windows.
@@ -288,6 +291,7 @@ Changelog
 - Fixed `VorbisFile.readFloat()` doing nothing on native targets. It now decodes into the given bytes as interleaved 32-bit floats.
 - Fixed `AudioBuffer.dispose()` keeping the decoded samples and their OpenAL buffer on native targets.
 - Fixed a streamed `AudioSource` seeked before it plays replaying its first buffers, a seek starting it early, a `currentTime` set before `play()` being lost, and `currentTime` jumping to 0 at the end of a sound.
+- Fixed sources playing one `AudioBuffer.fromVorbisFile()` buffer at once, as OpenFL's music does on two channels, reading and seeking one decoder between them, so each skipped what the others read and a seek moved them all.
 - Fixed asset libraries not preloading again on `load()` after `unload()`, `isLocal()` and `Assets.list()` giving ids that don't work, a corrupt manifest or bundle ending the application rather than failing `loadLibrary()`, `AssetManifest.parse()` losing the version and absolute paths, `AssetBundle.fromFile()` with a file it can't read, and `PackedAssetLibrary` `unload()`, `loadText()` with zip packs, and loaders run before the pack loads.
 - Fixed `<`, `<=`, `>` and `>=` in project.xml `${...}` comparisons comparing versions and numbers as text, so 9.2.0 came after 10.0.0.
 - Fixed project.xml `<haxelib path>` not being relative to its file, nested `<assets>` directories and `<binary>` and `<text>` types, `<window>` x, y and display, `if` and `unless` inside `<config>`, included files being read more than once, and an included file's defines not replacing earlier ones.
@@ -329,6 +333,9 @@ Changelog
 - Fixed an iOS project without assets failing to build with Xcode 27, as the assets folder its Xcode project names wasn't made. tvOS projects get the folder too.
 - Fixed HashLink keeping the memory of each `Bytes` that native code filled, as compressing and decoding do, after the `Bytes` itself was collected, and crashing when native code resized a `Bytes` that already had memory.
 - Fixed HTML5 on macOS and iOS never dispatching `onKeyUp` for a key released while Command is held, as the browser sends no keyup for it. The key comes up when Command is released.
+- Fixed packed asset libraries (`type="pak"`, `deflate`, `zip` or `gzip`) failing to build when an asset was given as text rather than a file, as a library handler can add, or when one of their files was newer than the output folder, which the tools then tried to copy it onto.
+- Fixed `<library name="..." embed="true" />` not embedding the library's asset manifest, which is now embedded in the application as the default library's is on HTML5. The library is registered when the application starts, so loading it from an HTML5 preloader no longer waits for its manifest while the default library's assets load first, and with `preload="true"` it is preloaded with the default library rather than after it.
+- Fixed `-watch` failing with "Could not run Lime tools from this directory" for a project whose path has a space in it, as the command it runs again split the path in two.
 
 8.3.2 (05/13/2026)
 ------------------

@@ -349,9 +349,17 @@ namespace lime {
 	}
 
 
-	void CURL_SetCertificates (CURL* curl) {
+	const std::string& CURL_GetCertificates () {
 
 		static std::string pem = LoadCertificates ();
+		return pem;
+
+	}
+
+
+	void CURL_SetCertificates (CURL* curl) {
+
+		const std::string& pem = CURL_GetCertificates ();
 
 		if (pem.empty ()) return;
 

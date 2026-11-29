@@ -242,6 +242,10 @@ namespace lime {
 			bool realVSyncActive;
 			// Every window is minimised or hidden
 			bool windowsHidden;
+			// Frames are timed at the background frame rate, as every window is minimised or hidden
+			bool backgroundLimited;
+			// The least time between two runs of the timers between frames: the frame period at the frame rate
+			double timerPeriod;
 			int requestedBusyWaitMode;
 			// The most frames a second while every window is minimised or hidden, or 0 for no limit
 			double requestedBackgroundFrameRate;

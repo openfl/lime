@@ -37,14 +37,6 @@ class AssetHelper
 			"ttf" => FONT,
 			"wav" => SOUND,
 			"wave" => SOUND,
-			"flac" => SOUND,
-			"mid" => SOUND,
-			"midi" => SOUND,
-			"ogg" => SOUND,
-			"spx" => SOUND,
-			"au" => SOUND,
-			"aiff" => SOUND,
-			"oga" => SOUND,
 			"mp3" => MUSIC,
 			"mp2" => MUSIC,
 			"exe" => BINARY,
@@ -154,6 +146,23 @@ class AssetHelper
 			{
 				Log.error("Cannot write to file \"" + destination + "\"");
 			}
+		}
+	}
+
+	// The bytes copyAsset() writes for an asset given as data: base64 decoded, bytes as they are, or anything else as text
+	private static function getDataBytes(asset:Asset):Bytes
+	{
+		if (asset.encoding == AssetEncoding.BASE64)
+		{
+			return Base64.decode(asset.data);
+		}
+		else if ((asset.data is HaxeBytes))
+		{
+			return asset.data;
+		}
+		else
+		{
+			return Bytes.ofString(Std.string(asset.data));
 		}
 	}
 
@@ -404,7 +413,7 @@ class AssetHelper
 					case "deflate", "zip":
 						if (asset.data != null)
 						{
-							var bytes:Bytes = asset.data;
+							var bytes = getDataBytes(asset);
 							bytes = bytes.compress(DEFLATE);
 							output.writeBytes(bytes, 0, bytes.length);
 						}
@@ -418,7 +427,7 @@ class AssetHelper
 					case "gzip":
 						if (asset.data != null)
 						{
-							var bytes:Bytes = asset.data;
+							var bytes = getDataBytes(asset);
 							bytes = bytes.compress(GZIP);
 							output.writeBytes(bytes, 0, bytes.length);
 						}
@@ -432,7 +441,8 @@ class AssetHelper
 					default:
 						if (asset.data != null)
 						{
-							output.writeBytes(asset.data, 0, asset.data.length);
+							var bytes = getDataBytes(asset);
+							output.writeBytes(bytes, 0, bytes.length);
 						}
 						else if (asset.sourcePath != null)
 						{
@@ -648,7 +658,11 @@ class AssetHelper
 					manifest = createManifest(project, library.name != DEFAULT_LIBRARY_NAME ? library.name : null);
 					embed = false;
 
-					if (manifest.assets.length == 0 || (project.target == HTML5 && library.name == DEFAULT_LIBRARY_NAME))
+					// <library embed="true" /> embeds the manifest, so the library is registered when the
+					// application starts, as the default library is on HTML5, without loading its manifest first
+					if (manifest.assets.length == 0
+						|| library.embed == true
+						|| (project.target == HTML5 && library.name == DEFAULT_LIBRARY_NAME))
 					{
 						embed = true;
 					}

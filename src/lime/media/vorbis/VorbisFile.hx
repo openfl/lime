@@ -17,6 +17,8 @@ class VorbisFile
 	// The native file reads from these bytes for as long as it is open. HashLink checks the fields'
 	// order against _TVORBISFILE in ExternalInterface.cpp.
 	@:noCompletion private var bytes:Bytes;
+	// The file it was opened from, so a source can open one of its own
+	@:noCompletion private var path:String;
 
 	@:noCompletion private function new(handle:Dynamic, bytes:Bytes = null)
 	{
@@ -49,6 +51,7 @@ class VorbisFile
 		#end
 
 		bytes = null;
+		path = null;
 	}
 
 	public function comment(bitstream:Int = -1):VorbisComment
@@ -98,7 +101,9 @@ class VorbisFile
 
 		if (handle != null)
 		{
-			return new VorbisFile(handle);
+			var vorbisFile = new VorbisFile(handle);
+			vorbisFile.path = path;
+			return vorbisFile;
 		}
 		#end
 

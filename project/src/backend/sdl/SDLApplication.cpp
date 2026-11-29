@@ -84,6 +84,10 @@ namespace lime
 	// nothing, and the loop isn't woken for it.
 	static SDL_atomic_t s_idleRate;
 
+	// Whether timers run between frames: with an idle frame rate, or while frames are timed at
+	// the background frame rate. Elsewhere they run with the next update, which is soon.
+	static SDL_atomic_t s_timedBetweenFrames;
+
 	// The earliest time RequestTimer has asked to be woken at since timers last ran, on the
 	// loop's clock, or below zero for none
 	static SDL_SpinLock s_timedLock = 0;
@@ -338,6 +342,7 @@ namespace lime
 		timersRanAt = 0.0;
 		SDL_AtomicSet(&s_frameRequested, 0);
 		SDL_AtomicSet(&s_idleRate, 0);
+		SDL_AtomicSet(&s_timedBetweenFrames, 0);
 		SDL_AtomicSet(&s_timedChanged, 0);
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 		// Windows 10 1803 and later; without it a wait ends on the system's timer tick, and the
@@ -379,7 +384,8 @@ namespace lime
 		SDL_SetHintWithPriority(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0", SDL_HINT_OVERRIDE);
 
 #ifdef LIME_SDL_SOUND
-		if (!Sound_Init ()) {
+		// For each application: the one before may have quit SDL_sound
+		if (!SDLSound::Init ()) {
 
 			printf ("Could not initialize SDL_sound: %s.\n", Sound_GetError ());
 
@@ -445,6 +451,8 @@ namespace lime
 		requestedBackgroundFrameRate = 30.0;
 		requestedBusyWaitMode = MAIN_LOOP_BUSY_WAIT_AUTO;
 		windowsHidden = false;
+		backgroundLimited = false;
+		timerPeriod = 1000.0 / 60.0;
 		requestedFrameRate = 60.0;
 		requestedProfile = MAIN_LOOP_PROFILE_BALANCED;
 		requestedTimePrecisionMode = MAIN_LOOP_TIME_PRECISION_AUTO;
@@ -611,9 +619,10 @@ namespace lime
 		if (sooner)
 		{
 			// As with a frame that is asked for, the loop is woken only where frames come at
-			// an idle rate. Elsewhere the timers run with the next update, which is soon.
+			// an idle rate, or the background frame rate. Elsewhere the timers run with the next
+			// update, which is soon.
 			SDL_AtomicSet(&s_timedChanged, 1);
-			if (SDL_AtomicGet(&s_idleRate) != 0 && SDL_ThreadID() != mainThreadID)
+			if (SDL_AtomicGet(&s_timedBetweenFrames) != 0 && SDL_ThreadID() != mainThreadID)
 				Wake();
 		}
 	}
@@ -648,6 +657,7 @@ namespace lime
 		requestedIdleFrameRate = rate;
 		idlePeriod = (rate > 0.0) ? 1000.0 / rate : 0.0;
 		SDL_AtomicSet(&s_idleRate, idlePeriod > 0.0 ? 1 : 0);
+		SDL_AtomicSet(&s_timedBetweenFrames, (idlePeriod > 0.0 || backgroundLimited) ? 1 : 0);
 		Reschedule();
 	}
 
@@ -708,9 +718,12 @@ namespace lime
 
 		framePeriod = 1000.0 / effectiveFrameRate;
 
+		// Timers keep the time they have at the frame rate, while the frames are slowed
+		timerPeriod = framePeriod;
+
 		// While every window is minimised or hidden, nothing shows the frames, so they are
 		// timed at no more than the background frame rate, whatever the profile
-		bool backgroundLimited = windowsHidden && requestedBackgroundFrameRate > 0.0;
+		backgroundLimited = windowsHidden && requestedBackgroundFrameRate > 0.0;
 
 		if (backgroundLimited)
 		{
@@ -776,6 +789,7 @@ namespace lime
 
 		idlePeriod = (requestedIdleFrameRate > 0.0) ? 1000.0 / requestedIdleFrameRate : 0.0;
 		activePeriod = framePeriod;
+		SDL_AtomicSet(&s_timedBetweenFrames, (idlePeriod > 0.0 || backgroundLimited) ? 1 : 0);
 
 		bool samePacing = mainLoopApplied && wasUnthrottled == schedulerUnthrottled && wasSwapPaced == swapPaced &&
 			wasDisplayDriven == useDisplayDrivenFallback && wasBusyWaitOnly == busyWaitOnly;
@@ -1084,13 +1098,14 @@ namespace lime
 	double SDLApplication::NextTimerTime() const
 	{
 
-		// Only with an idle frame rate. Without one, timers keep to the updates, as they always have.
-		if (idlePeriod <= 0.0 || timedUpdate < 0.0)
+		// Only with an idle frame rate, or while frames are timed at the background frame rate.
+		// Without either, timers keep to the updates, as they always have.
+		if ((idlePeriod <= 0.0 && !backgroundLimited) || timedUpdate < 0.0)
 			return -1.0;
 
 		// No sooner after they last ran than a frame period, which is how often they run where
 		// frames keep coming. A timer of no time at all would otherwise be all the loop did.
-		double earliest = timersRanAt + (framePeriod > 1.0 ? framePeriod : 1.0);
+		double earliest = timersRanAt + (timerPeriod > 1.0 ? timerPeriod : 1.0);
 		return (timedUpdate > earliest) ? timedUpdate : earliest;
 	}
 
@@ -1452,6 +1467,20 @@ namespace lime
 #endif
 	}
 
+#if !defined(ANDROID) && !defined(IPHONE) && !defined(EMSCRIPTEN)
+	static bool IsWindowOpen(const std::vector<SDLWindow*> &windows, Uint32 windowID)
+	{
+
+		for (std::vector<SDLWindow*>::const_iterator iter = windows.begin (); iter != windows.end (); ++iter)
+		{
+			if (*iter && (*iter)->sdlWindow && SDL_GetWindowID ((*iter)->sdlWindow) == windowID)
+				return true;
+		}
+
+		return false;
+	}
+#endif
+
 	void SDLApplication::HandleEvent(SDL_Event *event)
 	{
 
@@ -1710,15 +1739,26 @@ namespace lime
 
 			{
 				// Closing a window unregisters it, so iterate over a copy.
-				std::vector<SDLWindow*> openWindows (windows);
+				// Of their IDs: a close listener may close another window, which a collection
+				// then frees, so each is looked up again before it is asked. The application's
+				// own window, the first, is asked first. One still open after it was asked
+				// canceled its close, which ends the request, and the rest stay open.
+				std::vector<Uint32> windowIDs;
 
-				for (std::vector<SDLWindow*>::const_iterator iter = openWindows.begin (); iter != openWindows.end (); ++iter)
+				for (std::vector<SDLWindow*>::const_iterator iter = windows.begin (); iter != windows.end (); ++iter)
 				{
-					if (!(*iter)->sdlWindow) continue;
+					if (*iter && (*iter)->sdlWindow) windowIDs.push_back (SDL_GetWindowID ((*iter)->sdlWindow));
+				}
+
+				for (std::vector<Uint32>::const_iterator id = windowIDs.begin (); id != windowIDs.end (); ++id)
+				{
+					if (!IsWindowOpen (windows, *id)) continue;
 
 					windowEvent.type = WINDOW_CLOSE;
-					windowEvent.windowID = SDL_GetWindowID ((*iter)->sdlWindow);
+					windowEvent.windowID = *id;
 					WindowEvent::Dispatch (&windowEvent);
+
+					if (!active || IsWindowOpen (windows, *id)) break;
 				}
 			}
 #endif
@@ -2454,8 +2494,9 @@ namespace lime
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 			try {
 				// A new size is drawn at once, due or not: until a frame is drawn at that size
-				// the window shows the last one stretched to it
-				if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event->window.event == SDL_WINDOWEVENT_RESIZED)
+				// the window shows the last one stretched to it. Only while Windows resizes it: a size
+				// the application set asks for a frame, which comes when one is due.
+				if ((event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event->window.event == SDL_WINDOWEVENT_RESIZED) && SDL_AtomicGet(&s_nativeModalLoopDepth) != 0)
 					frameForced = true;
 				WindowEvent::Dispatch(&windowEvent);
 				if (modalExceptionPending && (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event->window.event == SDL_WINDOWEVENT_RESIZED))
@@ -2715,6 +2756,17 @@ namespace lime
 
 			DispatchFrame(currentUpdate);
 		}
+#if defined(IPHONE) || defined(EMSCRIPTEN)
+		// SDL or the browser calls for an update at each refresh of the display, and no wait runs
+		// the timers between frames, so an update without a frame runs those that are due
+		else if (!inBackground && IsTimerDue(currentUpdate))
+		{
+			int top = 0;
+			gc_set_top_of_stack(&top, false);
+
+			DispatchTimers();
+		}
+#endif
 
 		frameForced = false;
 		return active;
