@@ -534,6 +534,46 @@ class AssetLibraryTest extends Test
 		for (id in ["a", "b", "c"]) library.finish(id, id);
 		Assert.isTrue(loaded, "the library didn't load again after unload()");
 	}
+
+	#if (js && html5)
+	// A bundle keeps its images as bytes and decodes one when it is asked for, and isLocal() reported an image
+	// local once its bytes were there. Image.fromBytes() decodes in the browser later, so the image a synchronous
+	// getter took was 0x0, and that empty image was cached (#2534). An image reported local is one a getter can
+	// have, decoded
+	public function testABundledImageReportedLocalIsDecoded():Void
+	{
+		var manifest = new lime.utils.AssetManifest();
+		manifest.name = "bundle";
+		manifest.assets = [{id: "image", path: "image.png", size: 0, type: "IMAGE"}];
+
+		// A 1x1 PNG
+		var png = haxe.crypto.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+		var bundle = new lime.utils.AssetBundle();
+		bundle.data.set("library.json", haxe.io.Bytes.ofString(manifest.serialize()));
+		bundle.data.set("image.png", png);
+		bundle.paths = ["library.json", "image.png"];
+
+		var library = lime.utils.AssetLibrary.fromBundle(bundle);
+		Assert.notNull(library);
+		if (library == null) return;
+		Assert.isTrue(library.exists("image", "IMAGE"), "the bundle's library has no image");
+
+		if (library.isLocal("image", "IMAGE"))
+		{
+			var image = library.getImage("image");
+			Assert.notNull(image, "an image reported local gave null");
+			if (image != null)
+			{
+				var size = image.width + "x" + image.height;
+				Assert.equals("1x1", size, "an image reported local was " + size + " where it is 1x1");
+			}
+		}
+		else
+		{
+			Assert.pass("the image waiting to decode is not reported local");
+		}
+	}
+	#end
 }
 
 // A library of text assets to preload, whose loads report progress, fail or finish when the test says
