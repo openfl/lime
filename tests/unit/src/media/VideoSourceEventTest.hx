@@ -24,6 +24,9 @@ class VideoSourceEventTest extends Test
 	private static inline var SETTLE = 300;
 
 	private var videos:Array<VideoSource> = [];
+	#if (js && html5)
+	private var cleanups:Array<Void->Void> = [];
+	#end
 
 	public function new()
 	{
@@ -38,6 +41,11 @@ class VideoSourceEventTest extends Test
 		}
 
 		videos = [];
+
+		#if (js && html5)
+		for (cleanup in cleanups) cleanup();
+		cleanups = [];
+		#end
 	}
 
 	#if (sys || (js && html5))
@@ -350,6 +358,67 @@ class VideoSourceEventTest extends Test
 				async.done();
 			}, 1200);
 		});
+	}
+
+	/**
+		A loop's start that is paused as it comes, as `pause()` and `stop()` pause it, rejects the
+		video's `play()`. The page is left no rejected promise that nothing handles, which the browser
+		reports as an uncaught error.
+	**/
+	@:timeout(20000)
+	public function testALoopPausedAsItStartsLeavesNoUncaughtError(async:Async):Void
+	{
+		var video = track(new VideoSource());
+		var ready = false;
+		video.onReady.add(function() ready = true);
+		if (!openVideo(video, async)) return;
+
+		var rejections = catchRejections();
+
+		waitUntil(function() return ready, TIMEOUT, function(_)
+		{
+			video.loops = 1;
+			video.currentTime = 1000;
+			video.play();
+
+			// Once it plays, so only the play that loops it is paused
+			waitUntil(function() return video.currentTime > 1100, TIMEOUT, function(playing)
+			{
+				pauseEachPlay();
+
+				waitUntil(function() return video.currentTime < 500, TIMEOUT, function(looped)
+				{
+					Timer.delay(function()
+					{
+						Assert.isTrue(playing && looped, "the video did not play to its end and back, at " + video.currentTime + " ms");
+						Assert.equals(0, rejections.length, "pausing the loop left " + rejections.join("; "));
+						async.done();
+					}, SETTLE);
+				});
+			});
+		});
+	}
+
+	/** What is rejected with nothing to handle it, until the test ends **/
+	private function catchRejections():Array<String>
+	{
+		var rejections:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			rejections.push(Std.string(event.reason));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("unhandledrejection", listener);
+		cleanups.push(function() js.Browser.window.removeEventListener("unhandledrejection", listener));
+		return rejections;
+	}
+
+	/** Each media element is paused just after play() is called, until the test ends **/
+	private function pauseEachPlay():Void
+	{
+		var play:Dynamic = js.Syntax.code("HTMLMediaElement.prototype.play");
+		js.Syntax.code("HTMLMediaElement.prototype.play = function () { var promise = {0}.apply(this, arguments); this.pause(); return promise; }", play);
+		cleanups.push(function() js.Syntax.code("HTMLMediaElement.prototype.play = {0}", play));
 	}
 	#end
 

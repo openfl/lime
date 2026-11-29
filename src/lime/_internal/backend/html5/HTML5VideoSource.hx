@@ -329,16 +329,24 @@ class HTML5VideoSource
 		}
 
 		playing = true;
+		playElement();
+	}
+
+	private function playElement():Void
+	{
+		var video = element;
 
 		// Haxe 3 types play as Void, from before browsers returned a promise
-		var result:Dynamic = untyped element.play();
+		var result:Dynamic = untyped video.play();
 
 		if (result != null)
 		{
-			// Browsers refuse to start sound before the user interacts with the page
+			// Browsers refuse to start sound before the user interacts with the page. A play that
+			// pause() or close() interrupts is refused too, after they stopped it, or another play
+			// started it again
 			result.then(null, function(_)
 			{
-				playing = false;
+				if (element == video && video.paused) playing = false;
 			});
 		}
 	}
@@ -527,7 +535,7 @@ class HTML5VideoSource
 		{
 			loops--;
 			element.currentTime = 0;
-			element.play();
+			playElement();
 			return;
 		}
 

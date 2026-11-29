@@ -28,6 +28,7 @@ class CameraInputTest extends Test
 
 	#if (js && html5)
 	private var canvasTimer:Timer;
+	private var cleanups:Array<Void->Void> = [];
 	private var mediaDevices:Dynamic;
 	#end
 
@@ -51,6 +52,9 @@ class CameraInputTest extends Test
 		}
 
 		#if (js && html5)
+		for (cleanup in cleanups) cleanup();
+		cleanups = [];
+
 		if (canvasTimer != null)
 		{
 			canvasTimer.stop();
@@ -739,6 +743,57 @@ class CameraInputTest extends Test
 			Assert.equals(1, disconnects, "onDisconnect was not dispatched once");
 			Assert.isFalse(input.running);
 		});
+	}
+
+	/**
+		A camera whose video is paused as it starts, as `stop()` pauses it, rejects the video's
+		`play()`. The page is left no rejected promise that nothing handles, which the browser
+		reports as an uncaught error.
+	**/
+	@:timeout(5000)
+	public function testACameraVideoPausedAsItStartsLeavesNoUncaughtError(async:Async):Void
+	{
+		if (!stubCamera(function(_) {}, null))
+		{
+			async.done();
+			return;
+		}
+
+		var rejections = catchRejections();
+		pauseEachPlay();
+		input = new CameraInput();
+		input.start();
+
+		whenRunning(async, function() {}, function(done)
+		{
+			Timer.delay(function()
+			{
+				Assert.equals(0, rejections.length, "pausing the camera's video left " + rejections.join("; "));
+				done();
+			}, 300);
+		});
+	}
+
+	/** What is rejected with nothing to handle it, until the test ends **/
+	private function catchRejections():Array<String>
+	{
+		var rejections:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			rejections.push(Std.string(event.reason));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("unhandledrejection", listener);
+		cleanups.push(function() js.Browser.window.removeEventListener("unhandledrejection", listener));
+		return rejections;
+	}
+
+	/** Each media element is paused just after play() is called, until the test ends **/
+	private function pauseEachPlay():Void
+	{
+		var play:Dynamic = js.Syntax.code("HTMLMediaElement.prototype.play");
+		js.Syntax.code("HTMLMediaElement.prototype.play = function () { var promise = {0}.apply(this, arguments); this.pause(); return promise; }", play);
+		cleanups.push(function() js.Syntax.code("HTMLMediaElement.prototype.play = {0}", play));
 	}
 
 	/**

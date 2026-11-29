@@ -223,7 +223,10 @@ class HTML5CameraInput
 		element.playsInline = true;
 		element.setAttribute("playsinline", "");
 		element.srcObject = stream;
-		element.play();
+
+		// stop() pausing it before it plays refuses the play, which needs nothing more
+		var playing:Dynamic = element.play();
+		if (playing != null) playing.then(null, function(_) {});
 
 		watchFrames(element);
 		refreshDevices();
