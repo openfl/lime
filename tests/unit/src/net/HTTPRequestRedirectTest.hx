@@ -360,6 +360,153 @@ class HTTPRequestRedirectTest extends Test
 		});
 	}
 
+	@:timeout(15000)
+	public function testARedirectToAFileURLFails(async:Async):Void
+	{
+		// curl follows redirects only to HTTP, HTTPS, FTP and FTPS by default
+		// (CURLOPT_REDIR_PROTOCOLS_STR), so a server cannot have a request read a local file
+		var path = Sys.getCwd() + "lime-test-redirect-secret.txt";
+		sys.io.File.saveContent(path, "local secret");
+		var urlPath = StringTools.replace(path, "\\", "/");
+		if (!StringTools.startsWith(urlPath, "/")) urlPath = "/" + urlPath;
+		var location = "file://" + urlPath;
+
+		var cases:Array<{status:Int, method:HTTPRequestMethod}> = [
+			{status: 307, method: GET},
+			{status: 307, method: POST},
+			{status: 308, method: PUT},
+			{status: 303, method: POST},
+			{status: 302, method: DELETE}
+		];
+
+		ScriptedServer.each(cases, function(item, next)
+		{
+			var server = serve(function(_) return ScriptedResponse.redirect(item.status, location));
+			var request = new HTTPRequest<String>();
+			request.method = item.method;
+			if (item.method != GET) request.data = Bytes.ofString("content");
+			LoadOutcome.watch(request.load(server.url("/start")), async, function(outcome)
+			{
+				var name = item.method + " through a " + item.status;
+				Assert.isTrue(outcome.failed, name + " " + outcome);
+				Assert.notEquals("local secret", outcome.value, name);
+				next();
+			});
+		}, function()
+		{
+			sys.FileSystem.deleteFile(path);
+			async.done();
+		});
+	}
+
+	@:timeout(10000)
+	public function testARelativeLocationResolvesAgainstThePostsTarget(async:Async):Void
+	{
+		// RFC 9110 section 10.2.2, for a request that is not a GET
+		var server = serve(function(request)
+		{
+			return switch (request.path)
+			{
+				case "/a/b/start": ScriptedResponse.redirect(307, "next?x=1");
+				case "/a/b/next": ScriptedResponse.redirect(307, "../up");
+				default: ScriptedResponse.text(200, request.method + " " + request.target);
+			}
+		});
+
+		var request = new HTTPRequest<String>();
+		request.method = POST;
+		request.data = Bytes.ofString("content");
+		LoadOutcome.watch(request.load(server.url("/a/b/start")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			Assert.same(["POST /a/b/start", "POST /a/b/next?x=1", "POST /a/up"], lines(server));
+			async.done();
+		});
+	}
+
+	@:timeout(20000)
+	public function testCredentialsAreNotSentToAnotherOrigin(async:Async):Void
+	{
+		// CURLOPT_HTTPHEADER and CURLOPT_UNRESTRICTED_AUTH: Authorization and
+		// Cookie headers go only to the initial URL's scheme, host and port.
+		// Other headers go on.
+		ScriptedServer.each([GET, POST, PUT, DELETE], function(method:HTTPRequestMethod, next)
+		{
+			var other = serve(function(_) return ScriptedResponse.text(200, "other"));
+			var server = serve(function(_) return ScriptedResponse.redirect(307, other.url("/there")));
+			var request = withCredentials(method);
+			LoadOutcome.watch(request.load(server.url("/here")), async, function(outcome)
+			{
+				var name = method + " to another port";
+				Assert.isTrue(outcome.completed, name + " " + outcome);
+				var first = server.requests();
+				var followed = other.requests();
+				Assert.equals(1, first.length, name);
+				Assert.equals(1, followed.length, name);
+				if (first.length == 1 && followed.length == 1)
+				{
+					Assert.equals("Bearer secret", first[0].header("Authorization"), name);
+					Assert.equals("byhand=1", first[0].header("Cookie"), name);
+					Assert.isNull(followed[0].header("Authorization"), name + " sent Authorization");
+					Assert.isNull(followed[0].header("Cookie"), name + " sent Cookie");
+					Assert.equals("kept", followed[0].header("X-Other"), name);
+				}
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(20000)
+	public function testCredentialsGoToTheInitialOriginAgain(async:Async):Void
+	{
+		// curl compares each request with the initial URL, not the one before it,
+		// so a redirect on the same origin, or back to it, keeps them
+		ScriptedServer.each([GET, POST], function(method:HTTPRequestMethod, next)
+		{
+			var server:ScriptedServer = null;
+			var other = serve(function(_) return ScriptedResponse.redirect(307, server.url("/back")));
+			server = serve(function(request)
+			{
+				return switch (request.path)
+				{
+					case "/here": ScriptedResponse.redirect(307, "/same");
+					case "/same": ScriptedResponse.redirect(307, other.url("/there"));
+					default: ScriptedResponse.text(200, "back");
+				}
+			});
+			var request = withCredentials(method);
+			LoadOutcome.watch(request.load(server.url("/here")), async, function(outcome)
+			{
+				var name = Std.string(method);
+				Assert.isTrue(outcome.completed, name + " " + outcome);
+				var requests = server.requests();
+				Assert.same(["/here", "/same", "/back"], [for (r in requests) r.path], name);
+				for (r in requests)
+				{
+					Assert.equals("Bearer secret", r.header("Authorization"), name + " " + r.path);
+					Assert.equals("byhand=1", r.header("Cookie"), name + " " + r.path);
+				}
+				for (r in other.requests())
+				{
+					Assert.isNull(r.header("Authorization"), name + " sent Authorization to the other port");
+				}
+				next();
+			});
+		}, function() async.done());
+	}
+
+	private static function withCredentials(method:HTTPRequestMethod):HTTPRequest<String>
+	{
+		var request = new HTTPRequest<String>();
+		request.method = method;
+		request.manageCookies = false;
+		if (method == POST || method == PUT) request.data = Bytes.ofString("content");
+		request.headers.push(new HTTPRequestHeader("Authorization", "Bearer secret"));
+		request.headers.push(new HTTPRequestHeader("cookie", "byhand=1"));
+		request.headers.push(new HTTPRequestHeader("X-Other", "kept"));
+		return request;
+	}
+
 	private static function assertNoContent(request:RecordedRequest, ?pos:haxe.PosInfos):Void
 	{
 		Assert.equals(0, request.body.length, request.method + " carried content", pos);
