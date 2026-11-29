@@ -333,8 +333,9 @@ class Window
 
 	/**
 		Fired when `scale` changes, as when the window moves to a display with
-		another scale, or the display's scale is changed. On native targets it can
-		be left out with `lime_disable_window_scale_change`.
+		another scale, or the display's scale is changed. It is left out with
+		`lime_disable_window_scale_change`, which the tools define for projects that
+		use OpenFL 9.5.2 or earlier, unless `lime_window_scale_change` is defined.
 	**/
 	public var onDisplayScaleChange(default, null) = new Event<Void->Void>();
 

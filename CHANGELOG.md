@@ -140,7 +140,7 @@ Changelog
 - Changed `Font.loadFromName()` on HTML5 to use the browser's CSS Font Loading API in Safari, as in other browsers, rather than measuring text for up to three seconds.
 - Changed HTML5 applications with a frame rate of 0 to update on every animation frame.
 - Changed the error when the main class isn't found to also mention a missing `<source />` path.
-- Changed `Window.scale` to follow changes to the display scale, which `Window.onDisplayScaleChange` reports. Define `lime_disable_window_scale_change` to keep the scale a window was created with.
+- Changed `Window.scale` to follow changes to the display scale, which `Window.onDisplayScaleChange` reports. Define `lime_disable_window_scale_change` to keep the scale a window was created with, as projects that use OpenFL 9.5.2 or earlier do, since those versions read it only once. Define `lime_window_scale_change` to follow it with them anyway.
 - Changed SDL to name the application after its first window, as Linux shows it while it plays sound or keeps the screen awake.
 - Changed native windows to share OpenGL textures, buffers, and shaders with the main window, and to keep the main window's context current outside of rendering, rather than the last window created or rendered.
 - Changed desktop builds to include SDL's virtual joystick driver, as SDL does by default.

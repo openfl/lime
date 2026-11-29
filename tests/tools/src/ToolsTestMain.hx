@@ -19,6 +19,7 @@ class ToolsTestMain
 		runner.addCase(new WindowTest());
 		runner.addCase(new IncludeTest());
 		runner.addCase(new HaxelibTest());
+		runner.addCase(new OpenFLWindowScaleTest());
 		runner.addCase(new HaxeArgumentsTest());
 		runner.addCase(new AssetsTest());
 		runner.addCase(new AssetEmbeddingTest());
