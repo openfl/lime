@@ -189,6 +189,58 @@ class Fixture
 	}
 
 	/**
+		Whether the tools draw icons here, which takes Lime's native library: the tests are built with
+		it, as test-native.hxml builds them, and it loaded from NEKOPATH.
+	**/
+	public static function drawsIcons():Bool
+	{
+		#if (lime_cffi && !macro)
+		return lime.system.CFFI.enabled;
+		#else
+		return false;
+		#end
+	}
+
+	/**
+		Passes a test that draws icons, saying why, where they can't be drawn. Returns whether it was skipped.
+	**/
+	public static function skipWithoutIcons(?pos:PosInfos):Bool
+	{
+		if (drawsIcons()) return false;
+
+		// utest takes a warning as a failure, so the test passes, saying why
+		haxe.Log.trace("Lime's native library isn't loaded, so no icon is drawn and this isn't tested here. test-native.hxml tests it", pos);
+		Assert.pass();
+		return true;
+	}
+
+	/**
+		Writes a square PNG of one colour under the fixture's folder, as an icon to draw from. The colour is
+		ARGB, half transparent unless given.
+	**/
+	public function writePNG(path:String, size:Int, argb:Int = 0x803366CC):String
+	{
+		var pixels = haxe.io.Bytes.alloc(size * size * 4);
+
+		for (i in 0...size * size)
+		{
+			// build32BGRA takes each pixel as blue, green, red and alpha
+			pixels.set(i * 4, argb & 0xFF);
+			pixels.set(i * 4 + 1, (argb >> 8) & 0xFF);
+			pixels.set(i * 4 + 2, (argb >> 16) & 0xFF);
+			pixels.set(i * 4 + 3, (argb >>> 24) & 0xFF);
+		}
+
+		var file = new haxe.io.BytesOutput();
+		new format.png.Writer(file).write(format.png.Tools.build32BGRA(size, size, pixels));
+
+		var fullPath = Path.combine(directory, path);
+		FileSystem.createDirectory(Path.directory(fullPath));
+		File.saveBytes(fullPath, file.getBytes());
+		return fullPath;
+	}
+
+	/**
 		`Assert.same()`, saying what was found when they differ.
 	**/
 	public static function assertSame(expected:Dynamic, actual:Dynamic, ?pos:PosInfos):Bool

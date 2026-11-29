@@ -343,6 +343,36 @@ class IOSOutputTest extends Test
 		assertLinksSecurityOnce(output.read(XCODE_PROJECT));
 	}
 
+	// App Store Connect turns down an App Store icon with an alpha channel, so the update step draws it
+	// over white (#2479). IconHelperTest covers createOpaqueIcon, but nothing ran the update that uses
+	// it, so going back to createIcon there passed (#2698). Drawing takes Lime's native library: test-native.hxml
+	public function testTheAppStoreIconHasNoAlphaChannel():Void
+	{
+		if (Fixture.skipWithoutIcons()) return;
+
+		fixture.writePNG("icon.png", 1024);
+
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+			<icon path="icon.png" />
+		</project>');
+
+		var file = output.path("MyApplication/Images.xcassets/AppIcon.appiconset/Icon-Marketing.png");
+		Assert.isTrue(sys.FileSystem.exists(file), "no App Store icon was written");
+		if (!sys.FileSystem.exists(file)) return;
+
+		var input = File.read(file);
+		var header = format.png.Tools.getHeader(new format.png.Reader(input).read());
+		input.close();
+
+		Assert.equals(1024, header.width);
+		switch (header.color)
+		{
+			case ColTrue(alpha), ColGrey(alpha): Assert.isFalse(alpha, "the App Store icon has an alpha channel");
+			case ColIndexed: Assert.pass();
+		}
+	}
+
 	// The provisioning profile gives get-task-allow, true for development and false for
 	// distribution, and an entitlement of the application's own that set it true kept a build
 	// from being signed for distribution (#1335)

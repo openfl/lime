@@ -133,6 +133,13 @@ jobs:
             !**/.gitignore
           if-no-files-found: error
 
+      # Built as the tools are, the tools tests draw icons with the native library the step above
+      # built, so the tests of the icons the update steps write run here, and pass saying why before it
+      - name: Run tools tests with the native library
+        working-directory: tests/tools
+        timeout-minutes: 10
+        run: NEKOPATH="$GITHUB_WORKSPACE/ndll/Linux64:$(dirname "$(command -v neko)")${NEKOPATH:+:$NEKOPATH}" haxe test-native.hxml
+
       - uses: actions/upload-artifact@v7
         with:
           name: Linux64-Hashlink
