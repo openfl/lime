@@ -264,6 +264,90 @@ class AudioBufferDecodeTest extends Test
 	}
 	#end
 
+	#if lime_sdl_sound
+	// SDL_sound's ModPlug decoder refuses a sample it isn't given a module extension for, and from bytes Lime only
+	// had the formats that start with a signature, which no module is, so a module decoded by path and not from the
+	// same bytes, and loadFromFile(), which reads the bytes first, failed (#2557)
+	public function testATrackerModuleDecodesFromBytesAsFromAPath():Void
+	{
+		var bytes = module();
+		var path = "AudioBufferDecodeTest.mod";
+		File.saveBytes(path, bytes);
+		var fromPath = AudioBuffer.fromFile(path);
+		sys.FileSystem.deleteFile(path);
+
+		Assert.notNull(fromPath, "the module did not decode by path");
+		if (fromPath == null || fromPath.data == null) return;
+
+		var fromBytes = AudioBuffer.fromBytes(bytes);
+		Assert.notNull(fromBytes, "the module decoded by path did not decode from its bytes");
+		if (fromBytes != null && fromBytes.data != null)
+		{
+			Assert.equals(fromPath.data.byteLength, fromBytes.data.byteLength, "the module's samples from bytes and by path");
+		}
+
+		var stream = AudioBuffer.fromBytesStream(bytes);
+		Assert.notNull(stream, "the module decoded by path did not open as a stream from its bytes");
+		if (stream != null) stream.dispose();
+	}
+
+	// loadFromFile() reads the file as bytes and decodes those, so a module failed to load with an empty error where
+	// fromFile() of the same path decoded it (#2557)
+	@:timeout(10000)
+	public function testATrackerModuleLoadsFromItsFile(async:utest.Async):Void
+	{
+		var path = "AudioBufferDecodeTest-load.mod";
+		File.saveBytes(path, module());
+
+		AudioBuffer.loadFromFile(path).onComplete(function(buffer)
+		{
+			Assert.isTrue(buffer != null && buffer.data != null && buffer.data.byteLength > 0, "the module loaded as " + buffer);
+			sys.FileSystem.deleteFile(path);
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("the module failed to load from " + path + ": \"" + error + "\"");
+			sys.FileSystem.deleteFile(path);
+			async.done();
+		});
+	}
+
+	/**
+		A 4-channel ProTracker module ("M.K." at 1080): one pattern of 64 rows, whose first plays its one sample, a
+		square wave, at C-2 on the first channel
+	**/
+	private static function module():Bytes
+	{
+		var sampleLength = 1024;
+		var bytes = Bytes.alloc(1084 + 1024 + sampleLength);
+		bytes.blit(0, Bytes.ofString("lime test module"), 0, 16);
+
+		// The first sample's header, after its 22-byte name: length in words, finetune, volume, repeat start and length
+		var header = 20;
+		bytes.set(header + 22, (sampleLength >> 1) >> 8);
+		bytes.set(header + 23, (sampleLength >> 1) & 0xFF);
+		bytes.set(header + 25, 64);
+		bytes.set(header + 29, 1);
+
+		// One pattern in the order, and the restart position ProTracker writes
+		bytes.set(950, 1);
+		bytes.set(951, 127);
+		bytes.blit(1080, Bytes.ofString("M.K."), 0, 4);
+
+		// Row 0, channel 0: sample 1 at period 428
+		bytes.set(1084, 0x01);
+		bytes.set(1085, 0xAC);
+		bytes.set(1086, 0x10);
+
+		for (i in 0...sampleLength)
+		{
+			bytes.set(1084 + 1024 + i, (i >> 4) & 1 == 0 ? 0x60 : 0xA0);
+		}
+
+		return bytes;
+	}
+	#end
+
 	// Sound_NewSample() returns before it owns the stream when SDL_sound isn't started, and CreateSample() didn't
 	// close it, so before an application is made (or where Sound_Init failed) every decode by path left its file
 	// open, which on Windows also stops it being deleted, while the fallback decoder hid it by succeeding (#2546)

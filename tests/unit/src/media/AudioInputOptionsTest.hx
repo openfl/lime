@@ -271,6 +271,50 @@ class AudioInputOptionsTest extends Test
 		to settle, calls `check` with the frames a second it read while still
 		running, then stops it and calls `stopped`, and finishes `async`.
 	**/
+	// A disconnect kept the capture device and left disconnected set, so start() afterwards started the old device
+	// again and reported running, while isConnected() said no at once and nothing was ever captured (#2554). The
+	// device here is still there, as when a microphone is plugged back in, so starting again captures from it
+	@:timeout(15000)
+	public function testStartingAgainAfterADisconnectCaptures(async:Async):Void
+	{
+		if (!canCapture())
+		{
+			async.done();
+			return;
+		}
+
+		input = new AudioInput(null, 44100, 1, 16);
+		var disconnects = 0;
+		input.onDisconnect.add(function() disconnects++);
+		input.start();
+		Assert.isTrue(input.running, "the input did not start");
+
+		// What a lost device leads to, from samplesAvailable or read
+		@:privateAccess input.__backend.setDisconnected();
+		Assert.equals(1, disconnects, "onDisconnect was not dispatched");
+		Assert.isFalse(input.running, "the input was running after its device was lost");
+
+		input.start();
+		Assert.isTrue(input.running, "the input did not start again");
+
+		var buffer = Bytes.alloc(44100 * 2);
+		var frames = 0;
+		var end = Timer.stamp() + 2;
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			var available = input.samplesAvailable;
+			if (available > 0) frames += input.read(buffer, Std.int(Math.min(available, 44100)));
+
+			if (Timer.stamp() >= end)
+			{
+				timer.stop();
+				Assert.isTrue(frames > 44100 / 2, "started again after a disconnect, the input captured " + frames + " frames in 2 seconds");
+				async.done();
+			}
+		};
+	}
+
 	private function capture(input:AudioInput, async:Async, check:Float->Void, ?stopped:Void->Void):Void
 	{
 		input.start();
