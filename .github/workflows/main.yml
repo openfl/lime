@@ -175,7 +175,10 @@ jobs:
 
       # A run that ends before its report, as one whose last window a test closes does, and a fixed
       # UTEST_PATTERN that matches no test, as a renamed test class gives, must fail, or the step that
-      # runs them turns green with nothing tested (#2700, #2703)
+      # runs them turns green with nothing tested (#2700, #2703). Each is built on its own first, so a
+      # build that fails stops the step rather than passing for a run that failed, and the first run
+      # must get as far as its test. They are judged as the steps above judge theirs, by the exit code:
+      # if those come to read the output instead, these must too
       - name: Check that a unit test run that tests nothing fails
         if: ${{ !inputs.tests }}
         working-directory: tests/unit
@@ -183,11 +186,22 @@ jobs:
         env:
           ALSOFT_DRIVERS: "null"
         run: |
-          if xvfb-run -a lime test neko -release -nocolor -DUTEST_PATTERN=HarnessExitTest -Dlime_test_harness_exit; then
+          flags="neko -release -nocolor -DUTEST_PATTERN=HarnessExitTest -Dlime_test_harness_exit"
+          lime build $flags
+          status=0
+          xvfb-run -a lime run $flags > harness-exit.log 2>&1 || status=$?
+          cat harness-exit.log
+          if ! grep -q "Running app.HarnessExitTest" harness-exit.log; then
+            echo "The run ended before HarnessExitTest started, so nothing was checked"
+            exit 1
+          fi
+          if [ "$status" -eq 0 ]; then
             echo "A run that ended before its report, when its last window was closed, passed"
             exit 1
           fi
-          if xvfb-run -a lime test neko -release -nocolor -DUTEST_PATTERN=NoTestIsNamedThis; then
+          flags="neko -release -nocolor -DUTEST_PATTERN=NoTestIsNamedThis"
+          lime build $flags
+          if xvfb-run -a lime run $flags; then
             echo "A run whose UTEST_PATTERN matches no test passed"
             exit 1
           fi
