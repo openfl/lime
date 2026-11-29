@@ -437,7 +437,9 @@ class AudioBufferReadSamplesTest extends Test
 		var output = Bytes.alloc(COUNT * 2);
 		Assert.equals(COUNT, stream.readSamples(rate * 59, COUNT, output), "frames read at 59 s");
 
+		// Taken out of the list of open readers and put back, so the read after reads with it
 		var reader = @:privateAccess stream.__getReader();
+		@:privateAccess stream.__putReader(reader);
 		var opened:Dynamic = reader.sdlSound;
 		var earlier = rate * 50;
 		Assert.equals(COUNT, stream.readSamples(earlier, COUNT, output), "frames read at 50 s");
