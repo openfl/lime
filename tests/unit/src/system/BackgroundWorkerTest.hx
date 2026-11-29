@@ -133,7 +133,9 @@ class BackgroundWorkerTest extends Test
 	@:timeout(30000)
 	public function testACanceledWorkerStopsListeningToUpdates(async:Async):Void
 	{
-		// A job that returns when it sees it was canceled sends nothing more, so no message ends the listening
+		// A job that returns when it sees it was canceled sends nothing more, so no message ends the
+		// listening (#2240). The worker stops at its next update, not in cancel() itself, which may be
+		// called from the worker's own thread, where onUpdate isn't to be changed
 		var worker = new BackgroundWorker();
 		var release = new sys.thread.Lock();
 		var listening = function() return Application.current.onUpdate.has(@:privateAccess worker.__update);
@@ -146,12 +148,17 @@ class BackgroundWorkerTest extends Test
 		Assert.isTrue(listening(), "the worker did not listen to updates while it ran");
 		worker.cancel();
 		release.release();
-		Assert.isFalse(listening(), "a canceled worker was still listening to updates");
 
-		waitFrames(10, function()
+		// The worker's listener was added before this one, so it has heard the update by then
+		waitFrames(1, function()
 		{
-			Assert.isFalse(listening(), "a canceled worker was listening to updates 10 frames later");
-			async.done();
+			Assert.isFalse(listening(), "a canceled worker was still listening to updates the frame after");
+
+			waitFrames(10, function()
+			{
+				Assert.isFalse(listening(), "a canceled worker was listening to updates 10 frames later");
+				async.done();
+			});
 		});
 	}
 
