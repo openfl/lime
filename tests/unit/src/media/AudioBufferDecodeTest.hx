@@ -264,6 +264,63 @@ class AudioBufferDecodeTest extends Test
 	}
 	#end
 
+	// Sound_NewSample() returns before it owns the stream when SDL_sound isn't started, and CreateSample() didn't
+	// close it, so before an application is made (or where Sound_Init failed) every decode by path left its file
+	// open, which on Windows also stops it being deleted, while the fallback decoder hid it by succeeding (#2546)
+	public function testDecodingAFileBeforeSDLSoundStartsLeavesItClosed():Void
+	{
+		var result = runChildProcess(CHILD_BEFORE_APPLICATION, "file");
+		Assert.equals("400, deleted", result, "a WAV decoded by path before the application started SDL_sound gave " + result);
+
+		// The same here, where SDL_sound is started, which leaves the file to be deleted
+		var path = "AudioBufferDecodeTest-after.wav";
+		File.saveBytes(path, wav(samples(100, 2, 16), 22050, 2, 16));
+		var buffer = AudioBuffer.fromFile(path);
+		Assert.notNull(buffer, "the WAV did not decode by path in the application");
+		try
+		{
+			sys.FileSystem.deleteFile(path);
+			Assert.pass();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("a WAV decoded by path in the application was kept open too: " + e);
+		}
+
+		if (sys.FileSystem.exists("AudioBufferDecodeTest-before.wav")) sys.FileSystem.deleteFile("AudioBufferDecodeTest-before.wav");
+	}
+
+	private static inline var CHILD_BEFORE_APPLICATION = "LIME_TEST_DECODE_BEFORE_APPLICATION";
+
+	/** Whether this is a copy of the application started to decode before the application is made **/
+	public static function isChildBeforeApplication():Bool
+	{
+		var mode = Sys.getEnv(CHILD_BEFORE_APPLICATION);
+		return mode != null && mode != "";
+	}
+
+	/** In the copy, before the application exists: decodes a WAV by path, then deletes the file **/
+	public static function runChildBeforeApplication():Void
+	{
+		var path = "AudioBufferDecodeTest-before.wav";
+		File.saveBytes(path, wav(samples(100, 2, 16), 22050, 2, 16));
+		var buffer = AudioBuffer.fromFile(path);
+
+		var deleted = "deleted";
+		try
+		{
+			sys.FileSystem.deleteFile(path);
+		}
+		catch (e:Dynamic)
+		{
+			deleted = "kept open: " + e;
+		}
+
+		var stdout = Sys.stdout();
+		stdout.writeString("decoded " + (buffer == null || buffer.data == null ? "null" : Std.string(buffer.data.byteLength)) + ", " + deleted + "\n");
+		stdout.flush();
+	}
+
 	private static function assertFails(mode:String, what:String, ?pos:haxe.PosInfos):Void
 	{
 		var result = decodeInChild(mode);
@@ -325,9 +382,15 @@ class AudioBufferDecodeTest extends Test
 	/** What a copy of the application decoded for `mode`, or how it ended if it never said **/
 	private static function decodeInChild(mode:String):String
 	{
-		Sys.putEnv(CHILD, mode);
+		return runChildProcess(CHILD, mode);
+	}
+
+	/** What a copy of the application started with `variable` set to `mode` decoded, or how it ended if it never said **/
+	private static function runChildProcess(variable:String, mode:String):String
+	{
+		Sys.putEnv(variable, mode);
 		var process = new sys.io.Process(Sys.executablePath(), []);
-		Sys.putEnv(CHILD, "");
+		Sys.putEnv(variable, "");
 
 		// Read on a thread, as only some targets can ask whether a process has ended without waiting
 		var finished = new sys.thread.Deque<String>();

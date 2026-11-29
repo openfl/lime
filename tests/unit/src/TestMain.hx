@@ -6,6 +6,15 @@ class TestMain extends Application
 {
 	public function new()
 	{
+		#if (lime_cffi && sys && !macro)
+		// AudioBufferDecodeTest decodes a file in a copy of the application before it starts SDL_sound
+		if (media.AudioBufferDecodeTest.isChildBeforeApplication())
+		{
+			media.AudioBufferDecodeTest.runChildBeforeApplication();
+			Sys.exit(0);
+		}
+		#end
+
 		super();
 
 		#if cpp
