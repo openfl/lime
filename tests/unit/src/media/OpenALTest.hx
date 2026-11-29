@@ -734,6 +734,14 @@ class OpenALTest extends Test
 			return;
 		}
 
+		#if (lime_openalsoft && sys)
+		if (@:privateAccess AudioManager.openALSoftConfigSetsHRTF())
+		{
+			Assert.pass("An OpenAL Soft configuration file here chooses HRTF, so it decides");
+			return;
+		}
+		#end
+
 		// As when the output changes, and after any test that reopened it with OpenAL Soft's defaults
 		if (ALC.isExtensionPresent(device, "ALC_SOFT_reopen_device"))
 		{
@@ -742,6 +750,49 @@ class OpenALTest extends Test
 
 		Assert.equals(ALC.FALSE, ALC.getIntegerv(device, ALC_HRTF_SOFT, 1)[0], "HRTF is on");
 	}
+
+	#if (lime_openalsoft && sys)
+	// The context Lime makes itself asks for no HRTF, unless a configuration file chooses it
+	public function testLimesContextAsksForNoHRTF():Void
+	{
+		if (!hasContext()) return;
+
+		var device = ALC.getContextsDevice(ALC.getCurrentContext());
+		var expected = ALC.isExtensionPresent(device, "ALC_SOFT_HRTF")
+			&& !(@:privateAccess AudioManager.openALSoftConfigSetsHRTF()) ? [ALC_HRTF_SOFT, ALC.FALSE, 0] : null;
+
+		Assert.same(expected, @:privateAccess AudioManager.contextAttributes);
+		Assert.same(expected, @:privateAccess AudioManager.getContextAttributes(device));
+	}
+
+	// OpenAL Soft takes a context's attributes over its configuration, so a file that chooses HRTF,
+	// with hrtf or stereo-encoding, is left to decide, as one named by ALSOFT_CONF is here
+	public function testAnOpenALSoftConfigThatChoosesHRTFDecides():Void
+	{
+		var previous = Sys.getEnv("ALSOFT_CONF");
+		Sys.putEnv("ALSOFT_CONF", "");
+		var elsewhere = @:privateAccess AudioManager.openALSoftConfigSetsHRTF();
+
+		var path = Sys.getCwd() + "/OpenALTest-alsoft.conf";
+		Sys.putEnv("ALSOFT_CONF", path);
+
+		for (content in ["stereo-encoding = hrtf", "[general]\nhrtf = true", "frequency = 48000\r\n[Some Output]\nhrtf=false\r\n"])
+		{
+			sys.io.File.saveContent(path, content);
+			Assert.isTrue(@:privateAccess AudioManager.openALSoftConfigSetsHRTF(), content);
+		}
+
+		// What OpenAL Soft reads as no value, or no option
+		for (content in ["# hrtf = true", "hrtf =", "hrtf = # true", "  hrtf = true", "hrtf-size = 32\nstereo-mode = headphones"])
+		{
+			sys.io.File.saveContent(path, content);
+			if (!elsewhere) Assert.isFalse(@:privateAccess AudioManager.openALSoftConfigSetsHRTF(), content);
+		}
+
+		sys.FileSystem.deleteFile(path);
+		Sys.putEnv("ALSOFT_CONF", previous != null ? previous : "");
+	}
+	#end
 
 	private function hasContext():Bool
 	{

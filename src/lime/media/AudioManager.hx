@@ -15,6 +15,11 @@ import lime.media.openal.ALDevice;
 #if (js && html5)
 import js.Browser;
 #end
+#if (lime_cffi && !macro && lime_openalsoft && sys)
+import haxe.io.Path;
+import sys.FileSystem;
+import sys.io.File;
+#end
 
 #if !lime_debug
 @:fileXml('tags="haxe,release"')
@@ -27,10 +32,14 @@ class AudioManager
 	@:noCompletion public static var __contextGeneration(default, null):Int = 0;
 	@:noCompletion public static var __suspended(default, null):Bool = false;
 	private static inline var AL_STOP_SOURCES_ON_DISCONNECT_SOFT:Int = 0x19AB;
+	private static inline var ALC_HRTF_SOFT:Int = 0x1992;
 	private static inline var OUTPUT_DEVICE_POLL_TIME:Int = 1000;
 	private static inline var OUTPUT_DEVICE_EVENT_POLL_TIME:Int = 250;
 	// A little under the poll time, so polling without events still retries on every tick
 	private static inline var OUTPUT_DEVICE_RETRY_TIME:Float = 0.9;
+	// What Lime made its own context with, and opens its output again with, or null for an
+	// application's own context
+	private static var contextAttributes:Array<Int>;
 	#if (!lime_doc_gen || lime_openal)
 	private static var outputDevice:ALDevice;
 	#else
@@ -66,7 +75,8 @@ class AudioManager
 					var device = alc.openDevice();
 					if (device != null)
 					{
-						var ctx = alc.createContext(device);
+						contextAttributes = getContextAttributes(device);
+						var ctx = alc.createContext(device, contextAttributes);
 						alc.makeContextCurrent(ctx);
 						alc.processContext(ctx);
 						// Sources are placed for panning, not distance, and the model
@@ -137,6 +147,7 @@ class AudioManager
 		#end
 
 		context = null;
+		contextAttributes = null;
 		outputDeviceFollowsDefault = false;
 	}
 
@@ -190,6 +201,23 @@ class AudioManager
 		#end
 	}
 
+	#if (!lime_doc_gen || lime_openal)
+	// OpenAL Soft turns HRTF on for headphones by itself, so Lime's own context asks it not to.
+	// The attributes of a context override OpenAL Soft's configuration files, so where one of
+	// them chooses HRTF, it is left to them.
+	private static function getContextAttributes(device:ALDevice):Array<Int>
+	{
+		#if (lime_cffi && !macro && lime_openalsoft && sys)
+		if (ALC.isExtensionPresent(device, "ALC_SOFT_HRTF") && !openALSoftConfigSetsHRTF())
+		{
+			return [ALC_HRTF_SOFT, ALC.FALSE, 0];
+		}
+		#end
+
+		return null;
+	}
+	#end
+
 	private static function getCurrentOutputDeviceName():String
 	{
 		#if (lime_cffi && !macro && lime_openal)
@@ -221,6 +249,75 @@ class AudioManager
 		#end
 	}
 
+	#if (lime_cffi && !macro && lime_openalsoft && sys)
+	// Whether a configuration file OpenAL Soft reads, from where OpenAL Soft 1.25 looks for them
+	// (ReadALConfig() in alc/alconfig.cpp), sets `hrtf` or `stereo-encoding`
+	private static function openALSoftConfigSetsHRTF():Bool
+	{
+		var files = [];
+
+		function add(directory:String, name:String):Void
+		{
+			if (directory != null && directory != "") files.push(Path.join([directory, name]));
+		}
+
+		var programDirectory = null;
+
+		try
+		{
+			programDirectory = Path.directory(Sys.programPath());
+		}
+		catch (e:Dynamic) {}
+
+		#if windows
+		add(Sys.getEnv("APPDATA"), "alsoft.ini");
+		add(programDirectory, "alsoft.ini");
+		#else
+		add("/etc/openal", "alsoft.conf");
+
+		var configDirectories = Sys.getEnv("XDG_CONFIG_DIRS");
+
+		for (directory in (configDirectories != null ? configDirectories : "/etc/xdg").split(":"))
+		{
+			add(directory, "alsoft.conf");
+		}
+
+		#if mac
+		add(programDirectory, "../Resources/.alsoftrc");
+		#end
+
+		var home = Sys.getEnv("HOME");
+		add(home, ".alsoftrc");
+
+		var configHome = Sys.getEnv("XDG_CONFIG_HOME");
+		if (configHome != null) add(configHome, "alsoft.conf");
+		else add(home, ".config/alsoft.conf");
+
+		add(programDirectory, "alsoft.conf");
+		#end
+
+		var path = Sys.getEnv("ALSOFT_CONF");
+		if (path != null && path != "") files.push(path);
+
+		// In any section, from the start of a line, with a value before any comment
+		var option = ~/^(hrtf|stereo-encoding)[ \t]*=[ \t]*[^ \t\r\n#]/m;
+
+		for (file in files)
+		{
+			try
+			{
+				if (FileSystem.exists(file) && !FileSystem.isDirectory(file) && option.match(File.getContent(file)))
+				{
+					return true;
+				}
+			}
+			catch (e:Dynamic) {}
+		}
+
+		return false;
+	}
+	#end
+
 	private static function openOpenALContext(deviceName:String = null):Bool
 	{
 		#if !lime_doc_gen
@@ -242,7 +339,7 @@ class AudioManager
 			return false;
 		}
 
-		var currentContext = alc.createContext(device);
+		var currentContext = alc.createContext(device, contextAttributes);
 
 		if (currentContext == null)
 		{
@@ -274,8 +371,10 @@ class AudioManager
 		if (outputDeviceCanReopen && outputDevice != null)
 		{
 			// The device moves to the new output with its contexts, sources and
-			// buffers, so nothing has to be made again
-			if (ALC.reopenDevice(outputDevice, deviceName) || (deviceName != null && ALC.reopenDevice(outputDevice)))
+			// buffers, so nothing has to be made again. It is asked for what Lime's
+			// context was made with again, as it would otherwise take OpenAL Soft's defaults.
+			if (ALC.reopenDevice(outputDevice, deviceName, contextAttributes)
+				|| (deviceName != null && ALC.reopenDevice(outputDevice, null, contextAttributes)))
 			{
 				refreshOutputDeviceRecovery();
 				NativeAudioSource.audioOutputReopened();

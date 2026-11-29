@@ -119,7 +119,7 @@ Changelog
 - Changed native streamed audio to refill from a thread of its own, so a stall on the main thread no longer drains a stream's buffers and drops its sound. Define `lime_audio_no_stream_thread` to refill from the main thread as before.
 - Changed native audio loading to decode through SDL_sound first, then Lime's own WAV and Ogg Vorbis decoders.
 - Changed asset copying and embedding to behave consistently across targets.
-- Changed OpenAL Soft HRTF to be disabled by default.
+- Changed OpenAL Soft HRTF to be disabled by default, where OpenAL Soft turns it on by itself for headphones. An OpenAL Soft configuration file (`alsoft.ini` or `alsoft.conf`) that sets `hrtf` or `stereo-encoding` still decides, and an application's own `AudioContext` keeps what its context asks for. `AudioSource` sounds of more than one channel play each channel to its matching output directly, without HRTF.
 - Changed OpenAL output device recovery with OpenAL Soft to move the device to the new output in place, holding every sound through the loss and carrying on from where it was, and to follow the system's default output as it changes where OpenAL Soft reports that.
 - Changed `allowHighDPI` on Windows to draw at each display's own resolution, rather than stretched from 96 DPI.
 - Changed `Window.alert()` to also request attention on macOS and Linux.
