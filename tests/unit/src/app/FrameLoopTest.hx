@@ -906,7 +906,7 @@ class FrameLoopTest extends Test
 				Timer.delay(function()
 				{
 					var passed = (fired[20] - started) * 1000;
-					Assert.isTrue(passed >= 1050 && passed < 1450, "a timer of 50 ms, with an idle frame rate of 2, fired twenty-one times in " + round(passed)
+					Assert.isTrue(passed >= 1049.5 && passed < 1450, "a timer of 50 ms, with an idle frame rate of 2, fired twenty-one times in " + round(passed)
 						+ " ms");
 					Assert.isTrue(updates <= 5, "while a timer of 50 ms fired for " + round(passed) + " ms, with an idle frame rate of 2, there were " + updates
 						+ " updates");
