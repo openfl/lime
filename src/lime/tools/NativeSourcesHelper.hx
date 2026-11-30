@@ -313,7 +313,89 @@ class NativeSourcesHelper
 			sources.submodules.sort(function(a, b) return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0));
 		}
 
+		sources.content = readContent(directory, sources.tree);
+		if (sources.content == null) return null;
+
 		return sources;
+	}
+
+	/**
+		A digest of the files of the folder as they are on disk, edits not yet committed
+		included, so a library built from edits is current once they are committed, and
+		stale once they change again (#2602). Each submodule counts at the commit the tree
+		pins, as those that moved are recorded apart. Files git doesn't track are left out.
+	**/
+	private static function readContent(directory:String, tree:String):String
+	{
+		var listing = git(directory, ["ls-tree", "-r", "-z", "--full-tree", tree]);
+		if (listing == null) return null;
+
+		var entries = new Map<String, String>();
+
+		for (entry in listing.split("\x00"))
+		{
+			var tab = entry.indexOf("\t");
+			if (tab == -1) continue;
+
+			var fields = entry.substr(0, tab).split(" ");
+			if (fields.length < 3) continue;
+
+			entries.set(entry.substr(tab + 1), fields[0] + " " + fields[2]);
+		}
+
+		// The files that differ from HEAD, relative to the folder
+		var differences = git(directory, ["diff-index", "-z", "--relative", "--ignore-submodules=all", "HEAD", "--", "."]);
+		if (differences == null) return null;
+
+		var parts = differences.split("\x00");
+		var changed:Array<{path:String, mode:String}> = [];
+		var i = 0;
+
+		while (i + 1 < parts.length)
+		{
+			var header = parts[i];
+			var path = parts[i + 1];
+			i += 2;
+
+			if (!StringTools.startsWith(header, ":")) continue;
+
+			var fields = header.substr(1).split(" ");
+			if (fields.length < 5) continue;
+
+			if (fields[4] == "D")
+			{
+				entries.remove(path);
+			}
+			else if (fields[1] != "160000")
+			{
+				changed.push({path: path, mode: fields[1]});
+			}
+		}
+
+		// The blobs of the changed files, as they are on disk
+		var start = 0;
+
+		while (start < changed.length)
+		{
+			var batch = changed.slice(start, start + 100);
+			start += batch.length;
+
+			var hashes = git(directory, ["hash-object", "--"].concat([for (file in batch) file.path]));
+			if (hashes == null) return null;
+
+			var lines = ~/\r?\n/g.split(StringTools.trim(hashes));
+			if (lines.length != batch.length) return null;
+
+			for (j in 0...batch.length)
+			{
+				entries.set(batch[j].path, batch[j].mode + " " + StringTools.trim(lines[j]));
+			}
+		}
+
+		var paths = [for (path in entries.keys()) path];
+		paths.sort(function(a, b) return a < b ? -1 : (a > b ? 1 : 0));
+
+		return haxe.crypto.Sha1.encode([for (path in paths) entries.get(path) + " " + path].join("\n"));
 	}
 
 	/**
@@ -527,6 +609,12 @@ class NativeSources
 	public var commit:String;
 
 	/**
+		A digest of the files of `source` as they were on disk, which the record is compared
+		by. A record written before it was kept has only `tree`.
+	**/
+	public var content:String;
+
+	/**
 		The folder that was built, relative to the library, such as `project`.
 	**/
 	public var source:String;
@@ -555,7 +643,8 @@ class NativeSources
 	{
 		var changes = [];
 
-		if (tree != current.tree)
+		// The files as they were built, edits not yet committed included
+		if ((content != null && current.content != null) ? content != current.content : tree != current.tree)
 		{
 			changes.push(source);
 		}
@@ -607,6 +696,8 @@ class NativeSources
 					sources.source = value;
 				case "tree":
 					sources.tree = value;
+				case "content":
+					sources.content = value;
 				case "submodule":
 					var separator = value.lastIndexOf(" ");
 					if (separator > -1)
@@ -628,6 +719,8 @@ class NativeSources
 			"source " + source,
 			"tree " + tree
 		];
+
+		if (content != null) lines.push("content " + content);
 
 		for (submodule in submodules)
 		{
