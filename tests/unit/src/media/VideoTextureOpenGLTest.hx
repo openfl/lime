@@ -63,19 +63,19 @@ class VideoTextureOpenGLTest extends Test
 		// The GPU converts texture frames, so they are compared with the frames Lime converts, near enough,
 		// rather than byte for byte. The texture frames are read back and their decoder closed before the
 		// color frames are read, so only one decoder is open at a time.
+		var main = getMainWindow();
+		if (main == null) return;
+
 		#if windows
-		var software = Sys.getEnv("LIME_SOFTWARE_GL");
-		if (software != null && software != "" && software != "0")
+		// Without a GPU, Media Foundation's textures, which these are about, aren't made. The context says so,
+		// whether software OpenGL was forced with LIME_SOFTWARE_GL or fallen back to
+		if (!main.context.attributes.hardware)
 		{
-			// Without a GPU, Media Foundation's textures, which these are about, aren't made
 			trace("OpenGL is in software here, so the pixels of texture frames were not tested");
 			Assert.pass();
 			return;
 		}
 		#end
-
-		var main = getMainWindow();
-		if (main == null) return;
 
 		makeCurrent(main);
 		var gl = main.context.gl;
