@@ -474,6 +474,7 @@ class AudioBufferDecodeTest extends Test
 		or how it ended if it never said, given ten seconds
 	**/
 	@:allow(media.AudioManagerTest)
+	@:allow(media.VideoTextureOpenGLTest)
 	private static function runChildProcess(variable:String, mode:String, prefix:String = "decoded "):String
 	{
 		Sys.putEnv(variable, mode);

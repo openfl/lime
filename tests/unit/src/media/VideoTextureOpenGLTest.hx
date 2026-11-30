@@ -286,6 +286,58 @@ class VideoTextureOpenGLTest extends Test
 	}
 	#end
 
+	#if sys
+	// Reading texture frames with no OpenGL context current crashed the application on Windows, where it should give
+	// no frame (#2715). It runs in a copy of the application, before it makes a window or a context
+	public function testReadingTextureFramesWithoutAContextDoesNotCrash():Void
+	{
+		if (!VideoDecoder.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var result = @:privateAccess AudioBufferDecodeTest.runChildProcess(CHILD_WITHOUT_CONTEXT, "1", "texture ");
+		Assert.isFalse(StringTools.startsWith(result, "no answer"), "reading texture frames with no OpenGL context ended the application: " + result);
+	}
+
+	private static inline var CHILD_WITHOUT_CONTEXT = "LIME_TEST_TEXTURE_WITHOUT_CONTEXT";
+
+	/** Whether this is a copy of the application started to read texture frames before it has a context **/
+	public static function isChildWithoutContext():Bool
+	{
+		var mode = Sys.getEnv(CHILD_WITHOUT_CONTEXT);
+		return mode != null && mode != "";
+	}
+
+	/** In the copy, before the application exists: reads texture frames, and writes "texture " and how many it read **/
+	public static function runChildWithoutContext():Void
+	{
+		var decoder = VideoDecoder.fromFile(@:privateAccess VideoDecoder.__resolvePath(PATH), VideoFrameFormat.TEXTURE);
+		var result = "not opened";
+
+		if (decoder != null)
+		{
+			var frame = new VideoFrame();
+			var read = 0;
+			var end = Timer.stamp() + 5;
+
+			while (read < FRAMES && !decoder.error && !decoder.videoComplete && Timer.stamp() < end)
+			{
+				if (decoder.readFrame(frame)) read++ else Sys.sleep(0.001);
+			}
+
+			result = read + " frames, error " + decoder.error;
+			decoder.close();
+		}
+
+		var stdout = Sys.stdout();
+		stdout.writeString("texture " + result + "
+");
+		stdout.flush();
+	}
+	#end
+
 	private static function getMainWindow():Window
 	{
 		// The first window created becomes the application's own

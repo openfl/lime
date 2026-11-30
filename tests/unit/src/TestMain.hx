@@ -15,6 +15,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && sys && !macro && (lime_opengl || lime_opengles))
+		// VideoTextureOpenGLTest reads texture frames in a copy of the application, before it has any OpenGL context
+		if (media.VideoTextureOpenGLTest.isChildWithoutContext())
+		{
+			media.VideoTextureOpenGLTest.runChildWithoutContext();
+			Sys.exit(0);
+		}
+		#end
+
 		super();
 
 		#if cpp
