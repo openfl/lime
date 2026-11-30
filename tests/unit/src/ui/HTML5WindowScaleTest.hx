@@ -166,9 +166,6 @@ class HTML5WindowScaleTest extends Test
 		Assert.equals(0, heard, "onDisplayScaleChange was dispatched for a closed window");
 	}
 
-	// Helpers
-
-	/** Gives the page a `devicePixelRatio` of `value` until the test ends **/
 	// A window in an element hears the element's size from a ResizeObserver, which browsers call after the
 	// frame's animation callbacks, just before paint, and setting the canvas's size there cleared the frame
 	// Lime had drawn, so the page was painted blank (#2556). Whatever the window's own observer does, the
@@ -225,6 +222,8 @@ class HTML5WindowScaleTest extends Test
 		});
 	}
 
+	// Helpers
+
 	private static function whenTrue(condition:Void->Bool, then:Void->Void):Void
 	{
 		var end = haxe.Timer.stamp() + 5;
@@ -237,6 +236,7 @@ class HTML5WindowScaleTest extends Test
 		check();
 	}
 
+	/** Gives the page a `devicePixelRatio` of `value` until the test ends **/
 	private function setRatio(value:Float):Void
 	{
 		var saved:Dynamic = js.Syntax.code("Object.getOwnPropertyDescriptor(window, 'devicePixelRatio')");

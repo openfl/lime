@@ -364,6 +364,60 @@ class PackedAssetLibraryTest extends Test
 
 		var library = AssetLibrary.fromManifest(manifest);
 		var future:Future<AssetLibrary> = null;
+		// A waiter queued while the pack loads, past its end, which the issue's third case is about (a
+		// preloaded sound is one too, through loadAudioBuffer())
+		var waiter:Future<lime.utils.Bytes> = null;
+
+		try
+		{
+			future = library.load();
+			waiter = library.loadBytes("binary");
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("load() of a short pack, or loadBytes() while it loaded, threw " + e);
+			async.done();
+			return;
+		}
+
+		var settled = 0;
+		function done():Void
+		{
+			if (++settled == 2) async.done();
+		}
+
+		future.onComplete(function(_)
+		{
+			Assert.fail("load() completed, though its pack doesn't hold what the manifest says");
+			done();
+		}).onError(function(_)
+		{
+			Assert.pass();
+			done();
+		});
+
+		waiter.onComplete(function(bytes)
+		{
+			Assert.fail("loadBytes() asked for while the pack loaded gave " + bytes + " for an asset past its end");
+			done();
+		}).onError(function(_)
+		{
+			Assert.pass();
+			done();
+		});
+	}
+
+	// The same with the pack at hand: a pack in the library's cache is read inside load(), so the throw came
+	// out of load() itself, into its caller (#2558)
+	@:timeout(5000)
+	public function testAPackAtHandShorterThanItsManifestFailsTheLoad(async:Async):Void
+	{
+		var manifest = shortPack("short-at-hand.pak");
+		for (asset in manifest.assets) asset.preload = true;
+
+		var library:PackedAssetLibrary = cast AssetLibrary.fromManifest(manifest);
+		@:privateAccess library.cachedBytes.set(@:privateAccess library.id, sys.io.File.getBytes(files.path(manifest.libraryArgs[0])));
+		var future:Future<AssetLibrary> = null;
 
 		try
 		{
@@ -371,7 +425,7 @@ class PackedAssetLibraryTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			Assert.fail("load() of a short pack threw " + e);
+			Assert.fail("load() of a short pack at hand threw " + e);
 			async.done();
 			return;
 		}
@@ -391,11 +445,87 @@ class PackedAssetLibraryTest extends Test
 	@:timeout(5000)
 	public function testAnAssetPastTheEndOfItsPackFailsItsLoad(async:Async):Void
 	{
-		var library = AssetLibrary.fromManifest(shortPack("short.pak"));
+		assertTheBinaryFailsToLoad(AssetLibrary.fromManifest(shortPack("short.pak")), "an asset past the end of its pack", async);
+	}
 
+	// And a damaged compressed asset fails its own load (#2558). The throw the report names is pako's, on HTML5,
+	// where this class doesn't run: on native, decompress() gives null, which loadBytes() completed with
+	@:timeout(5000)
+	public function testADamagedCompressedAssetFailsItsLoad(async:Async):Void
+	{
+		var manifest = pack("damaged.pak", "gzip");
+		var bytes = sys.io.File.getBytes(files.path("lib/damaged.pak"));
+
+		for (asset in manifest.assets)
+		{
+			// Its deflate data and trailer zeroed, after the 10 bytes of its gzip header
+			if (asset.id == "binary") bytes.fill(Std.int(asset.position) + 10, Std.int(asset.length) - 10, 0);
+		}
+
+		files.write("lib/damaged.pak", bytes);
+		assertTheBinaryFailsToLoad(AssetLibrary.fromManifest(manifest), "a damaged compressed asset", async);
+	}
+
+	// unload() while the pack was loading left its read to finish into a library with no promise, and its
+	// completion listener threw at the null promise (#2544). A packed library has an unload() and an
+	// __assetLoaded() of its own
+	@:timeout(10000)
+	public function testUnloadingWhileThePackLoadsLeavesTheNextLoadWorking(async:Async):Void
+	{
+		#if target.threaded
+		// Where the report holds, the throw comes from the pack's completion listener, which ends the
+		// application, so the test runs itself in a copy of it
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testUnloadingWhileThePackLoadsLeavesTheNextLoadWorking");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			async.done();
+			return;
+		}
+		#end
+
+		var library:PackedAssetLibrary = cast AssetLibrary.fromManifest(pack("unload-loading.pak", "pak"));
+
+		try
+		{
+			library.load();
+			library.unload();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("load() then unload() threw " + e);
+			async.done();
+			return;
+		}
+
+		// Until the first read of the pack has finished into the unloaded library, whose completion keeps the
+		// pack before anything else, or 2 s pass, as a fix may keep nothing from a read it drops. A load() made
+		// while the first read was still going would take its completion for its own, and pass
+		var end = haxe.Timer.stamp() + 2;
+		var timer = new haxe.Timer(20);
+		timer.run = function()
+		{
+			if (!@:privateAccess library.cachedBytes.exists(@:privateAccess library.id) && haxe.Timer.stamp() < end) return;
+			timer.stop();
+
+			library.load().onComplete(function(_)
+			{
+				Assert.equals("alpha", getOrThrown(function() return library.getText("text")), "the library loaded again");
+				async.done();
+			}).onError(function(error)
+			{
+				Assert.fail("load() after an unload() during a load failed: " + error);
+				async.done();
+			});
+		};
+	}
+
+	// The library loads, as nothing is preloaded, and its binary asset's getter gives null and its loader fails
+	private static function assertTheBinaryFailsToLoad(library:AssetLibrary, what:String, async:Async, ?pos:haxe.PosInfos):Void
+	{
 		library.load().onComplete(function(_)
 		{
-			Assert.isNull(getOrThrown(function() return library.getBytes("binary")), "getBytes()");
+			Assert.isNull(getOrThrown(function() return library.getBytes("binary")), "getBytes() of " + what, pos);
 
 			var future:Future<lime.utils.Bytes> = null;
 
@@ -405,14 +535,14 @@ class PackedAssetLibraryTest extends Test
 			}
 			catch (e:Dynamic)
 			{
-				Assert.fail("loadBytes() of an asset past the end of its pack threw " + e);
+				Assert.fail("loadBytes() of " + what + " threw " + e, pos);
 				async.done();
 				return;
 			}
 
 			future.onComplete(function(bytes)
 			{
-				Assert.fail("loadBytes() of an asset past the end of its pack gave " + bytes);
+				Assert.fail("loadBytes() of " + what + " gave " + bytes, pos);
 				async.done();
 			}).onError(function(_)
 			{
@@ -421,7 +551,7 @@ class PackedAssetLibraryTest extends Test
 			});
 		}).onError(function(error)
 		{
-			Assert.fail("load() failed, though nothing was preloaded: " + error);
+			Assert.fail("load() failed, though nothing was preloaded: " + error, pos);
 			async.done();
 		});
 	}

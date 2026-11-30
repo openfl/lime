@@ -103,7 +103,9 @@ class BackgroundWorkerTest extends Test
 	{
 		// The canceled job's thread keeps going, and run() gave the worker a new queue and cleared
 		// canceled, so the old job's completion was heard as the new run's, which then went unheard,
-		// and a job that polls canceled saw false again (#2553)
+		// and a job that polls canceled saw false again (#2553). The old job reads worker.canceled while
+		// the new run goes on, and doWork is given only the message, so a fix that keeps one canceled flag
+		// a run has to answer it for the thread that asks
 		var worker = new BackgroundWorker();
 		var heard = [];
 		var releaseOld = new sys.thread.Lock();
@@ -133,18 +135,37 @@ class BackgroundWorkerTest extends Test
 		worker.run("new");
 		releaseOld.release();
 
-		waitFrames(30, function()
+		// Until the old job has read canceled, or 5 s pass. It reads it before it posts, so the frames after
+		// are for anything it posted to be delivered. Not a blocking wait: a thread reads the worker's message
+		// once it has started, so the old one can be given "new", and then it never reads canceled at all
+		var sawCanceled:Null<Bool> = null;
+		var end = haxe.Timer.stamp() + 5;
+		var timer = new haxe.Timer(20);
+		timer.run = function()
 		{
-			Assert.equals("", heard.join(","), "the canceled run's messages were heard while the new run worked");
-			Assert.equals(true, oldSawCanceled.pop(false), "the canceled job did not see that it was canceled once run() was called again");
-			releaseNew.release();
+			sawCanceled = oldSawCanceled.pop(false);
+			if (sawCanceled == null && haxe.Timer.stamp() < end) return;
+			timer.stop();
 
 			waitFrames(30, function()
 			{
-				Assert.equals("complete new", heard.join(","));
-				async.done();
+				Assert.equals("", heard.join(","), "the canceled run's messages were heard while the new run worked");
+				if (sawCanceled == null) Assert.fail("the canceled job didn't read canceled within 5 s, so its thread was given the new run's message");
+				else Assert.isTrue(sawCanceled, "the canceled job did not see that it was canceled once run() was called again");
+				releaseNew.release();
+
+				// Until the new run's completion is heard, or 5 s pass
+				var end = haxe.Timer.stamp() + 5;
+				var timer = new haxe.Timer(20);
+				timer.run = function()
+				{
+					if (heard.length == 0 && haxe.Timer.stamp() < end) return;
+					timer.stop();
+					Assert.equals("complete new", heard.join(","));
+					async.done();
+				};
 			});
-		});
+		};
 	}
 
 	@:timeout(30000)

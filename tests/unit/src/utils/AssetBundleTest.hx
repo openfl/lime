@@ -116,14 +116,27 @@ class AssetBundleTest extends Test
 	}
 
 	// Decoding a bundled image or font removed its bytes, and getBytes() then looked for a file at its path,
-	// which a bundled asset doesn't have, so it gave the bytes before the asset was shown and null after (#2539)
-	public function testABundledImageOrFontKeepsItsBytesOnceDecoded():Void
+	// which a bundled asset doesn't have, so it gave the bytes before the asset was shown and null after (#2539).
+	// loadBytes() asked for a file at that path too
+	@:timeout(5000)
+	public function testABundledImageOrFontKeepsItsBytesOnceDecoded(async:Async):Void
 	{
 		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(false)));
 		Assert.notNull(library);
-		if (library == null) return;
+		if (library == null)
+		{
+			async.done();
+			return;
+		}
 
-		for (id in ["image", "font"])
+		var ids = ["image", "font"];
+		var loading = ids.length;
+		function loaded():Void
+		{
+			if (--loading == 0) async.done();
+		}
+
+		for (id in ids)
 		{
 			var before = library.getBytes(id);
 			Assert.notNull(before, "the " + id + "'s bytes before it was decoded");
@@ -134,12 +147,25 @@ class AssetBundleTest extends Test
 			var after = library.getBytes(id);
 			Assert.notNull(after, "the " + id + "'s bytes once it was decoded");
 			if (before != null && after != null) Assert.equals(before.length, after.length, "the " + id + "'s bytes changed");
+
+			var length = before != null ? before.length : -1;
+			library.loadBytes(id).onComplete(function(bytes)
+			{
+				Assert.equals(length, bytes != null ? bytes.length : -1, "the " + id + "'s bytes from loadBytes() once it was decoded");
+				loaded();
+			}).onError(function(error)
+			{
+				Assert.fail("loadBytes() of the " + id + " once it was decoded failed with " + error);
+				loaded();
+			});
 		}
 	}
 
 	// loadImage() and loadFont() cached whatever decoding gave, which is null for bytes that don't decode, and
 	// dropped the bytes, so the load completed with null and every later one gave that null without trying
-	// again (#2536). A failed decode fails the load, caches nothing and keeps the bytes, as the getters do
+	// again (#2536). A failed decode fails the load, caches nothing and keeps the bytes, as the getters do.
+	// The image decodes on FutureWork's one thread, which a test before may still hold for a while
+	@:timeout(5000)
 	public function testABundledImageOrFontThatDoesNotDecodeFailsItsLoad(async:Async):Void
 	{
 		var manifest = new AssetManifest();

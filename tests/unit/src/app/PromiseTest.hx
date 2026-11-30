@@ -210,6 +210,50 @@ class PromiseTest extends Test
 		Assert.equals("failed", promise.future.error);
 	}
 
+	// A job on the main thread completes inside the pool's update, and complete() cancelled the job of its
+	// own completeAsync(), at the front of the pool's queue, so the pool's own shift after it took the next
+	// job, which never ran and never settled its promise (#2551). Flash, AIR and WebAssembly run every job
+	// this way. It needs no threads, so it runs on every target, HTML5 included
+	@:timeout(5000)
+	public function testEachSingleThreadedCompleteAsyncJobRuns(async:Async):Void
+	{
+		var count = 4;
+		var results:Array<Int> = [];
+		var finished = false;
+
+		function finish():Void
+		{
+			if (finished) return;
+			finished = true;
+			results.sort(Reflect.compare);
+			Assert.same([0, 1, 2, 3], results, "the jobs that completed: " + results);
+			async.done();
+		}
+
+		for (i in 0...count)
+		{
+			var promise = new Promise<Int>();
+			promise.future.onComplete(function(value)
+			{
+				results.push(value);
+				if (results.length == count) finish();
+			});
+			promise.future.onError(function(error)
+			{
+				Assert.fail("job " + i + " failed with " + error);
+			});
+			promise.completeAsync(sendValue, {value: i}, SINGLE_THREADED);
+		}
+
+		// The jobs run one an update, so all of them have long finished by now
+		Timer.delay(finish, 2000);
+	}
+
+	private static function sendValue(state:Dynamic, output:WorkOutput):Void
+	{
+		output.sendComplete(state.value);
+	}
+
 	#if (lime_threads && !html5)
 	// Unlike FutureTest, which blocks with result(), these leave the work to be
 	// reported by the application's own loop
@@ -261,50 +305,6 @@ class PromiseTest extends Test
 			Assert.same([2], received);
 			async.done();
 		}, 500);
-	}
-
-	// A job on the main thread completes inside the pool's update, and complete() cancelled the job of its
-	// own completeAsync(), at the front of the pool's queue, so the pool's own shift after it took the next
-	// job, which never ran and never settled its promise (#2551). Flash, AIR and WebAssembly run every job
-	// this way
-	@:timeout(5000)
-	public function testEachSingleThreadedCompleteAsyncJobRuns(async:Async):Void
-	{
-		var count = 4;
-		var results:Array<Int> = [];
-		var finished = false;
-
-		function finish():Void
-		{
-			if (finished) return;
-			finished = true;
-			results.sort(Reflect.compare);
-			Assert.same([0, 1, 2, 3], results, "the jobs that completed: " + results);
-			async.done();
-		}
-
-		for (i in 0...count)
-		{
-			var promise = new Promise<Int>();
-			promise.future.onComplete(function(value)
-			{
-				results.push(value);
-				if (results.length == count) finish();
-			});
-			promise.future.onError(function(error)
-			{
-				Assert.fail("job " + i + " failed with " + error);
-			});
-			promise.completeAsync(sendValue, {value: i}, SINGLE_THREADED);
-		}
-
-		// The jobs run one an update, so all of them have long finished by now
-		Timer.delay(finish, 2000);
-	}
-
-	private static function sendValue(state:Dynamic, output:WorkOutput):Void
-	{
-		output.sendComplete(state.value);
 	}
 
 	private static function expectCountToThree(mode:ThreadMode, async:Async):Void
@@ -366,21 +366,32 @@ class PromiseTest extends Test
 
 		var release = new sys.thread.Deque<Bool>();
 		var started = new sys.thread.Deque<Bool>();
-		var holding = new Future(function()
-		{
-			release.pop(true);
-			return true;
-		}, true);
-
 		var promise = new Promise<String>();
-		promise.completeAsync(recordStart, {started: started}, MULTI_THREADED);
-		promise.complete("settled");
-		release.add(true);
+		var finished = false;
 
-		// A future queued after the job completes once the thread has dealt with the job
-		holding.result(3000);
-		var after = new Future(function() return true, true);
-		var finished = after.result(3000);
+		try
+		{
+			var holding = new Future(function()
+			{
+				release.pop(true);
+				return true;
+			}, true);
+
+			promise.completeAsync(recordStart, {started: started}, MULTI_THREADED);
+			promise.complete("settled");
+			release.add(true);
+
+			// A future queued after the job completes once the thread has dealt with the job
+			holding.result(3000);
+			var after = new Future(function() return true, true);
+			finished = after.result(3000);
+		}
+		catch (e:Dynamic)
+		{
+			@:privateAccess FutureWork.maxThreads = threads;
+			throw e;
+		}
+
 		@:privateAccess FutureWork.maxThreads = threads;
 
 		Assert.isTrue(finished, "the future queued after the job never completed");

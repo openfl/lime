@@ -792,6 +792,8 @@ class CameraInputTest extends Test
 		input = new CameraInput();
 		input.start();
 		input.stop();
+		// Were start() to ask later, nothing would be answered and the test would pass untested
+		Assert.equals(1, answers.length, "start() didn't ask getUserMedia for the camera");
 		for (answer in answers) answer();
 
 		Timer.delay(function()

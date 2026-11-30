@@ -130,42 +130,77 @@ class HTML5FrameRateTest extends Test
 	/**
 		A frame was due 2 ms early, so a cap whose period was within 2 ms of the display's let every animation
 		frame through: 120 fps on a 144 Hz display ran at 144, and 100 fps on 120 Hz at 120 (#2621). The frames
-		are given a steady display's times, which a real page's frames are too uneven to show
+		are given a steady display's times, which a real page's frames are too uneven to show. Each frame that is
+		due dispatches the application's onUpdate and every window's onRender, the first with a delta of up to a
+		minute, which listeners other tests left see too
 	**/
 	public function testACapJustBelowTheDisplaysRateIsApplied():Void
 	{
 		var backend:Dynamic = @:privateAccess Application.current.__backend;
+		var application:Dynamic = Application.current;
 		var window = Application.current.window;
 		var previousRate = window.frameRate;
-		var nextUpdate:Float = backend.nextUpdate;
-		var lastUpdate:Float = backend.lastUpdate;
+		// What the frames change, put back after them
+		var saved = {
+			nextUpdate: backend.nextUpdate,
+			lastUpdate: backend.lastUpdate,
+			deltaRemainder: backend.deltaRemainder,
+			lastDelivery: backend.lastDelivery,
+			deliveryRequested: backend.deliveryRequested,
+			frameRequested: backend.frameRequested,
+			frameDeltaTime: application.frameDeltaTime
+		};
+		// Each frame asks for the next animation frame, and each of those would start a loop of its own for the
+		// rest of the page's life, so for these the request goes to a stand-in
+		var requestAnimationFrame:Dynamic = js.Syntax.code("window.requestAnimationFrame");
+		js.Syntax.code("window.requestAnimationFrame = function() { return 0; }");
+
+		function restore():Void
+		{
+			js.Syntax.code("window.requestAnimationFrame = {0}", requestAnimationFrame);
+			window.frameRate = previousRate;
+			backend.nextUpdate = saved.nextUpdate;
+			backend.lastUpdate = saved.lastUpdate;
+			backend.deltaRemainder = saved.deltaRemainder;
+			backend.lastDelivery = saved.lastDelivery;
+			backend.deliveryRequested = saved.deliveryRequested;
+			backend.frameRequested = saved.frameRequested;
+			application.frameDeltaTime = saved.frameDeltaTime;
+		}
+
 		var updates = 0;
 		// Later than any real frame, and all in one task, so none comes between them
 		var start:Float = js.Browser.window.performance.now() + 60000;
 
-		for (pair in [[120, 144], [100, 120]])
+		try
 		{
-			var cap = pair[0];
-			var refresh = pair[1];
-			window.frameRate = cap;
-			updates = 0;
-
-			// Two seconds on from the last, so each starts afresh
-			start += 2000;
-			for (i in 0...refresh)
+			for (pair in [[120, 144], [100, 120]])
 			{
-				// A frame that updates is the one the next is timed from
-				var time = start + i * 1000 / refresh;
-				backend.handleApplicationEvent(time);
-				if (backend.lastUpdate == time) updates++;
-			}
+				var cap = pair[0];
+				var refresh = pair[1];
+				window.frameRate = cap;
+				updates = 0;
 
-			Assert.isTrue(updates <= cap + 1, "at " + cap + " fps on a " + refresh + " Hz display there were " + updates + " updates in a second");
+				// Two seconds on from the last, so each starts afresh
+				start += 2000;
+				for (i in 0...refresh)
+				{
+					// A frame that updates is the one the next is timed from
+					var time = start + i * 1000 / refresh;
+					backend.handleApplicationEvent(time);
+					if (backend.lastUpdate == time) updates++;
+				}
+
+				Assert.isTrue(updates <= cap + 1, "at " + cap + " fps on a " + refresh + " Hz display there were " + updates + " updates in a second");
+			}
+		}
+		catch (e:Dynamic)
+		{
+			restore();
+			throw e;
 		}
 
-		window.frameRate = previousRate;
-		backend.nextUpdate = nextUpdate;
-		backend.lastUpdate = lastUpdate;
+		restore();
 	}
 
 	/**

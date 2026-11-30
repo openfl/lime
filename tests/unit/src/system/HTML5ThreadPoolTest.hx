@@ -82,40 +82,55 @@ class HTML5ThreadPoolTest extends Test
 
 	// complete() hands itself to the main thread when called on another, and a worker has none it can reach:
 	// runInMainThread() queued it on the worker's own event loop, which nothing runs, so a promise settled in a
-	// worker never told its listeners, and a job waiting on one never finished (#2531)
-	@:timeout(10000)
+	// worker never told its listeners, and a job waiting on one never finished (#2531). error() and progress()
+	// take the same way, so each is a job of its own
+	@:timeout(15000)
 	public function testAPromiseSettledInAWorkerNotifiesItsListeners(async:Async):Void
 	{
 		afterAFirstJob(function()
 		{
-			var pool = new ThreadPool(0, 1, MULTI_THREADED);
-			var finished = false;
+			var kinds = ["complete", "error", "progress"];
 
-			pool.onError.add(function(error)
+			function next():Void
 			{
-				if (finished) return;
-				finished = true;
-				Assert.fail("the job failed: " + error);
-				async.done();
-			});
-			pool.onComplete.add(function(message)
-			{
-				if (finished) return;
-				finished = true;
-				Assert.equals("heard", message);
-				async.done();
-			});
+				if (kinds.length == 0)
+				{
+					async.done();
+					return;
+				}
 
-			pool.run(settleAPromise, {settled: false});
+				var kind = kinds.shift();
+				var pool = new ThreadPool(0, 1, MULTI_THREADED);
+				var finished = false;
 
-			haxe.Timer.delay(function()
-			{
-				if (finished) return;
-				finished = true;
-				pool.cancel();
-				Assert.fail("the listener of a promise completed in the worker was not called within 3 s");
-				async.done();
-			}, 3000);
+				pool.onError.add(function(error)
+				{
+					if (finished) return;
+					finished = true;
+					Assert.fail("the " + kind + "() job failed: " + error);
+					next();
+				});
+				pool.onComplete.add(function(message)
+				{
+					if (finished) return;
+					finished = true;
+					Assert.equals("heard " + kind, message);
+					next();
+				});
+
+				pool.run(settleAPromise, {settled: false, kind: kind});
+
+				haxe.Timer.delay(function()
+				{
+					if (finished) return;
+					finished = true;
+					pool.cancel();
+					Assert.fail("the listener of a promise given " + kind + "() in the worker was not called within 3 s");
+					next();
+				}, 3000);
+			}
+
+			next();
 		});
 	}
 
@@ -181,8 +196,22 @@ class HTML5ThreadPoolTest extends Test
 		state.settled = true;
 
 		var promise = new Promise<String>();
-		promise.future.onComplete(function(value) output.sendComplete(value));
-		promise.complete("heard");
+		var kind:String = state.kind;
+
+		switch (kind)
+		{
+			case "error":
+				promise.future.onError(function(error) output.sendComplete("heard " + error));
+				promise.error("error");
+
+			case "progress":
+				promise.future.onProgress(function(loaded, total) output.sendComplete("heard progress"));
+				promise.progress(1, 2);
+
+			default:
+				promise.future.onComplete(function(value) output.sendComplete("heard " + value));
+				promise.complete("complete");
+		}
 	}
 
 	private static function countCallsForASecond(state:Dynamic, output:WorkOutput):Void

@@ -538,9 +538,10 @@ class AssetLibraryTest extends Test
 	#if (js && html5)
 	// A bundle keeps its images as bytes and decodes one when it is asked for, and isLocal() reported an image
 	// local once its bytes were there. Image.fromBytes() decodes in the browser later, so the image a synchronous
-	// getter took was 0x0, and that empty image was cached (#2534). An image reported local is one a getter can
-	// have, decoded
-	public function testABundledImageReportedLocalIsDecoded():Void
+	// getter took was 0x0, and that empty image was cached (#2534). An image reported local once the library has
+	// loaded is one a getter can have, decoded: either it isn't reported local, or load() decoded it
+	@:timeout(5000)
+	public function testABundledImageReportedLocalIsDecoded(async:Async):Void
 	{
 		var manifest = new lime.utils.AssetManifest();
 		manifest.name = "bundle";
@@ -555,23 +556,25 @@ class AssetLibraryTest extends Test
 
 		var library = lime.utils.AssetLibrary.fromBundle(bundle);
 		Assert.notNull(library);
-		if (library == null) return;
+		if (library == null)
+		{
+			async.done();
+			return;
+		}
 		Assert.isTrue(library.exists("image", "IMAGE"), "the bundle's library has no image");
 
-		if (library.isLocal("image", "IMAGE"))
+		library.load().onComplete(function(_)
 		{
-			var image = library.getImage("image");
-			Assert.notNull(image, "an image reported local gave null");
-			if (image != null)
-			{
-				var size = image.width + "x" + image.height;
-				Assert.equals("1x1", size, "an image reported local was " + size + " where it is 1x1");
-			}
-		}
-		else
+			var local = library.isLocal("image", "IMAGE");
+			var image = local ? library.getImage("image") : null;
+			var size = image != null ? image.width + "x" + image.height : "null";
+			Assert.isTrue(!local || size == "1x1", "an image reported local once the library loaded gave " + size + " where it is 1x1");
+			async.done();
+		}).onError(function(error)
 		{
-			Assert.pass("the image waiting to decode is not reported local");
-		}
+			Assert.fail("load() failed: " + error);
+			async.done();
+		});
 	}
 	#end
 }

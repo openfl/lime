@@ -235,6 +235,9 @@ class AssetsLoadCacheTest extends Test
 		var second = new CountingLibrary();
 		// So the second library's text can be told from the first's
 		second.loads = 100;
+		// Each lists the ID it serves, so a fix that clears the library's own IDs, not a prefix, can pass
+		@:privateAccess first.types.set("data.txt", TEXT);
+		@:privateAccess second.types.set("data.txt", TEXT);
 
 		try
 		{
