@@ -11,7 +11,6 @@
 		<compilerflag value="-DHAVE_CAIRO" if="NATIVE_TOOLKIT_HAVE_CAIRO" />
 		<compilerflag value="-DHAVE_CAIRO_FT" if="NATIVE_TOOLKIT_HAVE_CAIRO" />
 		<compilerflag value="-DHAVE_UCDN" />
-		<compilerflag value="-DHB_NO_MT" /> <!-- TODO: Enable MT -->
 
 		<compilerflag value="-DHAVE_UNISCRIBE" if="windows" />
 		<compilerflag value="-DHAVE_DIRECTWRITE" if="windows HXCPP_M64" /> <!-- Windows 7+ -->
