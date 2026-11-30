@@ -1804,6 +1804,20 @@ namespace lime {
 			double scale = double (outputWidth) / width;
 			return scale;
 
+		} else if (useVulkan) {
+
+			// As an OpenGL window's, where a Vulkan window's was always 1 (#2690)
+			int outputWidth = 0;
+			int outputHeight = 0;
+			GetVulkanDrawableSize (&outputWidth, &outputHeight);
+
+			int width;
+			int height;
+
+			SDL_GetWindowSize (sdlWindow, &width, &height);
+
+			if (outputWidth > 0 && width > 0) return double (outputWidth) / width;
+
 		}
 
 		return 1;
