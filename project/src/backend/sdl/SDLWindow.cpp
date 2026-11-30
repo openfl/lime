@@ -1817,53 +1817,51 @@ namespace lime {
 
 	double SDLWindow::GetScale () {
 
-		if (sdlRenderer) {
+		int outputWidth = 0;
+		int outputHeight = 0;
 
-			int outputWidth;
-			int outputHeight;
+		if (sdlRenderer) {
 
 			SDL_GetRendererOutputSize (sdlRenderer, &outputWidth, &outputHeight);
 
-			int width;
-			int height;
-
-			SDL_GetWindowSize (sdlWindow, &width, &height);
-
-			double scale = double (outputWidth) / width;
-			return scale;
-
 		} else if (context) {
 
-			int outputWidth;
-			int outputHeight;
-
 			SDL_GL_GetDrawableSize (sdlWindow, &outputWidth, &outputHeight);
-
-			int width;
-			int height;
-
-			SDL_GetWindowSize (sdlWindow, &width, &height);
-
-			double scale = double (outputWidth) / width;
-			return scale;
 
 		} else if (useVulkan) {
 
 			// As an OpenGL window's, where a Vulkan window's was always 1 (#2690)
-			int outputWidth = 0;
-			int outputHeight = 0;
 			GetVulkanDrawableSize (&outputWidth, &outputHeight);
 
-			int width;
-			int height;
+		} else {
 
-			SDL_GetWindowSize (sdlWindow, &width, &height);
-
-			if (outputWidth > 0 && width > 0) return double (outputWidth) / width;
+			return 1;
 
 		}
 
-		return 1;
+		#if defined (HX_WINDOWS) && !defined (HX_WINRT)
+		// SDL rounds the size in points, so at a fractional scale the ratio of the sizes read a little above or
+		// below it by the width, and changed as the window was resized on one display (#2542). Where SDL scales
+		// windows, it scales each by its display's DPI, which is the scale, minimised or not
+		SDL_SysWMinfo wminfo;
+		SDL_VERSION (&wminfo.version);
+
+		if (SDL_GetWindowWMInfo (sdlWindow, &wminfo) == 1) {
+
+			int dpi = GetScalingDPI (wminfo.info.win.window);
+			if (dpi > 0) return dpi / 96.0;
+
+		}
+		#endif
+
+		int width = 0;
+		int height = 0;
+
+		SDL_GetWindowSize (sdlWindow, &width, &height);
+
+		if (outputWidth <= 0 || width <= 0) return 1;
+
+		return double (outputWidth) / width;
 
 	}
 
