@@ -701,11 +701,20 @@ class HTML5Window
 
 				var allowedActions = getAllowedActions(event.dataTransfer);
 				var position = getWindowPosition(event.clientX, event.clientY);
+
+				// A drag the window refused is dropped nowhere: not into the application, and not
+				// into the browser, which would open a dropped file in place of the page (#2563)
+				event.preventDefault();
+
+				if ((parent.dropAction : Int) & (allowedActions : Int) == 0)
+				{
+					parent.onDragLeave.dispatch();
+					return false;
+				}
+
 				var data = @:privateAccess DragData.__fromTransfer(event.dataTransfer, allowedActions);
 				parent.onDrop.dispatch(data, position[0], position[1]);
 				@:privateAccess data.__active = false;
-
-				event.preventDefault();
 
 				if ((parent.dropAction : Int) & (allowedActions : Int) != 0)
 				{
@@ -749,13 +758,10 @@ class HTML5Window
 			event.dataTransfer.dropEffect = action & DropAction.COPY != 0 ? "copy" : action & DropAction.MOVE != 0 ? "move" : action & DropAction.LINK != 0 ? "link" : "none";
 		}
 
-		if (action != 0)
-		{
-			event.preventDefault();
-			return false;
-		}
-
-		return true;
+		// Refused, the drag is still the window's, with the "none" effect, for which the browser gives
+		// no drop: left to it, the browser would open a dropped file in place of the page (#2563)
+		event.preventDefault();
+		return false;
 	}
 
 	private function dispatchDrop(event:DragEvent):Void
