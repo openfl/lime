@@ -29,7 +29,8 @@ class VorbisFileTest extends Test
 
 	// tone.ogg is mono, where interleaved and planar floats are the same bytes, so a readFloat() that wrote the
 	// channels one after the other, or only the first, passed (#2687). tone-stereo.ogg has a 440 Hz tone on the left
-	// and a 660 Hz one at half the level on the right, encoded with Lime's libvorbis at quality 0.4
+	// and a 660 Hz one at half the level on the right, encoded with Lime's libvorbis at quality 0.4: a small C program
+	// over project/lib/vorbis and ogg, vorbis_encode_init_vbr (&info, 2, 22050, 0.4f), writing 2205 frames of the two tones
 	public function testReadFloatInterleavesTheChannelsOfAStereoFile():Void
 	{
 		assertReadFloatGivesWhatReadGives("assets/tone-stereo.ogg", 2);

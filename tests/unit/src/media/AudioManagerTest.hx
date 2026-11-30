@@ -1,6 +1,6 @@
 package media;
 
-#if (lime_cffi && !macro && lime_openal)
+#if (sys && lime_cffi && !macro && lime_openal)
 import haxe.Timer;
 import lime.media.AudioManager;
 #end
@@ -19,7 +19,7 @@ class AudioManagerTest extends Test
 		super();
 	}
 
-	#if (lime_cffi && !macro && lime_openal)
+	#if (sys && lime_cffi && !macro && lime_openal)
 	// init() started a timer to release collected OpenAL objects and kept it nowhere, so shutdown() couldn't stop it,
 	// and each init() after a shutdown() started one more (#2548). shutdown() stops it with the recovery timer, and
 	// init() after it leaves as many timers running as there were
@@ -84,6 +84,8 @@ class AudioManagerTest extends Test
 		var drivers = Sys.getEnv("ALSOFT_DRIVERS");
 		Sys.putEnv("ALSOFT_DRIVERS", "no-such-backend");
 		var result = AudioBufferDecodeTest.runChildProcess(CHILD, "1", "audio ");
+		// Haxe can't unset a variable, so one that was unset comes back as "", which the copies that follow take as
+		// unset, and this process's OpenAL has read it already
 		Sys.putEnv("ALSOFT_DRIVERS", drivers != null ? drivers : "");
 		return result;
 	}

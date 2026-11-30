@@ -158,7 +158,8 @@ class AudioSourceTest extends Test
 		var starts = [];
 		@:privateAccess lime._internal.backend.native.NativeAudioSource.onTestStart = function(source:AudioSource, how:String)
 		{
-			starts.push((source == instrumental ? "instrumental" : source == vocals ? "vocals" : "other") + " " + how);
+			// Only these three: a stream left by an earlier test can restart from its own feeding thread
+			if (source == instrumental || source == vocals || source == other) starts.push((source == instrumental ? "instrumental" : source == vocals ? "vocals" : "other") + " " + how);
 		};
 		#end
 

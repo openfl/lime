@@ -240,7 +240,8 @@ class AudioBufferReadSamplesTest extends Test
 	#if (lime_cffi && !macro && lime_sdl_sound)
 	// The frame was turned into milliseconds as position * 1000 in Int, which wraps past 2,147,483 frames, 48.7 s at
 	// 44.1 kHz, so the seek was refused or landed early, and reading back through the later part of a sound decoded
-	// it again from its start (#2541). Read back from 59 s to 50 s, the stream seeks, and the samples are right
+	// it again from its start (#2541). Neko's Int is 32-bit too, so it overflows there as well as on C++ and HashLink.
+	// Read back from 59 s to 50 s, the stream seeks, and the samples are right
 	public function testReadingBackPast48SecondsSeeksTheStream():Void
 	{
 		var rate = 44100;

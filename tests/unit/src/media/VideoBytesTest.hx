@@ -717,7 +717,7 @@ class VideoBytesTest extends Test
 				"-NoProfile",
 				"-NonInteractive",
 				"-Command",
-				"(Get-Item -LiteralPath '" + path + "').LastWriteTime = (Get-Date).AddDays(-" + days + ")"
+				"(Get-Item -LiteralPath '" + StringTools.replace(path, "'", "''") + "').LastWriteTime = (Get-Date).AddDays(-" + days + ")"
 			]);
 		}
 		else

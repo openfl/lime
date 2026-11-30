@@ -109,9 +109,11 @@ class Main extends Application
 		{
 			// fromFile() gives null for every failure, not only a missing decoder, so where one is known to be there a
 			// clip that doesn't open is a failure (#2673)
-			if (decoderExpected())
+			// LIME_VIDEO_SMOKE_ALLOW_SKIP=1 takes it back to a skip, for a system that is expected to have one and doesn't,
+			// as a Windows N edition without the Media Feature Pack
+			if (decoderExpected() && Sys.getEnv("LIME_VIDEO_SMOKE_ALLOW_SKIP") != "1")
 			{
-				fail("the test video did not open, though this system has an H.264 and AAC decoder");
+				fail("the test video did not open, though this system has an H.264 and AAC decoder (LIME_VIDEO_SMOKE_ALLOW_SKIP=1 makes this a skip)");
 			}
 			else
 			{

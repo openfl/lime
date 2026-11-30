@@ -155,9 +155,20 @@ class OpenALSourceTest extends Test
 	}
 
 	// OpenALAudioContext.getSourcefv() took a count and didn't pass it on, so AL.getSourcefv() gave OpenAL room for
-	// one float, OpenAL wrote three past it, and the context gave back one (#2538)
+	// one float, OpenAL wrote three past it, and the context gave back one (#2538). The 8 bytes past the float corrupt
+	// the heap, which Windows' heap notices later and ends the process for (0xC0000374), during whichever test runs
+	// then, so it runs in a copy of the application
 	public function testTheContextsGetSourcefvGivesTheCountAskedFor():Void
 	{
+		#if (sys && desktop && target.threaded)
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testTheContextsGetSourcefvGivesTheCountAskedFor");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
 		if (!hasContext()) return;
 
 		var context = @:privateAccess new lime.media.OpenALAudioContext();

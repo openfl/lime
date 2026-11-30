@@ -289,8 +289,11 @@ class AudioInputOptionsTest extends Test
 		Assert.equals(1, disconnects, "onDisconnect was not dispatched");
 		Assert.isFalse(input.running, "the input was running after its device was lost");
 
+		var lost = @:privateAccess input.__backend.handle;
 		input.start();
 		Assert.isTrue(input.running, "the input did not start again");
+		// Started again, the device is opened again, as a lost one would have to be, not only marked as connected
+		Assert.isFalse(lost != null && lost == @:privateAccess input.__backend.handle, "the input started again on the device it had lost");
 
 		var buffer = Bytes.alloc(44100 * 2);
 		var frames = 0;

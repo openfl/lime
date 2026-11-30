@@ -438,11 +438,9 @@ class CameraInputTest extends Test
 		});
 	}
 
-	/**
-		A disconnect kept the camera's handle and left disconnected set, so start() afterwards restarted the old
-		capture and readFrame() refused every frame from then on (#2574). The camera here is still there, as when it
-		is plugged back in, so starting again delivers frames.
-	**/
+	// A disconnect kept the camera's handle and left disconnected set, so start() afterwards restarted the old
+	// capture and readFrame() refused every frame from then on (#2574). The camera here is still there, as when it
+	// is plugged back in, so starting again delivers frames
 	@:timeout(25000)
 	public function testStartingAgainAfterADisconnectDeliversFrames(async:Async):Void
 	{

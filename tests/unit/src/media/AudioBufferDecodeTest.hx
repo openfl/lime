@@ -345,6 +345,12 @@ class AudioBufferDecodeTest extends Test
 		if (stream != null) stream.dispose();
 	}
 
+	/** The tracker test's file, left behind where the test timed out before it was deleted **/
+	public function teardown():Void
+	{
+		if (sys.FileSystem.exists("AudioBufferDecodeTest-load.mod")) sys.FileSystem.deleteFile("AudioBufferDecodeTest-load.mod");
+	}
+
 	// loadFromFile() reads the file as bytes and decodes those, so a module failed to load with an empty error where
 	// fromFile() of the same path decoded it (#2557)
 	@:timeout(10000)
@@ -587,7 +593,8 @@ class AudioBufferDecodeTest extends Test
 		});
 
 		var output:String = null;
-		var end = haxe.Timer.stamp() + 10;
+		// Room to start a whole copy of the application, OpenAL included, on a loaded runner
+		var end = haxe.Timer.stamp() + 20;
 		while ((output = finished.pop(false)) == null && haxe.Timer.stamp() < end)
 		{
 			Sys.sleep(0.05);
@@ -598,7 +605,7 @@ class AudioBufferDecodeTest extends Test
 			process.kill();
 			finished.pop(true);
 			process.close();
-			return "no answer in 10 s";
+			return "no answer in 20 s";
 		}
 
 		var code = process.exitCode();

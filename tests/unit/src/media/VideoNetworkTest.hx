@@ -419,8 +419,8 @@ class VideoNetworkTest extends Test
 			+ megabytes(file.length) + " network video");
 	}
 
-	/** Opens the server's video and reads its frames to the end **/
-	private static function readThrough(server:StallingServer):Bool
+	/** Opens the server's video and reads its frames to the end, saying when it closes, so a hang there names it **/
+	private function readThrough(server:StallingServer):Bool
 	{
 		var decoder = open(server);
 		if (decoder == null) return false;
@@ -432,6 +432,7 @@ class VideoNetworkTest extends Test
 			frames++;
 		}
 
+		entering("closing the network video after " + frames + " frames");
 		decoder.close();
 		Assert.isTrue(frames > 0, "no frame was read from the network video");
 		return frames > 0;
