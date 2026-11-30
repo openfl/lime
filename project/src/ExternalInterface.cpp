@@ -2139,8 +2139,16 @@ namespace lime {
 
 		if (Clipboard::HasText ()) {
 
+			// Copied into memory HashLink owns, and the native copy freed, as
+			// each read leaked one (#2627)
 			const char* text = Clipboard::GetText ();
-			return (vbyte*)text;
+			if (!text) return 0;
+
+			int length = (int)strlen (text);
+			vbyte* result = hl_alloc_bytes (length + 1);
+			memcpy (result, text, length + 1);
+			free ((char*)text);
+			return result;
 
 		} else {
 
