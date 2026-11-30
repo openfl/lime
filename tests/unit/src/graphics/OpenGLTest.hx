@@ -1289,8 +1289,9 @@ class OpenGLTest extends Test
 	#if (linux && software_gl)
 	// With software-gl, the first window chose between the GPU and llvmpipe with an X11 probe, which said "no GPU"
 	// whenever it couldn't run, as with no DISPLAY on Wayland or KMSDRM, and then set LIBGL_ALWAYS_SOFTWARE for the
-	// process (#2671). Where this window has hardware GL, a copy of the application on Wayland with no DISPLAY isn't
-	// put on the software renderer
+	// process (#2671). A copy of the application with no DISPLAY, on Wayland where there is one and on SDL's offscreen
+	// driver elsewhere, isn't put on the software renderer, which shows on any Linux machine, llvmpipe ones too, as
+	// llvmpipe is what the GPU path gives there. Where this window has hardware GL on Wayland, the copy draws with it
 	public function testWithoutAnX11DisplayTheGPUIsNotGivenUpOn():Void
 	{
 		var main = getMainWindow();
@@ -1298,32 +1299,65 @@ class OpenGLTest extends Test
 
 		var renderer:String = main.context.gl.getParameter(main.context.gl.RENDERER);
 		var wayland = Sys.getEnv("WAYLAND_DISPLAY");
+		var onWayland = wayland != null && wayland != "";
+		var hardware = renderer != null && !~/llvmpipe|softpipe|swrast|software/i.match(renderer);
 
-		if (renderer == null || ~/llvmpipe|softpipe|swrast|software/i.match(renderer) || wayland == null || wayland == "")
+		// The probe of this process may have set LIBGL_ALWAYS_SOFTWARE, which the copy would take as its own
+		var saved = new Map<String, String>();
+		for (name in ["DISPLAY", "SDL_VIDEODRIVER", "LIBGL_ALWAYS_SOFTWARE", SOFTWARE_CHILD])
 		{
-			// utest takes a warning as a failure, so the test passes, saying why
-			trace("This window renders with " + renderer + (wayland == null || wayland == "" ? ", with no Wayland display" : "")
-				+ ", so a copy on Wayland without X11 was not tested");
-			Assert.pass();
-			return;
+			var value = Sys.getEnv(name);
+			saved.set(name, value != null ? value : "");
 		}
-
-		var display = Sys.getEnv("DISPLAY");
 		Sys.putEnv("DISPLAY", "");
-		Sys.putEnv("SDL_VIDEODRIVER", "wayland");
+		Sys.putEnv("SDL_VIDEODRIVER", onWayland ? "wayland" : "offscreen");
+		Sys.putEnv("LIBGL_ALWAYS_SOFTWARE", "");
 		Sys.putEnv(SOFTWARE_CHILD, "1");
 		var process = new sys.io.Process(Sys.executablePath(), []);
-		var output = process.stdout.readAll().toString();
-		var code = process.exitCode();
+		for (name in saved.keys()) Sys.putEnv(name, saved.get(name));
+
+		// Read on a thread with a time limit, so a copy that hangs fails the test instead of stopping the run
+		var read = new sys.thread.Deque<String>();
+		sys.thread.Thread.create(function()
+		{
+			var text = "";
+			try
+			{
+				text = process.stdout.readAll().toString();
+			}
+			catch (_:Dynamic) {}
+			read.add(text);
+		});
+
+		var output:String = null;
+		var end = haxe.Timer.stamp() + 20;
+		while ((output = read.pop(false)) == null && haxe.Timer.stamp() < end)
+		{
+			Sys.sleep(0.05);
+		}
+
+		var ended:String;
+		if (output == null)
+		{
+			process.kill();
+			output = read.pop(true);
+			ended = "was killed after 20 s";
+		}
+		else
+		{
+			ended = "ended with code " + process.exitCode();
+		}
 		process.close();
-		Sys.putEnv(SOFTWARE_CHILD, "");
-		Sys.putEnv("SDL_VIDEODRIVER", "");
-		Sys.putEnv("DISPLAY", display != null ? display : "");
 
 		var said = output.indexOf("software-gl ");
-		var answer = said > -1 ? StringTools.trim(output.substring(said + 12).split("\n")[0]) : "no answer, exit code " + code;
-		Assert.isTrue(answer.indexOf("LIBGL_ALWAYS_SOFTWARE=1") == -1 && answer.indexOf("renderer=") > -1,
-			"with hardware GL here (" + renderer + "), a copy on Wayland with no X11 display gave " + answer);
+		var answer = said > -1 ? StringTools.trim(output.substring(said + 12).split("\n")[0]) : "no answer, as the copy " + ended;
+		Assert.isTrue(said > -1 && answer.indexOf("LIBGL_ALWAYS_SOFTWARE=1") == -1,
+			"a copy with no X11 display, on " + (onWayland ? "Wayland" : "SDL's offscreen driver") + ", was put on the software renderer: " + answer);
+
+		if (hardware && onWayland)
+		{
+			Assert.isTrue(answer.indexOf("renderer=") > -1, "with hardware GL here (" + renderer + "), a copy on Wayland with no X11 display gave " + answer);
+		}
 	}
 
 	private static inline var SOFTWARE_CHILD = "LIME_TEST_SOFTWARE_GL_PROBE";
