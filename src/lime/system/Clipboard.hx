@@ -266,20 +266,12 @@ class Clipboard
 		// On some native platforms, __update() is called automatically when the
 		// native clipboard changes. On others, __update() needs to be called
 		// manually.
-		#if (flash || js || html5 || ios || tvos || android)
+		// On Linux, X11 only tells an application of clipboard changes once it
+		// has owned the clipboard, so the text is read each time. It was set
+		// once to become the owner, which replaced the clipboard and lost its
+		// other formats: reading the clipboard never changes it (#2580)
+		#if (flash || js || html5 || ios || tvos || android || linux)
 		__update();
-		#elseif linux
-		// Xorg won't call __update until we call set_text at least once.
-		// Details: SDL_x11clipboard.c calls X11_XSetSelectionOwner,
-		// registering this app to receive clipboard events.
-		if (_text == null)
-		{
-			__update();
-
-			// Call set_text while changing as little as possible. (Rich text
-			// formatting will unavoidably be lost.)
-			set_text(_text);
-		}
 		#elseif (windows || mac)
 		if (!__updated)
 		{
