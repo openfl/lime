@@ -86,29 +86,34 @@ class NativeHTTPRequest
 		// Nothing more is reported for the load, as with URLLoader.close()
 		promise = null;
 
-		if (curl != null)
-		{
-			var curl = this.curl;
-			this.curl = null;
-
-			if (multiInstances != null) multiInstances.remove(curl);
-			if (activeInstances != null) activeInstances.remove(this);
-
-			#if (cpp || neko || hl)
-			// The transfer thread owns the handle, so it stops the transfer and closes the connection
-			if (multiRemoveHandle != null)
-			{
-				multiRemoveHandle.add(curl);
-				multi.wakeup();
-			}
-			#end
-		}
+		stopTransfer();
 
 		if (timeout != null)
 		{
 			timeout.stop();
 			timeout = null;
 		}
+	}
+
+	// Stops the transfer under way, if any, and closes its connection
+	private function stopTransfer():Void
+	{
+		if (curl == null) return;
+
+		var curl = this.curl;
+		this.curl = null;
+
+		if (multiInstances != null) multiInstances.remove(curl);
+		if (activeInstances != null) activeInstances.remove(this);
+
+		#if (cpp || neko || hl)
+		// The transfer thread owns the handle, so it stops the transfer and closes the connection
+		if (multiRemoveHandle != null)
+		{
+			multiRemoveHandle.add(curl);
+			multi.wakeup();
+		}
+		#end
 	}
 
 	public function init(parent:_IHTTPRequest):Void
@@ -335,6 +340,10 @@ class NativeHTTPRequest
 			// As every other error, which HTTPRequest reads as an error response (#2719)
 			return cast Future.withError(new _HTTPRequestErrorResponse("The URI must not be null", null));
 		}
+
+		// A transfer this load replaces is stopped, as nothing more is reported for it, where a stalled server held
+		// its connection open for good (#2585)
+		stopTransfer();
 
 		var promise = new Promise<Bytes>();
 		this.promise = promise;
