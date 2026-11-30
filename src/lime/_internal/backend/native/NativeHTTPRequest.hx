@@ -950,9 +950,13 @@ class NativeHTTPRequest
 
 					// The last report has every byte, as the transfer can end between two ticks
 					// of the progress timer. A total that is unknown, or counts the body before
-					// it was decoded, is the body's length by now.
+					// it was decoded, is the body's length by now. Progress is the larger of the
+					// upload and the download, so an upload larger than its response doesn't go
+					// back to the response's length at the end (#2595)
 					var loaded = data != null ? data.length : 0;
-					var total = instance.writeBytesTotal > loaded ? instance.writeBytesTotal : loaded;
+					if (instance.writeBytesLoaded > loaded) loaded = instance.writeBytesLoaded;
+					if (instance.writeBytesTotal > loaded) loaded = instance.writeBytesTotal;
+					var total = loaded;
 
 					if (instance.bytesLoaded != loaded || instance.bytesTotal != total)
 					{
