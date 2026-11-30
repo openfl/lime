@@ -266,11 +266,6 @@ class AudioInputOptionsTest extends Test
 		});
 	}
 
-	/**
-		Starts `input`, reads what it captures for two seconds after a moment
-		to settle, calls `check` with the frames a second it read while still
-		running, then stops it and calls `stopped`, and finishes `async`.
-	**/
 	// A disconnect kept the capture device and left disconnected set, so start() afterwards started the old device
 	// again and reported running, while isConnected() said no at once and nothing was ever captured (#2554). The
 	// device here is still there, as when a microphone is plugged back in, so starting again captures from it
@@ -315,6 +310,11 @@ class AudioInputOptionsTest extends Test
 		};
 	}
 
+	/**
+		Starts `input`, reads what it captures for two seconds after a moment
+		to settle, calls `check` with the frames a second it read while still
+		running, then stops it and calls `stopped`, and finishes `async`.
+	**/
 	private function capture(input:AudioInput, async:Async, check:Float->Void, ?stopped:Void->Void):Void
 	{
 		input.start();
