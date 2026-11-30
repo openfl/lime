@@ -533,6 +533,10 @@ class System
 	/**
 		Opens a URL with the specified target web browser window.
 
+		On desktop, only `http:`, `https:` and `mailto:` URLs are opened, in the
+		system's browser or mail application. To open a local file, use
+		`openFile()`.
+
 		On Electron, a URL opened in a new window opens in a new Electron window.
 		With the `electron-external-links` define, a web or `mailto:` URL opens
 		in the system's browser or mail application instead.
@@ -542,6 +546,9 @@ class System
 		if (url != null)
 		{
 			#if desktop
+			// Only web and mail URLs: a path, a file: URL or another scheme handed on from outside the application
+			// could start a program, as openFile() would (#2629)
+			if (!~/^(https?|mailto):/i.match(url)) return;
 			openFile(url);
 			#elseif (js && html5)
 			Browser.window.open(url, target);
