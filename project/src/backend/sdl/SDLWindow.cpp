@@ -1052,7 +1052,25 @@ namespace lime {
 		// Windows share textures, buffers and shaders through the context current as
 		// one is made, which Lime keeps to the main window's
 		SDL_GLContext shareWith = SDL_GL_GetCurrentContext ();
+		SDL_Window* shareWindow = SDL_GL_GetCurrentWindow ();
 		bool shareContext = shareWith != NULL;
+
+		// A texture made in the context to share with, which a context that
+		// joins its group can see. SDL's legacy path on Windows ignores
+		// wglShareLists' result, so a context that failed to share was taken
+		// for one that did (#2667)
+		GLuint probe = 0;
+
+		if (shareContext) {
+
+			GLint boundTexture = 0;
+			glGetIntegerv (GL_TEXTURE_BINDING_2D, &boundTexture);
+			glGenTextures (1, &probe);
+			glBindTexture (GL_TEXTURE_2D, probe);
+			glBindTexture (GL_TEXTURE_2D, boundTexture);
+
+		}
+
 		SDL_GL_SetAttribute (SDL_GL_SHARE_WITH_CURRENT_CONTEXT, shareContext ? 1 : 0);
 		context = SDL_GL_CreateContext (sdlWindow);
 		bool shared = context && shareContext;
@@ -1066,6 +1084,29 @@ namespace lime {
 		}
 
 		SDL_GL_SetAttribute (SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+
+		if (probe) {
+
+			// SDL makes a new context current
+			if (shared && SDL_GL_GetCurrentContext () == context && !glIsTexture (probe)) {
+
+				SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "The window's OpenGL context could not share with the other windows");
+				shared = false;
+
+			}
+
+			if (shared) {
+
+				glDeleteTextures (1, &probe);
+
+			} else if (SDL_GL_MakeCurrent (shareWindow, shareWith) == 0) {
+
+				glDeleteTextures (1, &probe);
+				if (context) SDL_GL_MakeCurrent (sdlWindow, context);
+
+			}
+
+		}
 
 		// Video decoders keep their textures for every context in the group
 		OpenGLShareGroups::Add (context, shared ? shareWith : NULL);
