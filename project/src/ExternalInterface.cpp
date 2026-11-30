@@ -13533,7 +13533,7 @@ namespace lime {
 		if (val_is_null (handle)) return false;
 		VulkanRenderer* renderer = (VulkanRenderer*)val_data (handle);
 		Bytes data (bytes);
-		bool result = renderer->SetOverlay (data.b, width, height, x, y);
+		bool result = renderer->SetOverlay (data.b, data.b ? (size_t)data.length : 0, width, height, x, y);
 		lastVulkanRendererError = renderer->GetLastError ();
 		return result;
 
@@ -13544,7 +13544,7 @@ namespace lime {
 
 		if (!handle || !handle->ptr) return false;
 		VulkanRenderer* renderer = (VulkanRenderer*)handle->ptr;
-		bool result = renderer->SetOverlay (bytes ? bytes->b : 0, width, height, x, y);
+		bool result = renderer->SetOverlay (bytes ? bytes->b : 0, bytes && bytes->b ? (size_t)bytes->length : 0, width, height, x, y);
 		lastVulkanRendererError = renderer->GetLastError ();
 		return result;
 

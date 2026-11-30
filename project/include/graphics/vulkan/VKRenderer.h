@@ -24,7 +24,7 @@ namespace lime {
 			bool ReadPixels (ImageBuffer* buffer, Rectangle* rect);
 			bool Render (float red, float green, float blue, float alpha);
 			bool Resize ();
-			bool SetOverlay (const unsigned char* data, int width, int height, int x, int y);
+			bool SetOverlay (const unsigned char* data, size_t length, int width, int height, int x, int y);
 
 			inline const std::string& GetInfo () const { return info; }
 			inline const std::string& GetLastError () const { return lastError; }

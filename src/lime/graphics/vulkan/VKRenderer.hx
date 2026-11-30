@@ -92,7 +92,10 @@ class VKRenderer
 
 			if (image.buffer != null && image.width > 0 && image.height > 0)
 			{
-				return NativeCFFI.lime_vulkan_renderer_set_overlay(__handle, image.data.toBytes(), image.width, image.height, x, y);
+				// The image's own rectangle as RGBA, where the whole buffer was passed as it was stored, so a window into a
+				// larger image showed that image's first rows (#2697)
+				var pixels = image.getPixels(new lime.math.Rectangle(0, 0, image.width, image.height), lime.graphics.PixelFormat.RGBA32);
+				return NativeCFFI.lime_vulkan_renderer_set_overlay(__handle, pixels, image.width, image.height, x, y);
 			}
 		}
 		#end

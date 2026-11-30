@@ -684,7 +684,7 @@ namespace lime {
 	}
 
 
-	bool VulkanRenderer::SetOverlay (const unsigned char* data, int width, int height, int x, int y) {
+	bool VulkanRenderer::SetOverlay (const unsigned char* data, size_t length, int width, int height, int x, int y) {
 
 		if (!data || width <= 0 || height <= 0) {
 
@@ -692,7 +692,16 @@ namespace lime {
 
 		}
 
+		// RGBA pixels, as many as the size needs, which were copied without a
+		// check, and in RGBA order to a BGRA swapchain, red and blue swapped (#2697)
 		size_t requiredSize = (size_t)width * (size_t)height * 4;
+		if (length < requiredSize) {
+
+			SetError ("The overlay has fewer bytes than its width and height need");
+			return false;
+
+		}
+
 		if (!CreateOverlayBuffer (requiredSize)) {
 
 			return false;
@@ -700,6 +709,18 @@ namespace lime {
 		}
 
 		memcpy (overlayMappedData, data, requiredSize);
+
+		if (swapchainFormat == VK_FORMAT_B8G8R8A8_UNORM || swapchainFormat == VK_FORMAT_B8G8R8A8_SRGB) {
+
+			for (size_t i = 0; i < requiredSize; i += 4) {
+
+				unsigned char red = overlayMappedData[i];
+				overlayMappedData[i] = overlayMappedData[i + 2];
+				overlayMappedData[i + 2] = red;
+
+			}
+
+		}
 
 		overlayWidth = (uint32_t)width;
 		overlayHeight = (uint32_t)height;
