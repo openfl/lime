@@ -68,6 +68,8 @@ class WindowDisplayTest extends Test
 			Assert.equals(index, window.display != null ? window.display.id : -1, "the display of a window asking for display " + index);
 			assertCentered(window, bounds, "on display " + index);
 		}
+
+		saySingleDisplay("a window asking for a display other than the primary one");
 	}
 
 	public function testAWindowOnADisplayThatIsNotConnectedOpensOnThePrimaryOne():Void
@@ -82,6 +84,8 @@ class WindowDisplayTest extends Test
 			Assert.equals(0, window.display != null ? window.display.id : -1, "the display of a window asking for display " + index);
 			assertCentered(window, System.getDisplay(0).bounds, "asking for display " + index);
 		}
+
+		saySingleDisplay("falling back from a display that isn't connected to a primary one that isn't the default");
 	}
 
 	public function testAWindowOpensWhereXAndYSay():Void
@@ -130,6 +134,8 @@ class WindowDisplayTest extends Test
 			Assert.isTrue(window.fullscreen, "a window created fullscreen on display " + index + " says it is not");
 			Assert.equals(index, window.display != null ? window.display.id : -1, "the display of a fullscreen window asking for display " + index);
 		}
+
+		saySingleDisplay("a fullscreen window on a display other than the primary one");
 	}
 
 	public function testAWindowCreatedFullscreenAtADisplayModeUsesIt():Void
@@ -328,6 +334,15 @@ class WindowDisplayTest extends Test
 		// Without a display, as on the Linux runners, there is nowhere to open a window
 		Assert.pass("there is no display here");
 		return false;
+	}
+
+	/**
+		On one display, a window opens on display 0 whatever its display attribute says, so the test passed with the
+		attribute ignored and said nothing (#2637). It says so in the output where only one display is connected
+	**/
+	private static function saySingleDisplay(what:String):Void
+	{
+		if (System.numDisplays < 2) trace("Only one display is connected here, so " + what + " was not tested");
 	}
 
 	private static function assertCentered(window:Window, bounds:lime.math.Rectangle, label:String, ?pos:haxe.PosInfos):Void
