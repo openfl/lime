@@ -307,15 +307,35 @@ class OpenGLTest extends Test
 		finishProgramTest(gl, program);
 	}
 
-	#if (linux || ios || tvos)
 	// Where the GL ES 3 calls are built: on C++ and Neko the array of names was sized by sizeof (GLenum), half a
 	// pointer on 64-bit builds, so filling it ran past it; on HashLink the names went to GL as their first character
 	// codes, read as pointers; and HashLink's getter copied the name from the address of the pointer, past it for a
-	// name over eight characters (#2646). Twelve long names set, each comes back whole, in its place
+	// name over eight characters (#2646). Twelve long names set, each comes back whole, in its place. Where transform
+	// feedback can be made, which is Linux, iOS and tvOS until #2675 builds the calls on Windows and macOS too
 	public function testTransformFeedbackVaryingsComeBackAsTheyWereNamed():Void
 	{
 		var gl = getWebGL2();
 		if (gl == null) return;
+
+		var feedback = gl.createTransformFeedback();
+		if (feedback == null)
+		{
+			trace("Transform feedback can't be made here, so its varyings were not tested");
+			Assert.pass();
+			return;
+		}
+		gl.deleteTransformFeedback(feedback);
+
+		#if (target.threaded && desktop)
+		// With the bug the names reach the driver as pointers on HashLink, and on C++ the array of names is written
+		// past its end, either of which can end the process, which no try can catch, so the calls run in a copy
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testTransformFeedbackVaryingsComeBackAsTheyWereNamed");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
 
 		var names = [for (i in 0...12) "vOutputNumber" + i + "WithALongName"];
 		var vertex = "#version 300 es\n" + [for (name in names) 'out float $name;'].join(" ") + " void main () { "
@@ -354,7 +374,6 @@ class OpenGLTest extends Test
 
 		finishProgramTest(gl, program);
 	}
-	#end
 
 	// A device reset sends RENDER_CONTEXT_LOST and then RENDER_CONTEXT_RESTORED. The first dropped the window's
 	// context, and the second dispatched the context it had just dropped, so onRenderContextRestored got null and

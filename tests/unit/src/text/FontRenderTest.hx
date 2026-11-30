@@ -143,9 +143,10 @@ class FontRenderTest extends Test
 	}
 	#end
 
-	#if hl
+	#if (hl && !windows)
 	// On HashLink the binding read the bytes of a null string, which ends the process; elsewhere it adds
-	// nothing (#2584). In a copy of the application
+	// nothing (#2584). In a copy of the application. Not on Windows, where a crashing HashLink program shows a dialog
+	// and waits for it to be closed, which would leave one on the screen of whoever runs the tests
 	public function testTextPathOfNullAddsNothing():Void
 	{
 		Assert.equals("ok", inChild("text-path-null"), "textPath(null) in a copy of the application");
@@ -164,12 +165,14 @@ class FontRenderTest extends Test
 	// decompose() gave FreeType's style name to alloc_string() on C++ and Neko without checking it, and it is null for a
 	// font whose name table has no subfamily, so decompose() crashed (#2596). HashLink's binding checks it, but
 	// Font.decompose() then gave the null to String.fromUTF8(), which crashed there too. It gives a null style_name.
-	// In a copy of the application
+	// In a copy of the application, and not on HashLink on Windows, where a crash leaves a dialog on the screen
+	#if !(hl && windows)
 	public function testDecomposingAFontWithoutAStyleNameGivesNull():Void
 	{
 		var result = inChild("decompose-no-style");
 		Assert.equals("ok", result, "decompose() of a font with no style name in a copy of the application: " + result);
 	}
+	#end
 
 	/** assets/mono.ttf with its subfamily names (IDs 2, 17 and 22) moved to a font-specific ID, so FreeType finds none **/
 	private static function fontWithoutAStyleName():lime.utils.Bytes
@@ -255,17 +258,50 @@ class FontRenderTest extends Test
 		var process = new sys.io.Process(Sys.executablePath(), []);
 		Sys.putEnv(CHILD, "");
 
-		var output = "";
-		var ended = "";
-		try
+		// Each stream is read on a thread with a time limit, so a copy that hangs, or stops at a crash dialog, fails
+		// its test instead of stopping the run
+		var read = new sys.thread.Deque<String>();
+		var errors = new sys.thread.Deque<String>();
+		for (stream in [{input: process.stdout, output: read}, {input: process.stderr, output: errors}])
 		{
-			output = process.stdout.readAll().toString();
-			ended = "with code " + process.exitCode();
+			sys.thread.Thread.create(function()
+			{
+				var text = "";
+				try
+				{
+					text = stream.input.readAll().toString();
+				}
+				catch (_:Dynamic) {}
+				stream.output.add(text);
+			});
 		}
-		catch (e:Dynamic)
+
+		var output:String = null;
+		var end = haxe.Timer.stamp() + 20;
+		while ((output = read.pop(false)) == null && haxe.Timer.stamp() < end)
 		{
-			ended = Std.string(e);
+			Sys.sleep(0.05);
 		}
+
+		var ended:String;
+		if (output == null)
+		{
+			process.kill();
+			output = read.pop(true);
+			ended = "only when it was killed after 20 s";
+		}
+		else
+		{
+			try
+			{
+				ended = "with code " + process.exitCode();
+			}
+			catch (e:Dynamic)
+			{
+				ended = Std.string(e);
+			}
+		}
+		output += errors.pop(true);
 		process.close();
 
 		if (output.indexOf("text-crash ok") > -1) return "ok";

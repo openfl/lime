@@ -18,21 +18,24 @@ class VulkanSourceTest extends Test
 
 	// Non-dispatchable handles (VkFence, VkDeviceMemory, VkBuffer and the rest) are uint64_t on 32-bit builds, and a
 	// cast through uintptr_t dropped their high half, so the driver got back another handle than it gave (#2684).
-	// Only the dispatchable ones, which are pointers on every build, go through uintptr_t
+	// Only the dispatchable ones, which are pointers on every build, go through uintptr_t, in any of the native sources
 	public function testNonDispatchableHandlesAreNotCastThroughUintptr():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/ExternalInterface.cpp"));
-		var handleCast = ~/\((Vk[A-Za-z0-9]+)\)\s*\(uintptr_t\)\s*CombineVulkanHandle/;
+		var handleCast = ~/\((Vk[A-Za-z0-9]+)\)\s*\(uintptr_t\)/;
 		var dispatchable = ["VkInstance", "VkPhysicalDevice", "VkDevice", "VkQueue", "VkCommandBuffer"];
 		var found = new Map<String, Int>();
-		var position = 0;
 
-		while (handleCast.matchSub(source, position))
+		for (source in nativeSources())
 		{
-			var type = handleCast.matched(1);
-			if (dispatchable.indexOf(type) == -1) found.set(type, (found.exists(type) ? found.get(type) : 0) + 1);
-			var matched = handleCast.matchedPos();
-			position = matched.pos + matched.len;
+			var position = 0;
+			while (handleCast.matchSub(source.text, position))
+			{
+				var type = handleCast.matched(1);
+				var key = type + " in " + source.name;
+				if (dispatchable.indexOf(type) == -1) found.set(key, (found.exists(key) ? found.get(key) : 0) + 1);
+				var matched = handleCast.matchedPos();
+				position = matched.pos + matched.len;
+			}
 		}
 
 		var described = [for (type in found.keys()) type + " " + found.get(type) + " times"];
@@ -41,25 +44,28 @@ class VulkanSourceTest extends Test
 	}
 
 	// VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR and VK_PRESENT_MODE_FIFO_RELAXED_KHR are enum values, which the
-	// preprocessor never sees, so #ifdef on them was always false and the blocks under it were compiled out (#2692)
+	// preprocessor never sees, so #ifdef on them was always false and the blocks under it were compiled out (#2692), in
+	// the renderer and in the managed API's instance flags in ExternalInterface.cpp alike
 	public function testNoPreprocessorTestIsOnAVulkanEnumValue():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/graphics/vulkan/VKRenderer.cpp"));
 		var test = ~/#\s*if(n?def| defined)\s*\(?\s*(VK_[A-Z0-9_]+)/;
 		var found = [];
-		var position = 0;
 
-		while (test.matchSub(source, position))
+		for (source in nativeSources())
 		{
-			var name = test.matched(2);
-			// Enum values carry their kind: _BIT_ and the mode, format and result prefixes. Extension names and
-			// header versions (VK_KHR_..., VK_HEADER_VERSION) are macros
-			if (~/_BIT_|^VK_(PRESENT_MODE|FORMAT|COLOR_SPACE|ERROR|SUCCESS|STRUCTURE_TYPE)_/.match(name)) found.push(name);
-			var matched = test.matchedPos();
-			position = matched.pos + matched.len;
+			var position = 0;
+			while (test.matchSub(source.text, position))
+			{
+				var name = test.matched(2);
+				// Enum values carry their kind: _BIT_ and the mode, format and result prefixes. Extension names and
+				// header versions (VK_KHR_..., VK_HEADER_VERSION) are macros
+				if (~/_BIT_|^VK_(PRESENT_MODE|FORMAT|COLOR_SPACE|ERROR|SUCCESS|STRUCTURE_TYPE)_/.match(name)) found.push(name + " in " + source.name);
+				var matched = test.matchedPos();
+				position = matched.pos + matched.len;
+			}
 		}
 
-		Assert.equals("", found.join(", "), "VKRenderer.cpp tests enum values with the preprocessor: " + found.join(", "));
+		Assert.equals("", found.join(", "), "the native sources test enum values with the preprocessor: " + found.join(", "));
 	}
 
 	// VulkanRenderer read LIME_VULKAN_RENDERER_FAULT in every build and faked render failures when it was set, so a
@@ -68,7 +74,8 @@ class VulkanSourceTest extends Test
 	public function testTheRendererFaultHookIsOnlyInTestBuilds():Void
 	{
 		var lines = File.getContent(Path.combine(LimeRepo.path(), "project/src/graphics/vulkan/VKRenderer.cpp")).split("\n");
-		var conditions = [];
+		// Each open #if, and whether an #else or #elif of it has been passed, after which its condition no longer holds
+		var conditions:Array<{text:String, passed:Bool}> = [];
 
 		for (line in lines)
 		{
@@ -76,7 +83,11 @@ class VulkanSourceTest extends Test
 
 			if (~/^#\s*if/.match(trimmed))
 			{
-				conditions.push(trimmed);
+				conditions.push({text: trimmed, passed: false});
+			}
+			else if (~/^#\s*(else|elif)/.match(trimmed) && conditions.length > 0)
+			{
+				conditions[conditions.length - 1].passed = true;
 			}
 			else if (~/^#\s*endif/.match(trimmed))
 			{
@@ -87,15 +98,17 @@ class VulkanSourceTest extends Test
 				var guarded = false;
 				for (condition in conditions)
 				{
-					if (~/test|fault/i.match(condition)) guarded = true;
+					if (!condition.passed && ~/test|fault/i.match(condition.text)) guarded = true;
 				}
 
-				Assert.isTrue(guarded, "LIME_VULKAN_RENDERER_FAULT is read in every build, under " + (conditions.length == 0 ? "no condition" : conditions.join(" / ")));
+				var described = [for (condition in conditions) condition.text + (condition.passed ? " (its #else)" : "")];
+				Assert.isTrue(guarded, "LIME_VULKAN_RENDERER_FAULT is read in every build, under " + (described.length == 0 ? "no condition" : described.join(" / ")));
 				return;
 			}
 		}
 
-		Assert.pass("VKRenderer.cpp no longer reads LIME_VULKAN_RENDERER_FAULT");
+		// Nothing to guard once the variable isn't read
+		Assert.pass();
 	}
 
 	// Vulkan ships as experimental in 8.4, which only VK and VulkanRenderContext said, so the README and the docs of
@@ -127,5 +140,21 @@ class VulkanSourceTest extends Test
 		var lines = [for (line in File.getContent(Path.combine(LimeRepo.path(), "README.md")).split("\n")) if (line.indexOf("Vulkan support") > -1) line];
 		Assert.isTrue(lines.length > 0, "the README says nothing about Vulkan support");
 		Assert.isTrue(lines.join("\n").toLowerCase().indexOf("experimental") > -1, "the README's Vulkan paragraph doesn't say it is experimental");
+	}
+
+	/** The name and text of every .cpp and .mm file under project/src **/
+	private static function nativeSources(?directory:String, ?found:Array<{name:String, text:String}>):Array<{name:String, text:String}>
+	{
+		if (directory == null) directory = Path.combine(LimeRepo.path(), "project/src");
+		if (found == null) found = [];
+
+		for (name in sys.FileSystem.readDirectory(directory))
+		{
+			var path = Path.combine(directory, name);
+			if (sys.FileSystem.isDirectory(path)) nativeSources(path, found);
+			else if (StringTools.endsWith(name, ".cpp") || StringTools.endsWith(name, ".mm")) found.push({name: name, text: File.getContent(path)});
+		}
+
+		return found;
 	}
 }

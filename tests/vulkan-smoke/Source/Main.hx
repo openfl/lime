@@ -233,9 +233,8 @@ class Main extends Application
 			else if (after != before) audit("an unsignalled fence's wait(0), which timed out, set the last error to \"" + after + "\"");
 		}
 
-		// map() with the default size recorded VK_WHOLE_SIZE, for which writeMapped() skipped its only bounds check, so a
-		// write past the end of the allocation went ahead (#2688). Mapped, written and flushed inside it, a write past its
-		// end is refused (#2706)
+		// Mapped memory is written and flushed inside its allocation (#2706). Writes past it are checked at the end, in
+		// checkMappedWritesStayInTheMapping()
 		var buffer = device.createBufferWithMemory(Int64.ofInt(256), VK.BUFFER_USAGE_TRANSFER_SRC_BIT,
 			VK.MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK.MEMORY_PROPERTY_HOST_COHERENT_BIT);
 		if (buffer == null || buffer.memory == null)
@@ -253,7 +252,6 @@ class Main extends Application
 			else
 			{
 				if (!memory.writeBytes(Bytes.alloc(size)) || !memory.flush()) audit("writing and flushing a mapped allocation's own bytes failed: " + VK.getLastError());
-				if (memory.writeBytes(Bytes.alloc(size + 256))) audit("writeBytes() wrote " + (size + 256) + " bytes into a mapped allocation of " + size);
 				memory.unmap();
 			}
 			buffer.dispose(true);
@@ -1071,6 +1069,9 @@ class Main extends Application
 		// A frame that only recreated the swapchain counted as drawn, so the test could pass without presenting (#2706)
 		if (presentedFrames == 0) audit("no frame was presented");
 
+		// Last, as with the bug its writes go outside the mapping
+		checkMappedWritesStayInTheMapping();
+
 		if (auditFailures.length > 0)
 		{
 			fail(auditFailures.length + " checks failed: " + auditFailures.join("; "));
@@ -1082,6 +1083,61 @@ class Main extends Application
 			window.close();
 		}
 		System.exit(0);
+	}
+
+	/**
+		map() with the default size recorded VK_WHOLE_SIZE, for which writeMapped() skipped its only bounds check, so a
+		write past the end of the allocation went ahead (#2688). A write one byte past it is refused: one byte, which
+		stays in any allocator's padding where the write goes ahead, on an instance and device of its own, after the
+		other checks, once the renderer's instance is gone. Then upload() into memory map() had mapped mapped and
+		unmapped it itself, so a write after it went through a pointer that was no longer mapped. That can end the
+		process, so it comes last of all, saying so first.
+	**/
+	private function checkMappedWritesStayInTheMapping():Void
+	{
+		var lateInstance = VK.createInstance(window.context.vulkan, "LimeVulkanSmokeMapped");
+		var latePhysicalDevice = lateInstance != null ? lateInstance.pickPhysicalDevice() : null;
+		var family = latePhysicalDevice != null ? latePhysicalDevice.getQueueFamily(true, false) : null;
+		var late = family != null ? latePhysicalDevice.createDevice(family) : null;
+		if (late == null || !late.isValid())
+		{
+			audit("a device for the mapped write checks could not be made: " + VK.getLastError());
+			if (lateInstance != null) lateInstance.dispose();
+			return;
+		}
+
+		var buffer = late.createBufferWithMemory(Int64.ofInt(256), VK.BUFFER_USAGE_TRANSFER_SRC_BIT,
+			VK.MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK.MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		if (buffer == null || buffer.memory == null)
+		{
+			audit("a host-visible buffer for the mapped write checks could not be made: " + VK.getLastError());
+			late.dispose();
+			lateInstance.dispose();
+			return;
+		}
+
+		var memory = buffer.memory;
+		var size = Int64.toInt(memory.size);
+		if (!memory.map())
+		{
+			audit("host-visible memory could not be mapped: " + VK.getLastError());
+		}
+		else
+		{
+			if (memory.writeBytes(Bytes.alloc(size + 1))) audit("writeBytes() wrote " + (size + 1) + " bytes into a mapped allocation of " + size);
+
+			Sys.println("Writing to mapped memory after upload() into it: a crash from here on is #2688's upload path");
+			buffer.upload(Bytes.alloc(16));
+			if (!memory.writeBytes(Bytes.alloc(size)))
+			{
+				audit("writeBytes() of a mapped allocation's own size failed after upload() into it: " + VK.getLastError());
+			}
+			memory.unmap();
+		}
+
+		buffer.dispose(true);
+		late.dispose();
+		lateInstance.dispose();
 	}
 
 	// A minimised window's surface reports a currentExtent of 0x0 on Windows, which the swapchain was made at, and
