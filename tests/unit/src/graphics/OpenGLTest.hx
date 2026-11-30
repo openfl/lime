@@ -1357,7 +1357,8 @@ class OpenGLTest extends Test
 
 		// The probe of this process may have set LIBGL_ALWAYS_SOFTWARE, which the copy would take as its own
 		var saved = new Map<String, String>();
-		for (name in ["DISPLAY", "SDL_VIDEODRIVER", "LIBGL_ALWAYS_SOFTWARE", SOFTWARE_CHILD])
+		// LIME_SOFTWARE_GL, which a run that tests forced software OpenGL sets, would force the copy onto it too
+		for (name in ["DISPLAY", "SDL_VIDEODRIVER", "LIBGL_ALWAYS_SOFTWARE", "LIME_SOFTWARE_GL", SOFTWARE_CHILD])
 		{
 			var value = Sys.getEnv(name);
 			saved.set(name, value != null ? value : "");
@@ -1365,6 +1366,7 @@ class OpenGLTest extends Test
 		Sys.putEnv("DISPLAY", "");
 		Sys.putEnv("SDL_VIDEODRIVER", onWayland ? "wayland" : "offscreen");
 		Sys.putEnv("LIBGL_ALWAYS_SOFTWARE", "");
+		Sys.putEnv("LIME_SOFTWARE_GL", "");
 		Sys.putEnv(SOFTWARE_CHILD, "1");
 		var process = new sys.io.Process(Sys.executablePath(), []);
 		for (name in saved.keys()) Sys.putEnv(name, saved.get(name));
