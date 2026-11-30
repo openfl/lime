@@ -2863,7 +2863,16 @@ namespace lime
 
 		currentUpdate = GetCurrentTimeMs();
 
-		if (!inBackground && dispatchedFrames == framesBeforeEvents && (frameForced || IsFrameDue(currentUpdate)))
+#if defined(IPHONE) || defined(APPLETV) || defined(EMSCRIPTEN)
+		// Called once a refresh by the display, so a frame due within a quarter of one is drawn
+		// now, where one due a fraction of a millisecond later waited a whole refresh, and a cap
+		// that divides the refresh rate alternated between one and two refreshes (#2615)
+		double frameSlack = displayRefreshRate > 0.0 ? 250.0 / displayRefreshRate : 0.0;
+#else
+		double frameSlack = 0.0;
+#endif
+
+		if (!inBackground && dispatchedFrames == framesBeforeEvents && (frameForced || IsFrameDue(currentUpdate + frameSlack)))
 		{
 
 			DispatchFrame(currentUpdate);
