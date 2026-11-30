@@ -343,6 +343,82 @@ class HTTPRequestRedirectTest extends Test
 		});
 	}
 
+	// Each transfer replaced the session's cookies with its own when it ended, so one that doesn't manage cookies, which
+	// has none, cleared them (#2597)
+	@:timeout(10000)
+	public function testARequestThatDoesNotManageCookiesKeepsTheSessions(async:Async):Void
+	{
+		var server = cookieServer("kept", "/cookies-kept");
+		var first = new HTTPRequest<String>();
+		LoadOutcome.watch(first.load(server.url("/cookies-kept/set")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+
+			var unmanaged = new HTTPRequest<String>();
+			unmanaged.manageCookies = false;
+			LoadOutcome.watch(unmanaged.load(server.url("/elsewhere")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, Std.string(outcome));
+
+				var later = new HTTPRequest<String>();
+				LoadOutcome.watch(later.load(server.url("/cookies-kept/later")), async, function(outcome)
+				{
+					Assert.isTrue(outcome.completed, Std.string(outcome));
+					Assert.equals("kept=1", cookie(server, "/cookies-kept/later", "kept"), "a request that doesn't manage cookies cleared the session's");
+					async.done();
+				});
+			});
+		});
+	}
+
+	// Of two transfers that overlap, both start from the same cookies, and the one that ended last replaced what the
+	// other received, so a cookie set while a slower request ran was lost (#2597)
+	@:timeout(15000)
+	public function testACookieSetWhileAnotherRequestRunsIsKept(async:Async):Void
+	{
+		var server = serve(function(request)
+		{
+			if (request.path == "/cookies-overlap/slow")
+			{
+				var response = ScriptedResponse.text(200, "slow");
+				response.delay = 1.5;
+				return response;
+			}
+			if (request.path == "/cookies-overlap/set") return ScriptedResponse.text(200, "set", ["Set-Cookie: overlap=1; Path=/cookies-overlap"]);
+			return ScriptedResponse.text(200, "ok");
+		});
+
+		var slow = new HTTPRequest<String>();
+		var slowOutcome:LoadOutcome<String> = null;
+		LoadOutcome.watch(slow.load(server.url("/cookies-overlap/slow")), async, function(outcome) slowOutcome = outcome);
+
+		// The slow transfer has started before the cookie is set
+		ScriptedServer.poll(function() return server.requests().length > 0, 5, function(started)
+		{
+			Assert.isTrue(started, "the slow request never reached the server");
+
+			var login = new HTTPRequest<String>();
+			LoadOutcome.watch(login.load(server.url("/cookies-overlap/set")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, Std.string(outcome));
+
+				ScriptedServer.poll(function() return slowOutcome != null, 10, function(finished)
+				{
+					Assert.isTrue(finished && slowOutcome.completed, "the slow request " + slowOutcome);
+
+					var later = new HTTPRequest<String>();
+					LoadOutcome.watch(later.load(server.url("/cookies-overlap/later")), async, function(outcome)
+					{
+						Assert.isTrue(outcome.completed, Std.string(outcome));
+						Assert.equals("overlap=1", cookie(server, "/cookies-overlap/later", "overlap"),
+							"the cookie set while another request ran was lost when that request ended");
+						async.done();
+					});
+				});
+			});
+		});
+	}
+
 	@:timeout(10000)
 	public function testACookieHeaderCanBeSentByHand(async:Async):Void
 	{
@@ -495,6 +571,77 @@ class HTTPRequestRedirectTest extends Test
 		}, function() async.done());
 	}
 
+	// Lime follows the redirects of methods other than GET and HEAD itself, and sent the previous URL as the Referer just
+	// as it was given, user, password and fragment included, where curl's own redirects leave them out (#2529)
+	@:timeout(15000)
+	public function testARedirectFollowedByHandSendsNoCredentialsInTheReferer(async:Async):Void
+	{
+		var other = serve(function(request) return ScriptedResponse.text(200, "elsewhere"));
+		var server = serve(function(request)
+		{
+			if (request.path == "/here") return ScriptedResponse.redirect(307, "/same");
+			if (request.path == "/away") return ScriptedResponse.redirect(307, other.url("/there"));
+			return ScriptedResponse.text(200, "ok");
+		});
+
+		var withUser = StringTools.replace(server.origin, "http://", "http://user:secret@");
+
+		ScriptedServer.each(["/here", "/away"], function(path, next)
+		{
+			var seen = server.requests().length;
+			var seenOther = other.requests().length;
+			var request = new HTTPRequest<String>();
+			request.method = POST;
+			request.data = Bytes.ofString("content");
+			LoadOutcome.watch(request.load(withUser + path + "#part"), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, path + " " + outcome);
+				var made = server.requests().slice(seen).concat(other.requests().slice(seenOther));
+				var followed = [for (r in made) if (r.path == "/same" || r.path == "/there") r];
+				Assert.isTrue(followed.length > 0, "the redirect from " + path + " was not followed");
+
+				for (r in followed)
+				{
+					var referer = r.header("Referer");
+					if (referer == null) continue;
+					Assert.isFalse(referer.indexOf("secret") > -1 || referer.indexOf("user") > -1, "the redirect from " + path + " sent Referer: " + referer);
+					Assert.isFalse(referer.indexOf("#") > -1, "the redirect from " + path + " sent the fragment in Referer: " + referer);
+				}
+
+				next();
+			});
+		}, function() async.done());
+	}
+
+	// GET and HEAD leave redirects to curl, which follows them to ftp:// and ftps:// as well unless told not to, where
+	// the redirects Lime follows itself stop at http and https (#2530)
+	@:timeout(15000)
+	public function testAGetIsNotRedirectedToFTP(async:Async):Void
+	{
+		var ftp = new CountingListener();
+		var server = serve(function(request)
+		{
+			if (request.path == "/start") return ScriptedResponse.redirect(302, "ftp://127.0.0.1:" + ftp.port + "/file.txt");
+			return ScriptedResponse.text(200, "ok");
+		});
+
+		ScriptedServer.each([GET, HEAD], function(method, next)
+		{
+			var request = new HTTPRequest<String>();
+			request.method = method;
+			LoadOutcome.watch(request.load(server.url("/start")), async, function(outcome)
+			{
+				Assert.isFalse(outcome.completed && request.responseStatus == 200, method + " loaded the ftp:// URL it was redirected to");
+				next();
+			});
+		}, function()
+		{
+			ftp.stop();
+			Assert.equals(0, ftp.connections(), "a GET or HEAD redirected to ftp:// connected to the FTP port");
+			async.done();
+		});
+	}
+
 	private static function withCredentials(method:HTTPRequestMethod):HTTPRequest<String>
 	{
 		var request = new HTTPRequest<String>();
@@ -580,3 +727,4 @@ class HTTPRequestRedirectTest extends Test
 	}
 	#end
 }
+
