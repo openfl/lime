@@ -12,6 +12,8 @@ namespace lime {
 	// stream thread may be decoding when the application exits.
 	static Mutex sdlSoundMutex;
 	static bool sdlSoundQuit = false;
+	// Before Init, Sound_NewSample fails without closing the SDL_RWops it is given, which kept a file open (#2546)
+	static bool sdlSoundInitialized = false;
 	static int sdlSoundCalls = 0;
 	// Counts each Quit, so a stream opened before one is refused after Init
 	static int sdlSoundGeneration = 0;
@@ -25,7 +27,7 @@ namespace lime {
 		SDLSoundCall () {
 
 			sdlSoundMutex.Lock ();
-			entered = !sdlSoundQuit;
+			entered = sdlSoundInitialized && !sdlSoundQuit;
 			generation = sdlSoundGeneration;
 			if (entered) sdlSoundCalls++;
 			sdlSoundMutex.Unlock ();
@@ -51,6 +53,7 @@ namespace lime {
 		sdlSoundMutex.Lock ();
 		bool initialized = (Sound_Init () != 0);
 		if (initialized) sdlSoundQuit = false;
+		if (initialized) sdlSoundInitialized = true;
 		sdlSoundMutex.Unlock ();
 
 		return initialized;
