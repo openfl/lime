@@ -96,6 +96,47 @@ class TrashTest extends Test
 		assertInTrashAndRestore(folder);
 	}
 
+	#if (cpp || hl)
+	// moveToTrashAsync() exists because a large folder can take a moment, but its binding called native-desktop
+	// without telling the collector it was blocking, so a collection the main thread started meanwhile waited
+	// for the whole move, and the application's frames stopped as long (#2607). The move runs on another
+	// thread here, as moveToTrashAsync() runs it, while this one collects
+	@:timeout(60000)
+	public function testMovingAFolderToTheTrashDoesNotHoldACollection():Void
+	{
+		if (!canRun()) return;
+
+		var folder = Path.join([temporaryFolder(), "lime-test-trash-many-" + Std.random(0x3FFFFFFF)]);
+		FileSystem.createDirectory(folder);
+		for (i in 0...2000)
+		{
+			File.saveContent(Path.join([folder, "file-" + i + ".txt"]), "text " + i);
+		}
+
+		var moved = false;
+		var result = CollectorWait.collectDuring(function() moved = System.moveToTrash(folder));
+		Assert.isTrue(moved, "the folder was not moved to the trash");
+
+		if (result.workSeconds < 0.05)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("Moving 2000 files to the trash took " + Math.round(result.workSeconds * 1000) + " ms here, too little to tell a collection waiting for it");
+			Assert.pass();
+		}
+		else
+		{
+			Assert.isFalse(result.waited, Std.string(result));
+		}
+
+		if (moved) assertInTrashAndRestore(folder);
+		if (FileSystem.exists(folder))
+		{
+			for (name in FileSystem.readDirectory(folder)) FileSystem.deleteFile(Path.join([folder, name]));
+			FileSystem.deleteDirectory(folder);
+		}
+	}
+	#end
+
 	@:timeout(20000)
 	public function testAFileGoesToTheTrashOnABackgroundThread(async:Async):Void
 	{

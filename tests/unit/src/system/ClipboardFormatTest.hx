@@ -144,6 +144,41 @@ class ClipboardFormatTest extends Test
 	}
 	#end
 
+	#if (hl && linux)
+	// On HashLink the binding gave Haxe the native copy of the clipboard's text as it was, which HashLink's
+	// collector doesn't own, so nothing freed it, and every read, which each clipboard change makes, leaked a
+	// copy (#2627). 200 reads of a 1 MB text grow the process by about 200 MB where they leak
+	public function testReadingTheTextOnHashLinkFreesWhatItRead():Void
+	{
+		if (!canRun()) return;
+
+		Clipboard.text = StringTools.lpad("", "x", 1024 * 1024);
+		var before = residentKilobytes();
+
+		for (i in 0...200)
+		{
+			if (@:privateAccess lime._internal.backend.native.NativeCFFI.lime_clipboard_get_text() == null)
+			{
+				Assert.fail("the clipboard gave no text");
+				return;
+			}
+		}
+
+		var grown = residentKilobytes() - before;
+		Assert.isTrue(grown < 50 * 1024, "200 reads of a 1 MB text grew the process by " + Std.int(grown / 1024) + " MB");
+	}
+
+	private static function residentKilobytes():Int
+	{
+		for (line in sys.io.File.getContent("/proc/self/status").split("\n"))
+		{
+			if (StringTools.startsWith(line, "VmRSS:")) return Std.parseInt(StringTools.trim(line.substr(6)).split(" ")[0]);
+		}
+
+		return 0;
+	}
+	#end
+
 	// On Linux, reading Clipboard.text when the clipboard held no text set its text to null, to register as
 	// its X11 owner, which replaced the clipboard and lost every other format on it, so asking hasFormat(TEXT)
 	// of HTML alone emptied it (#2580). Reading the clipboard never changes it
