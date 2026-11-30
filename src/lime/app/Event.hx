@@ -210,6 +210,37 @@ class Event<T>
 		return -1;
 	}
 
+	@:noCompletion private function __countOf(listener:T):Int
+	{
+		var count = 0;
+
+		#if !macro
+		for (l in __listeners)
+		{
+			if (Reflect.compareMethods(l, listener)) count++;
+		}
+		#end
+
+		return count;
+	}
+
+	// Takes one of the copies a once listener added of itself during a dispatch, which that dispatch passes over
+	@:noCompletion private function __takeCopy(readded:Array<Dynamic>, copies:Array<Int>, listener:T):Bool
+	{
+		#if !macro
+		for (i in 0...readded.length)
+		{
+			if (copies[i] > 0 && Reflect.compareMethods(readded[i], listener))
+			{
+				copies[i]--;
+				return true;
+			}
+		}
+		#end
+
+		return false;
+	}
+
 	@:noCompletion private function __removeAt(index:Int):Void
 	{
 		#if !macro
