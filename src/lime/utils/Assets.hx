@@ -715,6 +715,20 @@ class Assets
 		if (library != null)
 		{
 			cache.clear(name + ":");
+
+			if (name == "default")
+			{
+				// The default library's assets are cached by their bare IDs
+				for (id in library.list(null))
+				{
+					cache.audio.remove(id);
+					cache.bytes.remove(id);
+					cache.font.remove(id);
+					cache.image.remove(id);
+					cache.text.remove(id);
+				}
+			}
+
 			library.onChange.remove(library_onChange);
 			if (unload)
 			{
