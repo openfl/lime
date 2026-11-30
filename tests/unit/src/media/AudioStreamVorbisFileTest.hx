@@ -237,7 +237,7 @@ class AudioStreamVorbisFileTest extends Test
 	// A loop started from the stream timer made a new stream timer and left the one running, which went on firing
 	// on the source until the application exited, one more each loop (#2526). Once a stream has played its loops
 	// and completed, no timer of its own is left running
-	@:timeout(20000)
+	@:timeout(25000)
 	public function testAStreamLeavesNoTimerRunningOnceItHasPlayedItsLoops(async:utest.Async):Void
 	{
 		if (!hasOutput())
@@ -250,7 +250,10 @@ class AudioStreamVorbisFileTest extends Test
 
 		playToTheEnd(source, function(_)
 		{
-			// Played again, a stream whose length has become 0 completes each pass through the stream timer
+			// A stream with a length loops through the stream timer rather than inline, and that is where each loop
+			// left a timer running. The length is set, the clip's own, so the test runs that path whether or not the
+			// first play set the length to 0, the other half of #2526
+			source.length = 1000;
 			source.loops = 2;
 			var before = runningTimers();
 
