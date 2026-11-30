@@ -653,6 +653,76 @@ class FrameLoopTest extends Test
 		}, 2);
 	}
 
+	#if linux
+	/**
+		Outside Windows, each wait for an event was cut to 8 ms, or 16 where the profile doesn't busy
+		wait, however far off the next frame was, so an application resting at an idle frame rate of 1
+		still woke 62 to 125 times a second (#2633). It wakes for its idle frames, timers and input
+		only: here utest's timer, every 100 ms. The main thread's voluntary context switches count its
+		waits, and some more for the locks it shares with other threads: in WSL, 162 a second with
+		the 8 ms waits and 50 with waits that run to the idle frame.
+	**/
+	@:timeout(20000)
+	public function testAnIdleFrameRateLetsTheLoopSleepBetweenFrames(async:Async):Void
+	{
+		idleWakes(FrameProfile.BALANCED, async);
+	}
+
+	@:timeout(20000)
+	public function testAnIdleFrameRateLetsTheLowEnergyLoopSleepBetweenFrames(async:Async):Void
+	{
+		idleWakes(FrameProfile.LOW_ENERGY, async);
+	}
+
+	private function idleWakes(profile:FrameProfile, async:Async):Void
+	{
+		if (mainThreadWaits() < 0)
+		{
+			trace("/proc/self/status has no voluntary_ctxt_switches here, so the loop's waits at an idle frame rate were not counted");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		pace(profile, 60, idleAt(1));
+
+		// After the frame that was due before the idle frame rate was set
+		Timer.delay(function()
+		{
+			var before = mainThreadWaits();
+			var started = Timer.stamp();
+
+			Timer.delay(function()
+			{
+				var perSecond = (mainThreadWaits() - before) / (Timer.stamp() - started);
+				restorePace();
+				Assert.isTrue(perSecond < 75, "at an idle frame rate of 1 with nothing asked for, the main thread of the " + profile
+					+ " profile waited " + round(perSecond) + " times a second");
+				async.done();
+			}, 2000);
+		}, 1500);
+	}
+
+	/** The main thread's voluntary context switches so far, or -1 **/
+	private static function mainThreadWaits():Int
+	{
+		try
+		{
+			// Read to its end: Neko's getContent() takes the file's size first, and /proc's files have none
+			var input = sys.io.File.read("/proc/self/status");
+			var status = input.readAll().toString();
+			input.close();
+
+			for (line in status.split("\n"))
+			{
+				if (StringTools.startsWith(line, "voluntary_ctxt_switches:")) return Std.parseInt(StringTools.trim(line.substr(24)));
+			}
+		}
+		catch (error:Dynamic) {}
+		return -1;
+	}
+	#end
+
 	/**
 		A frame that is asked for doesn't wait out the idle frame. It is asked for here from another
 		thread, while the application sleeps, which has to wake it.
@@ -1547,8 +1617,15 @@ class FrameLoopTest extends Test
 		With vertical sync on, each swap waits for the display, so frames come as often as the swaps
 		let them, however many more the frame rate allows. That is the display's refresh rate where
 		a swap takes one refresh, and less where it takes more, as on CI's macOS runners, whose swaps
-		reach about half the rate their displays report. So the frames are held to the rate an
-		uncapped loop gets from the swaps, not to the refresh rate.
+		reach about half the rate their displays report. So the frames are held to the refresh rate
+		at most, and to no less than the rate an uncapped loop gets from the swaps.
+
+		The test compared a run with vertical sync on only with an uncapped run with it on too, so
+		both were held by the swap alone, and where vertical sync held nothing, the uncapped run was
+		fast, the swaps were taken not to wait, and the test passed saying so (#2647). The frames are
+		now held to the display's refresh rate, a run with vertical sync off at the same frame rate
+		must not be, and where LIME_TEST_VSYNC is 1, as on a runner whose shown OpenGL window has a
+		swap that waits, swaps that don't wait are a failure.
 	**/
 	@:timeout(30000)
 	public function testVerticalSyncHoldsFramesToTheDisplay(async:Async):Void
@@ -1557,21 +1634,87 @@ class FrameLoopTest extends Test
 		{
 			if (!wait)
 			{
-				trace("Swaps do not wait for the display here (" + round(uncapped) + " frames a second uncapped, at " + refresh
-					+ " Hz), so frames held to the display were not tested");
-				Assert.pass();
+				var said = "swaps do not wait for the display here (" + round(uncapped) + " frames a second uncapped with vertical sync on, at "
+					+ refresh + " Hz)";
+				if (Sys.getEnv("LIME_TEST_VSYNC") == "1")
+				{
+					Assert.fail(said + ", though LIME_TEST_VSYNC says they do");
+				}
+				else
+				{
+					trace("S" + said.substr(1) + ", so frames held to the display were not tested");
+					Assert.pass();
+				}
 				async.done();
 				return;
 			}
+
+			var capped = refresh * 4;
+			pace(FrameProfile.BALANCED, capped, null, VSyncMode.OFF);
+
+			frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
+			{
+				var off = rateOf(times);
+				pace(FrameProfile.BALANCED, capped, null, VSyncMode.ON);
+
+				frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
+				{
+					var on = rateOf(times);
+					var label = "at a frame rate of " + capped + " on a " + refresh + " Hz display, where swaps allow " + round(uncapped)
+						+ " frames a second, there were " + round(off) + " updates a second with vertical sync off and " + round(on) + " with it on";
+
+					// Held to the display, at most, and as often as the swaps let it
+					Assert.isTrue(on <= refresh * 1.15, label + ": vertical sync didn't hold frames to the display");
+					Assert.isTrue(on >= uncapped * 0.7, label + ": vertical sync held frames below what the swaps allow");
+					// And by vertical sync, not by the frame rate or the drawing
+					Assert.isTrue(off >= refresh * 1.5, label + ": frames were held to the display with vertical sync off too");
+					async.done();
+				});
+			});
+		});
+	}
+
+	/**
+		Idle events, in which the incremental collector takes its steps, were dispatched only from the
+		wait for the next frame, and a loop paced by swaps that wait has a period of 0, so it never
+		waited and the idle step never ran in the most common setup, a window drawn every refresh with
+		vertical sync (#2636). An idle listener is called there too.
+	**/
+	@:timeout(30000)
+	public function testAnIdleListenerIsCalledWhileSwapsPaceTheFrames(async:Async):Void
+	{
+		swapsWait(async, function(window:Window, refresh:Float, uncapped:Float, wait:Bool)
+		{
+			if (!wait)
+			{
+				var said = "swaps do not wait for the display here (" + round(uncapped) + " frames a second uncapped with vertical sync on, at "
+					+ refresh + " Hz)";
+				if (Sys.getEnv("LIME_TEST_VSYNC") == "1")
+				{
+					Assert.fail(said + ", though LIME_TEST_VSYNC says they do");
+				}
+				else
+				{
+					trace("S" + said.substr(1) + ", so idle listeners while swaps pace the frames were not tested");
+					Assert.pass();
+				}
+				async.done();
+				return;
+			}
+
+			var backend = @:privateAccess Application.current.__backend;
+			var previous = @:privateAccess backend.__idleCallback;
+			var calls = 0;
+			cleanups.push(function() @:privateAccess backend.__setIdleCallback(previous));
+			@:privateAccess backend.__setIdleCallback(function() calls++);
 
 			pace(FrameProfile.BALANCED, refresh * 4, null, VSyncMode.ON);
 
 			frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 			{
-				var rate = rateOf(times);
-				Assert.isTrue(rate >= uncapped * 0.7 && rate <= uncapped * 1.3,
-					"with vertical sync on at " + refresh + " Hz, where swaps allow " + round(uncapped) + " frames a second, and a frame rate of "
-					+ (refresh * 4) + ", there were " + round(rate) + " updates a second");
+				@:privateAccess backend.__setIdleCallback(previous);
+				Assert.isTrue(calls > 0, "an idle listener was called " + calls + " times over " + times.length
+					+ " frames paced by swaps that wait, at " + refresh + " Hz");
 				async.done();
 			});
 		});
