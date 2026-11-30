@@ -233,6 +233,7 @@ class MouseLockTest extends Test
 			var target = moveTarget(window);
 			if (target.tagName.toLowerCase() != "canvas")
 			{
+				trace("the window draws into a " + target.tagName + ", which is not scaled");
 				Assert.pass("the window draws into a " + target.tagName + ", which is not scaled");
 				async.done();
 				return;
@@ -332,6 +333,7 @@ class MouseLockTest extends Test
 	{
 		if (window.width > 0 && window.height > 0 && rect.width > 0 && rect.height > 0) return false;
 
+		trace("the window is " + window.width + "x" + window.height + " here, so mouse positions can't be measured");
 		Assert.pass("the window is " + window.width + "x" + window.height + " here, so mouse positions can't be measured");
 		async.done();
 		return true;

@@ -178,6 +178,7 @@ class OpenALStateTest extends Test
 		// OpenAL 1.1 itself has no capabilities, so this one comes from an extension
 		if (!AL.isExtensionPresent("AL_EXT_source_distance_model"))
 		{
+			trace("This OpenAL has no capability to switch");
 			Assert.pass("This OpenAL has no capability to switch");
 			return;
 		}
@@ -598,6 +599,7 @@ class OpenALStateTest extends Test
 	{
 		if (sandbox == null)
 		{
+			trace("There is no audio output here, so OpenAL was not tested");
 			Assert.pass("There is no audio output here, so OpenAL was not tested");
 			return false;
 		}

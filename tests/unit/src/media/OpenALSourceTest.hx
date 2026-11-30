@@ -1063,6 +1063,7 @@ class OpenALSourceTest extends Test
 
 		if (!AL.isExtensionPresent("AL_SOFT_loop_points"))
 		{
+			trace("This OpenAL gives a buffer no property of several whole numbers");
 			Assert.pass("This OpenAL gives a buffer no property of several whole numbers");
 			return;
 		}
@@ -1091,6 +1092,7 @@ class OpenALSourceTest extends Test
 
 		if (!AL.isExtensionPresent("AL_SOFT_block_alignment"))
 		{
+			trace("This OpenAL gives a buffer no whole number to set");
 			Assert.pass("This OpenAL gives a buffer no whole number to set");
 			return;
 		}
@@ -1127,6 +1129,7 @@ class OpenALSourceTest extends Test
 	{
 		if (sandbox == null)
 		{
+			trace("There is no audio output here, so OpenAL was not tested");
 			Assert.pass("There is no audio output here, so OpenAL was not tested");
 			return false;
 		}

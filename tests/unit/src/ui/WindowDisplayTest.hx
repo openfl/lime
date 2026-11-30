@@ -177,6 +177,7 @@ class WindowDisplayTest extends Test
 		var mode = otherMode(display);
 		if (mode == null)
 		{
+			trace("the display supports only the mode it is in here, so there is no other mode to ask for");
 			Assert.pass("the display supports only the mode it is in here, so there is no other mode to ask for");
 			return;
 		}
@@ -342,6 +343,7 @@ class WindowDisplayTest extends Test
 		if (System.numDisplays > 0) return true;
 
 		// Without a display, as on the Linux runners, there is nowhere to open a window
+		trace("there is no display here");
 		Assert.pass("there is no display here");
 		return false;
 	}
@@ -377,6 +379,7 @@ class WindowDisplayTest extends Test
 
 		if (mode == null)
 		{
+			trace("the window's display gives no current mode here");
 			Assert.pass("the window's display gives no current mode here");
 			return null;
 		}

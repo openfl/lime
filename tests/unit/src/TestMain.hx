@@ -383,6 +383,7 @@ private class NoTestMatchesThePattern extends utest.Test
 {
 	public function testNoTestMatchesThePattern():Void
 	{
+		trace("UTEST_PATTERN matches no test on this target; if it should, check its spelling");
 		utest.Assert.pass("UTEST_PATTERN matches no test on this target; if it should, check its spelling");
 	}
 }

@@ -94,6 +94,7 @@ class OpenALTest extends Test
 
 		if (context == null)
 		{
+			trace("There is no audio output here, so no device was open");
 			Assert.pass("There is no audio output here, so no device was open");
 			return;
 		}
@@ -255,6 +256,7 @@ class OpenALTest extends Test
 
 		if (AL.createAux() == null)
 		{
+			trace("This OpenAL has no effects");
 			Assert.pass("This OpenAL has no effects");
 			return;
 		}
@@ -586,6 +588,7 @@ class OpenALTest extends Test
 
 		if (AL.createAux() == null)
 		{
+			trace("This OpenAL has no effects");
 			Assert.pass("This OpenAL has no effects");
 			return false;
 		}
@@ -677,6 +680,7 @@ class OpenALTest extends Test
 		if (context == null || !AL.isExtensionPresent("AL_SOFTX_hold_on_disconnect")
 			|| !ALC.isExtensionPresent(ALC.getContextsDevice(context), "ALC_SOFT_reopen_device"))
 		{
+			trace("This OpenAL stops its sources when the output is lost");
 			Assert.pass("This OpenAL stops its sources when the output is lost");
 			return;
 		}
@@ -730,6 +734,7 @@ class OpenALTest extends Test
 
 		if (!ALC.isExtensionPresent(device, "ALC_SOFT_HRTF"))
 		{
+			trace("This OpenAL has no HRTF");
 			Assert.pass("This OpenAL has no HRTF");
 			return;
 		}
@@ -737,6 +742,7 @@ class OpenALTest extends Test
 		#if (lime_openalsoft && sys)
 		if (@:privateAccess AudioManager.openALSoftConfigSetsHRTF())
 		{
+			trace("An OpenAL Soft configuration file here chooses HRTF, so it decides");
 			Assert.pass("An OpenAL Soft configuration file here chooses HRTF, so it decides");
 			return;
 		}

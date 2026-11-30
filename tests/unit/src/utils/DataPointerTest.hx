@@ -48,6 +48,7 @@ class DataPointerTest extends Test
 	{
 		if (!is64Bit())
 		{
+			trace("A 32-bit address has no top byte to tag");
 			Assert.pass("A 32-bit address has no top byte to tag");
 			return;
 		}
@@ -63,6 +64,7 @@ class DataPointerTest extends Test
 	{
 		if (!is64Bit())
 		{
+			trace("A 32-bit address has no top byte to tag");
 			Assert.pass("A 32-bit address has no top byte to tag");
 			return;
 		}
@@ -81,6 +83,7 @@ class DataPointerTest extends Test
 	{
 		if (!is64Bit())
 		{
+			trace("A 32-bit address has no top byte to tag");
 			Assert.pass("A 32-bit address has no top byte to tag");
 			return;
 		}
@@ -99,6 +102,7 @@ class DataPointerTest extends Test
 
 		if (tagged)
 		{
+			trace("This heap tags its addresses");
 			Assert.pass("This heap tags its addresses");
 			return;
 		}
@@ -115,6 +119,7 @@ class DataPointerTest extends Test
 	{
 		if (!topByteIgnored())
 		{
+			trace("Only where the hardware ignores an address's top byte: 64-bit ARM Linux and Android");
 			Assert.pass("Only where the hardware ignores an address's top byte: 64-bit ARM Linux and Android");
 			return;
 		}
