@@ -1003,10 +1003,9 @@ class NativeApplication
 				case RENDER_CONTEXT_RESTORED:
 					if (window.__backend.useHardware)
 					{
-						// GL.context = new OpenGLRenderContext ();
-						// window.context.gl = GL.context;
-
-						window.onRenderContextRestored.dispatch(window.context);
+						// The window's context again, made for its native context, which survives the reset (#2663)
+						var context = window.__backend.__restoreRenderContext();
+						if (context != null) window.onRenderContextRestored.dispatch(context);
 					}
 			}
 		}

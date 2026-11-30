@@ -18,6 +18,7 @@ import lime.graphics.ImageBuffer;
 import lime.graphics.OpenGLRenderContext;
 import lime.graphics.PixelFormat;
 import lime.graphics.RenderContext;
+import lime.graphics.RenderContextAttributes;
 import lime.graphics.VulkanRenderContext;
 import lime.math.Rectangle;
 import lime.math.Vector2;
@@ -69,6 +70,8 @@ class NativeWindow
 	public var handle:Dynamic;
 
 	private var closing:Bool;
+	// The attributes the window's context was made with, which a restored context is given again
+	private var contextAttributes:RenderContextAttributes;
 	private var cursor:MouseCursor;
 	private var displayMode:DisplayMode;
 
@@ -94,7 +97,8 @@ class NativeWindow
 		cursor = DEFAULT;
 		displayMode = new DisplayMode(0, 0, 0, 0);
 		var attributes = parent.__attributes;
-		var contextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		var contextAttributes:RenderContextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		this.contextAttributes = contextAttributes;
 
 		var resolvedFrameRate = parent.application.__resolveFrameRate(attributes);
 		var resolvedVSyncMode = parent.application.__resolveVSyncMode(attributes);
@@ -218,37 +222,8 @@ class NativeWindow
 		switch (contextType)
 
 		{
-			case "opengl":
-				var gl = new NativeOpenGLRenderContext();
-				useHardware = true;
-
-				// The new context is current. It may draw in software, as software-gl falls back
-				// to, or as a machine without a GPU does
-				contextAttributes.hardware = !isSoftwareRenderer(gl.getString(gl.RENDERER));
-				#if lime_opengl
-				context.gl = gl;
-				#end
-				context.gles2 = gl;
-				context.webgl = gl;
-				context.type = gl.type;
-
-				context.version = Std.string(gl.version);
-				if (gl.type == OPENGLES && gl.version >= 3)
-				{
-					context.gles3 = gl;
-					context.webgl2 = gl;
-				}
-				if (GL.context == null)
-				{
-					GL.context = gl;
-				}
-			case "vulkan":
-				useHardware = true;
-				contextAttributes.hardware = true;
-				context.vulkan = new VulkanRenderContext(handle);
-				context.type = VULKAN;
-				context.version = Reflect.hasField(contextAttributes, "version")
-					&& contextAttributes.version != null ? contextAttributes.version : "";
+			case "opengl", "vulkan":
+				__fillHardwareContext(context, contextType, contextAttributes);
 			default:
 				useHardware = false;
 
@@ -283,6 +258,77 @@ class NativeWindow
 		// See, for example: openfl/openfl#2697
 		// it appears that SDL 3 may behave differently, if we ever upgrade.
 		setTextInputEnabled(false);
+	}
+
+	// Fills a RenderContext for the window's OpenGL or Vulkan context, which is current, when the window is made and
+	// again once its context is restored
+	@:noCompletion private function __fillHardwareContext(context:RenderContext, contextType:String,
+			contextAttributes:RenderContextAttributes):Void
+	{
+		#if (!macro && lime_cffi)
+		switch (contextType)
+		{
+			case "opengl":
+				var gl = new NativeOpenGLRenderContext();
+				useHardware = true;
+
+				// The new context is current. It may draw in software, as software-gl falls back
+				// to, or as a machine without a GPU does
+				contextAttributes.hardware = !isSoftwareRenderer(gl.getString(gl.RENDERER));
+				#if lime_opengl
+				context.gl = gl;
+				#end
+				context.gles2 = gl;
+				context.webgl = gl;
+				context.type = gl.type;
+
+				context.version = Std.string(gl.version);
+				if (gl.type == OPENGLES && gl.version >= 3)
+				{
+					context.gles3 = gl;
+					context.webgl2 = gl;
+				}
+				if (GL.context == null)
+				{
+					GL.context = gl;
+				}
+			case "vulkan":
+				useHardware = true;
+				contextAttributes.hardware = true;
+				context.vulkan = new VulkanRenderContext(handle);
+				context.type = VULKAN;
+				context.version = Reflect.hasField(contextAttributes, "version")
+					&& contextAttributes.version != null ? contextAttributes.version : "";
+			default:
+		}
+		#end
+	}
+
+	/**
+		A RenderContext for the window's native context again, after a device reset dropped the one it had: the native
+		context survives the reset, and nothing made another, so onRenderContextRestored was given null and the window,
+		whose context stayed null, never rendered again (#2663).
+	**/
+	@:noCompletion private function __restoreRenderContext():RenderContext
+	{
+		#if (!macro && lime_cffi)
+		if (handle == null) return null;
+		if (parent.context != null) return parent.context;
+
+		var contextType:String = CFFI.stringValue(NativeCFFI.lime_window_get_context_type(handle));
+		if (contextType != "opengl" && contextType != "vulkan") return null;
+
+		contextMakeCurrent();
+		var context = new RenderContext();
+		context.window = parent;
+		__fillHardwareContext(context, contextType, contextAttributes);
+		contextAttributes.type = context.type;
+		context.attributes = contextAttributes;
+		parent.context = context;
+		return context;
+		#else
+		return null;
+		#end
 	}
 
 	public function alert(message:String, title:String):Void
