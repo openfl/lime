@@ -55,6 +55,8 @@ class NativeHTTPRequest
 	private var canceled:Bool;
 	private var collectHeaders:Bool;
 	private var contentType:String;
+	// The session's cookies as the transfer was given them, or null when it doesn't manage cookies
+	private var cookiesGiven:Array<String>;
 	private var curl:CURL;
 	private var followManually:Bool;
 	// Whether the blank line that ends the last response's headers has arrived
@@ -309,18 +311,18 @@ class NativeHTTPRequest
 		if (collectHeaders) parent.responseHeaders = [];
 		curl.setOption(HEADERFUNCTION, curl_onHeader);
 
-		if (parent.manageCookies)
+		cookiesGiven = parent.manageCookies ? (cookieList != null ? cookieList.copy() : []) : null;
+
+		if (cookiesGiven != null)
 		{
 			// an empty string means store cookies in memory
 			// cookies are stored only for the current session
 			curl.setOption(COOKIEFILE, "");
-			if (cookieList != null)
+
+			for (cookie in cookiesGiven)
 			{
-				for (cookie in cookieList)
-				{
-					// pass in each stored cookie individually
-					curl.setOption(COOKIELIST, cookie);
-				}
+				// pass in each stored cookie individually
+				curl.setOption(COOKIELIST, cookie);
 			}
 		}
 
@@ -850,14 +852,14 @@ class NativeHTTPRequest
 					// Where a redirect leads, for a request that follows them itself
 					var redirect:String = (status >= 300 && status < 400) ? curl.getInfo(REDIRECT_URL) : null;
 
-					// returns an array of cookie values
-					cookieList = curl.getInfo(COOKIELIST);
+					// The transfer's cookies, in Netscape's format, one a line, which the main thread merges into the session's
+					var cookies:Array<String> = curl.getInfo(COOKIELIST);
 
 					multi.removeHandle(curl);
 					transfers.remove(curl);
 					curl.cleanup();
 
-					output.sendProgress({curl: curl, result: message.result, status: status, redirect: redirect});
+					output.sendProgress({curl: curl, result: message.result, status: status, redirect: redirect, cookies: cookies});
 					message = multi.infoRead();
 				}
 			}
@@ -887,7 +889,7 @@ class NativeHTTPRequest
 		#end
 	}
 
-	private static function multiThreadPool_onProgress(state:{curl:CURL, result:Int, status:Int, redirect:String}):Void
+	private static function multiThreadPool_onProgress(state:{curl:CURL, result:Int, status:Int, redirect:String, cookies:Array<String>}):Void
 	{
 		if (multiInstances.exists(state.curl))
 		{
@@ -900,6 +902,8 @@ class NativeHTTPRequest
 				state.curl = null;
 				return;
 			}
+
+			if (instance.cookiesGiven != null && state.cookies != null) mergeCookies(instance.cookiesGiven, state.cookies);
 
 			activeInstances.remove(instance);
 
@@ -986,6 +990,47 @@ class NativeHTTPRequest
 		}
 
 		state.curl = null;
+	}
+
+	/**
+		Brings what a transfer did to the cookies into the session's: those it was given and no longer has are
+		removed, and those it has are added or replace the session's of the same domain, path and name. Each transfer
+		replaced the session's cookies with its own, so one that ended last lost those another set meanwhile (#2597)
+	**/
+	private static function mergeCookies(given:Array<String>, held:Array<String>):Void
+	{
+		if (cookieList == null) cookieList = [];
+
+		for (cookie in given)
+		{
+			if (held.indexOf(cookie) > -1) continue;
+
+			var key = cookieKey(cookie);
+			for (other in cookieList.copy())
+			{
+				if (cookieKey(other) == key) cookieList.remove(other);
+			}
+		}
+
+		for (cookie in held)
+		{
+			if (given.indexOf(cookie) > -1) continue;
+
+			var key = cookieKey(cookie);
+			for (other in cookieList.copy())
+			{
+				if (cookieKey(other) == key) cookieList.remove(other);
+			}
+
+			cookieList.push(cookie);
+		}
+	}
+
+	// A cookie's domain, path and name, from its Netscape line: domain, subdomains, path, secure, expiry, name, value
+	private static function cookieKey(cookie:String):String
+	{
+		var fields = cookie.split("\t");
+		return fields.length >= 6 ? fields[0] + "\t" + fields[2] + "\t" + fields[5] : cookie;
 	}
 
 	private static function multiProgressTimer_onRun():Void
