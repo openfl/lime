@@ -169,8 +169,10 @@ jobs:
           echo "LIME_TEST_DISPLAY=:99" >> "$GITHUB_ENV"
 
       # A null sink fed a tone, whose monitor OpenAL Soft captures from, and a test picture on a v4l2loopback
-      # camera, so the capture tests, new in 8.4, run (#2638). Where the runner's kernel has no v4l2loopback,
-      # the camera tests skip, saying there is no camera
+      # camera, so the capture tests, new in 8.4, run (#2638). The kernel's own module is tried before
+      # Ubuntu's DKMS one, which doesn't build for every runner kernel. Where neither loads, the camera tests
+      # skip, saying there is no camera, and a DKMS package that failed to build is removed, or every later
+      # apt-get install fails on it
       - name: Start a virtual microphone and camera
         run: |
           sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-tools
@@ -179,7 +181,18 @@ jobs:
           pactl set-default-source lime_feed.monitor
           nohup gst-launch-1.0 -q audiotestsrc is-live=true freq=440 volume=0.5 ! audioconvert ! pulsesink device=lime_feed > /tmp/mic-feed.log 2>&1 &
           echo "LIME_TEST_MICROPHONE=1" >> "$GITHUB_ENV"
-          if sudo apt-get install -y v4l2loopback-dkms "linux-modules-extra-$(uname -r)" && sudo modprobe v4l2loopback devices=1 video_nr=0 card_label=LimeTestCamera exclusive_caps=1; then
+          load_camera() {
+            sudo modprobe v4l2loopback devices=1 video_nr=0 card_label=LimeTestCamera exclusive_caps=1
+          }
+          camera=0
+          if sudo apt-get install -y "linux-modules-extra-$(uname -r)" && load_camera; then
+            camera=1
+          elif sudo apt-get install -y v4l2loopback-dkms && load_camera; then
+            camera=1
+          else
+            sudo apt-get purge -y v4l2loopback-dkms || sudo dpkg --purge --force-all v4l2loopback-dkms || true
+          fi
+          if [ "$camera" -eq 1 ]; then
             sudo chmod 666 /dev/video0
             nohup gst-launch-1.0 -q videotestsrc is-live=true ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! v4l2sink device=/dev/video0 > /tmp/camera-feed.log 2>&1 &
             echo "LIME_TEST_CAMERA=1" >> "$GITHUB_ENV"
@@ -1476,6 +1489,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             libhxcpp 6.0.0
+            utest 1.13.2
 
       - name: Set up libhxcpp
         shell: bash
@@ -1616,6 +1630,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             libhxcpp 6.0.0
+            utest 1.13.2
 
       - name: Set up libhxcpp
         shell: bash
