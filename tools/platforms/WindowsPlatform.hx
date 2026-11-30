@@ -1089,6 +1089,16 @@ class WindowsPlatform extends PlatformTarget
 			context.RC_PACKAGE = rcString(context.APP_PACKAGE);
 			ProjectHelper.recursiveSmartCopyTemplate(project, "windows/resource", targetDirectory + "/obj", context);
 
+			// The executable's icon is given only by the resource file since 8.4, and one a project made
+			// from Lime 8.3's has no ICON line, so its executable would have no icon (#2604)
+			var resourceFile = System.findTemplate(project.templatePaths, "windows/resource/ApplicationMain.rc", false);
+			if (resourceFile != null && FileSystem.exists(resourceFile)
+				&& !~/\sICON\s/.match(File.getContent(resourceFile)))
+			{
+				Log.warn("The project's windows/resource/ApplicationMain.rc has no ICON line, so the executable has no icon. Add this line to it: "
+					+ "::if (HAS_ICON)::IDI_ICON1 ICON \"ApplicationMain.ico\" /* ::ICON_HASH:: */::end::");
+			}
+
 			if (project.targetFlags.exists("static"))
 			{
 				ProjectHelper.recursiveSmartCopyTemplate(project, "cpp/static", targetDirectory + "/obj", context);
