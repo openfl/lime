@@ -267,6 +267,9 @@ class NativeHTTPRequest
 		// would send its Content-Type header on to a GET without content (RFC 9110 section 15.4)
 		followManually = parent.followRedirects && method != GET && method != HEAD;
 		curl.setOption(FOLLOWLOCATION, parent.followRedirects && !followManually);
+		// The redirects curl follows go to http and https only (CURLPROTO_HTTP | CURLPROTO_HTTPS), as those Lime
+		// follows itself do, not to ftp:// and ftps:// as well (#2530)
+		curl.setOption(REDIR_PROTOCOLS, 1 | 2);
 		curl.setOption(AUTOREFERER, true);
 		if (referer != null) curl.setOption(REFERER, referer);
 
