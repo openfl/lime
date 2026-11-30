@@ -137,14 +137,7 @@ class NativeAudioInput
 
 		stop();
 		closeVoice();
-
-		#if (!lime_doc_gen || lime_openal)
-		if (handle != null)
-		{
-			ALC.captureCloseDevice(handle);
-			handle = null;
-		}
-		#end
+		closeDevice();
 
 		disposed = true;
 	}
@@ -244,6 +237,15 @@ class NativeAudioInput
 			return false;
 		}
 
+		// A device that was lost stays lost to OpenAL and to the platform's voice capture, even once it is
+		// plugged back in, so it is let go here and opened again below
+		if (isLost())
+		{
+			closeVoice();
+			closeDevice();
+			disconnected = false;
+		}
+
 		if (parent.__processing != 0)
 		{
 			if (openVoice())
@@ -291,6 +293,17 @@ class NativeAudioInput
 		#end
 
 		started = false;
+	}
+
+	private function closeDevice():Void
+	{
+		#if (!lime_doc_gen || lime_openal)
+		if (handle != null)
+		{
+			ALC.captureCloseDevice(handle);
+			handle = null;
+		}
+		#end
 	}
 
 	private function closeVoice():Void
@@ -384,14 +397,7 @@ class NativeAudioInput
 			}
 
 			disconnected = false;
-
-			#if (!lime_doc_gen || lime_openal)
-			if (handle != null)
-			{
-				ALC.captureCloseDevice(handle);
-				handle = null;
-			}
-			#end
+			closeDevice();
 		}
 
 		if (NativeCFFI.lime_voice_capture_start(voice))
@@ -414,35 +420,39 @@ class NativeAudioInput
 			return false;
 		}
 
-		#if (lime_cffi && !macro)
-		if (voice != null)
-		{
-			if (!NativeCFFI.lime_voice_capture_is_connected(voice))
-			{
-				setDisconnected();
-				return false;
-			}
-
-			return true;
-		}
-		#end
-
-		#if (!lime_doc_gen || lime_openal)
-		if (!canReportDisconnect)
-		{
-			return true;
-		}
-
-		var values = ALC.getIntegerv(handle, ALC.CONNECTED, 1);
-
-		if (values != null && values.length > 0 && values[0] == ALC.FALSE)
+		if (isLost())
 		{
 			setDisconnected();
 			return false;
 		}
-		#end
 
 		return true;
+	}
+
+	// Whether the device was found lost, or would be by the next poll, without dispatching onDisconnect
+	private function isLost():Bool
+	{
+		if (disconnected)
+		{
+			return true;
+		}
+
+		#if (lime_cffi && !macro)
+		if (voice != null)
+		{
+			return !NativeCFFI.lime_voice_capture_is_connected(voice);
+		}
+		#end
+
+		#if (!lime_doc_gen || lime_openal)
+		if (handle != null && canReportDisconnect)
+		{
+			var values = ALC.getIntegerv(handle, ALC.CONNECTED, 1);
+			return values != null && values.length > 0 && values[0] == ALC.FALSE;
+		}
+		#end
+
+		return false;
 	}
 
 	private function setDisconnected():Void

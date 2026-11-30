@@ -138,7 +138,9 @@ class AudioInput
 		the input stops. Native targets find it while `samplesAvailable` or
 		`read` is polled, where OpenAL Soft reports it; browsers when the
 		device's track ends, as when it is unplugged or the permission is taken
-		back. Flash does not report it.
+		back. Flash does not report it. Calling `start` afterwards opens the
+		device again, as once it is plugged back in, and `running` stays
+		`false` while it cannot be opened.
 	**/
 	public var onDisconnect = new Event<Void->Void>();
 
