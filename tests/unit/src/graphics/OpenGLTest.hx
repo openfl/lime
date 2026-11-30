@@ -307,6 +307,55 @@ class OpenGLTest extends Test
 		finishProgramTest(gl, program);
 	}
 
+	#if (linux || ios || tvos)
+	// Where the GL ES 3 calls are built: on C++ and Neko the array of names was sized by sizeof (GLenum), half a
+	// pointer on 64-bit builds, so filling it ran past it; on HashLink the names went to GL as their first character
+	// codes, read as pointers; and HashLink's getter copied the name from the address of the pointer, past it for a
+	// name over eight characters (#2646). Twelve long names set, each comes back whole, in its place
+	public function testTransformFeedbackVaryingsComeBackAsTheyWereNamed():Void
+	{
+		var gl = getWebGL2();
+		if (gl == null) return;
+
+		var names = [for (i in 0...12) "vOutputNumber" + i + "WithALongName"];
+		var vertex = "#version 300 es\n" + [for (name in names) 'out float $name;'].join(" ") + " void main () { "
+			+ [for (i in 0...names.length) names[i] + ' = float ($i);'].join(" ") + " gl_Position = vec4 (0.0); }";
+		var fragment = "#version 300 es\nprecision mediump float; out vec4 color; void main () { color = vec4 (1.0); }";
+
+		var program = gl.createProgram();
+		for (source in [{type: gl.VERTEX_SHADER, text: vertex}, {type: gl.FRAGMENT_SHADER, text: fragment}])
+		{
+			var shader = gl.createShader(source.type);
+			gl.shaderSource(shader, source.text);
+			gl.compileShader(shader);
+			Assert.isTrue(gl.getShaderParameter(shader, gl.COMPILE_STATUS) != 0, gl.getShaderInfoLog(shader));
+			gl.attachShader(program, shader);
+			gl.deleteShader(shader);
+		}
+
+		try
+		{
+			gl.transformFeedbackVaryings(program, names, gl.INTERLEAVED_ATTRIBS);
+			gl.linkProgram(program);
+			Assert.isTrue(gl.getProgramParameter(program, gl.LINK_STATUS) != 0, "the program didn't link with its varyings: " + gl.getProgramInfoLog(program));
+
+			var given = [];
+			for (i in 0...names.length)
+			{
+				var info = gl.getTransformFeedbackVarying(program, i);
+				given.push(info != null ? info.name : null);
+			}
+			Assert.same(names, given, "the transform feedback varyings came back named " + given.join(", "));
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("setting or reading the transform feedback varyings threw " + e);
+		}
+
+		finishProgramTest(gl, program);
+	}
+	#end
+
 	// WebGL2RenderContext's srcOffset, srcLength and length count elements of the view, as in WebGL 2.
 	// The views here start partway into their buffers, so a read that runs past a view stays in its buffer.
 
