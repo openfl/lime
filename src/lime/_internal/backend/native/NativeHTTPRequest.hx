@@ -341,7 +341,9 @@ class NativeHTTPRequest
 
 		canceled = false;
 
-		if (uri.indexOf("http://") == -1 && uri.indexOf("https://") == -1)
+		// A URL is one whose scheme is http or https, in any case, and anything else is a path, so another scheme's
+		// URL with http:// later in it never goes to curl (#2611)
+		if (!~/^https?:\/\//i.match(uri))
 		{
 			if (localThreadPool == null)
 			{
