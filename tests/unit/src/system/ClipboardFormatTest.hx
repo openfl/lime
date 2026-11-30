@@ -114,6 +114,52 @@ class ClipboardFormatTest extends Test
 		sys.FileSystem.deleteDirectory(folder);
 	}
 
+	#if !windows
+	// The file list came from native code joined with newlines and was split on them again, so a file whose
+	// name has a newline, which Linux and macOS allow, came back as two wrong paths (#2618)
+	public function testAFileWithANewlineInItsNameIsListedWhole():Void
+	{
+		if (!canRun()) return;
+
+		var folder = haxe.io.Path.join([temporaryFolder(), "lime-test-clipboard-" + Std.random(0x3FFFFFFF)]);
+		sys.FileSystem.createDirectory(folder);
+		var files = [haxe.io.Path.join([folder, "report\n2.txt"]), haxe.io.Path.join([folder, "plain.txt"])];
+		for (file in files)
+		{
+			sys.io.File.saveContent(file, "text");
+		}
+
+		Clipboard.clear();
+		if (formatsAreSupported(Clipboard.setData(FILE_LIST, files)))
+		{
+			var listed:Array<String> = Clipboard.getData(FILE_LIST);
+			Assert.same([for (file in files) normalize(file)], listed == null ? null : [for (file in listed) normalize(file)], "the files listed: " + listed);
+		}
+
+		for (file in files)
+		{
+			sys.FileSystem.deleteFile(file);
+		}
+		sys.FileSystem.deleteDirectory(folder);
+	}
+	#end
+
+	// On Linux, reading Clipboard.text when the clipboard held no text set its text to null, to register as
+	// its X11 owner, which replaced the clipboard and lost every other format on it, so asking hasFormat(TEXT)
+	// of HTML alone emptied it (#2580). Reading the clipboard never changes it
+	public function testReadingTheTextOfAClipboardWithoutTextKeepsItsFormats():Void
+	{
+		if (!canRun()) return;
+
+		Clipboard.clear();
+		if (!formatsAreSupported(Clipboard.setData(HTML, "<b>kept</b>"))) return;
+
+		var text = Clipboard.text;
+		Assert.isFalse(Clipboard.hasFormat(TEXT), "the clipboard has text, read as " + text);
+		Assert.isTrue(Clipboard.hasFormat(HTML), "reading the text lost the HTML");
+		Assert.equals("<b>kept</b>", Clipboard.getData(HTML), "reading the text changed the HTML");
+	}
+
 	public function testAnImageKeepsItsPixels():Void
 	{
 		if (!canRun()) return;
@@ -195,6 +241,17 @@ class ClipboardFormatTest extends Test
 
 		#if (native_desktop >= "1.2.0" && !linux)
 		Assert.fail("the clipboard did not take a format other than text");
+		#elseif (native_desktop >= "1.2.0" && linux)
+		// Linux has the formats through GTK, which GitHub's runners have, so a false result there is a failure,
+		// or the tests that use this pass with a trace whenever GTK fails to load (#2668)
+		if (Sys.getEnv("GITHUB_ACTIONS") == "true")
+		{
+			Assert.fail("the clipboard did not take a format other than text, though GTK should give the formats here");
+			return false;
+		}
+
+		trace("the clipboard took no format other than text, which GTK gives where it loads, so only text was tested");
+		Assert.pass();
 		#else
 		trace("native-desktop " + haxe.macro.Compiler.getDefine("native-desktop") + " has no clipboard formats here, so only text was tested");
 		Assert.pass();

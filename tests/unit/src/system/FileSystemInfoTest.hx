@@ -132,6 +132,25 @@ class FileSystemInfoTest extends Test
 		Assert.isTrue(System.isSymbolicLink(link), "a link whose target is gone is not a link");
 	}
 
+	#if windows
+	// The root of an NTFS volume has the hidden and system attributes, though Explorer shows every drive, so
+	// isHidden() gave true for each drive root, and for each volume getVolumes() lists, and a file browser
+	// that leaves hidden entries out lost every drive (#2614)
+	public function testADriveRootIsNotHidden():Void
+	{
+		var drive = Sys.getEnv("SystemDrive");
+		if (drive == null || drive == "") drive = "C:";
+
+		Assert.isFalse(System.isHidden(drive + "\\"), drive + "\\ is hidden");
+		Assert.isFalse(System.isHidden(drive + "/"), drive + "/ is hidden");
+
+		for (volume in lime.system.StorageVolume.getVolumes())
+		{
+			Assert.isFalse(System.isHidden(volume.rootDirectory), "the volume at " + volume.rootDirectory + " is hidden");
+		}
+	}
+	#end
+
 	public function testHiddenFilesAndFoldersAreFound():Void
 	{
 		var file = Path.join([folder, "file.txt"]);
