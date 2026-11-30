@@ -176,14 +176,15 @@ class VideoSourceEventTest extends Test
 			if (failed)
 			{
 				// A failed load was taken as a skip wherever video was supported, so a loadFromFile() that always
-				// failed passed (#2689). It skips only where the video can't be opened at all
+				// failed passed (#2689). Where a decoder is known to be there it fails, and elsewhere it skips only
+				// where the video can't be opened at all
 				var video = new VideoSource();
 				var opens = video.open(PATH);
 				video.dispose();
 
-				if (opens)
+				if (opens || VideoSupport.decoderExpected())
 				{
-					Assert.fail("loadFromFile(" + PATH + ") failed, where open() of the same file works");
+					Assert.fail("loadFromFile(" + PATH + ") failed, where " + (opens ? "open() of the same file works" : "an H.264 and AAC decoder is known to be there"));
 				}
 				else
 				{

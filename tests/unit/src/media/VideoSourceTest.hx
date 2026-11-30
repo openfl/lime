@@ -614,7 +614,7 @@ class VideoSourceTest extends Test
 		// pause starts once the updates have queued 0.4 s, as they should.
 		// Three attempts were all disturbed on about half the macOS runs, which left the test with no assertion (#2689),
 		// so there are more, and what each queued is checked even when none could be timed
-		var queuedEach:Array<Float> = [];
+		var attempts:Array<PausedSound> = [];
 		var result = Undisturbed.measure("the sound through a pause in updates", 5, function(attempt:Undisturbed):PausedSound
 		{
 			var video = open();
@@ -635,12 +635,12 @@ class VideoSourceTest extends Test
 				pause(0.005);
 			}
 
-			queuedEach.push(queued);
 			var start = Timer.stamp();
 			Sys.sleep(0.3);
 			var paused = Timer.stamp() - start;
 			var state = AL.getSourcei(@:privateAccess video.__backend.handle, AL.SOURCE_STATE);
 			video.dispose();
+			attempts.push({queued: queued, paused: paused, state: state});
 
 			// A busy machine can pause the test for longer than asked, or have its
 			// output catch up in a burst afterwards, which no queue survives
@@ -654,10 +654,13 @@ class VideoSourceTest extends Test
 
 		if (result == null)
 		{
-			// The weaker claim no disturbance touches: the updates queued sound ahead before the pause
-			for (queued in queuedEach)
+			// Every attempt was disturbed. Each still queued sound ahead before the pause, and one whose pause was well
+			// short of what it queued still played through it, overrun or not
+			for (attempt in attempts)
 			{
-				Assert.isTrue(queued >= 0.4, "after up to " + TIMEOUT + " s of updates, only " + Math.round(queued * 1000) + " ms was queued");
+				var described = Math.round(attempt.queued * 1000) + " ms queued, paused for " + Math.round(attempt.paused * 1000) + " ms";
+				Assert.isTrue(attempt.queued >= 0.4, "after up to " + TIMEOUT + " s of updates, only " + Math.round(attempt.queued * 1000) + " ms was queued");
+				if (attempt.paused < attempt.queued - 0.05) Assert.equals(AL.PLAYING, attempt.state, "the sound ran out with " + described);
 			}
 			return;
 		}
