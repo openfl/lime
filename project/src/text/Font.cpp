@@ -1629,9 +1629,30 @@ namespace lime {
 			{
 				FT_Bitmap bitmap = ((FT_Face)face)->glyph->bitmap;
 
+				// FT_LOAD_RENDER in the flags renders while loading, in the mode the
+				// load target names, which FT_Render_Glyph then leaves: 1-bit for
+				// MONO, three bytes a pixel for LCD. Each is read as RenderGlyph
+				// reads it, where every bitmap was read as 8-bit grey, past the end
+				// of 1-bit ones (#2582)
 				int height = bitmap.rows;
-				int width = bitmap.width;
+				int width;
 				int pitch = bitmap.pitch;
+
+				switch (bitmap.pixel_mode)
+				{
+					case FT_PIXEL_MODE_LCD:
+						width = bitmap.width / 3;
+						break;
+
+					case FT_PIXEL_MODE_MONO:
+					case FT_PIXEL_MODE_GRAY:
+					case FT_PIXEL_MODE_BGRA:
+						width = bitmap.width;
+						break;
+
+					default:
+						return 0;
+				}
 
 				if (width == 0 || height == 0)
 					return 0;
@@ -1657,19 +1678,44 @@ namespace lime {
 
 				unsigned char *position = &data->data;
 
-				//Copy the bitmap data row by row, copying each RGB triplet and adding padding for 32-bit alignment
+				//Copy the bitmap data row by row, as white with the coverage as alpha, or a colour bitmap's own colours
 				for (int i = 0; i < height; i++)
 				{
+					// A negative pitch has the bottom row first
+					const unsigned char *row = pitch >= 0 ? bitmap.buffer + i * pitch : bitmap.buffer + (height - 1 - i) * -pitch;
+
 					for (int j = 0; j < width; j++)
 					{
-						unsigned char a = bitmap.buffer[i * pitch + j];
+						unsigned char r = 255, g = 255, b = 255, a;
+
+						switch (bitmap.pixel_mode)
+						{
+							case FT_PIXEL_MODE_LCD:
+								a = (row[j * 3 + 0] + row[j * 3 + 1] + row[j * 3 + 2]) / 3;
+								break;
+
+							case FT_PIXEL_MODE_MONO:
+								a = (row[j >> 3] & (0x80 >> (j & 7))) ? 255 : 0;
+								break;
+
+							case FT_PIXEL_MODE_GRAY:
+								a = row[j];
+								break;
+
+							default: // FT_PIXEL_MODE_BGRA
+								b = row[j * 4 + 0];
+								g = row[j * 4 + 1];
+								r = row[j * 4 + 2];
+								a = row[j * 4 + 3];
+								break;
+						}
 
 						//Red
-						position[(i * width + j) * 4 + 0] = 255;
+						position[(i * width + j) * 4 + 0] = r;
 						//Green
-						position[(i * width + j) * 4 + 1] = 255;
+						position[(i * width + j) * 4 + 1] = g;
 						//Blue
-						position[(i * width + j) * 4 + 2] = 255;
+						position[(i * width + j) * 4 + 2] = b;
 						//Alpha
 						position[(i * width + j) * 4 + 3] = a;
 					}
