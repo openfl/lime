@@ -539,10 +539,11 @@ jobs:
         run: |
           haxelib run lime setup -alias -y -nocffi
 
+      # With the renderer's fault hook, which release natives leave out
       - name: Rebuild Lime (Linux default Vulkan)
         timeout-minutes: 90
         run: |
-          lime rebuild linux -64 -release -nocolor -verbose -nocffi
+          lime rebuild linux -64 -release -nocolor -verbose -nocffi -DLIME_VULKAN_RENDERER_TESTS
 
       - name: Build Vulkan smoke test app
         working-directory: tests/vulkan-smoke
@@ -556,7 +557,7 @@ jobs:
           if [ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then
             export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
           fi
-          SDL_AUDIODRIVER=dummy xvfb-run -a Export/linux/bin/LimeVulkanSmoke
+          SDL_AUDIODRIVER=dummy LIME_VULKAN_RENDERER_TESTS=1 xvfb-run -a Export/linux/bin/LimeVulkanSmoke
 
   macos:
     needs: gate

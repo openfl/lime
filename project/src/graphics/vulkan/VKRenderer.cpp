@@ -241,8 +241,12 @@ namespace lime {
 		lastError.clear ();
 		info.clear ();
 
+		// Only in natives built for Lime's tests, as a variable left set made a
+		// released application fake render failures (#2704)
+		#ifdef LIME_VULKAN_RENDERER_TESTS
 		const char* fault = SDL_getenv ("LIME_VULKAN_RENDERER_FAULT");
 		faultStep = fault ? fault : "";
+		#endif
 
 		if (!window) {
 
@@ -1317,9 +1321,13 @@ namespace lime {
 
 	bool VulkanRenderer::Fault (const char* step) {
 
+		#ifdef LIME_VULKAN_RENDERER_TESTS
 		if (faultStep.empty () || faultStep != step) return false;
 		faultStep.clear ();
 		return true;
+		#else
+		return false;
+		#endif
 
 	}
 

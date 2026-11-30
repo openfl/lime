@@ -1304,9 +1304,17 @@ class Main extends Application
 
 	// VKRenderer, made to fail one step of a render, renders again afterwards. A render that failed
 	// after resetting its fence used to leave it unsignalled, and the next render waited on it forever,
-	// which the job's timeout catches.
+	// which the job's timeout catches. The fault is read only by natives built with
+	// LIME_VULKAN_RENDERER_TESTS, which CI's are, and says so with the variable of that name.
 	private function checkRendererRecovers():Bool
 	{
+		var built = Sys.getEnv("LIME_VULKAN_RENDERER_TESTS");
+		if (built == null || built == "")
+		{
+			trace("Renderer recovery not checked: natives built without LIME_VULKAN_RENDERER_TESTS ignore the fault");
+			return true;
+		}
+
 		for (step in ["reset", "record", "submit"])
 		{
 			Sys.putEnv("LIME_VULKAN_RENDERER_FAULT", step);

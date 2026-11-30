@@ -159,7 +159,7 @@ namespace lime {
 			std::vector<VkSemaphore> renderFinishedSemaphores;
 
 			// A render step made to fail once, named by LIME_VULKAN_RENDERER_FAULT when the renderer was
-			// created, for Lime's Vulkan smoke test
+			// created, for Lime's Vulkan smoke test, in natives built with LIME_VULKAN_RENDERER_TESTS
 			std::string faultStep;
 
 	};
