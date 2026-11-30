@@ -54,6 +54,8 @@ class AudioManager
 	private static var outputDeviceRecovering:Bool;
 	private static var outputDeviceRetryStamp:Float = 0;
 	private static var outputDeviceTimer:Timer;
+	// Releases collected OpenAL objects, from init() until shutdown() (#2548)
+	private static var cleanupTimer:Timer;
 
 	public static function init(context:AudioContext = null)
 	{
@@ -93,11 +95,14 @@ class AudioManager
 
 			#if (lime_cffi && !macro && lime_openal)
 			// Releases the objects that were collected if nothing else gets to them
-			var timer = new Timer(100);
-			timer.run = function()
+			if (cleanupTimer == null)
 			{
-				NativeCFFI.lime_al_cleanup();
-			};
+				cleanupTimer = new Timer(100);
+				cleanupTimer.run = function()
+				{
+					NativeCFFI.lime_al_cleanup();
+				};
+			}
 			#end
 		}
 	}
@@ -126,6 +131,12 @@ class AudioManager
 	{
 		#if !lime_doc_gen
 		stopOutputDeviceRecovery();
+
+		if (cleanupTimer != null)
+		{
+			cleanupTimer.stop();
+			cleanupTimer = null;
+		}
 
 		if (context != null && context.type == OPENAL)
 		{
