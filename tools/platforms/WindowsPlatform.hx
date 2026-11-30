@@ -131,6 +131,13 @@ class WindowsPlatform extends PlatformTarget
 		defaults.merge(project);
 		project = defaults;
 
+		// High DPI is turned on by the application itself, from this define, where only Lime's own ApplicationMain
+		// template did it, so OpenFL's and a project's own didn't (#2606)
+		for (window in project.windows)
+		{
+			if (window.allowHighDPI) project.haxedefs.set("lime_allow_high_dpi", "1");
+		}
+
 		for (excludeArchitecture in project.excludeArchitectures)
 		{
 			project.architectures.remove(excludeArchitecture);

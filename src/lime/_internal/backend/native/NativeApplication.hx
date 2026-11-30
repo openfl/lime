@@ -85,7 +85,9 @@ class NativeApplication
 		Whether a window allows high DPI, which Windows is told as the application
 		is created, before any window is. Set by ApplicationMain.
 	**/
-	@:noCompletion private static var __allowHighDPI:Bool = false;
+	// Set by the tools' define for a window that allows high DPI, whichever template the project uses (#2606), and still
+	// by Lime's own template for projects built with older tools
+	@:noCompletion private static var __allowHighDPI:Bool = #if lime_allow_high_dpi true #else false #end;
 
 	// TODO: Fold these update hooks into one list when a third subsystem needs one
 	/**
