@@ -2,11 +2,18 @@
 #define LIME_GRAPHICS_OPENGL_OPENGL_H
 
 
-#if defined (ANDROID)  || defined (RASPBERRYPI)
+#if defined (ANDROID)
+
+// Every Android Lime supports has the ES 3 library, from API 18, and its
+// calls were left out, so they did nothing there (#2675)
+#define LIME_GLES
+#define LIME_GLES3_API
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+
+#elif defined (RASPBERRYPI)
 
 #define LIME_GLES
-//#include <GLES3/gl3.h>
-//#define __gl2_h_
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 

@@ -11,6 +11,43 @@
 #include <string>
 #include <vector>
 
+
+// The OpenGL ES 3 and WebGL 2 functions are compiled where they can be loaded,
+// GLES 3 builds and desktop OpenGL, where they were left out on Windows and
+// macOS and their calls silently did nothing. A desktop context without one
+// leaves its pointer null, which each binding checks, saying so once (#2675)
+#if defined (LIME_GLES3_API) || (defined (NEED_EXTENSIONS) && !defined (LIME_GLES))
+#define LIME_GL3_API
+#endif
+
+#ifdef NEED_EXTENSIONS
+#include <mutex>
+#include <set>
+#include <stdio.h>
+
+static bool lime_gl_missing (const void* function, const char* name) {
+
+	if (function) return false;
+
+	static std::mutex mutex;
+	static std::set<std::string> warned;
+	std::lock_guard<std::mutex> lock (mutex);
+
+	if (warned.insert (name).second) {
+
+		fprintf (stderr, "Lime: %s is not available in this OpenGL context\n", name);
+
+	}
+
+	return true;
+
+}
+
+#define LIME_GL_MISSING(function) lime_gl_missing ((const void*)(function), #function)
+#else
+#define LIME_GL_MISSING(function) false
+#endif
+
 #ifdef NEED_EXTENSIONS
 #define DEFINE_EXTENSION
 #include "OpenGLExtensions.h"
@@ -37,12 +74,10 @@
 
 namespace lime {
 
-	// TODO(lime): `defined (LIME_GLES3_API) || !defined (LIME_GLES)` is a
-	// stopgap for desktop-valid modern GL wrappers. Desktop proc loading already
-	// exists, but `LIME_GLES3_API` is too narrow a gate for desktop GL. Audit the
-	// remaining GLES3-only wrappers and replace this pattern with an explicit
-	// desktop-GL macro/capability gate later, rather than broadening everything
-	// mechanically.
+	// The ES 3 and WebGL 2 wrappers are under LIME_GL3_API, defined above, each
+	// checking with LIME_GL_MISSING the loaded functions it calls. A few older
+	// ones still use `defined (LIME_GLES3_API) || !defined (LIME_GLES)` with
+	// checks of their own.
 
 	#ifdef EMSCRIPTEN
 	#define LIME_GL_BGRA_EXT 0x80E1
@@ -294,10 +329,10 @@ namespace lime {
 						if (glIsProgram (id)) glDeleteProgram (id);
 						break;
 
-					#ifdef LIME_GLES3_API
+					#ifdef LIME_GL3_API
 					case TYPE_QUERY:
 
-						if (glIsQuery (id)) glDeleteQueries (1, &id);
+						if (glIsQuery && glDeleteQueries && glIsQuery (id)) glDeleteQueries (1, &id);
 						break;
 					#endif
 
@@ -326,7 +361,7 @@ namespace lime {
 						if (glIsTexture (id)) glDeleteTextures (1, &id);
 						break;
 
-					#ifdef LIME_GLES3_API
+					#ifdef LIME_GL3_API
 					case TYPE_TRANSFORM_FEEDBACK:
 
 						if (glIsTransformFeedback && glDeleteTransformFeedbacks && glIsTransformFeedback (id)) glDeleteTransformFeedbacks (1, &id);
@@ -350,10 +385,10 @@ namespace lime {
 						break;
 					#endif
 
-					#ifdef LIME_GLES3_API
+					#ifdef LIME_GL3_API
 					case TYPE_SYNC:
 
-						if (glIsSync ((GLsync)gc_gl_queue[i].ptr)) glDeleteSync ((GLsync)gc_gl_queue[i].ptr);
+						if (glIsSync && glDeleteSync && glIsSync ((GLsync)gc_gl_queue[i].ptr)) glDeleteSync ((GLsync)gc_gl_queue[i].ptr);
 						break;
 					#endif
 
@@ -411,7 +446,8 @@ namespace lime {
 
 	void lime_gl_begin_query (int target, int query) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBeginQuery)) return;
 		glBeginQuery (target, query);
 		#endif
 
@@ -420,7 +456,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_begin_query) (int target, int query) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBeginQuery)) return;
 		glBeginQuery (target, query);
 		#endif
 
@@ -429,7 +466,8 @@ namespace lime {
 
 	void lime_gl_begin_transform_feedback (int primitiveNode) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBeginTransformFeedback)) return;
 		glBeginTransformFeedback (primitiveNode);
 		#endif
 
@@ -438,7 +476,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_begin_transform_feedback) (int primitiveNode) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBeginTransformFeedback)) return;
 		glBeginTransformFeedback (primitiveNode);
 		#endif
 
@@ -475,7 +514,8 @@ namespace lime {
 
 	void lime_gl_bind_buffer_base (int target, int index, int buffer) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBindBufferBase)) return;
 		glBindBufferBase (target, index, buffer);
 		#endif
 
@@ -484,7 +524,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_bind_buffer_base) (int target, int index, int buffer) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBindBufferBase)) return;
 		glBindBufferBase (target, index, buffer);
 		#endif
 
@@ -493,7 +534,8 @@ namespace lime {
 
 	void lime_gl_bind_buffer_range (int target, int index, int buffer, double offset, int size) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBindBufferRange)) return;
 		glBindBufferRange (target, index, buffer, (GLintptr)DataPointerToAddress (offset), size);
 		#endif
 
@@ -503,7 +545,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_bind_buffer_range) (int target, int index, int buffer, double offset, int size) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBindBufferRange)) return;
 		glBindBufferRange (target, index, buffer, (GLintptr)DataPointerToAddress (offset), size);
 		#endif
 
@@ -601,7 +644,8 @@ namespace lime {
 
 	void lime_gl_bind_transform_feedback (int target, int transformFeedback) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBindTransformFeedback)) return;
 		glBindTransformFeedback (target, transformFeedback);
 		#endif
 
@@ -610,7 +654,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_bind_transform_feedback) (int target, int transformFeedback) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glBindTransformFeedback)) return;
 		glBindTransformFeedback (target, transformFeedback);
 		#endif
 
@@ -941,7 +986,8 @@ namespace lime {
 
 	int lime_gl_client_wait_sync (value sync, int flags, int timeoutA, int timeoutB) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glClientWaitSync)) return 0;
 		GLuint64 timeout = (GLuint64) timeoutA << 32 | timeoutB;
 		return glClientWaitSync ((GLsync)val_data (sync), flags, timeout);
 		#else
@@ -953,7 +999,8 @@ namespace lime {
 
 	HL_PRIM int HL_NAME(hl_gl_client_wait_sync) (HL_CFFIPointer* sync, int flags, int timeoutA, int timeoutB) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glClientWaitSync)) return 0;
 		GLuint64 timeout = (GLuint64) timeoutA << 32 | timeoutB;
 		return glClientWaitSync ((GLsync)sync->ptr, flags, timeout);
 		#else
@@ -1210,7 +1257,8 @@ namespace lime {
 	int lime_gl_create_query () {
 
 		GLuint id = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGenQueries)) return 0;
 		glGenQueries (1, &id);
 		#endif
 		return id;
@@ -1221,7 +1269,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_create_query) () {
 
 		GLuint id = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGenQueries)) return 0;
 		glGenQueries (1, &id);
 		#endif
 		return id;
@@ -1308,7 +1357,8 @@ namespace lime {
 	int lime_gl_create_transform_feedback () {
 
 		GLuint id = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGenTransformFeedbacks)) return 0;
 		glGenTransformFeedbacks (1, &id);
 		#endif
 		return id;
@@ -1319,7 +1369,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_create_transform_feedback) () {
 
 		GLuint id = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGenTransformFeedbacks)) return 0;
 		glGenTransformFeedbacks (1, &id);
 		#endif
 		return id;
@@ -1423,7 +1474,8 @@ namespace lime {
 
 	void lime_gl_delete_query (int query) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glDeleteQueries)) return;
 		glDeleteQueries (1, (GLuint*)&query);
 		#endif
 
@@ -1432,7 +1484,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_delete_query) (int query) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glDeleteQueries)) return;
 		glDeleteQueries (1, (GLuint*)&query);
 		#endif
 
@@ -1491,7 +1544,8 @@ namespace lime {
 
 	void lime_gl_delete_sync (value sync) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glDeleteSync)) return;
 		if (val_is_null (sync)) return;
 
 		// Forgotten first, so that collecting it later doesn't delete another
@@ -1510,7 +1564,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_delete_sync) (HL_CFFIPointer* sync) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glDeleteSync)) return;
 		if (!sync || !sync->ptr) return;
 
 		lock_gl_objects ();
@@ -1542,7 +1597,8 @@ namespace lime {
 
 	void lime_gl_delete_transform_feedback (int transformFeedback) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glDeleteTransformFeedbacks)) return;
 		glDeleteTransformFeedbacks (1, (GLuint*)&transformFeedback);
 		#endif
 
@@ -1551,7 +1607,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_delete_transform_feedback) (int transformFeedback) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glDeleteTransformFeedbacks)) return;
 		glDeleteTransformFeedbacks (1, (GLuint*)&transformFeedback);
 		#endif
 
@@ -1840,7 +1897,8 @@ namespace lime {
 
 	void lime_gl_end_query (int target) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glEndQuery)) return;
 		glEndQuery (target);
 		#endif
 
@@ -1849,7 +1907,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_end_query) (int target) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glEndQuery)) return;
 		glEndQuery (target);
 		#endif
 
@@ -1858,7 +1917,8 @@ namespace lime {
 
 	void lime_gl_end_transform_feedback () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glEndTransformFeedback)) return;
 		glEndTransformFeedback ();
 		#endif
 
@@ -1867,7 +1927,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_end_transform_feedback) () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glEndTransformFeedback)) return;
 		glEndTransformFeedback ();
 		#endif
 
@@ -1876,7 +1937,8 @@ namespace lime {
 
 	value lime_gl_fence_sync (int condition, int flags) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glFenceSync)) return alloc_null ();
 		GLsync result = glFenceSync (condition, flags);
 		value handle = CFFIPointer (result, gc_gl_object);
 
@@ -1901,7 +1963,8 @@ namespace lime {
 
 	HL_PRIM HL_CFFIPointer* HL_NAME(hl_gl_fence_sync) (int condition, int flags) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glFenceSync)) return NULL;
 		GLsync result = glFenceSync (condition, flags);
 		HL_CFFIPointer* handle = HLCFFIPointer (result, (hl_finalizer)hl_gc_gl_object);
 
@@ -2141,7 +2204,8 @@ namespace lime {
 	int lime_gl_get_active_uniform_blocki (int program, int uniformBlockIndex, int pname) {
 
 		GLint param = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformBlockiv)) return 0;
 		glGetActiveUniformBlockiv (program, uniformBlockIndex, pname, &param);
 		#endif
 		return param;
@@ -2152,7 +2216,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_get_active_uniform_blocki) (int program, int uniformBlockIndex, int pname) {
 
 		GLint param = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformBlockiv)) return 0;
 		glGetActiveUniformBlockiv (program, uniformBlockIndex, pname, &param);
 		#endif
 		return param;
@@ -2162,7 +2227,8 @@ namespace lime {
 
 	void lime_gl_get_active_uniform_blockiv (int program, int uniformBlockIndex, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformBlockiv)) return;
 		glGetActiveUniformBlockiv (program, uniformBlockIndex, pname, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2171,7 +2237,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_active_uniform_blockiv) (int program, int uniformBlockIndex, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformBlockiv)) return;
 		glGetActiveUniformBlockiv (program, uniformBlockIndex, pname, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2180,7 +2247,8 @@ namespace lime {
 
 	value lime_gl_get_active_uniform_block_name (int program, int uniformBlockIndex) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformBlockiv) || LIME_GL_MISSING (glGetActiveUniformBlockName)) return alloc_null ();
 		GLint length;
 		glGetActiveUniformBlockiv (program, uniformBlockIndex, GL_UNIFORM_BLOCK_NAME_LENGTH, &length);
 
@@ -2198,7 +2266,8 @@ namespace lime {
 
 	HL_PRIM vbyte* HL_NAME(hl_gl_get_active_uniform_block_name) (int program, int uniformBlockIndex) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformBlockiv) || LIME_GL_MISSING (glGetActiveUniformBlockName)) return NULL;
 		GLint length;
 		glGetActiveUniformBlockiv (program, uniformBlockIndex, GL_UNIFORM_BLOCK_NAME_LENGTH, &length);
 
@@ -2217,7 +2286,8 @@ namespace lime {
 
 	void lime_gl_get_active_uniformsiv (int program, value uniformIndices, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformsiv)) return;
 		GLsizei size = val_array_size (uniformIndices);
 		GLenum *_uniformIndices = (GLenum*)alloca (size * sizeof(GLenum));
 
@@ -2235,7 +2305,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_active_uniformsiv) (int program, hl_varray* uniformIndices, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetActiveUniformsiv)) return;
 		GLsizei size = uniformIndices->size;
 		glGetActiveUniformsiv (program, size, (GLenum*)hl_aptr (uniformIndices, int), pname, (GLint*)DataPointerToAddress (params));
 		#endif
@@ -2360,7 +2431,8 @@ namespace lime {
 
 	void lime_gl_get_buffer_parameteri64v (int target, int index, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetBufferParameteri64v)) return;
 		glGetBufferParameteri64v (target, index, (GLint64*)DataPointerToAddress (params));
 		#endif
 
@@ -2369,7 +2441,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_buffer_parameteri64v) (int target, int index, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetBufferParameteri64v)) return;
 		glGetBufferParameteri64v (target, index, (GLint64*)DataPointerToAddress (params));
 		#endif
 
@@ -2612,7 +2685,8 @@ namespace lime {
 
 	int lime_gl_get_frag_data_location (int program, HxString name) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetFragDataLocation)) return 0;
 		return glGetFragDataLocation (program, name.__s);
 		#else
 		return 0;
@@ -2623,7 +2697,8 @@ namespace lime {
 
 	HL_PRIM int HL_NAME(hl_gl_get_frag_data_location) (int program, hl_vstring* name) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetFragDataLocation)) return 0;
 		return glGetFragDataLocation (program, name ? hl_to_utf8 (name->bytes) : NULL);
 		#else
 		return 0;
@@ -2684,7 +2759,8 @@ namespace lime {
 
 	void lime_gl_get_integer64v (int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetInteger64v)) return;
 		glGetInteger64v (pname, (GLint64*)DataPointerToAddress (params));
 		#endif
 
@@ -2693,7 +2769,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_integer64v) (int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetInteger64v)) return;
 		glGetInteger64v (pname, (GLint64*)DataPointerToAddress (params));
 		#endif
 
@@ -2702,7 +2779,8 @@ namespace lime {
 
 	void lime_gl_get_integer64i_v (int pname, int index, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetInteger64i_v)) return;
 		glGetInteger64i_v (pname, index, (GLint64*)DataPointerToAddress (params));
 		#endif
 
@@ -2711,7 +2789,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_integer64i_v) (int pname, int index, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetInteger64i_v)) return;
 		glGetInteger64i_v (pname, index, (GLint64*)DataPointerToAddress (params));
 		#endif
 
@@ -2734,7 +2813,8 @@ namespace lime {
 
 	void lime_gl_get_integeri_v (int pname, int index, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetIntegeri_v)) return;
 		glGetIntegeri_v (pname, index, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2743,7 +2823,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_integeri_v) (int pname, int index, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetIntegeri_v)) return;
 		glGetIntegeri_v (pname, index, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2752,7 +2833,8 @@ namespace lime {
 
 	void lime_gl_get_internalformativ (int target, int internalformat, int pname, int bufSize, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetInternalformativ)) return;
 		glGetInternalformativ (target, internalformat, pname, (GLsizei)bufSize, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2761,7 +2843,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_internalformativ) (int target, int internalformat, int pname, int bufSize, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetInternalformativ)) return;
 		glGetInternalformativ (target, internalformat, pname, (GLsizei)bufSize, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2770,7 +2853,8 @@ namespace lime {
 
 	void lime_gl_get_program_binary (int program, int binaryFormat, value bytes) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetProgramiv) || LIME_GL_MISSING (glGetProgramBinary)) return;
 		GLint size = 0;
 		glGetProgramiv (program, GL_PROGRAM_BINARY_LENGTH, &size);
 
@@ -2789,7 +2873,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_program_binary) (int program, int binaryFormat, Bytes* bytes) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetProgramiv) || LIME_GL_MISSING (glGetProgramBinary)) return;
 		GLint size = 0;
 		glGetProgramiv (program, GL_PROGRAM_BINARY_LENGTH, &size);
 
@@ -2885,7 +2970,8 @@ namespace lime {
 	int lime_gl_get_queryi (int target, int pname) {
 
 		GLint param = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryiv)) return 0;
 		glGetQueryiv (target, pname, &param);
 		#endif
 		return param;
@@ -2896,7 +2982,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_get_queryi) (int target, int pname) {
 
 		GLint param = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryiv)) return 0;
 		glGetQueryiv (target, pname, &param);
 		#endif
 		return param;
@@ -2906,7 +2993,8 @@ namespace lime {
 
 	void lime_gl_get_queryiv (int target, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryiv)) return;
 		glGetQueryiv (target, pname, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2915,7 +3003,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_queryiv) (int target, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryiv)) return;
 		glGetQueryiv (target, pname, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -2925,7 +3014,8 @@ namespace lime {
 	int lime_gl_get_query_objectui (int query, int pname) {
 
 		GLuint param = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryObjectuiv)) return 0;
 		glGetQueryObjectuiv (query, pname, &param);
 		#endif
 		return param;
@@ -2936,7 +3026,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_get_query_objectui) (int query, int pname) {
 
 		GLuint param = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryObjectuiv)) return 0;
 		glGetQueryObjectuiv (query, pname, &param);
 		#endif
 		return param;
@@ -2946,7 +3037,8 @@ namespace lime {
 
 	void lime_gl_get_query_objectuiv (int query, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryObjectuiv)) return;
 		glGetQueryObjectuiv (query, pname, (GLuint*)DataPointerToAddress (params));
 		#endif
 
@@ -2955,7 +3047,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_query_objectuiv) (int query, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetQueryObjectuiv)) return;
 		glGetQueryObjectuiv (query, pname, (GLuint*)DataPointerToAddress (params));
 		#endif
 
@@ -3301,7 +3394,8 @@ namespace lime {
 
 	value lime_gl_get_stringi (int pname, int index) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetStringi)) return alloc_null ();
 		const char* val = (const char*)glGetStringi (pname, index);
 
 		if (val) {
@@ -3322,7 +3416,8 @@ namespace lime {
 
 	HL_PRIM vbyte* HL_NAME(hl_gl_get_stringi) (int pname, int index) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetStringi)) return NULL;
 		const char* val = (const char*)glGetStringi (pname, index);
 
 		if (val) {
@@ -3451,7 +3546,8 @@ namespace lime {
 
 	value lime_gl_get_transform_feedback_varying (int program, int index) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetProgramiv) || LIME_GL_MISSING (glGetTransformFeedbackVarying)) return alloc_null ();
 		value result = alloc_empty_object ();
 
 		GLint maxLength = 0;
@@ -3481,7 +3577,8 @@ namespace lime {
 
 	HL_PRIM vdynamic* HL_NAME(hl_gl_get_transform_feedback_varying) (int program, int index) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetProgramiv) || LIME_GL_MISSING (glGetTransformFeedbackVarying)) return NULL;
 		GLint maxLength = 0;
 		glGetProgramiv (program, GL_TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH, &maxLength);
 
@@ -3581,7 +3678,8 @@ namespace lime {
 	int lime_gl_get_uniformui (int program, int location) {
 
 		GLuint params = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetUniformuiv)) return 0;
 		glGetUniformuiv (program, location, &params);
 		#endif
 		return params;
@@ -3592,7 +3690,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_get_uniformui) (int program, int location) {
 
 		GLuint params = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetUniformuiv)) return 0;
 		glGetUniformuiv (program, location, &params);
 		#endif
 		return params;
@@ -3602,7 +3701,8 @@ namespace lime {
 
 	void lime_gl_get_uniformuiv (int program, int location, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetUniformuiv)) return;
 		glGetUniformuiv (program, location, (GLuint*)DataPointerToAddress (params));
 		#endif
 
@@ -3611,7 +3711,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_uniformuiv) (int program, int location, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetUniformuiv)) return;
 		glGetUniformuiv (program, location, (GLuint*)DataPointerToAddress (params));
 		#endif
 
@@ -3620,7 +3721,8 @@ namespace lime {
 
 	int lime_gl_get_uniform_block_index (int program, HxString uniformBlockName) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetUniformBlockIndex)) return 0;
 		return glGetUniformBlockIndex (program, uniformBlockName.__s);
 		#else
 		return 0;
@@ -3631,7 +3733,8 @@ namespace lime {
 
 	HL_PRIM int HL_NAME(hl_gl_get_uniform_block_index) (int program, hl_vstring* uniformBlockName) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetUniformBlockIndex)) return 0;
 		return glGetUniformBlockIndex (program, uniformBlockName ? hl_to_utf8 (uniformBlockName->bytes) : NULL);
 		#else
 		return 0;
@@ -3721,7 +3824,8 @@ namespace lime {
 	int lime_gl_get_vertex_attribii (int index, int pname) {
 
 		GLint params = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIiv)) return 0;
 		glGetVertexAttribIiv (index, pname, &params);
 		#endif
 		return params;
@@ -3732,7 +3836,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_get_vertex_attribii) (int index, int pname) {
 
 		GLint params = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIiv)) return 0;
 		glGetVertexAttribIiv (index, pname, &params);
 		#endif
 		return params;
@@ -3742,7 +3847,8 @@ namespace lime {
 
 	void lime_gl_get_vertex_attribiiv (int index, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIiv)) return;
 		glGetVertexAttribIiv (index, pname, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -3751,7 +3857,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_vertex_attribiiv) (int index, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIiv)) return;
 		glGetVertexAttribIiv (index, pname, (GLint*)DataPointerToAddress (params));
 		#endif
 
@@ -3761,7 +3868,8 @@ namespace lime {
 	int lime_gl_get_vertex_attribiui (int index, int pname) {
 
 		GLuint params = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIuiv)) return 0;
 		glGetVertexAttribIuiv (index, pname, &params);
 		#endif
 		return params;
@@ -3772,7 +3880,8 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_gl_get_vertex_attribiui) (int index, int pname) {
 
 		GLuint params = 0;
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIuiv)) return 0;
 		glGetVertexAttribIuiv (index, pname, &params);
 		#endif
 		return params;
@@ -3782,7 +3891,8 @@ namespace lime {
 
 	void lime_gl_get_vertex_attribiuiv (int index, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIuiv)) return;
 		glGetVertexAttribIuiv (index, pname, (GLuint*)DataPointerToAddress (params));
 		#endif
 
@@ -3791,7 +3901,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_get_vertex_attribiuiv) (int index, int pname, double params) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetVertexAttribIuiv)) return;
 		glGetVertexAttribIuiv (index, pname, (GLuint*)DataPointerToAddress (params));
 		#endif
 
@@ -3952,7 +4063,8 @@ namespace lime {
 
 	bool lime_gl_is_query (int handle) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glIsQuery)) return false;
 		return glIsQuery (handle);
 		#else
 		return false;
@@ -3963,7 +4075,8 @@ namespace lime {
 
 	HL_PRIM bool HL_NAME(hl_gl_is_query) (int handle) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glIsQuery)) return false;
 		return glIsQuery (handle);
 		#else
 		return false;
@@ -4024,7 +4137,8 @@ namespace lime {
 
 	bool lime_gl_is_sync (value handle) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glIsSync)) return false;
 		if (val_is_null (handle)) return false;
 		return glIsSync ((GLsync)val_data (handle));
 		#else
@@ -4036,7 +4150,8 @@ namespace lime {
 
 	HL_PRIM bool HL_NAME(hl_gl_is_sync) (HL_CFFIPointer* handle) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glIsSync)) return false;
 		if (!handle) return false;
 		return glIsSync ((GLsync)handle->ptr);
 		#else
@@ -4062,7 +4177,8 @@ namespace lime {
 
 	bool lime_gl_is_transform_feedback (int handle) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glIsTransformFeedback)) return false;
 		return glIsTransformFeedback (handle);
 		#else
 		return false;
@@ -4073,7 +4189,8 @@ namespace lime {
 
 	HL_PRIM bool HL_NAME(hl_gl_is_transform_feedback) (int handle) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glIsTransformFeedback)) return false;
 		return glIsTransformFeedback (handle);
 		#else
 		return false;
@@ -4342,7 +4459,8 @@ namespace lime {
 
 	void lime_gl_pause_transform_feedback () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glPauseTransformFeedback)) return;
 		glPauseTransformFeedback ();
 		#endif
 
@@ -4351,7 +4469,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_pause_transform_feedback) () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glPauseTransformFeedback)) return;
 		glPauseTransformFeedback ();
 		#endif
 
@@ -4388,7 +4507,8 @@ namespace lime {
 
 	void lime_gl_program_binary (int program, int binaryFormat, double binary, int length) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glProgramBinary)) return;
 		glProgramBinary (program, binaryFormat, (void*)DataPointerToAddress (binary), length);
 		#endif
 
@@ -4397,7 +4517,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_program_binary) (int program, int binaryFormat, double binary, int length) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glProgramBinary)) return;
 		glProgramBinary (program, binaryFormat, (void*)DataPointerToAddress (binary), length);
 		#endif
 
@@ -4406,7 +4527,8 @@ namespace lime {
 
 	void lime_gl_program_parameteri (int program, int pname, int value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glProgramParameteri)) return;
 		glProgramParameteri (program, pname, value);
 		#endif
 
@@ -4415,7 +4537,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_program_parameteri) (int program, int pname, int value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glProgramParameteri)) return;
 		glProgramParameteri (program, pname, value);
 		#endif
 
@@ -4471,7 +4594,8 @@ namespace lime {
 
 	void lime_gl_release_shader_compiler () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glReleaseShaderCompiler)) return;
 		glReleaseShaderCompiler ();
 		#endif
 
@@ -4480,7 +4604,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_release_shader_compiler) () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glReleaseShaderCompiler)) return;
 		glReleaseShaderCompiler ();
 		#endif
 
@@ -4525,7 +4650,8 @@ namespace lime {
 
 	void lime_gl_resume_transform_feedback () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glResumeTransformFeedback)) return;
 		glResumeTransformFeedback ();
 		#endif
 
@@ -4534,7 +4660,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_resume_transform_feedback) () {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glResumeTransformFeedback)) return;
 		glResumeTransformFeedback ();
 		#endif
 
@@ -4543,7 +4670,8 @@ namespace lime {
 
 	void lime_gl_sample_coverage (float val, bool invert) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glSampleCoverage)) return;
 		glSampleCoverage (val, invert);
 		#endif
 
@@ -4552,7 +4680,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_sample_coverage) (float val, bool invert) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glSampleCoverage)) return;
 		glSampleCoverage (val, invert);
 		#endif
 
@@ -4619,7 +4748,8 @@ namespace lime {
 
 	void lime_gl_shader_binary (value shaders, int binaryformat, double binary, int length) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glShaderBinary)) return;
 		GLsizei size = val_array_size (shaders);
 		GLenum *_shaders = (GLenum*)alloca (size * sizeof(GLenum));
 
@@ -4637,7 +4767,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_shader_binary) (varray* shaders, int binaryformat, double binary, int length) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glShaderBinary)) return;
 		GLsizei size = shaders->size;
 		glShaderBinary (size, (GLenum*)hl_aptr (shaders, int), binaryformat, (void*)DataPointerToAddress (binary), length);
 		#endif
@@ -4918,7 +5049,10 @@ namespace lime {
 
 	void lime_gl_transform_feedback_varyings (int program, value varyings, int bufferMode) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glTransformFeedbackVaryings)) return;
+		// A pointer for each name, where the array was sized for GLenums, half a
+		// pointer each on 64-bit (#2646)
 		GLsizei size = val_array_size (varyings);
 		const char **_varyings = (const char**)alloca (size * sizeof(GLenum));
 
@@ -4936,9 +5070,20 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_transform_feedback_varyings) (int program, varray* varyings, int bufferMode) {
 
-		#ifdef LIME_GLES3_API
-		GLsizei size = varyings->size;
-		glTransformFeedbackVaryings (program, size, (const char**)hl_aptr (varyings, int), bufferMode);
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glTransformFeedbackVaryings)) return;
+		// The names as UTF-8, where the array's own contents were passed (#2646)
+		GLsizei size = varyings ? varyings->size : 0;
+		std::vector<const char*> _varyings (size);
+
+		for (int i = 0; i < size; i++) {
+
+			hl_vstring* name = hl_aptr (varyings, hl_vstring*)[i];
+			_varyings[i] = name ? (const char*)hl_to_utf8 ((const uchar*)name->bytes) : "";
+
+		}
+
+		glTransformFeedbackVaryings (program, size, size > 0 ? &_varyings[0] : NULL, bufferMode);
 		#endif
 
 	}
@@ -5002,7 +5147,8 @@ namespace lime {
 
 	void lime_gl_uniform1ui (int location, int v0) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform1ui)) return;
 		glUniform1ui (location, v0);
 		#endif
 
@@ -5011,7 +5157,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform1ui) (int location, int v0) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform1ui)) return;
 		glUniform1ui (location, v0);
 		#endif
 
@@ -5020,7 +5167,8 @@ namespace lime {
 
 	void lime_gl_uniform1uiv (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform1uiv)) return;
 		glUniform1uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5029,7 +5177,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform1uiv) (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform1uiv)) return;
 		glUniform1uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5094,7 +5243,8 @@ namespace lime {
 
 	void lime_gl_uniform2ui (int location, int v0, int v1) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform2ui)) return;
 		glUniform2ui (location, v0, v1);
 		#endif
 
@@ -5103,7 +5253,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform2ui) (int location, int v0, int v1) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform2ui)) return;
 		glUniform2ui (location, v0, v1);
 		#endif
 
@@ -5112,7 +5263,8 @@ namespace lime {
 
 	void lime_gl_uniform2uiv (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform2uiv)) return;
 		glUniform2uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5121,7 +5273,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform2uiv) (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform2uiv)) return;
 		glUniform2uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5186,7 +5339,8 @@ namespace lime {
 
 	void lime_gl_uniform3ui (int location, int v0, int v1, int v2) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform3ui)) return;
 		glUniform3ui (location, v0, v1, v2);
 		#endif
 
@@ -5195,7 +5349,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform3ui) (int location, int v0, int v1, int v2) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform3ui)) return;
 		glUniform3ui (location, v0, v1, v2);
 		#endif
 
@@ -5204,7 +5359,8 @@ namespace lime {
 
 	void lime_gl_uniform3uiv (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform3uiv)) return;
 		glUniform3uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5213,7 +5369,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform3uiv) (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform3uiv)) return;
 		glUniform3uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5278,7 +5435,8 @@ namespace lime {
 
 	void lime_gl_uniform4ui (int location, int v0, int v1, int v2, int v3) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform4ui)) return;
 		glUniform4ui (location, v0, v1, v2, v3);
 		#endif
 
@@ -5287,7 +5445,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform4ui) (int location, int v0, int v1, int v2, int v3) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform4ui)) return;
 		glUniform4ui (location, v0, v1, v2, v3);
 		#endif
 
@@ -5296,7 +5455,8 @@ namespace lime {
 
 	void lime_gl_uniform4uiv (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform4uiv)) return;
 		glUniform4uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5305,7 +5465,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform4uiv) (int location, int count, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniform4uiv)) return;
 		glUniform4uiv (location, count, (GLuint*)DataPointerToAddress (_value));
 		#endif
 
@@ -5314,7 +5475,8 @@ namespace lime {
 
 	void lime_gl_uniform_block_binding (int program, int uniformBlockIndex, int uniformBlockBinding) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformBlockBinding)) return;
 		glUniformBlockBinding (program, uniformBlockIndex, uniformBlockBinding);
 		#endif
 
@@ -5323,7 +5485,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_block_binding) (int program, int uniformBlockIndex, int uniformBlockBinding) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformBlockBinding)) return;
 		glUniformBlockBinding (program, uniformBlockIndex, uniformBlockBinding);
 		#endif
 
@@ -5346,7 +5509,8 @@ namespace lime {
 
 	void lime_gl_uniform_matrix2x3fv (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix2x3fv)) return;
 		glUniformMatrix2x3fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5355,7 +5519,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_matrix2x3fv) (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix2x3fv)) return;
 		glUniformMatrix2x3fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5364,7 +5529,8 @@ namespace lime {
 
 	void lime_gl_uniform_matrix2x4fv (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix2x4fv)) return;
 		glUniformMatrix2x4fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5373,7 +5539,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_matrix2x4fv) (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix2x4fv)) return;
 		glUniformMatrix2x4fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5396,7 +5563,8 @@ namespace lime {
 
 	void lime_gl_uniform_matrix3x2fv (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix3x2fv)) return;
 		glUniformMatrix3x2fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5405,7 +5573,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_matrix3x2fv) (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix3x2fv)) return;
 		glUniformMatrix3x2fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5414,7 +5583,8 @@ namespace lime {
 
 	void lime_gl_uniform_matrix3x4fv (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix3x4fv)) return;
 		glUniformMatrix3x4fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5423,7 +5593,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_matrix3x4fv) (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix3x4fv)) return;
 		glUniformMatrix3x4fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5446,7 +5617,8 @@ namespace lime {
 
 	void lime_gl_uniform_matrix4x2fv (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix4x2fv)) return;
 		glUniformMatrix4x2fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5455,7 +5627,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_matrix4x2fv) (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix4x2fv)) return;
 		glUniformMatrix4x2fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5464,7 +5637,8 @@ namespace lime {
 
 	void lime_gl_uniform_matrix4x3fv (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix4x3fv)) return;
 		glUniformMatrix4x3fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5473,7 +5647,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_uniform_matrix4x3fv) (int location, int count, bool transpose, double _value) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glUniformMatrix4x3fv)) return;
 		glUniformMatrix4x3fv (location, count, transpose, (GLfloat*)DataPointerToAddress (_value));
 		#endif
 
@@ -5552,7 +5727,8 @@ namespace lime {
 
 	void lime_gl_vertex_attrib_ipointer (int index, int size, int type, int stride, double offset) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribIPointer)) return;
 		glVertexAttribIPointer (index, size, type, stride, (void*)DataPointerToAddress (offset));
 		#endif
 
@@ -5561,7 +5737,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attrib_ipointer) (int index, int size, int type, int stride, double offset) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribIPointer)) return;
 		glVertexAttribIPointer (index, size, type, stride, (void*)DataPointerToAddress (offset));
 		#endif
 
@@ -5584,7 +5761,8 @@ namespace lime {
 
 	void lime_gl_vertex_attribi4i (int index, int v0, int v1, int v2, int v3) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4i)) return;
 		glVertexAttribI4i (index, v0, v1, v2, v3);
 		#endif
 
@@ -5593,7 +5771,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attribi4i) (int index, int v0, int v1, int v2, int v3) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4i)) return;
 		glVertexAttribI4i (index, v0, v1, v2, v3);
 		#endif
 
@@ -5602,7 +5781,8 @@ namespace lime {
 
 	void lime_gl_vertex_attribi4iv (int index, double v) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4iv)) return;
 		glVertexAttribI4iv (index, (GLint*)DataPointerToAddress (v));
 		#endif
 
@@ -5611,7 +5791,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attribi4iv) (int index, double v) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4iv)) return;
 		glVertexAttribI4iv (index, (GLint*)DataPointerToAddress (v));
 		#endif
 
@@ -5620,7 +5801,8 @@ namespace lime {
 
 	void lime_gl_vertex_attribi4ui (int index, int v0, int v1, int v2, int v3) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4ui)) return;
 		glVertexAttribI4ui (index, v0, v1, v2, v3);
 		#endif
 
@@ -5629,7 +5811,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attribi4ui) (int index, int v0, int v1, int v2, int v3) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4ui)) return;
 		glVertexAttribI4ui (index, v0, v1, v2, v3);
 		#endif
 
@@ -5638,7 +5821,8 @@ namespace lime {
 
 	void lime_gl_vertex_attribi4uiv (int index, double v) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4uiv)) return;
 		glVertexAttribI4uiv (index, (GLuint*)DataPointerToAddress (v));
 		#endif
 
@@ -5647,7 +5831,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attribi4uiv) (int index, double v) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glVertexAttribI4uiv)) return;
 		glVertexAttribI4uiv (index, (GLuint*)DataPointerToAddress (v));
 		#endif
 
@@ -5782,7 +5967,8 @@ namespace lime {
 
 	void lime_gl_wait_sync (value sync, int flags, int timeoutA, int timeoutB) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glWaitSync)) return;
 		GLuint64 timeout = (GLuint64) timeoutA << 32 | timeoutB;
 		glWaitSync ((GLsync)val_data (sync), flags, timeout);
 		#endif
@@ -5792,7 +5978,8 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_wait_sync) (HL_CFFIPointer* sync, int flags, int timeoutA, int timeoutB) {
 
-		#ifdef LIME_GLES3_API
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glWaitSync)) return;
 		GLuint64 timeout = (GLuint64) timeoutA << 32 | timeoutB;
 		glWaitSync ((GLsync)sync->ptr, flags, timeout);
 		#endif
