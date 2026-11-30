@@ -33,6 +33,12 @@ class TestMain extends Application
 		#end
 
 		var runner = new Runner();
+
+		// A copy of the application started by TestChild runs only the test it was started for
+		if (TestChild.isChild())
+		{
+			runner.globalPattern = new EReg("\\." + TestChild.name() + "$", "");
+		}
 		runner.addCase(new app.ApplicationTest());
 		runner.addCase(new app.EventTest());
 		runner.addCase(new app.FrameLoopTest());
@@ -254,6 +260,27 @@ class TestMain extends Application
 		Report.create(runner);
 		runner.run();
 	}
+
+	#if (cpp && windows && !macro)
+	// hxcpp shows an exception that leaves a windowed program in a message box, which no one closes on
+	// CI, so the run hangs until its step times out. It is written to the output instead, and the run
+	// fails, as on the other targets (and TestChild reads it from a copy of the application)
+	public override function exec():Int
+	{
+		try
+		{
+			return super.exec();
+		}
+		catch (e:Dynamic)
+		{
+			Sys.println("Uncaught exception - " + Std.string(e));
+			Sys.println(haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
+			Sys.stdout().flush();
+			Sys.exit(1);
+			return 1;
+		}
+	}
+	#end
 }
 
 private class NoTestMatchesThePattern extends utest.Test
