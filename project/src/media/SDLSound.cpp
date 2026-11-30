@@ -312,6 +312,24 @@ namespace lime {
 	}
 
 
+	// The size of the encoded sound, or 0 where it can't be read
+	static Uint64 SourceSize (Resource* resource) {
+
+		if (resource->path) {
+
+			SDL_RWops* rw = SDL_RWFromFile (resource->path, "rb");
+			if (!rw) return 0;
+			Sint64 size = SDL_RWsize (rw);
+			SDL_RWclose (rw);
+			return (size > 0) ? (Uint64)size : 0;
+
+		}
+
+		return (resource->data && resource->data->length > 0) ? (Uint64)resource->data->length : 0;
+
+	}
+
+
 	static bool DecodeSample (Resource* resource, AudioBuffer* audioBuffer) {
 
 		Sound_Sample* sample = CreateSample (resource);
@@ -343,6 +361,11 @@ namespace lime {
 			// more keeps the last chunk from doubling the buffer
 			Uint64 estimatedSize = (((Uint64)(streamInfo.duration + 1) * (Uint64)audioBuffer->sampleRate * (Uint64)audioBuffer->channels
 				* (Uint64)(audioBuffer->bitsPerSample / 8)) + 999) / 1000;
+
+			// A header can claim far more than the file holds, so the estimate goes no further than a size the
+			// source could decode to: the buffer grows past it as the decode needs (#2716)
+			Uint64 sourceSize = SourceSize (resource);
+			if (sourceSize > 0 && estimatedSize > sourceSize * 16) estimatedSize = sourceSize * 16;
 
 			if (estimatedSize > 0 && estimatedSize <= INT_MAX) {
 
