@@ -801,6 +801,47 @@ class ImagePixelTest extends Test
 		return matrix;
 	}
 
+	// setPixels read width * height * 4 bytes for its rectangle without checking the bytes held them, so on native
+	// targets it read past their end and wrote what it found into the image (#2651). Bytes too short for the
+	// rectangle, from their offset, write nothing
+	public function testSetPixelsWithBytesTooShortForTheRectWritesNothing():Void
+	{
+		for (offset in [0, 4])
+		{
+			var image = create(2, 2, 0xFF336699);
+			var bytes = Bytes.alloc(8);
+			bytes.fill(0, 8, 0x11);
+
+			try
+			{
+				image.setPixels(new Rectangle(0, 0, 2, 2), new BytePointer(bytes, offset));
+			}
+			catch (e:Dynamic) {}
+
+			Assert.same([for (i in 0...4) hex(0xFF336699)], pixels(image).map(hex), "8 bytes from " + offset + " for a 2x2 rectangle wrote into the image");
+		}
+	}
+
+	// On Flash, setPixel added offsetX to y, and merge moved the source rectangle by the destination's offsets and
+	// left the destination point alone, so both were only right for images at the origin of their buffers
+	// (#2656). Each is checked on images that are windows into larger buffers
+	public function testSetPixelAndMergePlacePixelsInAWindowIntoALargerBuffer():Void
+	{
+		var parent = create(4, 4, 0xFF000000);
+		var window = new Image(parent.buffer, 1, 2, 2, 2, null, parent.type);
+		window.setPixel(1, 0, 0xFF336699, ARGB32);
+		Assert.equals(hex(0xFF336699), hex(parent.getPixel32(2, 2, ARGB32)), "setPixel(1, 0) of the window at 1,2");
+
+		var sourceParent = create(4, 4, 0xFF000000);
+		sourceParent.setPixel32(2, 1, 0xFFCC8844, ARGB32);
+		var source = new Image(sourceParent.buffer, 2, 1, 2, 2, null, sourceParent.type);
+
+		var destParent = create(4, 4, 0xFF000000);
+		var dest = new Image(destParent.buffer, 1, 3, 2, 1, null, destParent.type);
+		dest.merge(source, new Rectangle(0, 0, 1, 1), new lime.math.Vector2(1, 0), 256, 256, 256, 256);
+		Assert.equals(hex(0xFFCC8844), hex(destParent.getPixel32(2, 3, ARGB32)), "merge of the source window's 0,0 to the dest window's 1,0");
+	}
+
 	private static function pointer(bytes:Array<Int>):BytePointer
 	{
 		var data = Bytes.alloc(bytes.length);

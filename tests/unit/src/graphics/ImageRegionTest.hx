@@ -333,6 +333,26 @@ class ImageRegionTest extends Test
 		}
 	}
 
+	// resize() took an image that is a window into a larger buffer for the whole buffer: it sampled from the
+	// buffer's start, with the image's width as the stride, and gave the result to the buffer, so every other
+	// image over it showed the resized pixels (#2645). The window's own pixels are scaled, into a buffer of its
+	// own, and the image it was a window into keeps its pixels
+	public function testResizingAnImageInALargerBufferScalesOnlyItsOwnPixels():Void
+	{
+		var parent = new Image(null, 0, 0, 5, 4, 0);
+		for (y in 0...4) for (x in 0...5) parent.setPixel32(x, y, (x >= 1 && x < 3 && y >= 1 && y < 3) ? RED : WHITE, ARGB32);
+		var before = [for (y in 0...4) for (x in 0...5) parent.getPixel32(x, y, ARGB32)];
+
+		var image = new Image(parent.buffer, 1, 1, 2, 2, null, parent.type);
+		image.resize(4, 4);
+
+		Assert.equals(4, image.width);
+		Assert.equals(4, image.height);
+		Assert.same([for (i in 0...16) hex(RED)], [for (y in 0...4) for (x in 0...4) hex(image.getPixel32(x, y, ARGB32))], "the resized window isn't its own red pixels");
+		Assert.equals(5, parent.buffer.width, "the buffer the window was over was replaced");
+		if (parent.buffer.width == 5) Assert.same(before.map(hex), [for (y in 0...4) for (x in 0...5) hex(parent.getPixel32(x, y, ARGB32))], "the image the window was over changed");
+	}
+
 	public function testResizeChangesTheSizeOfTheImageAndItsBuffer():Void
 	{
 		var image = create(4, 4, 0xFF336699);
