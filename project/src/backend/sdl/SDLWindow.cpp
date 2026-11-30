@@ -2411,6 +2411,16 @@ namespace lime {
 
 	bool SDLWindow::SetMaximized (bool maximized) {
 
+		#ifdef HX_LINUX
+		// SDL's X11 driver marks the window maximized, or not, as it asks the window
+		// manager, so the window manager's change shows SDL nothing new and SDL sends
+		// no event for it, where Windows and macOS send one. The event is queued here
+		// instead, so onMaximize and onRestore come wherever the change was made
+		const char* driver = SDL_GetCurrentVideoDriver ();
+		bool x11 = driver && SDL_strcmp (driver, "x11") == 0;
+		Uint32 before = x11 ? SDL_GetWindowFlags (sdlWindow) : 0;
+		#endif
+
 		if (maximized) {
 
 			SDL_MaximizeWindow (sdlWindow);
@@ -2420,6 +2430,36 @@ namespace lime {
 			SDL_RestoreWindow (sdlWindow);
 
 		}
+
+		#ifdef HX_LINUX
+		if (x11) {
+
+			Uint32 after = SDL_GetWindowFlags (sdlWindow);
+			Uint8 change = 0;
+
+			if (maximized && !(before & SDL_WINDOW_MAXIMIZED) && (after & SDL_WINDOW_MAXIMIZED)) {
+
+				change = SDL_WINDOWEVENT_MAXIMIZED;
+
+			} else if (!maximized && (before & SDL_WINDOW_MAXIMIZED) && !(after & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED))) {
+
+				change = SDL_WINDOWEVENT_RESTORED;
+
+			}
+
+			if (change) {
+
+				SDL_Event event;
+				SDL_zero (event);
+				event.type = SDL_WINDOWEVENT;
+				event.window.event = change;
+				event.window.windowID = SDL_GetWindowID (sdlWindow);
+				SDL_PushEvent (&event);
+
+			}
+
+		}
+		#endif
 
 		return maximized;
 
