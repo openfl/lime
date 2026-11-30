@@ -645,6 +645,16 @@ namespace lime {
 
 			}
 
+			// The result holds the read as its object, and the read the result, so once its caller has been called
+			// back, or never will be, the read lets go of it, and both are freed: each read leaked its buffer (#2540)
+			void ReleaseResult () {
+
+				IMFAsyncResult* released = result;
+				result = NULL;
+				if (released) released->Release ();
+
+			}
+
 			STDMETHODIMP QueryInterface (REFIID riid, void** value) {
 
 				if (riid == __uuidof (IUnknown)) {
@@ -785,6 +795,7 @@ namespace lime {
 
 							read->done = true;
 							Remove (read);
+							read->ReleaseResult ();
 
 						}
 
@@ -832,6 +843,7 @@ namespace lime {
 				for (MFStreamRead* read : ended) {
 
 					_MFInvokeCallback (read->result);
+					read->ReleaseResult ();
 					read->Release ();
 
 				}
@@ -875,7 +887,13 @@ namespace lime {
 					}
 				}
 
-				if (finished) _MFInvokeCallback (read->result);
+				if (finished) {
+
+					_MFInvokeCallback (read->result);
+					read->ReleaseResult ();
+
+				}
+
 				state->Release ();
 				return S_OK;
 
