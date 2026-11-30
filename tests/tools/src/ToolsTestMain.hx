@@ -14,6 +14,7 @@ class ToolsTestMain
 		}
 
 		var runner = new Runner();
+		runner.addCase(new DesktopSourceTest());
 		runner.addCase(new ConditionalsTest());
 		runner.addCase(new MetaAndAppTest());
 		runner.addCase(new WindowTest());
