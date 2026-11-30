@@ -966,6 +966,36 @@ class InputEventTest extends Test
 		Assert.equals(0, typed);
 	}
 
+	// A composition longer than SDL_TEXTEDITING's 32 bytes comes as SDL_TEXTEDITING_EXT, whose text SDL leaves to the
+	// application to free, and the onTextEdit tests filled in the event info for the Haxe handler, so that case ran
+	// in no test (#2648). SDL's own event is pushed here, and the application's loop takes and translates it
+	@:timeout(5000)
+	public function testALongCompositionReachesOnTextEdit(async:Async):Void
+	{
+		var window = open();
+		if (window == null)
+		{
+			async.done();
+			return;
+		}
+
+		// 16 kana, 48 bytes in UTF-8
+		var composed = "かなかなかなかなかなかなかなかな";
+		var edits = [];
+		window.onTextEdit.add(function(text:String, start:Int, length:Int) edits.push(text + "," + start + "," + length));
+
+		// SDL_TEXTEDITING_EXT
+		var pushed = @:privateAccess lime._internal.backend.native.NativeCFFI.lime_application_test_push_event(0x305, window.id, 5, 4, 0.0, 0.0, 0.0, composed);
+
+		Timer.delay(function()
+		{
+			window.onTextEdit.removeAll();
+			Assert.isTrue(pushed, "SDL's extended text edit could not be pushed");
+			Assert.equals(composed + ",5,4", edits.join("|"));
+			async.done();
+		}, 300);
+	}
+
 	public function testTextReachesOnlyTheWindowItNames():Void
 	{
 		var window = open();

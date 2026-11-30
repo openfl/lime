@@ -95,6 +95,46 @@ class WindowStateTest extends Test
 		Assert.equals(0, values.get("second-stencil"), "the window made after one with a stencil buffer, asking for none, has one: " + result);
 	}
 
+	// When SDL_CreateWindow failed for an OpenGL window, SDLWindow tried again with a basic pixel format, and then with
+	// software OpenGL, and nothing made a first attempt fail, so neither fallback ran in a test (#2648).
+	// LIME_TEST_FAIL_OPENGL_WINDOWS makes the first tries fail: after one, the window has the basic format, with no
+	// samples and an 8-bit stencil, though it asked for 4 samples and none. In a copy of the application, as the first
+	// window of a process is the one that can fall back to software
+	public function testAnOpenGLWindowWhosePixelFormatIsRefusedHasTheBasicOne():Void
+	{
+		var result = inChild("gl-fallback", 1);
+		if (result.indexOf("made=1") < 0 && !openGLWindowsCanBeMade()) return;
+
+		var values = parse(result);
+		Assert.equals(1, values.get("made"), "no OpenGL window was made after the pixel format asked for was refused: " + result);
+		Assert.equals(0, values.get("samples"), "the window made with the basic pixel format has samples: " + result);
+		Assert.equals(8, values.get("stencil"), "the window made with the basic pixel format has no 8-bit stencil: " + result);
+	}
+
+	// And after the basic format is refused too, the first window draws in software where Lime is built with
+	// -Dsoftware-gl, and isn't made elsewhere
+	public function testAnOpenGLWindowThatCantBeMadeFallsBackToSoftware():Void
+	{
+		var result = inChild("gl-fallback", 2);
+		#if software_gl
+		if (result.indexOf("made=1") < 0 && !openGLWindowsCanBeMade()) return;
+		Assert.isTrue(result.indexOf("made=1") > -1, "no OpenGL window was made in software after both pixel formats were refused: " + result);
+		Assert.isTrue(~/renderer=.*(llvmpipe|softpipe|Software)/i.match(result), "the window made after both pixel formats were refused doesn't draw in software: " + result);
+		#else
+		Assert.isTrue(result.indexOf("made=0") > -1, "an OpenGL window was made after both pixel formats were refused, without software OpenGL: " + result);
+		#end
+	}
+
+	/** Whether an OpenGL window can be made here at all, saying so where it can't, as on runners without a display **/
+	private static function openGLWindowsCanBeMade():Bool
+	{
+		var result = inChild("gl-fallback", 0);
+		if (result.indexOf("made=1") > -1) return true;
+		trace("No OpenGL window can be made here, so its fallbacks were not tested");
+		Assert.pass();
+		return false;
+	}
+
 	// Rendering went over the application's window list itself, and a window that closed from its onRender left the
 	// list at once, so the window after it moved into its place and wasn't drawn that frame (#2590)
 	public function testAWindowClosedWhileRenderingLeavesTheNextOneDrawn():Void
@@ -174,6 +214,25 @@ class WindowStateTest extends Test
 				}
 				said = "ok";
 
+			case "gl-fallback":
+				// The first window of the copy, so it is the one that may fall back to software OpenGL
+				var window = Application.current.createWindow({
+					width: 64,
+					height: 64,
+					hidden: true,
+					title: "WindowStateTest fallback",
+					context: {type: OPENGL, antialiasing: 4, stencil: false}
+				});
+				if (window == null || window.context == null || window.context.gl == null)
+				{
+					said = "made=0";
+				}
+				else
+				{
+					var gl = window.context.gl;
+					var renderer:String = gl.getParameter(0x1F01);
+					said = "made=1 samples=" + glValue(window, 0x80A9) + " stencil=" + glValue(window, 0x0D57) + " renderer=" + StringTools.replace(renderer, " ", "_");
+				}
 			case "gl-attributes":
 				var first = Application.current.createWindow({
 					width: 64,
@@ -227,12 +286,14 @@ class WindowStateTest extends Test
 	}
 
 	/** What a copy of the application said for `mode`, or how it ended if it said nothing **/
-	private static function inChild(mode:String):String
+	private static function inChild(mode:String, failOpenGLWindows:Int = 0):String
 	{
 		Sys.putEnv(CHILD, mode);
+		Sys.putEnv("LIME_TEST_FAIL_OPENGL_WINDOWS", Std.string(failOpenGLWindows));
 		// Not programPath(): on HashLink that is the bytecode, not the program
 		var process = new sys.io.Process(Sys.executablePath(), []);
 		Sys.putEnv(CHILD, "");
+		Sys.putEnv("LIME_TEST_FAIL_OPENGL_WINDOWS", "0");
 
 		var output = process.stdout.readAll().toString();
 		var code = process.exitCode();
