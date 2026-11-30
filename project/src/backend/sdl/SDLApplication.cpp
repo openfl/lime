@@ -62,6 +62,9 @@ namespace lime
 	bool inBackground = false;
 
 	static SDL_atomic_t s_waitEventBlocking;
+	// Set during a swap, which a window message can arrive in, apart from the event wait's flag,
+	// which the swap sets too, so a message then draws no frame inside the current one (#2619)
+	static SDL_atomic_t s_swapInProgress;
 
 	// Swaps made by every window, counted on the main thread
 	static unsigned int s_contextFlips = 0;
@@ -1063,6 +1066,7 @@ namespace lime
 
 		System::GCEnterBlocking();
 		s_swapWasBlocking = SDL_AtomicSet(&s_waitEventBlocking, 1);
+		SDL_AtomicSet(&s_swapInProgress, 1);
 		s_swapStart = SDL_GetPerformanceCounter();
 	}
 
@@ -1073,6 +1077,7 @@ namespace lime
 		s_swapTicks += SDL_GetPerformanceCounter() - s_swapStart;
 		s_timedSwaps++;
 
+		SDL_AtomicSet(&s_swapInProgress, 0);
 		SDL_AtomicSet(&s_waitEventBlocking, s_swapWasBlocking);
 		System::GCExitBlocking();
 	}
@@ -1447,6 +1452,9 @@ namespace lime
 		if (!application->active || inBackground)
 			return;
 		if (SDL_AtomicGet(&s_waitEventBlocking) == 0 && SDL_AtomicGet(&s_nativeModalLoopDepth) == 0)
+			return;
+		// A swap ends a frame under way, which the loop finishes before it handles the event
+		if (SDL_AtomicGet(&s_swapInProgress) != 0)
 			return;
 		if (application->modalExceptionPending || application->modalNativeException || !application->modalCallbacks[3])
 			return;
