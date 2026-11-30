@@ -229,19 +229,22 @@ class AudioBufferDecodeTest extends Test
 	// comparing it with what was left (#2535). Damaged WAVs fail to decode, and nothing is read or kept past them.
 	// Each is decoded in a copy of the application, so one that crashes or hangs fails its test alone.
 	//
-	// Not on HashLink: a copy started from the tests has no console window, and HashLink then reports a fatal
-	// error in a modal dialog, which waits on the desktop for someone to close it. The decoder is the same C++
-	// there, but its binding fails in a way of its own: for the 2 GB data chunk it asks the collector for the
-	// whole size, which ends the program with "Out of memory pages".
-	#if !hl
+	// Not on HashLink on Windows: a copy started from the tests has no console window there, and HashLink then
+	// reports a fatal error in a modal dialog, which waits on the desktop for someone to close it.
+	#if !(hl && windows)
 	public function testAnEmptySoundFailsToDecode():Void
 	{
+		// Empty bytes reach the copy as a null pointer where hxcpp gives one, which is the case that fails today.
+		// The 4 bytes RIFF are read past their end, which a test can't see without a memory checker, so that case
+		// is coverage for when the decoder is changed
 		assertFails("empty", "empty bytes");
 		assertFails("riff", "the 4 bytes RIFF");
 	}
 
 	public function testAWAVThatEndsInItsFormatChunkFailsToDecode():Void
 	{
+		// The fmt chunk is read past the end of a file cut off at 24 bytes, and 12 and 20 fail before it is, so
+		// these can only see a crash, not the over-read itself: coverage for when the decoder is changed
 		for (length in [12, 20, 24])
 		{
 			assertFails("cut" + length, "a WAV cut off after " + length + " bytes, before its fmt chunk ends");
@@ -250,10 +253,40 @@ class AudioBufferDecodeTest extends Test
 
 	public function testAWAVWhoseDataChunkIsLongerThanTheFileIsNotReadPastItsEnd():Void
 	{
-		// 400 bytes of samples, the chunk said to be 2 GB
+		// 400 bytes of samples, the chunk said to be 2 GB. Its byte rate is 0, which SDL_sound refuses, so it reaches
+		// the fallback decoder, which made the buffer as big as the chunk said before comparing it with the file
 		var result = decodeInChild("long");
-		Assert.isTrue(result == "null" || result == "400" || (Std.parseInt(result) != null && Std.parseInt(result) < 400),
+		var parts = result.split(" peak ");
+		var decoded = parts[0];
+		Assert.isTrue(decoded == "null" || decoded == "400" || (Std.parseInt(decoded) != null && Std.parseInt(decoded) < 400),
 			"a data chunk said to be 2 GB, in a file with 400 bytes of samples, gave " + result);
+
+		// Where the copy can say how much memory it took, a 2 GB buffer shows, whatever the result
+		if (parts.length > 1)
+		{
+			var peak = Std.parseFloat(parts[1]);
+			Assert.isTrue(peak < 512 * 1024 * 1024, "decoding a data chunk said to be 2 GB took " + Math.round(peak / 1048576) + " MB");
+		}
+	}
+
+	// SDL_sound decodes a WAV whose header claims a 2 GB data chunk, reading what is there, but Lime made its buffer
+	// for the duration the header gives, close to 2 GB, before decoding: on HashLink that ends the program (#2716)
+	public function testAWAVWhoseHeaderClaimsHoursIsNotGivenABufferForThem():Void
+	{
+		var result = decodeInChild("long-sdl");
+		var parts = result.split(" peak ");
+		Assert.isTrue(parts[0] == "null" || Std.parseInt(parts[0]) != null, "a WAV whose header claims a 2 GB data chunk gave " + result);
+
+		if (parts.length > 1)
+		{
+			var peak = Std.parseFloat(parts[1]);
+			Assert.isTrue(peak < 512 * 1024 * 1024, "decoding a WAV whose header claims a 2 GB data chunk took " + Math.round(peak / 1048576) + " MB");
+		}
+		else
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("The copy can't say how much memory it took here, so only that it answered was checked");
+		}
 	}
 
 	// From a file, each chunk was skipped with a 32-bit fseek offset where long is 32 bits, so a chunk size of
@@ -261,6 +294,9 @@ class AudioBufferDecodeTest extends Test
 	public function testAWAVWhoseChunkSizeWrapsTheOffsetFailsToDecode():Void
 	{
 		assertFails("wrap", "fromFile() of a WAV whose chunk size wraps the file offset");
+
+		// A copy that hangs, as this one did, is ended before it can delete its file
+		if (sys.FileSystem.exists(WRAP_PATH)) sys.FileSystem.deleteFile(WRAP_PATH);
 	}
 	#end
 
@@ -434,12 +470,12 @@ class AudioBufferDecodeTest extends Test
 			output.writeString("WAVE");
 			output.writeString("JUNK");
 			output.writeInt32(0xFFFFFFF8);
-			output.writeString("fmt ");
-			output.writeInt32(16);
-			var path = "AudioBufferDecodeTest-wrap.wav";
-			File.saveBytes(path, output.getBytes());
-			buffer = AudioBuffer.fromFile(path);
-			sys.FileSystem.deleteFile(path);
+			// Zeros, not a fmt chunk: SDL_sound walks them as empty chunks to the end and fails, and the fallback
+			// reads its 24 bytes of format at 12, as it must to reach the seek past the chunk
+			for (i in 0...16) output.writeByte(0);
+			File.saveBytes(WRAP_PATH, output.getBytes());
+			buffer = AudioBuffer.fromFile(WRAP_PATH);
+			sys.FileSystem.deleteFile(WRAP_PATH);
 		}
 		else
 		{
@@ -449,7 +485,13 @@ class AudioBufferDecodeTest extends Test
 				case "riff": Bytes.ofString("RIFF");
 				case "long":
 					var whole = wav(samples(100, 2, 16), 22050, 2, 16);
-					// The data chunk's size, at 40
+					// The byte rate, at 28, which SDL_sound refuses at 0, and the data chunk's size, at 40
+					whole.setInt32(28, 0);
+					whole.setInt32(40, 0x7FFFFFF0);
+					whole;
+				case "long-sdl":
+					// The same with its byte rate, so SDL_sound decodes it
+					var whole = wav(samples(100, 2, 16), 22050, 2, 16);
 					whole.setInt32(40, 0x7FFFFFF0);
 					whole;
 				default:
@@ -459,8 +501,28 @@ class AudioBufferDecodeTest extends Test
 		}
 
 		var stdout = Sys.stdout();
-		stdout.writeString("decoded " + (buffer == null || buffer.data == null ? "null" : Std.string(buffer.data.byteLength)) + "\n");
+		var peak = StringTools.startsWith(Sys.getEnv(CHILD), "long") ? peakMemory() : "";
+		stdout.writeString("decoded " + (buffer == null || buffer.data == null ? "null" : Std.string(buffer.data.byteLength)) + peak + "\n");
 		stdout.flush();
+	}
+
+	private static inline var WRAP_PATH = "AudioBufferDecodeTest-wrap.wav";
+
+	/** " peak " and the most memory this process has committed, on Windows, read through PowerShell; elsewhere nothing **/
+	private static function peakMemory():String
+	{
+		if (Sys.systemName() != "Windows") return "";
+
+		var process = new sys.io.Process("powershell", [
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			"(Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).PeakPagedMemorySize64"
+		]);
+		var output = StringTools.trim(process.stdout.readAll().toString());
+		process.exitCode();
+		process.close();
+		return Std.parseFloat(output) > 0 ? " peak " + output : "";
 	}
 
 	/** What a copy of the application decoded for `mode`, or how it ended if it never said **/
