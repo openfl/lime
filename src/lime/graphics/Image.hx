@@ -1320,6 +1320,12 @@ class Image
 	{
 		rect = __clipRect(rect);
 		if (buffer == null || rect == null) return;
+
+		// No bytes, or too few for the rectangle from their offset, write nothing, where the native code read past
+		// their end into the image (#2651)
+		if (bytePointer == null || bytePointer.bytes == null || bytePointer.offset < 0) return;
+		if ((bytePointer.bytes.length - bytePointer.offset : Float) < (Std.int(rect.width) : Float) * Std.int(rect.height) * 4) return;
+
 		if (endian == null) endian = BIG_ENDIAN;
 		// Set here, as the native code takes it as an Int, and on Neko null isn't RGBA32
 		if (format == null) format = RGBA32;
