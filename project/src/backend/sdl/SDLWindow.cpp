@@ -221,7 +221,30 @@ namespace lime {
 
 	}
 
+	// The DPI SDL scales the window's sizes in points by, as SDL reads it, or 0 where SDL keeps them in pixels
+	static int GetScalingDPI (HWND hwnd) {
+
+		if (!SDL_GetHintBoolean (SDL_HINT_WINDOWS_DPI_SCALING, SDL_FALSE)) return 0;
+
+		typedef UINT (WINAPI *GetDpiForWindowFunc) (HWND);
+		static GetDpiForWindowFunc getDpiForWindow = (GetDpiForWindowFunc)GetProcAddress (GetModuleHandleW (L"user32.dll"), "GetDpiForWindow");
+		if (!getDpiForWindow) return 0;
+
+		return (int)getDpiForWindow (hwnd);
+
+	}
+
 	static void PushLiveResizeEvent (HWND hwnd, int width, int height) {
+
+		// WM_SIZE gives the client size in pixels, and the size SDL dispatches is in points where it scales them,
+		// converted as SDL converts its own (#2560)
+		int dpi = GetScalingDPI (hwnd);
+		if (dpi > 0) {
+
+			width = MulDiv (width, 96, dpi);
+			height = MulDiv (height, 96, dpi);
+
+		}
 
 		if (!ShouldQueueLiveResizeEvent (hwnd, width, height)) return;
 
