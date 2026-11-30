@@ -153,6 +153,12 @@ class WorkflowTest extends Test
 		{
 			Assert.isTrue(job(name).indexOf("LIME_TEST_TRUST_SETTINGS") > -1, "the " + name + " job doesn't install the trust settings and set LIME_TEST_TRUST_SETTINGS");
 		}
+
+		// Windows distrusts a CA by putting it in the Disallowed store, which the system trust test checks Lime
+		// follows there too (#2600)
+		var windows = job("windows");
+		Assert.isTrue(windows.indexOf("LIME_TEST_TRUST_SETTINGS") > -1 && windows.indexOf("Disallowed") > -1,
+			"the windows job doesn't put the test CA in the Disallowed store and set LIME_TEST_TRUST_SETTINGS");
 	}
 
 	// The unit tests ran on every target but HTML5, whose only job builds the samples, so the HTML5-only

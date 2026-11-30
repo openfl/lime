@@ -1,0 +1,56 @@
+import hxp.Path;
+import sys.io.File;
+import utest.Assert;
+import utest.Test;
+
+/**
+	What the Android template's Java does where no device runs here: the sources are read, as DesktopSourceTest reads
+	the native ones for platforms the tests can't run on.
+**/
+class AndroidSourceTest extends Test
+{
+	public function new()
+	{
+		super();
+	}
+
+	// GameActivity kept a flag for each permission it had asked for, to tell a refusal from never having asked, and set
+	// it for every permission in the result, granted or not. So a permission granted once and lapsed since (granted
+	// "Only this time", reset for an app not used in months, revoked in the settings) read as refused, and was never
+	// asked for again (#2577). Only a refusal is recorded, from each permission's own result, and a grant clears it, in
+	// the result or when the status is read
+	public function testOnlyARefusedPermissionIsRecordedAsRefused():Void
+	{
+		var source = File.getContent(Path.combine(LimeRepo.path(), "templates/android/template/app/src/main/java/org/haxe/lime/GameActivity.java"));
+		var handler = bodyOf(source, "public void onRequestPermissionsResult");
+		var block = handler != null ? bodyOf(handler, "if (requestCode == LIME_PERMISSION_REQUEST)") : null;
+		var status = bodyOf(source, "public static int getPermissionStatus");
+		Assert.isTrue(block != null && status != null, "GameActivity.java has no LIME_PERMISSION_REQUEST result handler or getPermissionStatus");
+		if (block == null || status == null) return;
+
+		Assert.isTrue(block.indexOf("grantResults") > -1 && ~/PERMISSION_DENIED|PERMISSION_GRANTED/.match(block),
+			"onRequestPermissionsResult records every permission in the result as asked, without looking at whether it was granted");
+		Assert.isTrue(~/\.remove\s*\(|putBoolean\s*\([^;]*,\s*false\s*\)/.match(block + status),
+			"nothing clears a permission's refusal once it is granted, so one that lapses later reads as refused");
+	}
+
+	/** The body of the block whose text starts with `signature`, to its matching brace, or null **/
+	private static function bodyOf(source:String, signature:String):String
+	{
+		var start = source.indexOf(signature);
+		if (start < 0) return null;
+
+		var open = source.indexOf("{", start + signature.length - 1);
+		if (open < 0) return null;
+
+		var depth = 0;
+		for (i in open...source.length)
+		{
+			var char = source.charAt(i);
+			if (char == "{") depth++;
+			else if (char == "}" && --depth == 0) return source.substring(open, i + 1);
+		}
+
+		return null;
+	}
+}
