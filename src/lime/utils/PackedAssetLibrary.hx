@@ -177,6 +177,9 @@ import flash.media.Sound;
 		if (promise == null)
 		{
 			promise = new Promise<AssetLibrary>();
+			// What this load starts reports to it only while it is the library's load, not after unload()
+			var loading = promise;
+			bytesLoaded = 0;
 			bytesLoadedCache = new Map();
 
 			// TODO: Handle `preload` for individual assets
@@ -199,9 +202,9 @@ import flash.media.Sound;
 						assetsTotal++;
 
 						var future = loadAudioBuffer(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(loadAudioBuffer_onError.bind(id));
-						future.onComplete(loadAudioBuffer_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, loadAudioBuffer_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadAudioBuffer_onComplete.bind(id)));
 
 					default:
 				}
@@ -209,6 +212,8 @@ import flash.media.Sound;
 
 			var packedData_onComplete = function(data:Bytes)
 			{
+				if (promise != loading) return;
+
 				cachedBytes.set(id, data);
 				packedData = data;
 				__packLoaded(null);
@@ -225,29 +230,29 @@ import flash.media.Sound;
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadBytes(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadBytes_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadBytes_onComplete.bind(id)));
 
 						case FONT:
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadFont(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadFont_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadFont_onComplete.bind(id)));
 
 						case IMAGE:
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadImage(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadImage_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadImage_onComplete.bind(id)));
 
 						case TEXT:
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadText(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadText_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadText_onComplete.bind(id)));
 
 						default:
 					}
@@ -269,12 +274,14 @@ import flash.media.Sound;
 				var path = Path.join([basePath, libPath]);
 				path = __cacheBreak(path);
 
-				var packedData_onProgress = load_onProgress.bind(this.id);
+				var packedData_onProgress = __ifLoadingProgress(loading, load_onProgress.bind(this.id));
 
 				Bytes.loadFromFile(path)
 					.onProgress(packedData_onProgress)
 					.onError(function(error)
 					{
+						if (promise != loading) return;
+
 						__packLoaded(error);
 						promise.error(error);
 					})

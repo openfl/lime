@@ -481,6 +481,9 @@ class AssetLibrary
 		if (promise == null)
 		{
 			promise = new Promise<AssetLibrary>();
+			// What this load starts reports to it only while it is the library's load, not after unload()
+			var loading = promise;
+			bytesLoaded = 0;
 			bytesLoadedCache = new Map();
 
 			assetsLoaded = 0;
@@ -498,41 +501,41 @@ class AssetLibrary
 						assetsTotal++;
 
 						var future = loadBytes(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(load_onError.bind(id));
-						future.onComplete(loadBytes_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, load_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadBytes_onComplete.bind(id)));
 
 					case FONT:
 						assetsTotal++;
 
 						var future = loadFont(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(load_onError.bind(id));
-						future.onComplete(loadFont_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, load_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadFont_onComplete.bind(id)));
 
 					case IMAGE:
 						assetsTotal++;
 
 						var future = loadImage(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(load_onError.bind(id));
-						future.onComplete(loadImage_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, load_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadImage_onComplete.bind(id)));
 
 					case MUSIC, SOUND:
 						assetsTotal++;
 
 						var future = loadAudioBuffer(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(loadAudioBuffer_onError.bind(id));
-						future.onComplete(loadAudioBuffer_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, loadAudioBuffer_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadAudioBuffer_onComplete.bind(id)));
 
 					case TEXT:
 						assetsTotal++;
 
 						var future = loadText(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(load_onError.bind(id));
-						future.onComplete(loadText_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, load_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadText_onComplete.bind(id)));
 
 					default:
 				}
@@ -793,6 +796,23 @@ class AssetLibrary
 		cachedText = new Map<String, String>();
 		classTypes = new Map<String, Class<Dynamic>>();
 		#end
+	}
+
+	// A handler of one load() that does nothing once unload() has ended that load
+	@:noCompletion private function __ifLoading<T>(loading:Promise<AssetLibrary>, handler:T->Void):T->Void
+	{
+		return function(value:T):Void
+		{
+			if (promise == loading) handler(value);
+		};
+	}
+
+	@:noCompletion private function __ifLoadingProgress(loading:Promise<AssetLibrary>, handler:Int->Int->Void):Int->Int->Void
+	{
+		return function(loaded:Int, total:Int):Void
+		{
+			if (promise == loading) handler(loaded, total);
+		};
 	}
 
 	@:noCompletion private function __assetLoaded(id:String):Void
