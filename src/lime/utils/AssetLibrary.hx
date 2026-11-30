@@ -319,12 +319,12 @@ class AssetLibrary
 		}
 		else if (cachedBytes.exists(id))
 		{
-			// A bundle's font, decoded the first time it is asked for
+			// A bundle's font, decoded the first time it is asked for. Its bytes are
+			// kept, as a bundled asset has no file to read them from again.
 			var font = Font.fromBytes(cachedBytes.get(id));
 
 			if (font != null)
 			{
-				cachedBytes.remove(id);
 				cachedFonts.set(id, font);
 			}
 
@@ -352,12 +352,12 @@ class AssetLibrary
 		}
 		else if (cachedBytes.exists(id))
 		{
-			// A bundle's image, decoded the first time it is asked for
+			// A bundle's image, decoded the first time it is asked for. Its bytes are
+			// kept, as a bundled asset has no file to read them from again.
 			var image = Image.fromBytes(cachedBytes.get(id));
 
 			if (image != null)
 			{
-				cachedBytes.remove(id);
 				cachedImages.set(id, image);
 			}
 
@@ -676,9 +676,11 @@ class AssetLibrary
 		}
 		else if (cachedBytes.exists(id))
 		{
+			// Kept as getFont() keeps it, and failed, with nothing cached, when it doesn't decode
 			return Font.loadFromBytes(cachedBytes.get(id)).then(function(font)
 			{
-				cachedBytes.remove(id);
+				if (font == null) return cast Future.withError("The font \"" + id + "\" doesn't decode");
+
 				cachedFonts.set(id, font);
 				return Future.withValue(font);
 			});
@@ -735,9 +737,11 @@ class AssetLibrary
 		}
 		else if (cachedBytes.exists(id))
 		{
+			// Kept as getImage() keeps it, and failed, with nothing cached, when it doesn't decode
 			return Image.loadFromBytes(cachedBytes.get(id)).then(function(image)
 			{
-				cachedBytes.remove(id);
+				if (image == null) return cast Future.withError("The image \"" + id + "\" doesn't decode");
+
 				cachedImages.set(id, image);
 				return Future.withValue(image);
 			});
