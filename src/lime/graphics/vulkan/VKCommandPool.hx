@@ -9,6 +9,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A Vulkan command pool created from a `VKDevice`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKCommandPool
 {

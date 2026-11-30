@@ -1,5 +1,10 @@
 package lime.graphics.vulkan;
 
+/**
+	One binding of a descriptor set layout.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKDescriptorSetLayoutBinding
 {
 	public var binding:Int;

@@ -5,6 +5,8 @@ import haxe.io.Bytes;
 
 /**
 	A persistently mapped host-visible ring buffer for staging dynamic uploads.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKUploadRing
 {

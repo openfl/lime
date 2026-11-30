@@ -18,6 +18,8 @@ import lime._internal.backend.native.NativeCFFI;
 
 	This is useful for smoke tests and samples, but application renderers should
 	build on `VK` handles such as `VKInstance`, `VKDevice`, and `VKQueue`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKRenderer
 {

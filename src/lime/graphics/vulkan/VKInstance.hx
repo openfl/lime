@@ -10,6 +10,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A lightweight managed `VkInstance` wrapper created through `VK.createInstance`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKInstance
 {

@@ -7,6 +7,11 @@ import lime._internal.backend.native.NativeCFFI;
 
 @:access(lime.graphics.VulkanRenderContext)
 @:access(lime._internal.backend.native.NativeCFFI)
+/**
+	A Vulkan descriptor set, which binds buffers, images and samplers to shaders.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKDescriptorSet
 {
 	public var device(get, never):VKDevice;

@@ -7,6 +7,11 @@ import lime._internal.backend.native.NativeCFFI;
 
 @:access(lime.graphics.VulkanRenderContext)
 @:access(lime._internal.backend.native.NativeCFFI)
+/**
+	A Vulkan sampler, how shaders read an image.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKSampler
 {
 	public var device(default, null):VKDevice;

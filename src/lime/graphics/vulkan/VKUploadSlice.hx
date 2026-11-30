@@ -4,6 +4,8 @@ import haxe.Int64;
 
 /**
 	A reserved range in a `VKUploadRing`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKUploadSlice
 {

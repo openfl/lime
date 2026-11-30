@@ -10,6 +10,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	Describes a Vulkan physical device discovered through a `VKInstance`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKPhysicalDevice
 {

@@ -4,6 +4,8 @@ import haxe.Int64;
 
 /**
 	A single descriptor write used by `VKDevice.updateDescriptorSets()`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKDescriptorWrite
 {

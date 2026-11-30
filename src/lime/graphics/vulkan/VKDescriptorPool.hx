@@ -7,6 +7,11 @@ import lime._internal.backend.native.NativeCFFI;
 
 @:access(lime.graphics.VulkanRenderContext)
 @:access(lime._internal.backend.native.NativeCFFI)
+/**
+	A Vulkan descriptor pool, which descriptor sets are allocated from.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKDescriptorPool
 {
 	public var device(default, null):VKDevice;

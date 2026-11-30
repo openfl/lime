@@ -10,6 +10,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	Device memory allocated from a `VKDevice`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKDeviceMemory
 {

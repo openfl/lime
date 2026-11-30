@@ -9,6 +9,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A Vulkan swapchain created for a Lime window surface.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKSwapchain
 {

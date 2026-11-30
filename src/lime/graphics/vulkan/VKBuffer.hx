@@ -10,6 +10,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A Vulkan buffer usable for vertex, index, uniform, staging, or storage data.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKBuffer
 {

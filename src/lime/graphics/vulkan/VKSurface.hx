@@ -10,6 +10,8 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A lightweight managed `VkSurfaceKHR` wrapper for the current Lime window.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKSurface
 {

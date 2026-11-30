@@ -7,6 +7,11 @@ import lime._internal.backend.native.NativeCFFI;
 
 @:access(lime.graphics.VulkanRenderContext)
 @:access(lime._internal.backend.native.NativeCFFI)
+/**
+	A Vulkan descriptor set layout, the bindings a descriptor set has.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKDescriptorSetLayout
 {
 	public var device(default, null):VKDevice;

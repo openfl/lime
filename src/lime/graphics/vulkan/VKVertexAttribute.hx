@@ -1,5 +1,10 @@
 package lime.graphics.vulkan;
 
+/**
+	One vertex attribute of a Vulkan graphics pipeline.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKVertexAttribute
 {
 	public var binding:Int;
