@@ -200,32 +200,45 @@ class WorkflowTest extends Test
 			var text = job(name);
 			Assert.isTrue(~/\b(openbox|fluxbox|xfwm4|metacity|marco|icewm|matchbox-window-manager|twm|i3)\b/.match(text), "the " + name + " job starts no window manager");
 			Assert.isTrue(~/\b(stalonetray|trayer|snixembed|xfce4-panel|tint2)\b/.match(text), "the " + name + " job starts no tray host");
-			Assert.isTrue(~/LIME_TEST_WINDOW_MANAGER(: "?1"?|=1)/.match(text), "the " + name + " job doesn't set LIME_TEST_WINDOW_MANAGER");
+			Assert.isTrue(setForTheUnitTests(name, "LIME_TEST_WINDOW_MANAGER", "1"), "the " + name + " job doesn't set LIME_TEST_WINDOW_MANAGER for its unit tests");
 		}
 	}
 
 	// No desktop runner had a shown OpenGL window whose swaps wait for the display, so the pacing tests said so and
 	// passed everywhere, and vertical sync that held nothing, or an idle step that never ran while swaps paced the
-	// frames, couldn't fail (#2634, #2647, #2636). Each desktop job gives the tests one, software GL where it has no
-	// GPU, and says so with LIME_TEST_VSYNC, which turns swaps that don't wait into a failure
-	public function testEachDesktopJobHasASwapThatWaits():Void
+	// frames, couldn't fail (#2634, #2647, #2636). The jobs whose swaps are known to wait say so with LIME_TEST_VSYNC,
+	// which turns swaps that don't wait into a failure: the macOS runners, whose swaps reach about half the reported
+	// rate. Under Xvfb with llvmpipe swaps never wait, and the Windows runners have no OpenGL context (#2630), so a job
+	// joins the list once a fork run shows a waiting swap there
+	public function testTheJobsWithASwapThatWaitsSayTheyHaveOne():Void
 	{
-		for (name in ["linux", "linux-arm64", "macos", "macos-intel", "windows"])
+		for (name in ["macos", "macos-intel"])
 		{
-			Assert.isTrue(~/LIME_TEST_VSYNC(: "?1"?|=1)/.match(job(name)), "the " + name + " job doesn't set LIME_TEST_VSYNC for a shown OpenGL window whose swaps wait");
+			Assert.isTrue(setForTheUnitTests(name, "LIME_TEST_VSYNC", "1"), "the " + name + " job doesn't set LIME_TEST_VSYNC for its unit tests, whose swaps wait");
 		}
+	}
+
+	// Every runner had one display, so a window asked for another display, or one that isn't connected, opened where
+	// one that ignored the request does (#2637). Under xvfb-run, a Linux job gives the tests two displays: two Xvfb
+	// screens with Xinerama, or one screen with two RandR monitors
+	public function testALinuxJobGivesTheTestsTwoDisplays():Void
+	{
+		var found = [for (name in ["linux", "linux-arm64"]) if (~/-screen 1 |\+xinerama|xrandr\s+--setmonitor/.match(job(name))) name];
+		Assert.isTrue(found.length > 0, "no Linux job gives the tests a second display");
 	}
 
 	// macOS slows an application nobody can see, so its background frame rate floors were too low to tell a rate of
 	// 0 from the default cap (#2653), and no minimise event came within 10 seconds there (#2634). The macOS jobs turn
-	// App Nap off and say so with LIME_TEST_APP_NAP, which gives macOS the usual floors
+	// App Nap off, or the test process holds it off itself with NSProcessInfo's beginActivity, and the jobs say so
+	// with LIME_TEST_APP_NAP, which gives macOS the usual floors
 	public function testTheMacOSJobsTurnAppNapOff():Void
 	{
+		var heldOffByTheTests = ~/beginActivity|NSActivityUserInitiated/.match(textUnder(Path.combine(LimeRepo.path(), "tests/unit/src")));
+
 		for (name in ["macos", "macos-intel"])
 		{
-			var text = job(name);
-			Assert.isTrue(text.indexOf("NSAppSleepDisabled") > -1, "the " + name + " job doesn't turn App Nap off");
-			Assert.isTrue(~/LIME_TEST_APP_NAP(: "?off"?|=off)/.match(text), "the " + name + " job doesn't set LIME_TEST_APP_NAP to off");
+			Assert.isTrue(heldOffByTheTests || job(name).indexOf("NSAppSleepDisabled") > -1, "the " + name + " job doesn't turn App Nap off");
+			Assert.isTrue(setForTheUnitTests(name, "LIME_TEST_APP_NAP", "off"), "the " + name + " job doesn't set LIME_TEST_APP_NAP to off for its unit tests");
 		}
 	}
 
@@ -239,7 +252,7 @@ class WorkflowTest extends Test
 		for (name in ["linux", "linux-arm64"])
 		{
 			var text = job(name);
-			if (~/xserver-xorg-video-dummy|Driver\s+\\?"dummy|xrandr\s+--newmode/.match(text) && ~/LIME_TEST_DISPLAY_REFRESH(: "?1"?|=1)/.match(text))
+			if (~/xserver-xorg-video-dummy|Driver\s+\\?"dummy|xrandr\s+--newmode/.match(text) && setForTheUnitTests(name, "LIME_TEST_DISPLAY_REFRESH", "1"))
 			{
 				found.push(name);
 			}
@@ -446,6 +459,39 @@ class WorkflowTest extends Test
 		}
 
 		return false;
+	}
+
+	/**
+		Whether the job `name` sets `variable` to `value` for its main unit test run: in the job's own env, or in a
+		step that runs lime test with the tests input. A narrowed step of its own that sets it doesn't count.
+	**/
+	private function setForTheUnitTests(name:String, variable:String, value:String):Bool
+	{
+		var text = job(name);
+		var set = new EReg(variable + "(: \"?" + value + "\"?|=" + value + ")", "");
+
+		var stepsStart = ~/(^|\n)    steps:/;
+		if (stepsStart.match(text) && set.match(text.substring(0, stepsStart.matchedPos().pos))) return true;
+
+		for (step in steps(text))
+		{
+			if (~/lime test /.match(step) && step.indexOf("UTEST_ARGS") > -1 && set.match(step)) return true;
+		}
+
+		return false;
+	}
+
+	/** The text of every file under `path` **/
+	private static function textUnder(path:String):String
+	{
+		var text = new StringBuf();
+		for (name in FileSystem.readDirectory(path))
+		{
+			var child = Path.combine(path, name);
+			if (FileSystem.isDirectory(child)) text.add(textUnder(child));
+			else text.add(File.getContent(child));
+		}
+		return text.toString();
 	}
 
 	private static function stepName(step:String):String
