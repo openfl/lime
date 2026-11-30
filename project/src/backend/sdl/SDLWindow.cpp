@@ -5,6 +5,7 @@
 #include "../../graphics/opengl/OpenGL.h"
 #include "../../graphics/opengl/OpenGLBindings.h"
 #include "../../graphics/opengl/OpenGLShareGroups.h"
+#include <vector>
 
 #ifdef HX_WINDOWS
 #include <SDL_syswm.h>
@@ -1830,9 +1831,63 @@ namespace lime {
 
 			SDL_RenderReadPixels (sdlRenderer, &bounds, SDL_PIXELFORMAT_ABGR8888, buffer->data->buffer->b, buffer->Stride ());
 
-		} else if (context) {
+		} else if (context && !useVulkan) {
 
-			// TODO
+			// The window's own default framebuffer, in its own context, which is
+			// made current for the read and put back after it with whatever
+			// framebuffer was bound, where the read went to whichever context and
+			// framebuffer were current (#2649)
+			SDL_Window* oldWindow = SDL_GL_GetCurrentWindow ();
+			SDL_GLContext oldContext = SDL_GL_GetCurrentContext ();
+			bool switched = (oldWindow != sdlWindow || oldContext != context);
+
+			if (switched && SDL_GL_MakeCurrent (sdlWindow, context) != 0) return;
+
+			int drawableWidth = 0;
+			int drawableHeight = 0;
+			SDL_GL_GetDrawableSize (sdlWindow, &drawableWidth, &drawableHeight);
+
+			int x = 0;
+			int y = 0;
+			int width = drawableWidth;
+			int height = drawableHeight;
+
+			if (rect) {
+
+				x = (int)rect->x;
+				y = drawableHeight - (int)rect->y - (int)rect->height;
+				width = (int)rect->width;
+				height = (int)rect->height;
+
+			}
+
+			if (width > 0 && height > 0) {
+
+				GLint framebuffer = 0;
+				glGetIntegerv (GL_FRAMEBUFFER_BINDING, &framebuffer);
+				glBindFramebuffer (GL_FRAMEBUFFER, OpenGLBindings::defaultFramebuffer);
+
+				buffer->Resize (width, height, 32);
+				unsigned char* pixels = buffer->data->buffer->b;
+				glReadPixels (x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+				glBindFramebuffer (GL_FRAMEBUFFER, framebuffer);
+
+				// GL's rows are bottom first
+				int stride = width * 4;
+				std::vector<unsigned char> row (stride);
+
+				for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
+
+					memcpy (&row[0], pixels + top * stride, stride);
+					memcpy (pixels + top * stride, pixels + bottom * stride, stride);
+					memcpy (pixels + bottom * stride, &row[0], stride);
+
+				}
+
+			}
+
+			if (switched) SDL_GL_MakeCurrent (oldWindow, oldContext);
 
 		}
 
