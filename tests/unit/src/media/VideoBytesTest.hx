@@ -125,7 +125,9 @@ class VideoBytesTest extends Test
 
 		Assert.isTrue(sys.FileSystem.exists(path), path + " does not exist while the video is open");
 		Assert.equals(bytes.length, Std.int(sys.FileSystem.stat(path).size));
-		Assert.equals("lime-video", haxe.io.Path.withoutDirectory(haxe.io.Path.directory(path)));
+		// lime-video, or on Linux a folder of the user's own, lime-video-<uid> (#2568)
+		var folder = haxe.io.Path.withoutDirectory(haxe.io.Path.directory(path));
+		Assert.isTrue(StringTools.startsWith(folder, "lime-video"), "the copy went to a folder named " + folder);
 
 		var frame = new VideoFrame();
 		Assert.isTrue(nextFrame(decoder, frame), "no frame was read");
