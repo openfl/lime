@@ -442,7 +442,19 @@ class NativeWebView
 		if (view != null)
 		{
 			var event = view.parent.onNavigate;
-			event.dispatch(navigation.substring(separator + 1));
+
+			// Called from the web engine's own handler, which what a listener throws unwound through: it is
+			// thrown again from the frame loop, as for menus and drags, and the navigation goes ahead (#2612)
+			try
+			{
+				event.dispatch(navigation.substring(separator + 1));
+			}
+			catch (exception:Dynamic)
+			{
+				NativeApplication.deferException(exception);
+				return;
+			}
+
 			if (event.canceled) NativeCFFI.lime_web_view_cancel_navigation();
 		}
 		#end

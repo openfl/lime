@@ -329,15 +329,20 @@ class WebViewTest extends Test
 
 		var caught:Dynamic = null;
 
+		// A page of its own, as a new view is at about:blank already, so loading that changes no URL
+		var server = new net.ScriptedServer(function(_) return net.ScriptedServer.ScriptedResponse.text(200, "next"));
+
 		try
 		{
-			view.load("about:blank");
+			view.load(server.url("/next"));
 			pumpUntil(function() return asked > 0 && changed.length > 0, 10);
 		}
 		catch (e:Dynamic)
 		{
 			caught = e;
 		}
+
+		server.stop();
 
 		var pending = @:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending;
 		var deferred = @:privateAccess lime._internal.backend.native.NativeApplication.deferredException;
