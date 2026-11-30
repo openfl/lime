@@ -328,6 +328,64 @@ class LocalSocketTest extends Test
 		if (taken != null) taken.close();
 	}
 
+	// Update clears its dispatching flag in a C++ destructor, which a HashLink throw, a longjmp, skips on Linux
+	// and macOS, so once a local socket handler threw, no local socket event was dispatched again for any
+	// socket in the process (#2589). What the handler throws is caught here, as an application's uncaught
+	// error handler would, and the next message must still arrive
+	public function testAHandlerThatThrowsLeavesLaterEventsDispatched():Void
+	{
+		var name = uniqueName("throw");
+		var server = new LocalServer();
+		var taken:LocalSocket = null;
+		var received = 0;
+		server.onConnect.add(function(socket)
+		{
+			taken = socket;
+			socket.onData.add(function(data)
+			{
+				received++;
+				if (received == 1) throw "thrown by the handler";
+			});
+		});
+		Assert.isTrue(server.listen(name), "the server did not listen: " + server.error);
+
+		var client = new LocalSocket();
+		client.connect(name, 3000);
+		Assert.isTrue(client.send(pattern(10, 1)));
+
+		var thrown = 0;
+		function pumpCatching(done:Void->Bool):Bool
+		{
+			var deadline = Timer.stamp() + 5;
+			while (!done())
+			{
+				if (Timer.stamp() >= deadline) return false;
+
+				try
+				{
+					lime._internal.backend.native.NativeCFFI.lime_local_socket_update();
+				}
+				catch (e:Dynamic)
+				{
+					thrown++;
+				}
+
+				Sys.sleep(0.001);
+			}
+			return true;
+		}
+
+		Assert.isTrue(pumpCatching(function() return received >= 1), "the first message did not arrive");
+		Assert.equals(1, thrown, "what the handler threw didn't reach the code that dispatched it");
+
+		Assert.isTrue(client.send(pattern(10, 2)));
+		Assert.isTrue(pumpCatching(function() return received >= 2), "no message was dispatched once a handler had thrown");
+
+		client.close();
+		if (taken != null) taken.close();
+		server.close();
+	}
+
 	private static function pump(done:Void->Bool, seconds:Float = 5):Bool
 	{
 		var deadline = Timer.stamp() + seconds;
