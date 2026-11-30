@@ -658,7 +658,7 @@ jobs:
           failed=0
           for file in project/src/media/AudioInputPermission.mm project/src/media/CameraCaptureApple.mm; do
             echo "$file"
-            clang++ -fsyntax-only -x objective-c++ -std=c++17 -arch x86_64 -mmacosx-version-min=10.13 \
+            clang++ -fsyntax-only -x objective-c++ -std=c++17 -arch x86_64 -mmacosx-version-min=10.13 -DHX_MACOS \
               -Werror=unguarded-availability-new -Iproject/include "$file" || failed=1
           done
           exit $failed
