@@ -206,6 +206,28 @@ class InputEventTest extends Test
 		Assert.equals(t(1300), window.onKeyUp.timestamp);
 	}
 
+	// CI runs these tests with -Dsimulate_uptime=2147473648, ten seconds before System.getTimer() passes 2^31, and the
+	// expected times were worked out by the conversion under test, so a wrap in the wrong place passed (#2640). An
+	// input SDL took 20 seconds in is given past the wrap there, written out
+	public function testAnInputTimePastTheWrapIsGivenAsGetTimerGivesIt():Void
+	{
+		var window = open();
+		if (window == null) return;
+
+		var times = [];
+		window.onKeyDown.add(function(keyCode:KeyCode, modifier:KeyModifier) times.push(window.onKeyDown.timestamp));
+
+		key(KEY_DOWN, window.id, KeyCode.A, KeyModifier.NONE, 20000);
+		key(KEY_UP, window.id, KeyCode.A, KeyModifier.NONE, 20001);
+
+		#if simulate_uptime
+		var expected = haxe.macro.Compiler.getDefine("simulate_uptime") == "2147473648" ? "-2147473648" : Std.string(t(20000));
+		#else
+		var expected = "20000";
+		#end
+		Assert.equals(expected, times.join(","), "a key SDL took 20 seconds in");
+	}
+
 	public function testAKeyReachesOnlyTheWindowItNames():Void
 	{
 		var window = open();
@@ -1080,10 +1102,16 @@ class InputEventTest extends Test
 	}
 
 	// The time an event with this native input time is given, which -Dsimulate_uptime
-	// moves on as it does System.getTimer()
+	// moves on as it does System.getTimer(). Worked out here, not with
+	// NativeApplication.__inputTime, the conversion being tested, whose mistakes the
+	// tests would share (#2640): SDL's unsigned 32-bit milliseconds, moved on by the
+	// uptime, round the signed 32-bit clock of getTimer()
 	private static function t(timestamp:Int):Int
 	{
-		return @:privateAccess lime._internal.backend.native.NativeApplication.__inputTime(timestamp);
+		var uptime = #if simulate_uptime Std.parseFloat(haxe.macro.Compiler.getDefine("simulate_uptime")) #else 0.0 #end;
+		var time = (timestamp >= 0 ? timestamp : timestamp + 4294967296.0) + uptime;
+		while (time >= 4294967296.0) time -= 4294967296.0;
+		return Std.int(time >= 2147483648.0 ? time - 4294967296.0 : time);
 	}
 
 	private static function key(type:Int, windowID:Int, keyCode:KeyCode, modifier:KeyModifier, timestamp:Int = 0):Void
