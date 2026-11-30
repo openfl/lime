@@ -43,4 +43,29 @@ class DesktopSourceTest extends Test
 		var calls = [for (name in ["UnregisterWindow", "UpdateWindowsHidden", "RefreshVSyncState"]) if (body.indexOf(name) > -1) name];
 		Assert.equals("", calls.join(", "), "SDLWindow's destructor, which a finalizer runs, calls " + calls.join(", "));
 	}
+
+	// Under Windows high DPI, display modes are in pixels while bounds and window sizes are in points, and the docs
+	// gave no unit for either, so a window sized from currentMode was too large by the display's scale (#2622). The
+	// docs say which unit each is in
+	public function testDisplaySizesSayTheirUnits():Void
+	{
+		var display = File.getContent(Path.combine(LimeRepo.path(), "src/lime/system/Display.hx"));
+		var mode = File.getContent(Path.combine(LimeRepo.path(), "src/lime/system/DisplayMode.hx"));
+
+		Assert.isTrue(~/points|pixels/i.match(docBefore(display, "public var bounds")), "Display.bounds doesn't say whether it is in points or pixels");
+		Assert.isTrue(~/points|pixels/i.match(docBefore(mode, "public var width")), "DisplayMode.width doesn't say whether it is in points or pixels");
+		Assert.isTrue(~/points|pixels/i.match(docBefore(mode, "public var height")), "DisplayMode.height doesn't say whether it is in points or pixels");
+	}
+
+	/** The doc comment just before `declaration`, or "" **/
+	private static function docBefore(source:String, declaration:String):String
+	{
+		var at = source.indexOf(declaration);
+		if (at < 0) return "";
+		var before = source.substring(0, at);
+		var end = before.lastIndexOf("*/");
+		var start = before.lastIndexOf("/**");
+		// Only a comment that ends just before the declaration
+		return (start > -1 && end > start && StringTools.trim(before.substring(end + 2)) == "") ? before.substring(start, end) : "";
+	}
 }
