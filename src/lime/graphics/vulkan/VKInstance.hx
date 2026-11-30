@@ -81,10 +81,10 @@ class VKInstance
 
 		if (result != null)
 		{
-			var length:Int = untyped result.length;
+			var length:Int = VK.__length(result);
 			for (i in 0...length)
 			{
-				devices.push(new VKPhysicalDevice(this, untyped result[i]));
+				devices.push(new VKPhysicalDevice(this, VK.__item(result, i)));
 			}
 		}
 		#end

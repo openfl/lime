@@ -76,10 +76,10 @@ class VKPhysicalDevice
 		var rawQueueFamilies:Dynamic = data.queueFamilies;
 		if (rawQueueFamilies != null)
 		{
-			var length:Int = untyped rawQueueFamilies.length;
+			var length:Int = VK.__length(rawQueueFamilies);
 			for (i in 0...length)
 			{
-				var queueFamily = new VKQueueFamilyInfo(untyped rawQueueFamilies[i]);
+				var queueFamily = new VKQueueFamilyInfo(VK.__item(rawQueueFamilies, i));
 				queueFamilies.push(queueFamily);
 				if (queueFamily.supportsPresent)
 				{
@@ -118,7 +118,7 @@ class VKPhysicalDevice
 
 		#if (!macro && lime_cffi && lime_vulkan)
 		var data:Dynamic = NativeCFFI.lime_vk_create_device(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-			handle.low, queueFamily.index, extensions, features);
+			handle.low, queueFamily.index, VK.__strings(extensions), features);
 		if (data != null)
 		{
 			return new VKDevice(this, queueFamily, extensions, data, features);

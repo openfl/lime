@@ -60,7 +60,7 @@ class VKCommandBuffer
 		{
 			return NativeCFFI.lime_vk_cmd_begin_render_pass(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
 				device.handle.high, device.handle.low, handle.high, handle.low, renderPass.handle.high, renderPass.handle.low, framebuffer.handle.high,
-				framebuffer.handle.low, state, clear);
+				framebuffer.handle.low, VK.__ints(state), VK.__floats(clear));
 		}
 		#end
 
@@ -82,7 +82,7 @@ class VKCommandBuffer
 				}
 				return NativeCFFI.lime_vk_cmd_bind_descriptor_set_ex(device.instance.context.__windowHandle, device.instance.handle.high,
 					device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, layout.handle.high, layout.handle.low,
-					descriptorSet.handle.high, descriptorSet.handle.low, state);
+					descriptorSet.handle.high, descriptorSet.handle.low, VK.__ints(state));
 			}
 
 			return NativeCFFI.lime_vk_cmd_bind_descriptor_set(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
@@ -202,7 +202,7 @@ class VKCommandBuffer
 		{
 			return NativeCFFI.lime_vk_cmd_blit_image(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
 				device.handle.high, device.handle.low, handle.high, handle.low, source.handle.high, source.handle.low, destination.handle.high,
-				destination.handle.low, state);
+				destination.handle.low, VK.__ints(state));
 		}
 		#end
 
@@ -216,7 +216,7 @@ class VKCommandBuffer
 		{
 			return NativeCFFI.lime_vk_cmd_clear_color_image(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
 				device.handle.high, device.handle.low, handle.high, handle.low, image.handle.high, image.handle.low, layout, aspectMask,
-				[red, green, blue, alpha]);
+				VK.__floats([red, green, blue, alpha]));
 		}
 		#end
 
@@ -241,8 +241,8 @@ class VKCommandBuffer
 		if (isValid() && device != null && device.isValid() && image != null && image.isValid())
 		{
 			return NativeCFFI.lime_vk_cmd_clear_depth_stencil_image(device.instance.context.__windowHandle, device.instance.handle.high,
-				device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, image.handle.high, image.handle.low, state,
-				[depth]);
+				device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, image.handle.high, image.handle.low, VK.__ints(state),
+				VK.__floats([depth]));
 		}
 		#end
 
@@ -259,7 +259,7 @@ class VKCommandBuffer
 		if (isValid() && device != null && device.isValid())
 		{
 			return NativeCFFI.lime_vk_cmd_clear_attachments(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
-				device.handle.high, device.handle.low, handle.high, handle.low, state, clear);
+				device.handle.high, device.handle.low, handle.high, handle.low, VK.__ints(state), VK.__floats(clear));
 		}
 		#end
 
@@ -284,7 +284,7 @@ class VKCommandBuffer
 		{
 			return NativeCFFI.lime_vk_cmd_copy_buffer(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
 				device.handle.high, device.handle.low, handle.high, handle.low, source.handle.high, source.handle.low, destination.handle.high,
-				destination.handle.low, state);
+				destination.handle.low, VK.__ints(state));
 		}
 		#end
 
@@ -330,7 +330,7 @@ class VKCommandBuffer
 		{
 			return NativeCFFI.lime_vk_cmd_copy_buffer_to_image_region(device.instance.context.__windowHandle, device.instance.handle.high,
 				device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, buffer.handle.high, buffer.handle.low,
-				image.handle.high, image.handle.low, state);
+				image.handle.high, image.handle.low, VK.__ints(state));
 		}
 		#end
 
@@ -371,7 +371,7 @@ class VKCommandBuffer
 		{
 			return NativeCFFI.lime_vk_cmd_copy_image_to_buffer_region(device.instance.context.__windowHandle, device.instance.handle.high,
 				device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, image.handle.high, image.handle.low,
-				buffer.handle.high, buffer.handle.low, state);
+				buffer.handle.high, buffer.handle.low, VK.__ints(state));
 		}
 		#end
 
@@ -507,7 +507,7 @@ class VKCommandBuffer
 		if (isValid() && device != null && device.isValid() && image != null && image.isValid())
 		{
 			return NativeCFFI.lime_vk_cmd_pipeline_barrier_image(device.instance.context.__windowHandle, device.instance.handle.high,
-				device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, image.handle.high, image.handle.low, state);
+				device.instance.handle.low, device.handle.high, device.handle.low, handle.high, handle.low, image.handle.high, image.handle.low, VK.__ints(state));
 		}
 		#end
 
@@ -530,7 +530,7 @@ class VKCommandBuffer
 		if (isValid() && device != null && device.isValid() && layout.isValid())
 		{
 			return NativeCFFI.lime_vk_cmd_push_constants(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
-				device.handle.high, device.handle.low, handle.high, handle.low, layout.handle.high, layout.handle.low, state, bytes);
+				device.handle.high, device.handle.low, handle.high, handle.low, layout.handle.high, layout.handle.low, VK.__ints(state), bytes);
 		}
 		#end
 

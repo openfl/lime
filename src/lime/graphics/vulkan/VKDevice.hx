@@ -193,7 +193,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_descriptor_pool(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
-				handle.high, handle.low, packed);
+				handle.high, handle.low, VK.__ints(packed));
 			var descriptorPoolHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(descriptorPoolHandle))
 			{
@@ -223,7 +223,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_descriptor_set_layout(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
-				handle.high, handle.low, packed);
+				handle.high, handle.low, VK.__ints(packed));
 			var descriptorSetLayoutHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(descriptorSetLayoutHandle))
 			{
@@ -255,7 +255,7 @@ class VKDevice
 		if (isValid())
 		{
 			return NativeCFFI.lime_vk_update_descriptor_sets(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-				handle.low, packed);
+				handle.low, VK.__ints(packed));
 		}
 		#end
 
@@ -284,7 +284,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_framebuffer(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-				handle.low, renderPass.handle.high, renderPass.handle.low, packed, width, height, layers);
+				handle.low, renderPass.handle.high, renderPass.handle.low, VK.__ints(packed), width, height, layers);
 			var framebufferHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(framebufferHandle))
 			{
@@ -321,7 +321,7 @@ class VKDevice
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_graphics_pipeline(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
 				handle.high, handle.low, renderPass.handle.high, renderPass.handle.low, layout.handle.high, layout.handle.low, vertexShader.handle.high,
-				vertexShader.handle.low, fragmentShader.handle.high, fragmentShader.handle.low, info.pack(cacheHandle));
+				vertexShader.handle.low, fragmentShader.handle.high, fragmentShader.handle.low, VK.__ints(info.pack(cacheHandle)));
 			var pipelineHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(pipelineHandle))
 			{
@@ -396,7 +396,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_pipeline_layout(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
-				handle.high, handle.low, packed, pushConstantStages, pushConstantSize);
+				handle.high, handle.low, VK.__ints(packed), pushConstantStages, pushConstantSize);
 			var pipelineLayoutHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(pipelineLayoutHandle))
 			{
@@ -438,7 +438,7 @@ class VKDevice
 				resolveFinalLayout
 			];
 			var data:Dynamic = NativeCFFI.lime_vk_create_render_pass(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-				handle.low, state);
+				handle.low, VK.__ints(state));
 			var renderPassHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(renderPassHandle))
 			{

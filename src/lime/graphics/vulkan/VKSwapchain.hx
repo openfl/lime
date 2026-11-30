@@ -107,10 +107,10 @@ class VKSwapchain
 
 			if (data != null)
 			{
-				var length:Int = untyped data.length;
+				var length:Int = VK.__length(data);
 				for (i in 0...length)
 				{
-					images.push(new VKImage(this, VK.__makeHandle(untyped data[i]), i));
+					images.push(new VKImage(this, VK.__makeHandle(VK.__item(data, i)), i));
 				}
 				imageCount = images.length;
 			}
