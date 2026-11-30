@@ -456,6 +456,202 @@ class VideoBytesTest extends Test
 		Assert.isTrue(freshLeft, "a copy made today, which another application may be playing, was deleted");
 	}
 
+	#if linux
+	// Linux desktops set neither TEMP nor TMPDIR, so every user's copies went to /tmp/lime-video, made by whoever came
+	// first with the default mode and used whatever its owner or mode (#2568). These point TMPDIR at a folder of the
+	// test's own, which stands in for /tmp
+	public function testBytesOpenWhereAnotherUserMadeTheVideoDirectory():Void
+	{
+		withSharedTemporaryDirectory(function(base)
+		{
+			// A directory of another user's, with the default 0755, is one this user can't write into
+			for (shared in sharedNames(base))
+			{
+				sys.FileSystem.createDirectory(shared);
+
+				if (!run("chmod", ["555", shared]))
+				{
+					Assert.fail("the mode of " + shared + " could not be set");
+					return;
+				}
+
+				if (canWriteInto(shared))
+				{
+					// As root, as in some containers, a directory's mode doesn't stop writing into it
+					trace("Running as root, so a video directory of another user's could not be stood in for");
+					Assert.pass();
+					return;
+				}
+			}
+
+			var decoder = VideoDecoder.fromBytes(readVideo());
+			if (decoder != null) decoders.push(decoder);
+
+			if (decoder == null)
+			{
+				var file = new VideoDecoder();
+
+				if (file.open(PATH))
+				{
+					Assert.fail("the bytes of " + PATH + " did not open where another user's lime-video directory was in the way");
+					file.close();
+				}
+				else
+				{
+					cannotDecode();
+				}
+				return;
+			}
+
+			Assert.notNull(temporaryPath(decoder), "no temporary file was written");
+		});
+	}
+
+	public function testTheVideoDirectoryIsPrivateToTheUser():Void
+	{
+		withSharedTemporaryDirectory(function(base)
+		{
+			var decoder = VideoDecoder.fromBytes(readVideo());
+			if (decoder != null) decoders.push(decoder);
+
+			if (decoder == null)
+			{
+				didNotOpen();
+				return;
+			}
+
+			var path = temporaryPath(decoder);
+			Assert.notNull(path, "no temporary file was written");
+			if (path == null) return;
+
+			var directory = haxe.io.Path.directory(path);
+			var stat = sys.FileSystem.stat(directory);
+
+			// Group and others can do nothing with it, and it is this user's, as a file the test makes is
+			var mine = haxe.io.Path.join([base, "mine"]);
+			sys.io.File.saveContent(mine, "");
+			var uid = sys.FileSystem.stat(mine).uid;
+
+			Assert.equals(0, stat.mode & 63, directory + " has mode " + octal(stat.mode & 511) + ", which others can use");
+			Assert.equals(uid, stat.uid, directory + " is not owned by the user that wrote into it");
+		});
+	}
+
+	public function testALinkPlacedAsTheVideoDirectoryIsNotFollowed():Void
+	{
+		withSharedTemporaryDirectory(function(base)
+		{
+			// Another user makes the link first, to a directory they can read
+			var elsewhere = haxe.io.Path.join([base, "elsewhere"]);
+			sys.FileSystem.createDirectory(elsewhere);
+			for (shared in sharedNames(base))
+			{
+				if (!run("ln", ["-s", elsewhere, shared]))
+				{
+					Assert.fail("the link " + shared + " could not be made");
+					return;
+				}
+			}
+
+			var decoder = VideoDecoder.fromBytes(readVideo());
+			if (decoder != null) decoders.push(decoder);
+
+			var copied = sys.FileSystem.readDirectory(elsewhere);
+
+			if (decoder == null && copied.length == 0)
+			{
+				didNotOpen();
+				return;
+			}
+
+			Assert.equals(0, copied.length, "the copy of the video went where a link of another user's pointed: " + copied.join(", "));
+		});
+	}
+
+	/**
+		Calls `test` with TMPDIR, and TEMP, set to a new folder in the system's temporary folder, as /tmp is to every user,
+		and removes the folder after
+	**/
+	private function withSharedTemporaryDirectory(test:String->Void):Void
+	{
+		var base = haxe.io.Path.join(["/tmp", "lime-video-test-" + StringTools.hex(Std.random(0x1000000), 6)]);
+		sys.FileSystem.createDirectory(base);
+
+		var temp = Sys.getEnv("TEMP");
+		var tmpdir = Sys.getEnv("TMPDIR");
+		Sys.putEnv("TEMP", "");
+		Sys.putEnv("TMPDIR", base);
+
+		try
+		{
+			test(base);
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("threw " + Std.string(e));
+		}
+
+		// Closing deletes the copies, which it must do before the folder goes
+		for (decoder in decoders)
+		{
+			decoder.close();
+		}
+		decoders = [];
+
+		Sys.putEnv("TEMP", temp != null ? temp : "");
+		Sys.putEnv("TMPDIR", tmpdir != null ? tmpdir : "");
+		run("chmod", ["-R", "u+rwx", base]);
+		run("rm", ["-rf", base]);
+	}
+
+	/** The names in `base` another user could take first: lime-video, and lime-video-<uid>, which #2568 suggests **/
+	private static function sharedNames(base:String):Array<String>
+	{
+		var mine = haxe.io.Path.join([base, "uid"]);
+		sys.io.File.saveContent(mine, "");
+		var uid = sys.FileSystem.stat(mine).uid;
+		sys.FileSystem.deleteFile(mine);
+
+		return [haxe.io.Path.join([base, "lime-video"]), haxe.io.Path.join([base, "lime-video-" + uid])];
+	}
+
+	private static function octal(value:Int):String
+	{
+		var digits = "";
+		do
+		{
+			digits = (value & 7) + digits;
+			value >>= 3;
+		}
+		while (value > 0);
+		return digits;
+	}
+
+	private static function canWriteInto(directory:String):Bool
+	{
+		var probe = haxe.io.Path.join([directory, "probe"]);
+
+		try
+		{
+			sys.io.File.saveContent(probe, "");
+			sys.FileSystem.deleteFile(probe);
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+	}
+
+	private static function run(command:String, arguments:Array<String>):Bool
+	{
+		var process = new sys.io.Process(command, arguments);
+		var code = process.exitCode();
+		process.close();
+		return code == 0;
+	}
+	#end
+
 	/** Sets the file's modification time `days` days back, with the system's own tools, as Haxe has no call for it **/
 	private static function makeOld(path:String, days:Int):Bool
 	{
