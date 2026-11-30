@@ -57,6 +57,10 @@ import sys.FileSystem;
 	`audioUnsupported` tells when one was left out. Android does not report a
 	codec it does not recognise at all.
 
+	On Windows, Media Foundation has no Vorbis decoder, so Lime decodes the
+	Vorbis sound of a Matroska or WebM file itself, for local files only, not
+	URLs, and from the file's first audio track where that track is Vorbis.
+
 	On Linux, MP4 files need GStreamer's good plugins and its libav plugin,
 	which distributions package separately, as `gstreamer1.0-plugins-good`
 	and `gstreamer1.0-libav` on Debian and Ubuntu. `isSupported` only checks
