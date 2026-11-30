@@ -224,7 +224,8 @@ namespace lime {
 		overlayEnabled (false),
 		swapchainUsage (0),
 		captureBuffer (VK_NULL_HANDLE),
-		captureRecorded (false) {
+		captureRecorded (false),
+		surfaceLost (false) {
 
 		memset (&physicalDeviceProperties, 0, sizeof (physicalDeviceProperties));
 		memset (&swapchainExtent, 0, sizeof (swapchainExtent));
@@ -386,6 +387,15 @@ namespace lime {
 		lastClear[2] = blue;
 		lastClear[3] = alpha;
 
+		// A surface lost with its window is made again from the window, where it
+		// was made once, so after an Android pause the renderer drew to a surface
+		// for a window that was gone (#2686)
+		if (surfaceLost && !RecreateSurface ()) {
+
+			return false;
+
+		}
+
 		int currentRequestedVSyncMode = window ? window->GetRequestedVSyncMode () : 0;
 		if (swapchainDirty || !swapchain || swapchainExtent.width == 0 || swapchainExtent.height == 0 || currentRequestedVSyncMode != requestedVSyncMode) {
 
@@ -423,6 +433,13 @@ namespace lime {
 		window->EnterVulkanSwap ();
 		result = vkAcquireNextImageKHR (device, swapchain, UINT64_MAX, imageAvailableSemaphore, VK_NULL_HANDLE, &imageIndex);
 		window->ExitVulkanSwap ();
+
+		if (result == VK_ERROR_SURFACE_LOST_KHR) {
+
+			surfaceLost = true;
+			return RecreateSurface ();
+
+		}
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR) {
 
@@ -514,6 +531,13 @@ namespace lime {
 
 			window->NoteVulkanPresent (swapchainPresentMode == VK_PRESENT_MODE_FIFO_KHR || swapchainPresentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR);
 			window->presentingVulkanRenderer = this;
+
+		}
+
+		if (result == VK_ERROR_SURFACE_LOST_KHR) {
+
+			surfaceLost = true;
+			return RecreateSurface ();
 
 		}
 
@@ -1193,6 +1217,7 @@ namespace lime {
 		VkSurfaceCapabilitiesKHR capabilities;
 		memset (&capabilities, 0, sizeof (capabilities));
 		VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR (physicalDevice, surface, &capabilities);
+		if (result == VK_ERROR_SURFACE_LOST_KHR) surfaceLost = true;
 		if (result != VK_SUCCESS) {
 
 			SetError (std::string ("vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed: ") + VulkanResultToString (result));
@@ -1330,6 +1355,7 @@ namespace lime {
 		createInfo.oldSwapchain = VK_NULL_HANDLE;
 
 		result = vkCreateSwapchainKHR (device, &createInfo, 0, &swapchain);
+		if (result == VK_ERROR_SURFACE_LOST_KHR) surfaceLost = true;
 		if (result != VK_SUCCESS) {
 
 			SetError (std::string ("vkCreateSwapchainKHR failed: ") + VulkanResultToString (result));
@@ -2068,6 +2094,49 @@ namespace lime {
 		}
 
 		swapchainDirty = (swapchain == VK_NULL_HANDLE || swapchainExtent.width == 0 || swapchainExtent.height == 0);
+		lastError.clear ();
+		return true;
+
+	}
+
+
+	bool VulkanRenderer::RecreateSurface () {
+
+		if (!device || !instance) return false;
+
+		if (vkDeviceWaitIdle (device) != VK_SUCCESS) {
+
+			SetError ("vkDeviceWaitIdle failed while replacing a lost surface");
+			return false;
+
+		}
+
+		// The swapchain goes before the surface it was made for
+		DestroySwapchainResources ();
+
+		if (surface && vkDestroySurfaceKHR) {
+
+			vkDestroySurfaceKHR (instance, surface, 0);
+			surface = VK_NULL_HANDLE;
+
+		}
+
+		swapchainExtent.width = 0;
+		swapchainExtent.height = 0;
+		swapchainDirty = true;
+
+		// A window that can't give one yet, as before an Android window is back, is tried again next frame
+		if (!CreateSurface ()) return false;
+
+		VkBool32 supported = VK_FALSE;
+		if (vkGetPhysicalDeviceSurfaceSupportKHR (physicalDevice, queueFamilyIndex, surface, &supported) != VK_SUCCESS || !supported) {
+
+			SetError ("The new Vulkan surface can't be presented to from the renderer's queue");
+			return false;
+
+		}
+
+		surfaceLost = false;
 		lastError.clear ();
 		return true;
 

@@ -54,6 +54,7 @@ namespace lime {
 			bool LoadInstanceProcs ();
 			bool PickPhysicalDevice ();
 			bool RecordCommandBuffer (uint32_t imageIndex, float red, float green, float blue, float alpha);
+			bool RecreateSurface ();
 			bool RecreateSwapchain ();
 			bool ReplaceFence ();
 			bool ReplaceImageAvailableSemaphore ();
@@ -166,6 +167,9 @@ namespace lime {
 			VkImageUsageFlags swapchainUsage;
 			VkBuffer captureBuffer;
 			bool captureRecorded;
+			// The surface went with its window, as on Android when the application is paused, and is
+			// made again from the window before the next frame
+			bool surfaceLost;
 
 			// A render step made to fail once, named by LIME_VULKAN_RENDERER_FAULT when the renderer was
 			// created, for Lime's Vulkan smoke test, in natives built with LIME_VULKAN_RENDERER_TESTS
