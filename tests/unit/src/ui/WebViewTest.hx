@@ -306,6 +306,17 @@ class WebViewTest extends Test
 	{
 		if (!canRun()) return;
 
+		#if target.threaded
+		// Where the report holds, the exception unwinds through the engine's own handler, after which no view or
+		// window could be made in the process, so it runs in a copy of the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAnExceptionFromAnOnNavigateListenerIsThrownFromTheFrameLoop", 20);
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
 		var thrown = "thrown by onNavigate";
 		var asked = 0;
 		var changed:Array<String> = [];
