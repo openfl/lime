@@ -286,7 +286,8 @@ class Font
 		if (data != null)
 		{
 			data.family_name = data.family_name != null ? @:privateAccess String.fromUTF8(data.family_name) : null;
-			data.style_name = @:privateAccess String.fromUTF8(data.style_name);
+			// Null for a font with no style name, which String.fromUTF8 can't take (#2596)
+			data.style_name = data.style_name != null ? @:privateAccess String.fromUTF8(data.style_name) : null;
 		}
 		#end
 		return data;

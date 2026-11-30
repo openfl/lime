@@ -792,7 +792,8 @@ namespace lime {
 			alloc_field (ret, val_id ("is_bold"), alloc_bool (((FT_Face)face)->style_flags & FT_STYLE_FLAG_BOLD));
 			alloc_field (ret, val_id ("num_glyphs"), alloc_int (num_glyphs));
 			alloc_field (ret, val_id ("family_name"), family_name == NULL ? alloc_null () : alloc_wstring (family_name));
-			alloc_field (ret, val_id ("style_name"), alloc_string (((FT_Face)face)->style_name));
+			// Null where the font has none, which alloc_string can't take (#2596)
+			alloc_field (ret, val_id ("style_name"), ((FT_Face)face)->style_name == NULL ? alloc_null () : alloc_string (((FT_Face)face)->style_name));
 			alloc_field (ret, val_id ("em_size"), alloc_int (((FT_Face)face)->units_per_EM));
 			alloc_field (ret, val_id ("ascend"), alloc_int (calculatedAscender));
 			alloc_field (ret, val_id ("descend"), alloc_int (calculatedDescender));
