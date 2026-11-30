@@ -835,7 +835,27 @@ class OpenGLTest extends Test
 		var name:Int = @:privateAccess object.id;
 
 		makeCurrent(other);
+		// A framebuffer of the other window's own with the same name, which the delete must leave alone: made until one
+		// takes that name, the others deleted again
+		var theirs:GLFramebuffer = null;
+		var spare = [];
+		for (i in 0...32)
+		{
+			var made = makeFramebuffer(gl);
+			var madeObject:lime.graphics.opengl.GL.GLObject = made;
+			if (@:privateAccess madeObject.id == name)
+			{
+				theirs = made;
+				break;
+			}
+			spare.push(made);
+		}
+		for (made in spare) gl.deleteFramebuffer(made);
+		if (theirs == null) theirs = makeFramebuffer(gl);
+		var theirsObject:lime.graphics.opengl.GL.GLObject = theirs;
+		var sameName = @:privateAccess theirsObject.id == name;
 		gl.deleteFramebuffer(framebuffer);
+		var theirsKept = gl.isFramebuffer(theirs);
 
 		makeCurrent(first);
 		collect();
@@ -843,6 +863,17 @@ class OpenGLTest extends Test
 		var left = gl.isFramebuffer(framebufferNamed(name));
 		Assert.isFalse(left, "a framebuffer deleted while another window's context was current is still in its own");
 		if (left) gl.deleteFramebuffer(framebufferNamed(name));
+
+		makeCurrent(other);
+		if (sameName)
+		{
+			Assert.isTrue(theirsKept, "deleting a framebuffer of another window's while this one's context was current deleted this one's of the same name");
+		}
+		else
+		{
+			trace("The two windows' framebuffers have different names here, so deleting this one's by mistake was not tested");
+		}
+		if (gl.isFramebuffer(theirs)) gl.deleteFramebuffer(theirs);
 
 		clearErrors(gl);
 		makeCurrent(main);
@@ -872,6 +903,21 @@ class OpenGLTest extends Test
 		var image = red.readPixels(new lime.math.Rectangle(0, 0, 4, 4));
 		Assert.notNull(image, "readPixels() gave nothing");
 		if (image != null) Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(image.getPixel32(1, 1, ARGB32), 8), "the red window read as another's pixels");
+
+		// And with an offscreen framebuffer of its own bound in the window's context, which the read went to instead
+		makeCurrent(red);
+		var offscreen = gl.createFramebuffer();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, offscreen);
+		makeCurrent(blue);
+
+		var bound = red.readPixels(new lime.math.Rectangle(0, 0, 4, 4));
+		Assert.notNull(bound, "readPixels() with a framebuffer bound gave nothing");
+		if (bound != null) Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(bound.getPixel32(1, 1, ARGB32), 8), "with a framebuffer bound, the red window didn't read as itself");
+
+		makeCurrent(red);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.deleteFramebuffer(offscreen);
+		clearErrors(gl);
 
 		gl.clearColor(0, 0, 0, 0);
 		makeCurrent(main);
