@@ -462,8 +462,10 @@ class VideoDecoderTest extends Test
 
 	/**
 		The time of the first frame after a fast seek to 1 s, with the first frame after it failing as a hardware
-		decoder's can, or not. The clip is VP9 with a keyframe every third of a second, made with GStreamer's vp9enc by
-		audit-8.4.0/wsl/encode-keyframes-vp9.sh, as the test video has one keyframe, at its start
+		decoder's can, or not. The clip is VP9 with a keyframe every third of a second, as the test video has one
+		keyframe, at its start. It was made with GStreamer:
+		gst-launch-1.0 videotestsrc num-buffers=60 pattern=ball ! video/x-raw,format=I420,width=160,height=90,framerate=30/1
+			! vp9enc deadline=1 keyframe-max-dist=10 ! webmmux ! filesink location=video-keyframes.webm
 	**/
 	private static function firstFrameAfterFastSeek(fail:Bool):Null<Float>
 	{
