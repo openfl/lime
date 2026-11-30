@@ -3194,9 +3194,15 @@ namespace lime
 
 			bool remainder = false;
 
+			// Resting towards an idle frame, the wait runs to it, or to the timer or idle event
+			// before it, in one wait that input and Wake end early, as on Windows, where it woke
+			// every 8 or 16 ms, 62 to 125 times a second (#2633). SDL's wait polls controllers
+			// itself where they need it
+			bool resting = nextUpdate > earliestUpdate;
+
 			if (!allowBusyWait)
 			{
-				if (waitMs > 16)
+				if (!resting && waitMs > 16)
 					waitMs = 16;
 			}
 			else
@@ -3210,7 +3216,7 @@ namespace lime
 				{
 
 					waitMs = (int)(remaining - (double)guardMs);
-					if (waitMs > 8)
+					if (!resting && waitMs > 8)
 						waitMs = 8;
 				}
 				else
