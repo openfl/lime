@@ -427,11 +427,14 @@ class Image
 		var clippedRect = __clipCopy(sourceImage, sourceRect, destPoint, clippedPoint);
 		if (clippedRect == null) return;
 
-		if (alphaPoint != null)
+		if (alphaImage != null || alphaPoint != null)
 		{
 			// The alpha image is read from alphaPoint at the corner of sourceRect, so
-			// it moves with whatever clipping cut from the corner
-			alphaPoint = new Vector2(alphaPoint.x + clippedRect.x - sourceRect.x, alphaPoint.y + clippedRect.y - sourceRect.y);
+			// it moves with whatever clipping cut from the corner. No alphaPoint is
+			// (0, 0), as in Flash, which moves too (#2555)
+			var alphaX = alphaPoint != null ? alphaPoint.x : 0;
+			var alphaY = alphaPoint != null ? alphaPoint.y : 0;
+			alphaPoint = new Vector2(alphaX + clippedRect.x - sourceRect.x, alphaY + clippedRect.y - sourceRect.y);
 		}
 
 		sourceRect = clippedRect;
