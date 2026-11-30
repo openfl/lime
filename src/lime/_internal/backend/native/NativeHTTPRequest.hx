@@ -53,9 +53,12 @@ class NativeHTTPRequest
 	private var bytesLoaded:Int;
 	private var bytesTotal:Int;
 	private var canceled:Bool;
+	private var collectHeaders:Bool;
 	private var contentType:String;
 	private var curl:CURL;
 	private var followManually:Bool;
+	// Whether the blank line that ends the last response's headers has arrived
+	private var headersEnded:Bool;
 	// The transfer's bytes when the progress timer last saw them change, and when that was
 	private var idleBytes:Float;
 	private var idleSince:Float;
@@ -301,11 +304,10 @@ class NativeHTTPRequest
 		curl.setOption(PROGRESSFUNCTION, curl_onProgress);
 		curl.setOption(WRITEFUNCTION, curl_onWrite);
 
-		if (parent.enableResponseHeaders)
-		{
-			parent.responseHeaders = [];
-			curl.setOption(HEADERFUNCTION, curl_onHeader);
-		}
+		collectHeaders = parent.enableResponseHeaders;
+		headersEnded = false;
+		if (collectHeaders) parent.responseHeaders = [];
+		curl.setOption(HEADERFUNCTION, curl_onHeader);
 
 		if (parent.manageCookies)
 		{
@@ -633,9 +635,19 @@ class NativeHTTPRequest
 		// not those of the redirects and interim 1xx responses before it
 		if (StringTools.startsWith(header, "HTTP/"))
 		{
-			parent.responseHeaders = [];
+			headersEnded = false;
+			if (collectHeaders) parent.responseHeaders = [];
 			return;
 		}
+
+		// RFC 9112 section 2.1: an empty line ends the headers
+		if (StringTools.trim(header) == "")
+		{
+			headersEnded = true;
+			return;
+		}
+
+		if (!collectHeaders) return;
 
 		// RFC 9112 section 5.1: the name, a colon, and the value with optional whitespace around it
 		var colon = header.indexOf(":");
@@ -919,6 +931,12 @@ class NativeHTTPRequest
 					instance.finishLoad(promise);
 					promise.error(new _HTTPRequestErrorResponse(CURL.strerror(CURLCode.TOO_MANY_REDIRECTS), null));
 				}
+			}
+			else if (state.result == CURLCode.OK && !instance.headersEnded)
+			{
+				// libcurl gives a response cut off in its headers as complete, which it isn't (#2708)
+				instance.finishLoad(promise);
+				promise.error(new _HTTPRequestErrorResponse(CURL.strerror(CURLCode.RECV_ERROR), null));
 			}
 			else if (state.result == CURLCode.OK)
 			{
