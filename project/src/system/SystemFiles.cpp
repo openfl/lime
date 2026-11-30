@@ -73,7 +73,29 @@ namespace lime {
 
 		#if defined (HX_WINDOWS)
 		// What Explorer hides. A name that starts with a dot is shown there
-		DWORD attributes = GetFileAttributesW (ToWide (path).c_str ());
+		std::wstring wide = ToWide (path);
+
+		// A volume's root has the hidden attribute on NTFS, but Explorer shows
+		// every drive, so a root, or a folder a volume is mounted at, is not
+		// hidden (#2614)
+		wchar_t full[MAX_PATH + 1];
+		wchar_t root[MAX_PATH + 1];
+		DWORD length = GetFullPathNameW (wide.c_str (), MAX_PATH, full, NULL);
+
+		if (length > 0 && length < MAX_PATH && GetVolumePathNameW (full, root, MAX_PATH)) {
+
+			if (full[length - 1] != L'\\') {
+
+				full[length] = L'\\';
+				full[length + 1] = 0;
+
+			}
+
+			if (_wcsicmp (full, root) == 0) return false;
+
+		}
+
+		DWORD attributes = GetFileAttributesW (wide.c_str ());
 		return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_HIDDEN) != 0;
 		#else
 		struct stat info;
