@@ -666,7 +666,11 @@ class AudioBufferDecodeTest extends Test
 		tone.ogg as one logical stream of `repeats` audio pages. Its first page holds the identification
 		header, its second the comment and setup headers, and its third all of its audio, 2205 frames.
 	**/
-	private static function longVorbis(repeats:Int):Bytes
+	/**
+		tone.ogg's audio page repeated `repeats` times, 2205 frames each. A last page given `frames` ends the
+		stream there, as its granule position trims what decodes, so a stream can be any length up to that.
+	**/
+	private static function longVorbis(repeats:Int, frames:Int = -1):Bytes
 	{
 		var source = File.getBytes("assets/tone.ogg");
 		var pages = [];
@@ -693,7 +697,7 @@ class AudioBufferDecodeTest extends Test
 			var page = pages[2].sub(0, pages[2].length);
 			// Continued from nothing, and the last of the stream only at the end
 			page.set(5, i == repeats - 1 ? 4 : 0);
-			var granule = haxe.Int64.ofInt(2205 * (i + 1));
+			var granule = haxe.Int64.ofInt(i == repeats - 1 && frames > 0 ? frames : 2205 * (i + 1));
 			page.setInt32(6, granule.low);
 			page.setInt32(10, granule.high);
 			page.setInt32(18, 2 + i);

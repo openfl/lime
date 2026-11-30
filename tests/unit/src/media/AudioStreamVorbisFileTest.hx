@@ -12,6 +12,7 @@ import sys.io.File;
 import sys.thread.Mutex;
 #end
 import utest.Assert;
+import utest.Async;
 import utest.Test;
 
 /**
@@ -62,6 +63,67 @@ class AudioStreamVorbisFileTest extends Test
 	public function teardown():Void
 	{
 		@:privateAccess lime._internal.backend.native.NativeAudioSource.onTestQueue = null;
+	}
+
+	// A refill reads a Vorbis stream's position from pcmTell(), in frames, and compares it with the length in
+	// bytes, so a pass whose last read fills its buffer exactly never reaches the end: the next refill reads
+	// nothing, skips a buffer and resets the stream without counting the loop, which uses up one of the
+	// loops for good, and queues a buffer it didn't fill (#2533). This stream's 48000 frames are 96000 bytes,
+	// two stream buffers, so each pass ends on a full read. It must queue every pass and complete once
+	@:timeout(30000)
+	public function testALoopingStreamWholeBuffersLongQueuesEveryPassAndCompletesOnce(async:Async):Void
+	{
+		if (!hasOutput())
+		{
+			async.done();
+			return;
+		}
+
+		var loops = 3;
+		var bufferSize:Int = @:privateAccess lime._internal.backend.native.NativeAudioSource.STREAM_BUFFER_SIZE;
+		// tone.ogg is 22050 Hz mono, 2205 frames a page: 22 pages hold 48510, and the last ends at 48000
+		var vorbisFile = VorbisFile.fromBytes(@:privateAccess AudioBufferDecodeTest.longVorbis(22, 48000));
+		Assert.notNull(vorbisFile, "the stream doesn't open");
+		if (vorbisFile == null)
+		{
+			async.done();
+			return;
+		}
+
+		var length = haxe.Int64.toInt(vorbisFile.pcmTotal()) * 2;
+		Assert.equals(2 * bufferSize, length, "the stream isn't two stream buffers long");
+
+		var source = new AudioSource(AudioBuffer.fromVorbisFile(vorbisFile), 0, null, loops);
+		var completed = 0;
+		var queuedBytes = 0;
+		source.onComplete.add(function() completed++);
+
+		@:privateAccess lime._internal.backend.native.NativeAudioSource.onTestQueue = function(from:AudioSource, data:Bytes, time:Float, emptied:Bool)
+		{
+			mutex.acquire();
+			if (from == source) queuedBytes += data.length;
+			mutex.release();
+		};
+
+		source.play();
+
+		// Four passes of about 2.18 s
+		var deadline = Timer.stamp() + 20;
+		var timer = new Timer(100);
+		timer.run = function()
+		{
+			if (completed == 0 && Timer.stamp() < deadline) return;
+			timer.stop();
+
+			mutex.acquire();
+			var bytes = queuedBytes;
+			mutex.release();
+
+			Assert.equals(1, completed, "the stream completed " + completed + " times");
+			Assert.equals((loops + 1) * length, bytes, "the stream queued " + bytes + " bytes over " + (loops + 1) + " passes of " + length);
+			source.dispose();
+			async.done();
+		};
 	}
 
 	public function testSourcesOfAVorbisFileFromBytesEachDecodeFromTheirOwnTime():Void
