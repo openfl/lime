@@ -343,6 +343,19 @@ class HTML5Window
 		#end
 
 		var element = parent.element;
+
+		// The element stays in the page, and a lock on it would keep the pointer hidden over it
+		mouseLockWanted = false;
+		if (mouseLockListening)
+		{
+			Browser.document.removeEventListener("pointerlockchange", handlePointerLockChange, false);
+			mouseLockListening = false;
+		}
+		if (element != null && (untyped Browser.document.pointerLockElement) == element && (untyped Browser.document.exitPointerLock) != null)
+		{
+			(Browser.document : Dynamic).exitPointerLock();
+		}
+
 		if (element != null)
 		{
 			if (canvas != null)
@@ -1709,9 +1722,18 @@ class HTML5Window
 		if (element == null) return;
 
 		var document:Dynamic = Browser.document;
+		mouseLockWanted = value;
 
 		if (value)
 		{
+			if (!mouseLockListening)
+			{
+				// A lock is granted after the request, by which time the application may have turned
+				// it off again (#2559)
+				Browser.document.addEventListener("pointerlockchange", handlePointerLockChange, false);
+				mouseLockListening = true;
+			}
+
 			if (document.pointerLockElement != element && element.requestPointerLock != null)
 			{
 				// Browsers lock the pointer only from a user input event, and some refuse with a
@@ -1721,6 +1743,17 @@ class HTML5Window
 			}
 		}
 		else if (document.pointerLockElement == element && document.exitPointerLock != null)
+		{
+			document.exitPointerLock();
+		}
+	}
+
+	private function handlePointerLockChange(_):Void
+	{
+		var element:Dynamic = parent.element;
+		var document:Dynamic = Browser.document;
+
+		if (!mouseLockWanted && element != null && document.pointerLockElement == element && document.exitPointerLock != null)
 		{
 			document.exitPointerLock();
 		}
