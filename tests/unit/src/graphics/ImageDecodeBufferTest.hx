@@ -5,7 +5,9 @@ import graphics.DecodeCases;
 import haxe.Timer;
 import haxe.crypto.Crc32;
 import haxe.io.Bytes;
+import haxe.io.BytesBuffer;
 import haxe.io.Path;
+import haxe.zip.Compress;
 import lime._internal.format.JPEG as JPEGFormat;
 import lime._internal.format.PNG as PNGFormat;
 import lime.graphics.Image;
@@ -179,6 +181,37 @@ class ImageDecodeBufferTest extends Test
 		check(failures, png, "Image.fromBytes after the cut files", Image.fromBytes(png.bytes));
 		Assert.equals("", failures.join("; "));
 	}
+
+	#if target.threaded
+	// The 32-bit pixels of a 65536x16385 PNG take 4,295,229,440 bytes, which an int size wraps to 262,144: the
+	// decoder made a buffer of that size and wrote each row at its row times the stride, past the buffer's end
+	// (#2564). The PNG's data holds 200 rows, some 50 MB past a buffer of 256 KB, which no heap survives, so it
+	// is decoded in a copy of the application. Refused before anything is written, it decodes to no image
+	public function testAPNGTooLargeForAnIntSizeIsRefused():Void
+	{
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAPNGTooLargeForAnIntSizeIsRefused");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+
+		var width = 65536, height = 16385, rows = 200;
+		// Each row filter type 0 and transparent black
+		var raw = Bytes.alloc((width * 4 + 1) * rows);
+		raw.fill(0, raw.length, 0);
+
+		var out = new BytesBuffer();
+		out.add(PNGFile.signature());
+		out.add(PNGFile.chunk("IHDR", PNGFile.header(width, height, 8, PNGFile.TRUECOLOUR_ALPHA, false)));
+		out.add(PNGFile.chunk("IDAT", Compress.run(raw, 1)));
+		var png = out.getBytes();
+		raw = null;
+
+		Assert.isNull(Image.fromBytes(png), "a 65536x16385 PNG decoded through Image.fromBytes");
+		Assert.isNull(PNGFormat.decodeBytes(png), "a 65536x16385 PNG decoded through PNG.decodeBytes");
+	}
+	#end
 
 	#if lime_threads
 	public function testDecodesOnAWorkerWhileThisThreadCollectsKeepTheirPixels():Void
