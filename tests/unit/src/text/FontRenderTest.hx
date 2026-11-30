@@ -87,6 +87,37 @@ class FontRenderTest extends Test
 		Assert.equals(alone, second, "the second context's text at 20, scaled by 2, isn't the size of a font's only context");
 	}
 
+	// Cairo copies a face's design coordinates when it first draws with it, and puts that copy back on the face for
+	// each glyph it loads, so a setVariation() after Cairo had drawn changed nothing Cairo drew and was undone for
+	// renderGlyph() too at Cairo's next glyph (#2562). After it, Cairo's text and renderGlyph() are the new weight's.
+	// Cairo is asked for another size after the change, so its cache of glyphs drawn before can't answer
+	public function testAVariationSetAfterCairoDrewTheFontIsTheOneUsed():Void
+	{
+		var font = Font.fromFile("assets/variable.ttf");
+		Assert.isTrue(font.setVariation("wght", 400));
+		var face = CairoFTFontFace.create(font, 0);
+		drawText(face, 32, "H");
+
+		Assert.isTrue(font.setVariation("wght", 700));
+		var drawn = drawText(face, 33, "H");
+		var rendered = glyphOf(font);
+
+		var bold = Font.fromFile("assets/variable.ttf");
+		Assert.isTrue(bold.setVariation("wght", 700));
+		var regular = Font.fromFile("assets/variable.ttf");
+		Assert.isTrue(regular.setVariation("wght", 400));
+		Assert.notEquals(glyphOf(regular), glyphOf(bold), "the fixture's weights render alike");
+
+		Assert.equals(drawText(CairoFTFontFace.create(bold, 0), 33, "H"), drawn, "Cairo drew the weight from before setVariation()");
+		Assert.equals(glyphOf(bold), rendered, "renderGlyph() gave the weight from before setVariation(), once Cairo had drawn again");
+	}
+
+	private static function glyphOf(font:Font):String
+	{
+		var image = font.renderGlyph(font.getGlyph("H"), 32);
+		return image == null ? "nothing" : image.width + "x" + image.height + ":" + haxe.crypto.Md5.make(image.buffer.data.toBytes()).toHex();
+	}
+
 	#if linux
 	// popGroup() took another reference to the pattern cairo_pop_group() hands over, so the finalizer released
 	// one of two and every popped group's pattern and surface leaked (#2588). 300 groups of a 512x512 surface
@@ -130,6 +161,50 @@ class FontRenderTest extends Test
 	}
 	#end
 
+	// decompose() gave FreeType's style name to alloc_string() on C++ and Neko without checking it, and it is null for a
+	// font whose name table has no subfamily, so decompose() crashed (#2596). HashLink's binding checks it, but
+	// Font.decompose() then gave the null to String.fromUTF8(), which crashed there too. It gives a null style_name.
+	// In a copy of the application
+	public function testDecomposingAFontWithoutAStyleNameGivesNull():Void
+	{
+		var result = inChild("decompose-no-style");
+		Assert.equals("ok", result, "decompose() of a font with no style name in a copy of the application: " + result);
+	}
+
+	/** assets/mono.ttf with its subfamily names (IDs 2, 17 and 22) moved to a font-specific ID, so FreeType finds none **/
+	private static function fontWithoutAStyleName():lime.utils.Bytes
+	{
+		var bytes = sys.io.File.getBytes("assets/mono.ttf");
+		var tables = (bytes.get(4) << 8) | bytes.get(5);
+
+		for (i in 0...tables)
+		{
+			var record = 12 + i * 16;
+			if (bytes.getString(record, 4) != "name") continue;
+
+			var name = readUInt32(bytes, record + 8);
+			var count = (bytes.get(name + 2) << 8) | bytes.get(name + 3);
+
+			for (j in 0...count)
+			{
+				var id = name + 6 + j * 12 + 6;
+				var value = (bytes.get(id) << 8) | bytes.get(id + 1);
+				if (value == 2 || value == 17 || value == 22)
+				{
+					bytes.set(id, 0x80);
+					bytes.set(id + 1, value);
+				}
+			}
+		}
+
+		return lime.utils.Bytes.ofData(bytes.getData());
+	}
+
+	private static function readUInt32(bytes:haxe.io.Bytes, position:Int):Int
+	{
+		return (bytes.get(position) << 24) | (bytes.get(position + 1) << 16) | (bytes.get(position + 2) << 8) | bytes.get(position + 3);
+	}
+
 	/** Whether this is a copy of the application started to make a call that may crash **/
 	public static function isChild():Bool
 	{
@@ -153,6 +228,17 @@ class FontRenderTest extends Test
 				buffer.script = LATIN;
 				buffer.addUTF8("fi", 0, -1);
 				lime.text.harfbuzz.HB.shape(new lime.text.harfbuzz.HBFTFont(font), buffer, [new lime.text.harfbuzz.HBFeature()]);
+
+			case "decompose-no-style":
+				var font = Font.fromBytes(fontWithoutAStyleName());
+				var data = font != null ? font.decompose() : null;
+				if (data == null || data.style_name != null)
+				{
+					var said = Sys.stdout();
+					said.writeString("text-crash " + (data == null ? "decompose() gave nothing" : "the style name was " + data.style_name) + "\n");
+					said.flush();
+					return;
+				}
 
 			default:
 		}
@@ -182,7 +268,9 @@ class FontRenderTest extends Test
 		}
 		process.close();
 
-		return output.indexOf("text-crash ok") > -1 ? "ok" : "the copy ended " + ended;
+		if (output.indexOf("text-crash ok") > -1) return "ok";
+		var said = output.indexOf("text-crash ");
+		return said > -1 ? StringTools.trim(output.substring(said + 11).split("\n")[0]) : "the copy ended " + ended;
 	}
 
 	private static function drawText(face:CairoFTFontFace, size:Float, text:String, scale:Float = 1):String

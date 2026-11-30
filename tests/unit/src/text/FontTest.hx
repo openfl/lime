@@ -92,7 +92,23 @@ class FontTest extends Test
 		late.stemDarkeningParameters = [500, 400, 1000, 275, 1667, 275, 2333, 0];
 
 		Assert.isTrue(early.stemDarkening);
-		Assert.equals(coverage(late), coverage(early));
+
+		// mono.ttf is TrueType, which FreeType's CFF and Type 1 drivers don't see, and renderGlyph()'s normal
+		// autohinting doesn't darken stems, so compared that way the setting changed no pixel and its loss would pass
+		// (#2662). The autohinter darkens in light mode, where darkening on and off render differently
+		var plain = Font.fromFile(PATH);
+		plain.stemDarkening = false;
+		Assert.notEquals(lightCoverage(plain), lightCoverage(late), "stem darkening changes no pixel of the glyph, so the comparison shows nothing");
+		Assert.equals(lightCoverage(late), lightCoverage(early), "the stem darkening set before the font loaded was lost");
+	}
+
+	// FreeType's FT_LOAD_FORCE_AUTOHINT and FT_LOAD_TARGET_LIGHT, at a small size, as darkening fades out on larger ones
+	private function lightCoverage(font:Font):String
+	{
+		var image = font.renderGlyphWithLoadFlags(font.getGlyphs("H")[0], 10, 96, (1 << 5) | (1 << 16));
+		Assert.notNull(image);
+		if (image == null) return "";
+		return image.width + "x" + image.height + ":" + haxe.crypto.Md5.make(image.buffer.data.toBytes()).toHex();
 	}
 
 	public function testVariableWeightChangesOutlinesAndCanBeReset():Void
