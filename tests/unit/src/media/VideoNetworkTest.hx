@@ -281,6 +281,95 @@ class VideoNetworkTest extends Test
 		}
 	}
 
+	#if windows
+	// Each read of an http or https video made an MFStreamRead with a buffer of its own, which held the async result
+	// that held it, so neither was ever freed, and the process grew by every byte streamed (#2540). The served file
+	// is about 25 MB, its chunks spread out with runs of zeros, so three reads through it that leaked would add
+	// some 75 MB
+	public function testReadingANetworkVideoFreesWhatItRead():Void
+	{
+		var file = streamable(readAsset(PATH));
+		var server = new StallingServer(file);
+		server.stalls = false;
+
+		// The first open loads Media Foundation's network source, which stays
+		entering("reading the network video once to warm up");
+		if (!readThrough(server))
+		{
+			server.stop();
+			return;
+		}
+
+		collect();
+		var before = privateBytes();
+
+		for (i in 0...3)
+		{
+			entering("reading the network video, " + (i + 1) + " of 3");
+			readThrough(server);
+		}
+
+		collect();
+		var after = privateBytes();
+		server.stop();
+
+		var streamed = 3.0 * file.length;
+		Assert.isTrue(before > 0 && after > 0, "the process's memory could not be read");
+		Assert.isTrue(after - before < streamed / 3, "the process grew by " + megabytes(after - before) + " over three reads of a "
+			+ megabytes(file.length) + " network video");
+	}
+
+	/** Opens the server's video and reads its frames to the end **/
+	private static function readThrough(server:StallingServer):Bool
+	{
+		var decoder = open(server);
+		if (decoder == null) return false;
+
+		var frame = new VideoFrame();
+		var frames = 0;
+		while (nextFrame(decoder, frame))
+		{
+			frames++;
+		}
+
+		decoder.close();
+		Assert.isTrue(frames > 0, "no frame was read from the network video");
+		return frames > 0;
+	}
+
+	/** The process's private bytes, from Windows, read through PowerShell as the process that started it **/
+	private static function privateBytes():Float
+	{
+		var process = new sys.io.Process("powershell", [
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			"(Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).PrivateMemorySize64"
+		]);
+		var output = StringTools.trim(process.stdout.readAll().toString());
+		process.exitCode();
+		process.close();
+		var value = Std.parseFloat(output);
+		return Math.isNaN(value) ? 0 : value;
+	}
+
+	private static function collect():Void
+	{
+		#if cpp
+		cpp.vm.Gc.run(true);
+		#elseif neko
+		neko.vm.Gc.run(true);
+		#elseif hl
+		hl.Gc.major();
+		#end
+	}
+
+	private static function megabytes(bytes:Float):String
+	{
+		return (Math.round(bytes / 1048576 * 10) / 10) + " MB";
+	}
+	#end
+
 	private static function nextFrame(decoder:VideoDecoder, frame:VideoFrame):Bool
 	{
 		var end = Timer.stamp() + TIMEOUT;
