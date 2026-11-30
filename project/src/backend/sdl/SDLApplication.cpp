@@ -216,6 +216,63 @@ namespace lime
 		callback(data);
 	}
 
+	// For the unit tests, which can't make a display connect or a controller report its sensors: an event as SDL
+	// queues it, so the application's own loop translates it. a, b and c, and x, y and z, are its fields by type
+	bool SDLApplication::PushTestEvent(int type, int a, int b, int c, double x, double y, double z, const char* text)
+	{
+		SDL_Event event;
+		SDL_zero(event);
+		event.type = (Uint32)type;
+		event.common.timestamp = SDL_GetTicks();
+
+		switch (type)
+		{
+			case SDL_DISPLAYEVENT:
+				event.display.display = (Uint32)a;
+				event.display.event = (Uint8)b;
+				event.display.data1 = c;
+				break;
+
+			case SDL_CONTROLLERSENSORUPDATE:
+				event.csensor.which = a;
+				event.csensor.sensor = b;
+				event.csensor.data[0] = (float)x;
+				event.csensor.data[1] = (float)y;
+				event.csensor.data[2] = (float)z;
+				event.csensor.timestamp_us = SDL_GetTicks64() * 1000;
+				break;
+
+			case SDL_CONTROLLERTOUCHPADDOWN:
+			case SDL_CONTROLLERTOUCHPADMOTION:
+			case SDL_CONTROLLERTOUCHPADUP:
+				event.ctouchpad.which = a;
+				event.ctouchpad.touchpad = b;
+				event.ctouchpad.finger = c;
+				event.ctouchpad.x = (float)x;
+				event.ctouchpad.y = (float)y;
+				event.ctouchpad.pressure = (float)z;
+				break;
+
+			case SDL_TEXTEDITING_EXT:
+				// SDL's own copy, which the loop frees once it has handled the event
+				event.editExt.windowID = (Uint32)a;
+				event.editExt.start = b;
+				event.editExt.length = c;
+				event.editExt.text = SDL_strdup(text ? text : "");
+				break;
+
+			default:
+				return false;
+		}
+
+		if (SDL_PushEvent(&event) == 1)
+			return true;
+
+		if (type == SDL_TEXTEDITING_EXT)
+			SDL_free(event.editExt.text);
+		return false;
+	}
+
 	void AllowHighDPI()
 	{
 

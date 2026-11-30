@@ -433,6 +433,31 @@ namespace lime {
 	#endif
 #endif
 
+	// LIME_TEST_FAIL_OPENGL_WINDOWS=<n> makes the first n tries at an OpenGL window fail before SDL makes them, so the
+	// unit tests can run the fallbacks that a driver refusing a pixel format, or a system without OpenGL, leads to
+	static int testFailedOpenGLWindows = 0;
+
+	static SDL_Window* CreateSDLWindow (const char* title, int x, int y, int width, int height, Uint32 flags) {
+
+		if (flags & SDL_WINDOW_OPENGL) {
+
+			const char* fail = SDL_getenv ("LIME_TEST_FAIL_OPENGL_WINDOWS");
+
+			if (fail && testFailedOpenGLWindows < SDL_atoi (fail)) {
+
+				testFailedOpenGLWindows++;
+				SDL_SetError ("Refused for LIME_TEST_FAIL_OPENGL_WINDOWS");
+				return NULL;
+
+			}
+
+		}
+
+		return SDL_CreateWindow (title, x, y, width, height, flags);
+
+	}
+
+
 #ifdef SOFTWARE_OPENGL
 	// The first OpenGL window settles whether OpenGL is drawn in software, and later
 	// windows share its library
@@ -835,7 +860,7 @@ namespace lime {
 		}
 		#endif
 
-		sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+		sdlWindow = CreateSDLWindow (title, windowX, windowY, width, height, sdlWindowFlags);
 
 		// The window has its visual now, and later windows choose their own
 		#if defined (HX_LINUX) && !defined (RASPBERRYPI)
@@ -872,7 +897,7 @@ namespace lime {
 			SDL_GL_SetAttribute (SDL_GL_MULTISAMPLEBUFFERS, 0);
 			SDL_GL_SetAttribute (SDL_GL_MULTISAMPLESAMPLES, 0);
 
-			sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+			sdlWindow = CreateSDLWindow (title, windowX, windowY, width, height, sdlWindowFlags);
 
 		}
 
