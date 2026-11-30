@@ -356,6 +356,59 @@ class OpenGLTest extends Test
 	}
 	#end
 
+	// A device reset sends RENDER_CONTEXT_LOST and then RENDER_CONTEXT_RESTORED. The first dropped the window's
+	// context, and the second dispatched the context it had just dropped, so onRenderContextRestored got null and
+	// the window, whose context stayed null, never rendered again (#2663). The two events go to a window of the
+	// test's own, as the application would send them, and it has a context again, the one it was given
+	public function testAWindowHasAContextAgainOnceItsContextIsRestored():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var window = createWindow();
+		if (window == null || window.context == null)
+		{
+			trace("A second OpenGL window could not be made here, so a restored context was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var application = Application.current;
+		var backend:Dynamic = @:privateAccess application.__backend;
+		var info:Dynamic = backend.renderEventInfo;
+		var type:Int = info.type;
+		var windows = @:privateAccess application.__windows;
+		var lost = 0;
+		var restored:Array<lime.graphics.RenderContext> = [];
+		window.onRenderContextLost.add(function() lost++);
+		window.onRenderContextRestored.add(function(context) restored.push(context));
+
+		try
+		{
+			// Only this window hears them
+			@:privateAccess application.__windows = [window];
+			info.type = 1;
+			backend.handleRenderEvent();
+			info.type = 2;
+			backend.handleRenderEvent();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("handling the lost and restored context threw " + e);
+		}
+
+		info.type = type;
+		@:privateAccess application.__windows = windows;
+
+		Assert.equals(1, lost, "onRenderContextLost was dispatched " + lost + " times");
+		Assert.equals(1, restored.length, "onRenderContextRestored was dispatched " + restored.length + " times");
+		Assert.notNull(window.context, "the window has no context once it was restored, so it never renders again");
+		if (restored.length > 0) Assert.isTrue(restored[0] != null && restored[0] == window.context, "onRenderContextRestored was given " + restored[0]);
+
+		window.close();
+		makeCurrent(main);
+	}
+
 	// WebGL2RenderContext's srcOffset, srcLength and length count elements of the view, as in WebGL 2.
 	// The views here start partway into their buffers, so a read that runs past a view stays in its buffer.
 
@@ -1016,6 +1069,77 @@ class OpenGLTest extends Test
 	}
 
 	// A GLTransformFeedback dropped without deleteTransformFeedback() is deleted at the next clear()
+	// Lime recorded a window's context as sharing whenever SDL made it, and on Windows SDL's legacy path ignores
+	// wglShareLists' result, so a context that failed to share was still taken for one that did (#2667). Lime deletes
+	// a collected texture where a context it records as sharing it is current, so with that wrong record the delete
+	// went to a context without the texture, and it was never freed. Textures dropped from the main window and
+	// cleared in a window of another pixel format, then in the main window, are gone from the main window's context:
+	// deleted in the other where they're shared, or left for the main window where Lime knows they aren't
+	public function testCollectedTexturesAreFreedWhetherOrNotAWindowShares():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		makeCurrent(main);
+		var names = makeTextures(gl, 32);
+
+		var other = Application.current.createWindow({
+			width: 64,
+			height: 64,
+			hidden: true,
+			title: "OpenGLTest other format",
+			context: {type: OPENGL, antialiasing: 4, depth: true, stencil: true}
+		});
+
+		if (other == null || other.context == null)
+		{
+			trace("A window of another pixel format could not be made here, so sharing with it was not tested");
+			Assert.pass();
+			makeCurrent(main);
+			return;
+		}
+
+		collect();
+		collect();
+		makeCurrent(other);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		makeCurrent(main);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+
+		var left = [];
+		for (name in names)
+		{
+			var texture:GLTexture = @:privateAccess new lime.graphics.opengl.GL.GLObject(name);
+			if (gl.isTexture(texture)) left.push(texture);
+		}
+
+		// The collector scans the stack conservatively, so it may keep the odd one
+		Assert.isTrue(left.length < names.length / 2, left.length + " of " + names.length + " collected textures were left in the main window's context");
+
+		for (texture in left) gl.deleteTexture(texture);
+		clearErrors(gl);
+		other.close();
+		makeCurrent(main);
+	}
+
+	// Made here, so that nothing on the caller's stack keeps them
+	private static function makeTextures(gl:OpenGLRenderContext, count:Int):Array<Int>
+	{
+		var names = [];
+
+		for (i in 0...count)
+		{
+			var texture = gl.createTexture();
+			gl.bindTexture(gl.TEXTURE_2D, texture);
+			gl.bindTexture(gl.TEXTURE_2D, null);
+			var object:lime.graphics.opengl.GL.GLObject = texture;
+			names.push(@:privateAccess object.id);
+		}
+
+		return names;
+	}
+
 	public function testCollectedTransformFeedbacksAreDeleted():Void
 	{
 		var main = getMainWindow();
