@@ -268,6 +268,75 @@ class WorkflowTest extends Test
 		Assert.isTrue(~/LIME_TEST_MOUSE_LOCK(: "?1"?|=1)/.match(workflow), "no job sets LIME_TEST_MOUSE_LOCK, so the mouse lock shared between windows is never tested");
 	}
 
+	// The Windows runners have no OpenGL context, and the OpenGL tests pass with a trace without one unless
+	// -Dlime_test_require_opengl is given, which only Linux gave, so on Windows they never ran on Neko or HashLink and
+	// a lost context passed (#2630). The windows job runs both OpenGL suites under software GL on each target it runs
+	// the unit tests on, requiring a context
+	public function testWindowsRunsTheOpenGLTestsWithAContextOnEachTarget():Void
+	{
+		assertOpenGLRunsOnEachTarget("windows", ["OpenGLTest", "VideoTextureOpenGLTest"]);
+	}
+
+	// The macOS runners give a GL 2.1 context, where the WebGL2, sync, transform feedback and buffer mapping tests
+	// skip, and the software GL step ran OpenGLTest on C++ alone without requiring a context (#2631). The macos job
+	// runs the OpenGL tests under software GL on each target it runs the unit tests on, requiring a context. HashLink
+	// joins those targets once it is built for Apple silicon (#2616)
+	public function testMacOSRunsTheOpenGLTestsWithAContextOnEachTarget():Void
+	{
+		assertOpenGLRunsOnEachTarget("macos", ["OpenGLTest"]);
+	}
+
+	// Every software-gl step set LIME_SOFTWARE_GL=1, which forces the software renderer from the start, so the
+	// fallback software-gl is for, the probe on Linux and the retry on Windows and macOS, never ran (#2707). Some step
+	// runs the software-gl OpenGL tests without forcing it, and requires a context, so a fallback that gives none fails
+	public function testTheSoftwareGLFallbackRunsUnforcedInSomeJob():Void
+	{
+		var unforced = [];
+		var forcing = ~/LIME_SOFTWARE_GL(: "?1"?|=1)/;
+		var stepsStart = ~/(^|\n)    steps:/;
+
+		for (name in jobs.keys())
+		{
+			var text = jobs.get(name);
+			var jobForces = stepsStart.match(text) && forcing.match(text.substring(0, stepsStart.matchedPos().pos));
+
+			for (step in steps(text))
+			{
+				var command = joinContinuedLines(step);
+				if (command.indexOf("-Dsoftware-gl") > -1 && runsSuite(command, "OpenGLTest") && command.indexOf("-Dlime_test_require_opengl") > -1
+					&& !forcing.match(command) && !jobForces)
+				{
+					unforced.push(name + ": " + stepName(step));
+				}
+			}
+		}
+
+		Assert.isTrue(unforced.length > 0, "no step runs the software-gl OpenGL tests without LIME_SOFTWARE_GL set to 1, requiring a context, so the automatic fallback never runs");
+	}
+
+	// The VK classes pass Haxe arrays where the HashLink declarations take hl.NativeArray, so the API didn't compile on
+	// HashLink, and no job ever built it there (#2683). The Vulkan smoke test ran on Linux lavapipe alone (#2706). Some
+	// job runs it on HashLink, and one on Windows: runs it, as a build alone or an upload of what was built shows nothing
+	public function testTheVulkanSmokeTestRunsOnHashLinkAndWindows():Void
+	{
+		var hashLink = [];
+		var windows = [];
+
+		for (name in jobs.keys())
+		{
+			for (step in steps(jobs.get(name)))
+			{
+				if (step.indexOf("tests/vulkan-smoke") == -1 || step.indexOf("uses:") > -1) continue;
+				var command = joinContinuedLines(step);
+				if (~/lime test hl\b/.match(command) || ~/(^|\n)\s*(run:\s*)?(xvfb-run -a\s+)?hl\s/.match(command)) hashLink.push(name);
+				if (~/lime test windows\b/.match(command) || (name == "windows" && ~/LimeVulkanSmoke\.exe/.match(command))) windows.push(name);
+			}
+		}
+
+		Assert.isTrue(hashLink.length > 0, "no job runs the Vulkan smoke test on HashLink");
+		Assert.isTrue(windows.length > 0, "no job runs the Vulkan smoke test on Windows");
+	}
+
 	// Whether a text file of its own in tests/unit, such as a README, names `variable`, as a list of the
 	// tests that are run by hand
 	private static function listedAsRunByHand(variable:String):Bool
@@ -291,89 +360,53 @@ class WorkflowTest extends Test
 		return [for (line in lines) if (!StringTools.startsWith(StringTools.trim(line), "#")) line].join("\n");
 	}
 
-	// The Windows runners have no OpenGL context, and the OpenGL tests pass with a trace without one unless
-	// -Dlime_test_require_opengl is given, which only Linux gave, so on Windows they never ran on Neko or HashLink and
-	// a lost context passed (#2630). The windows job runs them under software GL on each target, requiring a context
-	public function testWindowsRunsTheOpenGLTestsWithAContextOnEachTarget():Void
+	/**
+		Fails unless the job `name` runs each of `suites` with -Dsoftware-gl and -Dlime_test_require_opengl on every
+		target it runs the unit tests on with the tests input
+	**/
+	private function assertOpenGLRunsOnEachTarget(name:String, suites:Array<String>, ?pos:haxe.PosInfos):Void
 	{
-		assertOpenGLRunsOn("windows", ["neko", "hl", "windows"]);
-	}
+		var lines = joinContinuedLines(job(name)).split("\n");
+		var command = ~/lime test ([a-z0-9]+)\b/;
+		// Software GL is for the native targets: AIR, which the windows job also tests, draws with Stage3D
+		var native = ["neko", "hl", "cpp", "windows", "mac", "linux"];
+		var targets = [];
 
-	// The macOS runners give a GL 2.1 context, where the WebGL2, sync, transform feedback and buffer mapping tests
-	// skip, and the software GL step ran OpenGLTest on C++ alone without requiring a context (#2631). The macos job
-	// runs the OpenGL tests under software GL on each target, requiring a context
-	public function testMacOSRunsTheOpenGLTestsWithAContextOnEachTarget():Void
-	{
-		assertOpenGLRunsOn("macos", ["neko", "hl", "mac"]);
-	}
-
-	// Every software-gl step set LIME_SOFTWARE_GL=1, which forces the software renderer from the start, so the
-	// fallback software-gl is for, the probe on Linux and the retry on Windows and macOS, never ran (#2707). Some step
-	// runs the software-gl OpenGL tests without forcing it
-	public function testTheSoftwareGLFallbackRunsUnforcedInSomeJob():Void
-	{
-		var unforced = [];
-
-		for (name in jobs.keys())
+		for (line in lines)
 		{
-			var text = jobs.get(name);
-			var jobForces = ~/^    env:[\s\S]*?LIME_SOFTWARE_GL/m.match(text) && text.indexOf("LIME_SOFTWARE_GL") < text.indexOf("steps:");
-
-			for (step in steps(text))
-			{
-				if (step.indexOf("-Dsoftware-gl") > -1 && step.indexOf("OpenGLTest") > -1 && step.indexOf("LIME_SOFTWARE_GL") == -1 && !jobForces)
-				{
-					unforced.push(name + ": " + stepName(step));
-				}
-			}
+			if (line.indexOf("UTEST_ARGS") > -1 && command.match(line) && native.indexOf(command.matched(1)) > -1
+				&& targets.indexOf(command.matched(1)) == -1) targets.push(command.matched(1));
 		}
 
-		Assert.isTrue(unforced.length > 0, "every step that runs the software-gl OpenGL tests sets LIME_SOFTWARE_GL, so the automatic fallback never runs");
-	}
-
-	// The VK classes pass Haxe arrays where the HashLink declarations take hl.NativeArray, so the API didn't compile on
-	// HashLink, and no job ever built it there (#2683). The Vulkan smoke test ran on Linux lavapipe alone (#2706). Some
-	// job runs it on HashLink, and one on Windows
-	public function testTheVulkanSmokeTestRunsOnHashLinkAndWindows():Void
-	{
-		var hashLink = [];
-		var windows = [];
-
-		for (name in jobs.keys())
-		{
-			for (step in steps(jobs.get(name)))
-			{
-				if (step.indexOf("tests/vulkan-smoke") == -1) continue;
-				if (~/lime test hl\b/.match(step) || (~/lime build hl\b/.match(step) && step.indexOf("hl ") > -1)) hashLink.push(name);
-				if (~/lime test windows\b/.match(step) || (name == "windows" && step.indexOf("LimeVulkanSmoke") > -1)) windows.push(name);
-			}
-		}
-
-		Assert.isTrue(hashLink.length > 0, "no job runs the Vulkan smoke test on HashLink");
-		Assert.isTrue(windows.length > 0, "no job runs the Vulkan smoke test on Windows");
-	}
-
-	/** The job runs the OpenGL tests with -Dsoftware-gl and -Dlime_test_require_opengl on each of `targets` **/
-	private function assertOpenGLRunsOn(name:String, targets:Array<String>, ?pos:haxe.PosInfos):Void
-	{
-		var text = job(name);
+		Assert.isTrue(targets.length > 0, "the " + name + " job runs the unit tests on no target", pos);
 
 		for (target in targets)
 		{
-			var command = new EReg("lime test " + target + "\\b[^\\n]*", "");
-			var found = false;
-			var position = 0;
+			var onTarget = new EReg("lime test " + target + "\\b", "");
 
-			while (command.matchSub(text, position))
+			for (suite in suites)
 			{
-				var line = command.matched(0);
-				if (line.indexOf("OpenGLTest") > -1 && line.indexOf("-Dsoftware-gl") > -1 && line.indexOf("-Dlime_test_require_opengl") > -1) found = true;
-				var matched = command.matchedPos();
-				position = matched.pos + matched.len;
-			}
+				var found = false;
+				for (line in lines)
+				{
+					if (onTarget.match(line) && runsSuite(line, suite) && line.indexOf("-Dsoftware-gl") > -1 && line.indexOf("-Dlime_test_require_opengl") > -1) found = true;
+				}
 
-			Assert.isTrue(found, "the " + name + " job doesn't run the OpenGL tests on " + target + " with -Dsoftware-gl and -Dlime_test_require_opengl", pos);
+				Assert.isTrue(found, "the " + name + " job doesn't run " + suite + " on " + target + " with -Dsoftware-gl and -Dlime_test_require_opengl", pos);
+			}
 		}
+	}
+
+	/** Whether `text` narrows a run to `suite` by its whole name, so that OpenGLTest isn't VideoTextureOpenGLTest **/
+	private static function runsSuite(text:String, suite:String):Bool
+	{
+		return new EReg("(UTEST_PATTERN=\"?|\\||\\()" + suite + "\\b", "").match(text);
+	}
+
+	/** `text` with each command continued over lines with a backslash put on one line **/
+	private static function joinContinuedLines(text:String):String
+	{
+		return ~/\\\r?\n\s*/g.replace(text, " ");
 	}
 
 	private function assertJobRuns(name:String, text:String, what:String, ?pos:haxe.PosInfos):Void
