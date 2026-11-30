@@ -895,7 +895,8 @@ class NativeAudioSource
 		}
 
 		#if lime_vorbis
-		return (vorbisFile != null) ? Int64.toInt(vorbisFile.pcmTell()) : 0;
+		// libvorbis counts frames, and the stream's length is in bytes (#2533)
+		return (vorbisFile != null) ? Std.int(Int64.toInt(vorbisFile.pcmTell()) * parent.buffer.channels * (parent.buffer.bitsPerSample / 8)) : 0;
 		#else
 		return 0;
 		#end
@@ -1292,26 +1293,31 @@ class NativeAudioSource
 		{
 			#if lime_vorbis
 			vorbisFile = vorbisStream;
-			position = (vorbisFile != null) ? Int64.toInt(vorbisFile.pcmTell()) : 0;
 			#end
 		}
-		else
-		{
-			position = Std.int(streamPosition * streamByteRate);
-		}
+
+		position = getStreamBytePosition(useSDLSound, vorbisFile);
 
 		var numBuffers = 0;
 		var bytesRead = 0;
 		var exhausted = false;
+		// A loop started before the buffer it goes in was read: counted on the buffer that ended the pass, or, when
+		// that was queued by an earlier refill, on the next one (#2533)
+		var pendingLoopCount = 0;
 
-		for (buffer in buffers)
+		// The buffers are filled in order, so those queued are the ones filled
+		while (numBuffers < buffers.length)
 		{
+			var buffer = buffers[numBuffers];
 			var bufferLoopCount = 0;
 
 			if (hasKnownStreamLength && position >= dataLength)
 			{
 				if (resetStreamForLoop(useSDLSound))
 				{
+					if (numBuffers > 0) refillLoopCounts[numBuffers - 1]++;
+					else pendingLoopCount++;
+
 					if (!useSDLSound)
 					{
 						#if lime_vorbis
@@ -1354,6 +1360,10 @@ class NativeAudioSource
 			{
 				if (resetStreamForLoop(useSDLSound))
 				{
+					// The pass ended on the last buffer read, which is where this loop is counted
+					if (numBuffers > 0) refillLoopCounts[numBuffers - 1]++;
+					else pendingLoopCount++;
+
 					if (!useSDLSound)
 					{
 						#if lime_vorbis
@@ -1382,6 +1392,8 @@ class NativeAudioSource
 			numBuffers++;
 
 			var stopAfterBuffer = false;
+			bufferLoopCount += pendingLoopCount;
+			pendingLoopCount = 0;
 
 			if (bytesRead < requestLength || (hasKnownStreamLength && position >= dataLength))
 			{

@@ -81,8 +81,9 @@ class AudioStreamVorbisFileTest extends Test
 
 		var loops = 3;
 		var bufferSize:Int = @:privateAccess lime._internal.backend.native.NativeAudioSource.STREAM_BUFFER_SIZE;
-		// tone.ogg is 22050 Hz mono, 2205 frames a page: 22 pages hold 48510, and the last ends at 48000
-		var vorbisFile = VorbisFile.fromBytes(@:privateAccess AudioBufferDecodeTest.longVorbis(22, 48000));
+		// tone.ogg is 22050 Hz mono. Its pages are given the positions where their audio ends, as the stream is
+		// refilled from its position, which would otherwise be off from what was read
+		var vorbisFile = VorbisFile.fromBytes(@:privateAccess AudioBufferDecodeTest.exactVorbis(48000));
 		Assert.notNull(vorbisFile, "the stream doesn't open");
 		if (vorbisFile == null)
 		{

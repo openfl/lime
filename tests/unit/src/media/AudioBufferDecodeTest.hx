@@ -677,7 +677,7 @@ class AudioBufferDecodeTest extends Test
 		tone.ogg's audio page repeated `repeats` times, 2205 frames each. A last page given `frames` ends the
 		stream there, as its granule position trims what decodes, so a stream can be any length up to that.
 	**/
-	private static function longVorbis(repeats:Int, frames:Int = -1):Bytes
+	private static function longVorbis(repeats:Int, frames:Int = -1, ?ends:Array<Int>):Bytes
 	{
 		var source = File.getBytes("assets/tone.ogg");
 		var pages = [];
@@ -704,7 +704,8 @@ class AudioBufferDecodeTest extends Test
 			var page = pages[2].sub(0, pages[2].length);
 			// Continued from nothing, and the last of the stream only at the end
 			page.set(5, i == repeats - 1 ? 4 : 0);
-			var granule = haxe.Int64.ofInt(i == repeats - 1 && frames > 0 ? frames : 2205 * (i + 1));
+			var end = (ends != null && i < ends.length) ? ends[i] : 2205 * (i + 1);
+			var granule = haxe.Int64.ofInt(i == repeats - 1 && frames > 0 ? frames : end);
 			page.setInt32(6, granule.low);
 			page.setInt32(10, granule.high);
 			page.setInt32(18, 2 + i);
@@ -715,6 +716,35 @@ class AudioBufferDecodeTest extends Test
 
 		return out.getBytes();
 	}
+
+	#if lime_vorbis
+	/**
+		tone.ogg's audio page repeated until the stream is `frames` long, each page given the position where its
+		audio really ends, as libvorbis decodes it. Each decodes to more than tone.ogg's 2205, which its own granule
+		position trims, so in `longVorbis` the positions libvorbis reports don't match what it decodes, and a
+		stream read by its position, as a looping one is, goes wrong where a real file doesn't.
+	**/
+	private static function exactVorbis(frames:Int):Bytes
+	{
+		var ends:Array<Int> = [];
+		var buffer = Bytes.alloc(4096);
+
+		while (ends.length == 0 || ends[ends.length - 1] < frames)
+		{
+			// A last page ending far past its audio isn't trimmed, so all of it decodes
+			var pages = ends.length + 1;
+			var probe = lime.media.vorbis.VorbisFile.fromBytes(longVorbis(pages, 1 << 30, ends));
+			var bytes = 0, read = 0;
+			while ((read = probe.read(buffer, 0, buffer.length)) > 0) bytes += read;
+			probe.clear();
+
+			// tone.ogg is mono, 16-bit
+			ends.push(Std.int(bytes / 2));
+		}
+
+		return longVorbis(ends.length, frames, ends);
+	}
+	#end
 
 	private static var crcTable:Array<Int>;
 
