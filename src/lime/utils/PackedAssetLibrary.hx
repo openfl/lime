@@ -455,16 +455,44 @@ import flash.media.Sound;
 	}
 
 	// The asset's bytes from the pack, decompressed, or null while there is no
-	// pack, before load() has read it or after unload(), or for an id it doesn't hold
+	// pack, before load() has read it or after unload(), for an id it doesn't hold,
+	// and for one the pack doesn't hold all of, as a pack cut short or older than its
+	// manifest gives, or that doesn't decompress
 	@:noCompletion private function __unpack(id:String):Bytes
 	{
 		if (packedData == null || !positions.exists(id) || !lengths.exists(id)) return null;
 
-		var bytes = Bytes.alloc(lengths[id]);
-		bytes.blit(0, packedData, positions[id], lengths[id]);
-		if (type == "gzip") bytes = bytes.decompress(GZIP);
-		else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
+		var position:Int = positions[id];
+		var length:Int = lengths[id];
+		if (position < 0 || length < 0 || position > packedData.length - length) return null;
+
+		var bytes = Bytes.alloc(length);
+		bytes.blit(0, packedData, position, length);
+
+		try
+		{
+			if (type == "gzip") bytes = bytes.decompress(GZIP);
+			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
+		}
+		catch (e:Dynamic)
+		{
+			return null;
+		}
+
 		return bytes;
+	}
+
+	// Reads the asset from the pack, or fails when the pack doesn't hold it whole
+	@:noCompletion private function __readUnpacked<T>(id:String, read:Bytes->Future<T>):Future<T>
+	{
+		var bytes = __unpack(id);
+
+		if (bytes == null)
+		{
+			return cast Future.withError("The pack doesn't hold all of asset \"" + id + "\", or it doesn't decompress");
+		}
+
+		return read(bytes);
 	}
 
 	// Reads the asset once the pack has loaded. While load() is reading the pack
@@ -479,7 +507,7 @@ import flash.media.Sound;
 
 		if (packedData != null)
 		{
-			return read(__unpack(id));
+			return __readUnpacked(id, read);
 		}
 
 		if (promise == null)
@@ -498,7 +526,7 @@ import flash.media.Sound;
 			}
 			else
 			{
-				result.completeWith(read(__unpack(id)));
+				result.completeWith(__readUnpacked(id, read));
 			}
 		});
 
