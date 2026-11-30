@@ -410,7 +410,7 @@ class OpenALAudioContext
 
 	public function getSourcefv(source:ALSource, param:Int, count:Int = 1):Array<Float>
 	{
-		return AL.getSourcefv(source, param);
+		return AL.getSourcefv(source, param, count);
 	}
 
 	public function getSourcei(source:ALSource, param:Int):Dynamic
