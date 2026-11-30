@@ -78,6 +78,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -162,13 +163,75 @@ namespace lime {
 	};
 
 
-	static std::unordered_map<uint64_t, ManagedVulkanMappedMemory> mappedVulkanMemory;
+	// Keyed by device and memory, as a later device can get a handle value an
+	// earlier one had, with each allocation's size, which a whole-size mapping is
+	// resolved against, so a write can't go past the allocation (#2688)
+	typedef std::pair<uint64_t, uint64_t> ManagedVulkanMemoryKey;
+	typedef std::map<ManagedVulkanMemoryKey, ManagedVulkanMappedMemory> ManagedVulkanMappedMemoryMap;
+	static ManagedVulkanMappedMemoryMap mappedVulkanMemory;
+	static std::map<ManagedVulkanMemoryKey, VkDeviceSize> managedVulkanAllocationSizes;
 	static std::unordered_map<uint64_t, std::unordered_map<std::string, PFN_vkVoidFunction> > managedVulkanDeviceProcCache;
 
 
-	static uint64_t GetManagedVulkanMappedMemoryKey (VkDeviceMemory memory) {
+	static ManagedVulkanMemoryKey GetManagedVulkanMappedMemoryKey (VkDevice device, VkDeviceMemory memory) {
 
-		return (uint64_t)memory;
+		return ManagedVulkanMemoryKey ((uint64_t)(uintptr_t)device, (uint64_t)memory);
+
+	}
+
+
+	// What the table knew of a destroyed device's memory, dropped with it
+	static void ForgetManagedVulkanDeviceMemory (VkDevice device) {
+
+		uint64_t key = (uint64_t)(uintptr_t)device;
+
+		for (ManagedVulkanMappedMemoryMap::iterator i = mappedVulkanMemory.begin (); i != mappedVulkanMemory.end ();) {
+
+			if (i->first.first == key) mappedVulkanMemory.erase (i++);
+			else ++i;
+
+		}
+
+		for (std::map<ManagedVulkanMemoryKey, VkDeviceSize>::iterator i = managedVulkanAllocationSizes.begin (); i != managedVulkanAllocationSizes.end ();) {
+
+			if (i->first.first == key) managedVulkanAllocationSizes.erase (i++);
+			else ++i;
+
+		}
+
+	}
+
+
+	// For upload() and download(): the bytes from offset for length in memory
+	// that map() has mapped, which mapping again isn't allowed and unmapping
+	// would end, or false with the error set where they aren't all in the
+	// mapping or the allocation. mapping is set to 0 for memory that isn't mapped
+	static bool FindManagedVulkanRange (VkDevice device, VkDeviceMemory memory, uint64_t offset, uint64_t length, void** mapping) {
+
+		*mapping = 0;
+		ManagedVulkanMemoryKey key = GetManagedVulkanMappedMemoryKey (device, memory);
+
+		std::map<ManagedVulkanMemoryKey, VkDeviceSize>::iterator allocation = managedVulkanAllocationSizes.find (key);
+		if (allocation != managedVulkanAllocationSizes.end () && (offset > allocation->second || length > allocation->second - offset)) {
+
+			lastVKError = "Vulkan memory range is outside the allocation";
+			return false;
+
+		}
+
+		ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (key);
+		if (mapped == mappedVulkanMemory.end ()) return true;
+
+		if (offset < mapped->second.offset || mapped->second.size == VK_WHOLE_SIZE
+			|| offset - mapped->second.offset + length > (uint64_t)mapped->second.size) {
+
+			lastVKError = "Vulkan memory range is outside the memory's mapping";
+			return false;
+
+		}
+
+		*mapping = (unsigned char*)mapped->second.data + (offset - mapped->second.offset);
+		return true;
 
 	}
 
@@ -6954,6 +7017,7 @@ namespace lime {
 		if (vkDestroyDevice) {
 
 			ClearManagedVulkanDeviceProcCache (device);
+			ForgetManagedVulkanDeviceMemory (device);
 			vkDestroyDevice (device, 0);
 
 		}
@@ -6981,6 +7045,7 @@ namespace lime {
 		if (vkDestroyDevice) {
 
 			ClearManagedVulkanDeviceProcCache (device);
+			ForgetManagedVulkanDeviceMemory (device);
 			vkDestroyDevice (device, 0);
 
 		}
@@ -8062,6 +8127,7 @@ namespace lime {
 
 		VkDeviceMemory memory = VK_NULL_HANDLE;
 		VkResult result = vkAllocateMemory (device, &allocateInfo, 0, &memory);
+		if (result == VK_SUCCESS) managedVulkanAllocationSizes[GetManagedVulkanMappedMemoryKey (device, memory)] = allocateInfo.allocationSize;
 		if (result != VK_SUCCESS) {
 
 			lastVKError = "vkAllocateMemory failed";
@@ -8107,6 +8173,7 @@ namespace lime {
 
 		VkDeviceMemory memory = VK_NULL_HANDLE;
 		VkResult result = vkAllocateMemory (device, &allocateInfo, 0, &memory);
+		if (result == VK_SUCCESS) managedVulkanAllocationSizes[GetManagedVulkanMappedMemoryKey (device, memory)] = allocateInfo.allocationSize;
 		if (result != VK_SUCCESS) {
 
 			lastVKError = "vkAllocateMemory failed";
@@ -8135,8 +8202,8 @@ namespace lime {
 		PFN_vkFreeMemory vkFreeMemory = LIME_VK_DEVICE_PROC (vkFreeMemory);
 		if (vkFreeMemory) {
 
-			uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
-			std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (mapKey);
+			ManagedVulkanMemoryKey mapKey = GetManagedVulkanMappedMemoryKey (device, memory);
+			ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (mapKey);
 			if (mapped != mappedVulkanMemory.end ()) {
 
 				PFN_vkUnmapMemory vkUnmapMemory = LIME_VK_DEVICE_PROC (vkUnmapMemory);
@@ -8145,6 +8212,7 @@ namespace lime {
 
 			}
 
+			managedVulkanAllocationSizes.erase (GetManagedVulkanMappedMemoryKey (device, memory));
 			vkFreeMemory (device, memory, 0);
 			lastVKError.clear ();
 
@@ -8168,8 +8236,8 @@ namespace lime {
 		PFN_vkFreeMemory vkFreeMemory = LIME_VK_DEVICE_PROC (vkFreeMemory);
 		if (vkFreeMemory) {
 
-			uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
-			std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (mapKey);
+			ManagedVulkanMemoryKey mapKey = GetManagedVulkanMappedMemoryKey (device, memory);
+			ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (mapKey);
 			if (mapped != mappedVulkanMemory.end ()) {
 
 				PFN_vkUnmapMemory vkUnmapMemory = LIME_VK_DEVICE_PROC (vkUnmapMemory);
@@ -8178,6 +8246,7 @@ namespace lime {
 
 			}
 
+			managedVulkanAllocationSizes.erase (GetManagedVulkanMappedMemoryKey (device, memory));
 			vkFreeMemory (device, memory, 0);
 			lastVKError.clear ();
 
@@ -8203,6 +8272,17 @@ namespace lime {
 
 			lastVKError = "Invalid Vulkan memory upload range";
 			return false;
+
+		}
+
+		void* existing = 0;
+		if (!FindManagedVulkanRange (device, memory, (uint64_t)offset, (uint64_t)byteLength, &existing)) return false;
+
+		if (existing) {
+
+			memcpy (existing, data.b + byteOffset, byteLength);
+			lastVKError.clear ();
+			return true;
 
 		}
 
@@ -8244,6 +8324,17 @@ namespace lime {
 
 			lastVKError = "Invalid Vulkan memory upload range";
 			return false;
+
+		}
+
+		void* existing = 0;
+		if (!FindManagedVulkanRange (device, memory, (uint64_t)offset, (uint64_t)byteLength, &existing)) return false;
+
+		if (existing) {
+
+			memcpy (existing, bytes->b + byteOffset, byteLength);
+			lastVKError.clear ();
+			return true;
 
 		}
 
@@ -8289,6 +8380,17 @@ namespace lime {
 
 		}
 
+		void* existing = 0;
+		if (!FindManagedVulkanRange (device, memory, (uint64_t)offset, (uint64_t)byteLength, &existing)) return false;
+
+		if (existing) {
+
+			memcpy (data.b + byteOffset, existing, byteLength);
+			lastVKError.clear ();
+			return true;
+
+		}
+
 		PFN_vkMapMemory vkMapMemory = LIME_VK_DEVICE_PROC (vkMapMemory);
 		PFN_vkUnmapMemory vkUnmapMemory = LIME_VK_DEVICE_PROC (vkUnmapMemory);
 		if (!vkMapMemory || !vkUnmapMemory) return false;
@@ -8330,6 +8432,17 @@ namespace lime {
 
 		}
 
+		void* existing = 0;
+		if (!FindManagedVulkanRange (device, memory, (uint64_t)offset, (uint64_t)byteLength, &existing)) return false;
+
+		if (existing) {
+
+			memcpy (bytes->b + byteOffset, existing, byteLength);
+			lastVKError.clear ();
+			return true;
+
+		}
+
 		PFN_vkMapMemory vkMapMemory = LIME_VK_DEVICE_PROC (vkMapMemory);
 		PFN_vkUnmapMemory vkUnmapMemory = LIME_VK_DEVICE_PROC (vkUnmapMemory);
 		if (!vkMapMemory || !vkUnmapMemory) return false;
@@ -8367,7 +8480,7 @@ namespace lime {
 		VkDeviceSize size = NormalizeVulkanRangeSize (CombineVulkanHandle (sizeHigh, sizeLow));
 		if (!memory) return false;
 
-		uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
+		ManagedVulkanMemoryKey mapKey = GetManagedVulkanMappedMemoryKey (device, memory);
 		if (mappedVulkanMemory.find (mapKey) != mappedVulkanMemory.end ()) {
 
 			lastVKError.clear ();
@@ -8393,6 +8506,14 @@ namespace lime {
 		mapped.offset = offset;
 		mapped.size = size;
 		mapped.data = mappedData;
+
+		if (size == VK_WHOLE_SIZE) {
+
+			std::map<ManagedVulkanMemoryKey, VkDeviceSize>::iterator allocation = managedVulkanAllocationSizes.find (mapKey);
+			if (allocation != managedVulkanAllocationSizes.end () && allocation->second >= offset) mapped.size = allocation->second - offset;
+
+		}
+
 		mappedVulkanMemory[mapKey] = mapped;
 		lastVKError.clear ();
 		return true;
@@ -8416,7 +8537,7 @@ namespace lime {
 		VkDeviceSize size = NormalizeVulkanRangeSize (CombineVulkanHandle (sizeHigh, sizeLow));
 		if (!memory) return false;
 
-		uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
+		ManagedVulkanMemoryKey mapKey = GetManagedVulkanMappedMemoryKey (device, memory);
 		if (mappedVulkanMemory.find (mapKey) != mappedVulkanMemory.end ()) {
 
 			lastVKError.clear ();
@@ -8442,6 +8563,14 @@ namespace lime {
 		mapped.offset = offset;
 		mapped.size = size;
 		mapped.data = mappedData;
+
+		if (size == VK_WHOLE_SIZE) {
+
+			std::map<ManagedVulkanMemoryKey, VkDeviceSize>::iterator allocation = managedVulkanAllocationSizes.find (mapKey);
+			if (allocation != managedVulkanAllocationSizes.end () && allocation->second >= offset) mapped.size = allocation->second - offset;
+
+		}
+
 		mappedVulkanMemory[mapKey] = mapped;
 		lastVKError.clear ();
 		return true;
@@ -8460,8 +8589,8 @@ namespace lime {
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
-		uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
-		std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (mapKey);
+		ManagedVulkanMemoryKey mapKey = GetManagedVulkanMappedMemoryKey (device, memory);
+		ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (mapKey);
 		if (mapped == mappedVulkanMemory.end ()) return;
 
 		PFN_vkUnmapMemory vkUnmapMemory = LIME_VK_DEVICE_PROC (vkUnmapMemory);
@@ -8485,8 +8614,8 @@ namespace lime {
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
-		uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
-		std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (mapKey);
+		ManagedVulkanMemoryKey mapKey = GetManagedVulkanMappedMemoryKey (device, memory);
+		ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (mapKey);
 		if (mapped == mappedVulkanMemory.end ()) return;
 
 		PFN_vkUnmapMemory vkUnmapMemory = LIME_VK_DEVICE_PROC (vkUnmapMemory);
@@ -8507,6 +8636,7 @@ namespace lime {
 
 #ifdef LIME_VULKAN
 		Bytes data (bytes);
+		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!memory || !data.b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > data.length) {
@@ -8516,7 +8646,7 @@ namespace lime {
 
 		}
 
-		std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (GetManagedVulkanMappedMemoryKey (memory));
+		ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (GetManagedVulkanMappedMemoryKey (device, memory));
 		if (mapped == mappedVulkanMemory.end ()) {
 
 			lastVKError = "Vulkan memory is not mapped";
@@ -8532,7 +8662,7 @@ namespace lime {
 		}
 
 		uint64_t relativeOffset = offset - mapped->second.offset;
-		if (mapped->second.size != VK_WHOLE_SIZE && relativeOffset + (uint64_t)byteLength > (uint64_t)mapped->second.size) {
+		if (mapped->second.size == VK_WHOLE_SIZE || relativeOffset + (uint64_t)byteLength > (uint64_t)mapped->second.size) {
 
 			lastVKError = "Mapped Vulkan memory write exceeds the mapped range";
 			return false;
@@ -8554,6 +8684,7 @@ namespace lime {
 		int memoryHigh, int memoryLow, int offsetHigh, int offsetLow, Bytes* bytes, int byteOffset, int byteLength) {
 
 #ifdef LIME_VULKAN
+		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!memory || !bytes || !bytes->b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > bytes->length) {
@@ -8563,7 +8694,7 @@ namespace lime {
 
 		}
 
-		std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (GetManagedVulkanMappedMemoryKey (memory));
+		ManagedVulkanMappedMemoryMap::iterator mapped = mappedVulkanMemory.find (GetManagedVulkanMappedMemoryKey (device, memory));
 		if (mapped == mappedVulkanMemory.end ()) {
 
 			lastVKError = "Vulkan memory is not mapped";
@@ -8579,7 +8710,7 @@ namespace lime {
 		}
 
 		uint64_t relativeOffset = offset - mapped->second.offset;
-		if (mapped->second.size != VK_WHOLE_SIZE && relativeOffset + (uint64_t)byteLength > (uint64_t)mapped->second.size) {
+		if (mapped->second.size == VK_WHOLE_SIZE || relativeOffset + (uint64_t)byteLength > (uint64_t)mapped->second.size) {
 
 			lastVKError = "Mapped Vulkan memory write exceeds the mapped range";
 			return false;
