@@ -427,7 +427,9 @@ class AssetLibrary
 				|| cachedFonts.exists(id);
 
 			case IMAGE:
-				cachedImages.exists(id) || cachedBytes.exists(id);
+				// A bundled image's bytes decode in the browser later, so getImage() can't have it
+				// until load() or loadImage() has decoded it (#2534)
+				cachedImages.exists(id);
 
 			case MUSIC, SOUND:
 				cachedAudioBuffers.exists(id) || cachedBytes.exists(id);
