@@ -59,9 +59,23 @@ class UserDirectoryTest extends Test
 		// Neko can't unset a variable, and an empty XDG_CONFIG_HOME is taken as unset
 		Sys.putEnv("XDG_CONFIG_HOME", previousConfigHome != null ? previousConfigHome : "");
 
-		var file = Path.join([configHome, "user-dirs.dirs"]);
-		if (FileSystem.exists(file)) FileSystem.deleteFile(file);
-		FileSystem.deleteDirectory(configHome);
+		// A copy of the application that ran with this XDG_CONFIG_HOME may have left its libraries' own settings
+		// there, as PulseAudio's client does with its cookie
+		deleteFolder(configHome);
+	}
+
+	private static function deleteFolder(path:String):Void
+	{
+		if (!FileSystem.exists(path)) return;
+
+		for (name in FileSystem.readDirectory(path))
+		{
+			var child = Path.join([path, name]);
+			if (FileSystem.isDirectory(child)) deleteFolder(child);
+			else FileSystem.deleteFile(child);
+		}
+
+		FileSystem.deleteDirectory(path);
 	}
 
 	public function testADesktopUnderHomeIsTheDesktop():Void
