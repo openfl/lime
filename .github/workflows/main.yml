@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UTEST_ARGS: ${{ inputs.tests != '' && format('"-DUTEST_PATTERN={0}"', inputs.tests) || '' }}
+  UTEST_ARGS: ${{ inputs.tests != '' && format('"-DUTEST_PATTERN={0}" -Dlime_test_narrowed_by_input', inputs.tests) || '' }}
   HAXE_VERSION: 4.2.5
   HXCPP_COMPILE_CACHE: ${{ github.workspace }}/.hxcpp_cache
   HXCPP_NONINTERACTIVE: 1

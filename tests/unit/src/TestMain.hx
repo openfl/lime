@@ -345,13 +345,17 @@ class TestMain extends Application
 		});
 		#end
 
-		// A run narrowed with UTEST_PATTERN (CI's tests input) can match no test on a target that
-		// has none of them, as WebSocketTest on AIR, and utest fails a run with no tests
+		// A run narrowed by CI's tests input can match no test on a target that has none of them, as
+		// WebSocketTest on AIR, and utest fails a run with no tests. The input says so with
+		// lime_test_narrowed_by_input. A pattern a step gives itself must match, so a renamed test class
+		// fails its step rather than passing with nothing tested (#2703)
+		#if lime_test_narrowed_by_input
 		if (runner.length == 0 && runner.globalPattern != null)
 		{
 			runner.globalPattern = null;
 			runner.addCase(new NoTestMatchesThePattern());
 		}
+		#end
 
 		Report.create(runner);
 		runner.run();
