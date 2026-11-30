@@ -648,6 +648,21 @@ jobs:
           lime test neko -release -verbose -nocolor ${{ env.UTEST_ARGS }}
           lime test mac -arm64 -release -verbose -nocolor ${{ env.UTEST_ARGS }}
 
+      # An API newer than the deployment target, called without an @available check, is missing
+      # on the older systems and crashes there (#2587). Lime builds Intel Macs for 10.9 and arm64
+      # for 11, so this compiles for x86_64. The microphone's permission calls, which are guarded,
+      # show that guarded code passes
+      - name: Check that Apple sources guard APIs newer than they are built for
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for file in project/src/media/AudioInputPermission.mm project/src/media/CameraCaptureApple.mm; do
+            echo "$file"
+            clang++ -fsyntax-only -x objective-c++ -std=c++17 -arch x86_64 -mmacosx-version-min=10.13 \
+              -Werror=unguarded-availability-new -Iproject/include "$file" || failed=1
+          done
+          exit $failed
+
       - name: Run software OpenGL tests
         if: ${{ !inputs.tests }}
         working-directory: tests/unit
