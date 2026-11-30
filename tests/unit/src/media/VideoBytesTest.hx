@@ -433,8 +433,11 @@ class VideoBytesTest extends Test
 		if (directory == null) return;
 		if (!sys.FileSystem.exists(directory)) sys.FileSystem.createDirectory(directory);
 
-		var stale = haxe.io.Path.join([directory, "video-000000-0123456789abcdef.mp4"]);
-		var fresh = haxe.io.Path.join([directory, "video-ffffff-fedcba9876543210.mp4"]);
+		// Named as the decoder names its copies, after the time in seconds they were made, so a fix that goes by the
+		// name rather than the file's time agrees with the test too
+		var now = Std.int(Date.now().getTime() / 1000);
+		var stale = haxe.io.Path.join([directory, "video-" + StringTools.hex((now - 2 * 24 * 3600) & 0xFFFFFF, 6) + "-01234567.mp4"]);
+		var fresh = haxe.io.Path.join([directory, "video-" + StringTools.hex(now & 0xFFFFFF, 6) + "-fedcba98.mp4"]);
 		sys.io.File.saveContent(stale, "left by an earlier run");
 		sys.io.File.saveContent(fresh, "in use by another application");
 
@@ -743,13 +746,15 @@ class VideoBytesTest extends Test
 
 	private static function didNotOpen():Void
 	{
-		// Only a failure where the same video opens from its file
+		// A failure where the same video opens from its file, or where a decoder is known to be there, so a break
+		// that stops both opening isn't taken for a missing decoder (#2689)
 		var decoder = new VideoDecoder();
+		var opens = decoder.open(PATH);
+		if (opens) decoder.close();
 
-		if (decoder.open(PATH))
+		if (opens || VideoSupport.decoderExpected())
 		{
-			Assert.fail("the bytes of " + PATH + " did not open, where the file does");
-			decoder.close();
+			Assert.fail("the bytes of " + PATH + " did not open, where " + (opens ? "the file does" : "an H.264 and AAC decoder is known to be there"));
 		}
 		else
 		{
