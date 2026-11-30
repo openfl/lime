@@ -45,8 +45,9 @@ namespace lime {
 		void Resize (int width, int height, int bitsPerPixel = 32);
 		// As Resize, for pixels a decoder writes next, from inside a blocking region
 		// or not. Pixels of 64 KB or more for a Haxe ImageBuffer on hxcpp and Neko go
-		// straight into its Haxe buffer, so Value () has nothing to copy.
-		void ResizeForDecode (int width, int height, int bitsPerPixel = 32);
+		// straight into its Haxe buffer, so Value () has nothing to copy. False, with
+		// nothing changed, for a size an int can't hold.
+		bool ResizeForDecode (int width, int height, int bitsPerPixel = 32);
 		int Stride ();
 		value Value ();
 		value Value (value imageBuffer);

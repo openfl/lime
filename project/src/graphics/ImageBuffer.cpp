@@ -132,12 +132,15 @@ namespace lime {
 	}
 
 
-	void ImageBuffer::ResizeForDecode (int width, int height, int bitsPerPixel) {
+	bool ImageBuffer::ResizeForDecode (int width, int height, int bitsPerPixel) {
+
+		// A size an int can't hold wrapped, so the decoder wrote its rows past the
+		// end of a buffer made for the wrapped size (#2564)
+		long long size = (long long)width * height * (((bitsPerPixel + 3) & ~0x3) >> 3);
+		if (width < 0 || height < 0 || size > INT_MAX) return false;
 
 		#ifndef LIME_HASHLINK
-		long long size = (long long)width * height * (((bitsPerPixel + 3) & ~0x3) >> 3);
-
-		if (data && width > 0 && height > 0 && size >= HAXE_PIXELS_MIN_SIZE && size <= INT_MAX) {
+		if (data && width > 0 && height > 0 && size >= HAXE_PIXELS_MIN_SIZE) {
 
 			// Haxe objects are read, and the Haxe heap allocated from, outside a
 			// blocking region. The root keeps the memory while the pixels are
@@ -160,7 +163,7 @@ namespace lime {
 				this->bitsPerPixel = bitsPerPixel;
 				this->width = width;
 				this->height = height;
-				return;
+				return true;
 
 			}
 
@@ -170,6 +173,7 @@ namespace lime {
 		// A HashLink image's Bytes is the collector's, and Resize gives it the
 		// collector's memory too
 		Resize (width, height, bitsPerPixel);
+		return true;
 
 	}
 

@@ -324,7 +324,12 @@ namespace lime {
 				int components = cinfo.output_components;
 				// May step out of the blocking region to make the image's buffer, the
 				// Haxe buffer itself where that can be written from here
-				imageBuffer->ResizeForDecode (cinfo.output_width, cinfo.output_height, 32);
+				if (!imageBuffer->ResizeForDecode (cinfo.output_width, cinfo.output_height, 32)) {
+
+					// Too large for its size to be held, so nothing is decoded (#2564)
+					longjmp (jpegError.on_error, 1);
+
+				}
 
 				// JPEG has no alpha
 				imageBuffer->transparent = false;

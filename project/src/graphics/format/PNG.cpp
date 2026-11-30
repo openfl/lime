@@ -200,7 +200,12 @@ namespace lime {
 
 			// May step out of the blocking region to make the image's buffer, the Haxe
 			// buffer itself where that can be written from here
-			imageBuffer->ResizeForDecode (width, height, 32);
+			if (!imageBuffer->ResizeForDecode (width, height, 32)) {
+
+				// Too large for its size to be held, so nothing is decoded (#2564)
+				png_error (png_ptr, "image too large");
+
+			}
 
 			const unsigned int stride = imageBuffer->Stride ();
 			unsigned char *bytes = imageBuffer->data->buffer->b;
