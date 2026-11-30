@@ -5670,7 +5670,7 @@ namespace lime {
 	void lime_system_open_file (HxString path) {
 
 		#if defined (IPHONE) || (defined (HX_WINDOWS) && !defined (HX_WINRT))
-		System::OpenFile (path.c_str ());
+		System::OpenFile (hxs_utf8 (path, nullptr));
 		#endif
 
 	}
@@ -5690,7 +5690,7 @@ namespace lime {
 	void lime_system_open_url (HxString url, HxString target) {
 
 		#if defined (IPHONE) || (defined (HX_WINDOWS) && !defined (HX_WINRT))
-		System::OpenURL (url.c_str (), target.c_str ());
+		System::OpenURL (hxs_utf8 (url, nullptr), hxs_utf8 (target, nullptr));
 		#endif
 
 	}
@@ -5913,7 +5913,7 @@ namespace lime {
 	void lime_tray_icon_set_tooltip (value trayIcon, HxString tooltip) {
 
 		TrayIcon* targetTrayIcon = (TrayIcon*)val_data (trayIcon);
-		targetTrayIcon->SetTooltip (tooltip.c_str ());
+		targetTrayIcon->SetTooltip (hxs_utf8 (tooltip, nullptr));
 
 	}
 

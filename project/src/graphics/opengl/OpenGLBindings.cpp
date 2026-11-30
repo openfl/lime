@@ -4647,7 +4647,9 @@ namespace lime {
 
 	void lime_gl_shader_source (int handle, HxString source) {
 
-		glShaderSource (handle, 1, &source.__s, 0);
+		// As UTF-8, where hxcpp keeps a string beyond ASCII as UTF-16 (#2528)
+		const char* _source = hxs_utf8 (source, nullptr);
+		glShaderSource (handle, 1, &_source, 0);
 
 	}
 

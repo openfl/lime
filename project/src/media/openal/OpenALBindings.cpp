@@ -3694,7 +3694,7 @@ namespace lime {
 
 	value lime_alc_open_device (HxString devicename) {
 
-		ALCdevice* alcDevice = alcOpenDevice (devicename.__s);
+		ALCdevice* alcDevice = alcOpenDevice (hxs_utf8 (devicename, nullptr));
 		//TODO: Can we work out our own cleanup for openal?
 		//atexit (lime_al_atexit);
 
@@ -3791,7 +3791,7 @@ namespace lime {
 
 		}
 
-		return alcReopenDeviceSOFT (alcDevice, devicename.__s, list.empty () ? NULL : &list[0]);
+		return alcReopenDeviceSOFT (alcDevice, hxs_utf8 (devicename, nullptr), list.empty () ? NULL : &list[0]);
 		#else
 		return false;
 		#endif
@@ -3980,7 +3980,7 @@ namespace lime {
 
 	value lime_alc_capture_open_device (HxString devicename, int frequency, int format, int buffersize) {
 
-		ALCdevice* alcDevice = alcCaptureOpenDevice (devicename.__s, frequency, format, buffersize);
+		ALCdevice* alcDevice = alcCaptureOpenDevice (hxs_utf8 (devicename, nullptr), frequency, format, buffersize);
 
 		return alc_object (alcDevice);
 

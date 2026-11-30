@@ -143,7 +143,7 @@ namespace lime {
 
 	value lime_sdl_sound_get_info_from_file (HxString path) {
 
-		Resource resource (path.c_str ());
+		Resource resource (hxs_utf8 (path, nullptr));
 		SDLSoundStreamInfo streamInfo;
 
 		if (resource.path && SDLSound::GetStreamInfo (&resource, &streamInfo)) {
@@ -222,7 +222,7 @@ namespace lime {
 
 	value lime_sdl_sound_stream_from_file (HxString path) {
 
-		Resource resource (path.c_str ());
+		Resource resource (hxs_utf8 (path, nullptr));
 
 		if (!resource.path) {
 

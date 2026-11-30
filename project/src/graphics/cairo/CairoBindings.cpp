@@ -2293,7 +2293,7 @@ namespace lime {
 
 	void lime_cairo_show_text (value handle, HxString text) {
 
-		cairo_show_text ((cairo_t*)val_data (handle), (char*)text.__s);
+		cairo_show_text ((cairo_t*)val_data (handle), hxs_utf8 (text, nullptr));
 
 	}
 
@@ -2422,7 +2422,7 @@ namespace lime {
 
 	void lime_cairo_text_path (value handle, HxString text) {
 
-		cairo_text_path ((cairo_t*)val_data (handle), (char*)text.__s);
+		cairo_text_path ((cairo_t*)val_data (handle), hxs_utf8 (text, nullptr));
 
 	}
 

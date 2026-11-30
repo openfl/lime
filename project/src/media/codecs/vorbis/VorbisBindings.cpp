@@ -290,7 +290,7 @@ namespace lime {
 
 	value lime_vorbis_file_from_file (HxString path) {
 
-		OggVorbis_File* vorbisFile = VorbisFile::FromFile (path.c_str ());
+		OggVorbis_File* vorbisFile = VorbisFile::FromFile (hxs_utf8 (path, nullptr));
 
 		if (vorbisFile) {
 
