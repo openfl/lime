@@ -306,19 +306,22 @@ class FrameLoopTest extends Test
 
 	// Timing
 
+	// The lower bounds were wide enough that a loop whose waits were rounded up to Windows' 15.6 ms timer tick passed
+	// all three of these tests: 32 frames a second at 40, 21.3 at 30 and 64 at 75 (#2676). They are tight enough that it
+	// fails each, over two seconds so a busy runner's odd late frame doesn't
 	@:timeout(10000)
 	public function testUpdatesComeAtTheFrameRate(async:Async):Void
 	{
 		pace(FrameProfile.BALANCED, 40);
 
-		frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
+		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 28 && rate <= 41, "at 40 frames a second there were " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= 36 && rate <= 41, "at 40 frames a second there were " + round(rate) + " updates a second");
 
-			// And evenly, a frame apart, not in twos with a gap between
+			// And evenly, a frame apart, not in twos with a gap between, nor a 15.6 ms tick's 31.25 ms
 			var interval = median(intervals(times));
-			Assert.isTrue(interval >= 20 && interval <= 36, "at 40 frames a second the usual time between updates was " + round(interval) + " ms");
+			Assert.isTrue(interval >= 22 && interval <= 28, "at 40 frames a second the usual time between updates was " + round(interval) + " ms");
 			async.done();
 		});
 	}
@@ -328,10 +331,10 @@ class FrameLoopTest extends Test
 	{
 		pace(FrameProfile.LOW_ENERGY, 30);
 
-		frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
+		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 20 && rate <= 31, "at 30 frames a second the low energy profile gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= 27 && rate <= 31, "at 30 frames a second the low energy profile gave " + round(rate) + " updates a second");
 			async.done();
 		});
 	}
@@ -341,10 +344,10 @@ class FrameLoopTest extends Test
 	{
 		pace(FrameProfile.PRECISION, 75);
 
-		frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
+		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 50 && rate <= 76.5, "at 75 frames a second the precision profile gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= 68 && rate <= 76.5, "at 75 frames a second the precision profile gave " + round(rate) + " updates a second");
 			async.done();
 		});
 	}
