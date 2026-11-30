@@ -113,6 +113,10 @@ class AudioBufferTest extends Test
 		];
 
 		var stream = AudioBuffer.fromFileStream("assets/tone.ogg");
+		#if (lime_sdl_sound || lime_vorbis)
+		// Where a stream decoder is built, one that doesn't open is a failure, not a decode left out (#2689)
+		Assert.notNull(stream, "assets/tone.ogg did not open as a stream");
+		#end
 		if (stream != null)
 		{
 			var read = Bytes.alloc(expected.length);
@@ -123,6 +127,7 @@ class AudioBufferTest extends Test
 
 		#if lime_vorbis
 		var vorbisFile = lime.media.vorbis.VorbisFile.fromFile("assets/tone.ogg");
+		Assert.notNull(vorbisFile, "libvorbis did not open assets/tone.ogg");
 		if (vorbisFile != null)
 		{
 			var decoded = Bytes.alloc(expected.length);
