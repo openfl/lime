@@ -2385,6 +2385,9 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_cairo_text_path) (HL_CFFIPointer* handle, hl_vstring* text) {
 
+		// A null String adds nothing, as on the other native targets, where it
+		// read the bytes of null (#2584)
+		if (!text) return;
 		cairo_text_path ((cairo_t*)handle->ptr, (char*)hl_to_utf8 ((const uchar*)text->bytes));
 
 	}
