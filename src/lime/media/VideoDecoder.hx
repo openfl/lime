@@ -606,6 +606,32 @@ class VideoDecoder
 		return base != null ? Path.join([base, "lime-video"]) : null;
 	}
 
+	/**
+		Deletes the copies a day or more old, as a copy is written to `directory`: a crash, a kill or an exit without
+		closing leaves them, a whole video each (#2566). Newer ones may be another application's.
+	**/
+	@:noCompletion private static function __clearOldCopies(directory:String):Void
+	{
+		try
+		{
+			var cutoff = Date.now().getTime() - 24 * 3600 * 1000;
+
+			for (name in FileSystem.readDirectory(directory))
+			{
+				if (!StringTools.startsWith(name, "video-")) continue;
+
+				var path = Path.join([directory, name]);
+
+				try
+				{
+					if (!FileSystem.isDirectory(path) && FileSystem.stat(path).mtime.getTime() < cutoff) FileSystem.deleteFile(path);
+				}
+				catch (e:Dynamic) {}
+			}
+		}
+		catch (e:Dynamic) {}
+	}
+
 	// The platform decoders tell some formats apart by the extension
 	@:noCompletion private static function __getVideoExtension(bytes:Bytes, name:String):String
 	{
@@ -637,6 +663,7 @@ class VideoDecoder
 		try
 		{
 			if (!FileSystem.exists(directory)) FileSystem.createDirectory(directory);
+			__clearOldCopies(directory);
 
 			var path = Path.join([
 				directory,
