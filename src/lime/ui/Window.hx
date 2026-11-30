@@ -2838,6 +2838,10 @@ class Window
 		only; call it from `onMouseDown` there. `image` and the offsets are used
 		where the browser allows.
 
+		On Windows the system runs the drag in a loop of its own, so this call
+		returns once the drag has ended. Frames
+		and timers go on during the drag, as they do while a window is resized.
+
 		@param data The data to drag, made with `new DragData()`.
 		@param image What follows the pointer, or `null` for the system's own.
 		@param offsetX Where the pointer is in `image`, from its left.

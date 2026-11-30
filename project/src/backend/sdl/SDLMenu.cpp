@@ -132,6 +132,11 @@ namespace lime {
 		#endif
 		native_desktop::Menu::SetKeyNameProvider (SDL_GetKeyName);
 
+		#if defined (LIME_SDL_MENU_WIN32) && !defined (HX_WINRT)
+		// Frames go on during a drag, which OLE runs in a loop of its own (#2617)
+		native_desktop::Menu::SetModalCallback (SDLApplication::AdvanceModal, NULL);
+		#endif
+
 		#ifdef LIME_SDL_MENU_GTK
 		const char* driver = SDL_GetCurrentVideoDriver ();
 		if (driver && strcmp (driver, "x11") == 0) native_desktop::Menu::SetDisplayBackend ("x11");

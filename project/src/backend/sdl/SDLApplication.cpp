@@ -1398,6 +1398,40 @@ namespace lime
 	}
 
 
+	// native-desktop's modal callback, which its drag source calls while OLE runs the drag's
+	// own loop: a frame when one is due, as for a live resize, where no update, render or timer
+	// ran for the whole drag (#2617). True lets the drag go on
+	bool SDLApplication::AdvanceModal(void *)
+	{
+
+		SDLApplication *application = currentApplication;
+		if (!application || SDL_ThreadID() != application->mainThreadID)
+			return true;
+		if (!application->active || inBackground || SDL_AtomicGet(&s_swapInProgress) != 0)
+			return true;
+		if (application->modalExceptionPending || application->modalNativeException || !application->modalCallbacks[3])
+			return true;
+
+		ScopedModalWatch watch;
+		if (!watch.Entered())
+			return true;
+
+		EnterNativeModalLoop();
+
+		try
+		{
+			ScopedModalCallbacks callbacks(application->modalCallbacks);
+			application->PumpOneFrameFromWatch(NULL);
+		}
+		catch (...)
+		{
+			application->modalNativeException = std::current_exception();
+		}
+
+		ExitNativeModalLoop();
+		return true;
+	}
+
 	int SDLApplication::ModalEventWatch(void *userdata, SDL_Event *event)
 	{
 

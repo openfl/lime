@@ -67,6 +67,7 @@ namespace lime {
 			static void EnterNativeModalLoop ();
 			static void ExitNativeModalLoop ();
 			static void RunPendingModalFrame ();
+			static bool AdvanceModal (void* userData);
 			void SetModalCallbacks (ValuePointer* update, ValuePointer* render, ValuePointer* window, ValuePointer* rethrow);
 			void DeferModalException ();
 #endif
