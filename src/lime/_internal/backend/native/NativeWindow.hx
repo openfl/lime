@@ -626,10 +626,20 @@ class NativeWindow
 			var data = NativeMenu.encode(menu, items);
 			var atCursor = (x == null || y == null);
 			NativeMenu.setPopup(NativeMenu.SOURCE_WINDOW, parent.id, menu, items);
-			var id = NativeCFFI.lime_window_popup_menu(handle, data, atCursor ? 0 : Std.int(x), atCursor ? 0 : Std.int(y), atCursor);
+			NativeApplication.popupDepth++;
+			var id = try
+			{
+				NativeCFFI.lime_window_popup_menu(handle, data, atCursor ? 0 : Std.int(x), atCursor ? 0 : Std.int(y), atCursor);
+			}
+			catch (exception:Dynamic)
+			{
+				NativeApplication.popupDepth--;
+				throw exception;
+			}
+			NativeApplication.popupDepth--;
 
 			// What onOpen threw while the menu was shown is thrown from popup(), as onSelect's is
-			NativeApplication.throwDeferredException();
+			NativeApplication.throwDeferredException(false);
 
 			var item = NativeMenu.getItem(items, id);
 			if (item != null) item.__select();

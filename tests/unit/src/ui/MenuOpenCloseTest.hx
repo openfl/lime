@@ -350,7 +350,9 @@ class MenuOpenCloseTest extends Test
 
 		Timer.delay(function()
 		{
-			var script = chooseFirstItem(window);
+			// The menu stays open for some frames, which on Windows the frame loop runs from the menu's
+			// modal loop, and those mustn't throw what onOpen threw, which popup() throws
+			var script = chooseFirstItem(window, 500);
 			var thrown:Dynamic = null;
 
 			try
@@ -393,10 +395,11 @@ class MenuOpenCloseTest extends Test
 
 	/**
 		Starts a script that finds the menu the window shows, and chooses its
-		first item with the Down and Enter keys. When no menu shows, it cancels
-		the menu mode so that the test goes on, and fails.
+		first item with the Down and Enter keys, after leaving it open for
+		`openFor` milliseconds. When no menu shows, it cancels the menu mode so
+		that the test goes on, and fails.
 	**/
-	private static function chooseFirstItem(window:Window):sys.io.Process
+	private static function chooseFirstItem(window:Window, openFor:Int = 0):sys.io.Process
 	{
 		var hwnd = haxe.Int64.toStr(window.nativeHandle.window);
 		var script = "Add-Type -Namespace LimeTest -Name Menus -MemberDefinition @'\n"
@@ -418,6 +421,7 @@ class MenuOpenCloseTest extends Test
 			+ "while ((Get-Date) -lt $end) {\n"
 			+ "  $menu = [LimeTest.Menus]::Find($owner)\n"
 			+ "  if ($menu -ne [IntPtr]::Zero) {\n"
+			+ "    Start-Sleep -Milliseconds " + openFor + "\n"
 			// WM_KEYDOWN with VK_DOWN, then VK_RETURN
 			+ "    [LimeTest.Menus]::PostMessage($menu, 0x100, [IntPtr]0x28, [IntPtr]0) | Out-Null\n"
 			+ "    [LimeTest.Menus]::PostMessage($menu, 0x100, [IntPtr]0x0D, [IntPtr]0) | Out-Null\n"

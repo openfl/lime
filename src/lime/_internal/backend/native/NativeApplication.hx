@@ -136,6 +136,10 @@ class NativeApplication
 	private static var deferredException:Dynamic;
 	private static var deferredExceptionPending = false;
 
+	// While popup() shows a menu, which on Windows runs the frame loop from its modal loop, what onOpen throws
+	// is left for popup() to throw, or the frame loop threw it there, where nothing above it could catch it
+	private static var popupDepth = 0;
+
 	public var handle:Dynamic;
 
 	#if android
@@ -407,9 +411,9 @@ class NativeApplication
 		deferredExceptionPending = true;
 	}
 
-	private static function throwDeferredException():Void
+	private static function throwDeferredException(fromFrameLoop:Bool = true):Void
 	{
-		if (!deferredExceptionPending) return;
+		if (!deferredExceptionPending || (fromFrameLoop && popupDepth > 0)) return;
 
 		var exception = deferredException;
 		deferredException = null;
