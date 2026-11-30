@@ -294,7 +294,10 @@ class HTML5Thread
 
 		if (onMessage != null)
 		{
+			// A worker's message to the page, which hears it here: only a worker reads its
+			// messages with readMessage(), so the page keeps none for it (#2545)
 			onMessage.dispatch(message);
+			return;
 		}
 
 		if (__resolveMethods.isEmpty())
