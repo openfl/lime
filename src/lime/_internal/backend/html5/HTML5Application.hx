@@ -31,6 +31,9 @@ class HTML5Application
 {
 	private var accelerometer:Sensor;
 	private var currentUpdate:Float;
+	// The last few times between animation frames, for the display's period, and when the last came
+	private var displayIntervals:Array<Float> = [];
+	private var lastAnimationFrame:Float = -1;
 	private var deltaTime:Float;
 	// What onUpdate's last time rounded off, carried to the next
 	private var deltaRemainder:Float = 0;
@@ -498,6 +501,7 @@ class HTML5Application
 		// even intervals where performance.now() in the callback doesn't
 		currentUpdate = (timestamp != null && timestamp > 0) ? timestamp : Browser.window.performance.now();
 
+		var displayPeriod = updateDisplayPeriod(currentUpdate);
 		var due = framePeriod < 0 || currentUpdate >= nextUpdate - FRAME_SLACK;
 
 		// While no frame is asked for, frames come at the idle rate where that is the slower
@@ -551,7 +555,12 @@ class HTML5Application
 				// From when this frame was due, so frames that come late keep the rate, or from when
 				// it came if that was earlier, so a display a little faster than the rate never
 				// builds up enough to skip one. A frame more than a period late starts afresh.
-				nextUpdate = Math.min(currentUpdate, nextUpdate) + framePeriod;
+				// A display faster than the rate by more than a frame a second is held to the rate,
+				// from when each frame was due, so frames that come up to FRAME_SLACK early can't
+				// let every display frame through (#2621)
+				var rate = 1000 / framePeriod;
+				var fasterDisplay = displayPeriod <= 0 || displayPeriod < framePeriod * rate / (rate + 1);
+				nextUpdate = (fasterDisplay ? nextUpdate : Math.min(currentUpdate, nextUpdate)) + framePeriod;
 				if (nextUpdate < currentUpdate) nextUpdate = currentUpdate + framePeriod;
 			}
 
@@ -567,6 +576,28 @@ class HTML5Application
 		}
 
 		Browser.window.requestAnimationFrame(cast handleApplicationEvent);
+	}
+
+	// The display's period, the median of the last few times between animation frames, or 0 until
+	// there are enough of them since the page last stopped giving frames
+	private function updateDisplayPeriod(time:Float):Float
+	{
+		var interval = time - lastAnimationFrame;
+		lastAnimationFrame = time;
+
+		if (interval <= 0 || interval > 100)
+		{
+			displayIntervals = [];
+			return 0;
+		}
+
+		displayIntervals.push(interval);
+		if (displayIntervals.length > 5) displayIntervals.shift();
+		if (displayIntervals.length < 3) return 0;
+
+		var sorted = displayIntervals.copy();
+		sorted.sort(Reflect.compare);
+		return sorted[sorted.length >> 1];
 	}
 
 	public function setMenu(menu:Menu):Void
