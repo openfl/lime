@@ -77,6 +77,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && sys && !macro)
+		// FontRenderTest makes calls that may crash in a copy of the application
+		if (text.FontRenderTest.isChild())
+		{
+			text.FontRenderTest.runChild();
+			Sys.exit(0);
+		}
+		#end
+
 		#if (lime_cffi && cpp && windows && !macro)
 		// QuitRequestTest starts a copy of the application to ask it to quit
 		if (app.QuitRequestTest.isChild())
@@ -250,6 +259,7 @@ class TestMain extends Application
 		runner.addCase(new system.ThreadPoolTest());
 		runner.addCase(new text.FontGlyphOutputTest());
 		runner.addCase(new text.FontTest());
+		runner.addCase(new text.FontRenderTest());
 		runner.addCase(new text.HarfBuzzBufferTest());
 		runner.addCase(new text.HarfBuzzFontTest());
 		runner.addCase(new text.HarfBuzzSetTest());
