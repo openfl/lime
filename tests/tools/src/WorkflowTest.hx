@@ -158,24 +158,32 @@ class WorkflowTest extends Test
 	// The unit tests ran on every target but HTML5, whose only job builds the samples, so the HTML5-only
 	// tests and the HTML5 side of the shared ones were only ever run by hand (#2623). A job builds them for
 	// HTML5, narrowed by the same tests input as the others, and runs them in a headless browser: in the same
-	// step with lime test, or in a step after it, as a Playwright script does
+	// step with lime test, or in a step after it, as a Playwright script does. lime test html5 alone serves the
+	// page and waits for a browser it can't open there, and a job that only installs a browser, or prints its
+	// version, runs nothing, so the browser has to be started on the tests from the build on
 	public function testTheUnitTestsRunOnHTML5InAHeadlessBrowser():Void
 	{
 		var found = 0;
 
 		for (name in jobs.keys())
 		{
-			var text = jobs.get(name);
-			var builds = [for (step in steps(text)) if (~/lime (build|test) html5\b/.match(step) && step.indexOf("tests/unit") > -1) step];
-			if (builds.length == 0) continue;
+			var all = steps(jobs.get(name));
+			var first = -1;
+
+			for (i in 0...all.length)
+			{
+				if (buildsTheUnitTestsForHTML5(all[i]))
+				{
+					if (first == -1) first = i;
+					Assert.isTrue(all[i].indexOf("UTEST_ARGS") > -1, "the step isn't narrowed by the tests input: " + name + ": " + stepName(all[i]));
+				}
+			}
+
+			if (first == -1) continue;
 
 			found++;
-			Assert.isTrue(~/headless|playwright|puppeteer|chromium|chrome/i.match(text), "the " + name + " job runs no headless browser");
-
-			for (step in builds)
-			{
-				Assert.isTrue(step.indexOf("UTEST_ARGS") > -1, "the step isn't narrowed by the tests input: " + name + ": " + stepName(step));
-			}
+			var runs = [for (i in first...all.length) if (opensTheTestsInAHeadlessBrowser(all[i])) all[i]];
+			Assert.isTrue(runs.length > 0, "the " + name + " job builds the unit tests for HTML5, but no step from there on opens them in a headless browser");
 		}
 
 		Assert.isTrue(found > 0, "no job builds the unit tests in tests/unit for HTML5");
@@ -415,6 +423,29 @@ class WorkflowTest extends Test
 
 		if (current != null) found.push(current.toString());
 		return found;
+	}
+
+	// Run in tests/unit, as the workflow's other unit test steps are, or given the project before the target
+	private static function buildsTheUnitTestsForHTML5(step:String):Bool
+	{
+		return ~/lime (build|test) (\S+ )?html5\b/.match(step) && step.indexOf("tests/unit") > -1;
+	}
+
+	// A browser started headless on the page lime test html5 serves or on the built output, a Playwright or
+	// Puppeteer run on either, the Playwright runner, whose config names the page, or lime test html5 given a
+	// headless browser on its own line. A command split over lines with a backslash is read as one line
+	private static function opensTheTestsInAHeadlessBrowser(step:String):Bool
+	{
+		for (line in ~/\\\r?\n/g.replace(step, " ").split("\n"))
+		{
+			var page = ~/localhost|127\.0\.0\.1|bin\/html5/.match(line);
+
+			if (~/--headless/.match(line) && page) return true;
+			if (~/playwright|puppeteer/i.match(line) && (page || ~/playwright test\b/.match(line))) return true;
+			if (~/lime test html5\b/.match(line) && ~/headless/i.match(line)) return true;
+		}
+
+		return false;
 	}
 
 	private static function stepName(step:String):String
