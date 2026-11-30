@@ -2838,6 +2838,7 @@ namespace lime {
 		cropHeight = (int)height;
 
 		MFVideoArea area;
+		bool aperture = false;
 
 		if (SUCCEEDED (type->GetBlob (MF_MT_MINIMUM_DISPLAY_APERTURE, (UINT8*)&area, sizeof (area), NULL))) {
 
@@ -2850,6 +2851,7 @@ namespace lime {
 				cropY = y;
 				cropWidth = area.Area.cx;
 				cropHeight = area.Area.cy;
+				aperture = true;
 
 			}
 
@@ -2871,6 +2873,34 @@ namespace lime {
 		// stream's own media type
 		IMFMediaType* nativeType = NULL;
 		videoReader->GetNativeMediaType (MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READER_CURRENT_TYPE_INDEX, &nativeType);
+
+		// The VP9 decoder gives frames with even sides, padded, and no aperture, where the stream's own type has the
+		// picture's size, an odd one too (#2655). Only a size a little smaller is taken, as a turned one isn't
+		if (!aperture && nativeType) {
+
+			UINT32 nativeWidth = 0;
+			UINT32 nativeHeight = 0;
+			MFVideoArea nativeArea;
+
+			if (SUCCEEDED (nativeType->GetBlob (MF_MT_MINIMUM_DISPLAY_APERTURE, (UINT8*)&nativeArea, sizeof (nativeArea), NULL)) && nativeArea.OffsetX.value == 0 && nativeArea.OffsetY.value == 0) {
+
+				nativeWidth = (UINT32)nativeArea.Area.cx;
+				nativeHeight = (UINT32)nativeArea.Area.cy;
+
+			} else {
+
+				MFGetAttributeSize (nativeType, MF_MT_FRAME_SIZE, &nativeWidth, &nativeHeight);
+
+			}
+
+			if (nativeWidth > 0 && nativeHeight > 0 && nativeWidth <= width && nativeHeight <= height && width - nativeWidth < 16 && height - nativeHeight < 16) {
+
+				cropWidth = (int)nativeWidth;
+				cropHeight = (int)nativeHeight;
+
+			}
+
+		}
 
 		UINT32 matrix = MFGetAttributeUINT32 (type, MF_MT_YUV_MATRIX, MFVideoTransferMatrix_Unknown);
 		if (matrix == MFVideoTransferMatrix_Unknown && nativeType) matrix = MFGetAttributeUINT32 (nativeType, MF_MT_YUV_MATRIX, MFVideoTransferMatrix_Unknown);
