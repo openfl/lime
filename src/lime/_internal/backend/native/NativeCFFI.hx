@@ -8581,7 +8581,7 @@ class NativeCFFI
 		zoffset:Int, width:Int, height:Int, depth:Int, format:Int, type:Int, data:DataPointer):Void {}
 
 	@:hlNative("lime", "hl_gl_transform_feedback_varyings") private static function lime_gl_transform_feedback_varyings(program:Int,
-		varyings:hl.NativeArray<Int>, bufferMode:Int):Void {}
+		varyings:hl.NativeArray<String>, bufferMode:Int):Void {}
 
 	@:hlNative("lime", "hl_gl_uniform1f") private static function lime_gl_uniform1f(location:Int, v0:hl.F32):Void {}
 

@@ -2936,9 +2936,10 @@ class NativeOpenGLRenderContext
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
 		#if hl
-		var _varyings = new hl.NativeArray<Int>(varyings.length);
+		// The names themselves, where HashLink passed each one's first character code (#2646)
+		var _varyings = new hl.NativeArray<String>(varyings.length);
 		for (i in 0...varyings.length)
-			_varyings[i] = varyings[i].charCodeAt(0);
+			_varyings[i] = varyings[i];
 		var varyings = _varyings;
 		#end
 		NativeCFFI.lime_gl_transform_feedback_varyings(__getObjectID(program), varyings, bufferMode);

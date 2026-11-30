@@ -3589,13 +3589,15 @@ namespace lime {
 		GLsizei size = 0;
 		GLenum type = 0;
 
-		char* buffer = (char*)malloc (maxLength);
+		std::vector<char> buffer (maxLength > 0 ? maxLength : 1, 0);
 
-		glGetTransformFeedbackVarying (program, index, maxLength, &outLen, &size, &type, buffer);
+		glGetTransformFeedbackVarying (program, index, (GLsizei)buffer.size (), &outLen, &size, &type, &buffer[0]);
 
-		char* _buffer = (char*)malloc (outLen + 1);
-		memcpy (_buffer, &buffer, outLen);
-		_buffer[outLen] = '\0';
+		// The name GL wrote, in memory the collector owns, where the pointer to
+		// it was copied, into memory no one freed (#2646)
+		vbyte* _buffer = hl_alloc_bytes (outLen + 1);
+		memcpy (_buffer, &buffer[0], outLen);
+		_buffer[outLen] = 0;
 
 		const int id_size = hl_hash_utf8 ("size");
 		const int id_type = hl_hash_utf8 ("type");
@@ -5105,7 +5107,7 @@ namespace lime {
 		// A pointer for each name, where the array was sized for GLenums, half a
 		// pointer each on 64-bit (#2646)
 		GLsizei size = val_array_size (varyings);
-		const char **_varyings = (const char**)alloca (size * sizeof(GLenum));
+		std::vector<const char*> _varyings (size);
 
 		for (int i = 0; i < size; i++) {
 
@@ -5113,7 +5115,7 @@ namespace lime {
 
 		}
 
-		glTransformFeedbackVaryings (program, size, _varyings, bufferMode);
+		glTransformFeedbackVaryings (program, size, size > 0 ? &_varyings[0] : NULL, bufferMode);
 		#endif
 
 	}
