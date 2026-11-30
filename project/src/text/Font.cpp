@@ -3,6 +3,7 @@
 #include <system/System.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <list>
 #include <map>
 #include <vector>
@@ -1809,6 +1810,29 @@ namespace lime {
 		}
 		FT_Done_MM_Var((FT_Library)library, axes);
 		return applied;
+	}
+
+	std::string Font::GetVariations ()
+	{
+		std::string result;
+		FT_MM_Var* axes = 0;
+		if (!face || FT_Get_MM_Var((FT_Face)face, &axes) != 0 || !axes) return result;
+		std::vector<FT_Fixed> coordinates(axes->num_axis);
+		if (FT_Get_Var_Design_Coordinates((FT_Face)face, axes->num_axis, coordinates.data()) == 0) {
+			for (FT_UInt i = 0; i < axes->num_axis; ++i) {
+				// Written out exactly, 16.16 as a whole number and 16 decimal places, and with a point whatever
+				// the locale, as Cairo reads them back
+				FT_ULong tag = axes->axis[i].tag;
+				FT_Fixed value = coordinates[i];
+				unsigned long long magnitude = value < 0 ? (unsigned long long)(-(long long)value) : (unsigned long long)value;
+				char text[64];
+				snprintf(text, sizeof(text), "%s%c%c%c%c=%s%llu.%016llu", i > 0 ? "," : "", (char)((tag >> 24) & 0xFF), (char)((tag >> 16) & 0xFF),
+					(char)((tag >> 8) & 0xFF), (char)(tag & 0xFF), value < 0 ? "-" : "", magnitude >> 16, (magnitude & 0xFFFF) * 152587890625ULL);
+				result += text;
+			}
+		}
+		FT_Done_MM_Var((FT_Library)library, axes);
+		return result;
 	}
 
 	void Font::SetStemDarkening (bool enable)

@@ -75,6 +75,43 @@ namespace lime {
 	}
 
 
+	// Cairo copies a FreeType face's design coordinates when it first draws with
+	// it, and puts that copy back on the face for each glyph it loads, so a
+	// Font.setVariation () since then changed nothing Cairo drew and was undone
+	// for the Font too. The Font's coordinates are given to the context as its
+	// font options' variations, which Cairo applies over its copy (#2562)
+	static void ApplyCairoFontVariations (cairo_t* cairo) {
+
+		#ifdef LIME_FREETYPE
+		cairo_font_face_t* face = cairo_get_font_face (cairo);
+		if (!face || cairo_font_face_get_type (face) != CAIRO_FONT_TYPE_FT) return;
+
+		ValuePointer* fontReference = (ValuePointer*)cairo_font_face_get_user_data (face, &userData);
+		if (!fontReference) return;
+
+		Font* font = fontReference->IsHLValue () ? (Font*)((HL_CFFIPointer*)fontReference->Get ())->ptr : (Font*)val_data ((value)fontReference->Get ());
+		if (!font) return;
+
+		std::string variations = font->GetVariations ();
+		if (variations.empty ()) return;
+
+		cairo_font_options_t* options = cairo_font_options_create ();
+		cairo_get_font_options (cairo, options);
+		const char* current = cairo_font_options_get_variations (options);
+
+		if (!current || variations != current) {
+
+			cairo_font_options_set_variations (options, variations.c_str ());
+			cairo_set_font_options (cairo, options);
+
+		}
+
+		cairo_font_options_destroy (options);
+		#endif
+
+	}
+
+
 	struct HL_CairoGlyph {
 
 		hl_type* t;
@@ -1877,6 +1914,7 @@ namespace lime {
 	void lime_cairo_set_font_face (value handle, value face) {
 
 		cairo_set_font_face ((cairo_t*)val_data (handle), (cairo_font_face_t*)val_data (face));
+		ApplyCairoFontVariations ((cairo_t*)val_data (handle));
 
 	}
 
@@ -1884,6 +1922,7 @@ namespace lime {
 	HL_PRIM void HL_NAME(hl_cairo_set_font_face) (HL_CFFIPointer* handle, HL_CFFIPointer* face) {
 
 		cairo_set_font_face ((cairo_t*)handle->ptr, (cairo_font_face_t*)face->ptr);
+		ApplyCairoFontVariations ((cairo_t*)handle->ptr);
 
 	}
 
@@ -1904,27 +1943,10 @@ namespace lime {
 
 	void lime_cairo_set_font_size (value handle, double size) {
 
-		cairo_font_face_t* face = cairo_get_font_face ((cairo_t*)val_data (handle));
-
-		if (face) {
-
-			cairo_font_type_t type = cairo_font_face_get_type (face);
-
-			if (type == CAIRO_FONT_TYPE_FT) {
-
-				ValuePointer* fontReference = (ValuePointer*)cairo_font_face_get_user_data (face, &userData);
-
-				if (fontReference) {
-
-					Font* font = (Font*)val_data ((value)fontReference->Get ());
-					font->SetSize (size, 72);
-
-				}
-
-			}
-
-		}
-
+		// Only Cairo's size is set: sizing the Lime Font's face as well left it at
+		// another size than the one Cairo had set and remembered, so a scaled
+		// context drew its text at the wrong size (#2576)
+		ApplyCairoFontVariations ((cairo_t*)val_data (handle));
 		cairo_set_font_size ((cairo_t*)val_data (handle), size);
 
 	}
@@ -1932,27 +1954,10 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_cairo_set_font_size) (HL_CFFIPointer* handle, double size) {
 
-		cairo_font_face_t* face = cairo_get_font_face ((cairo_t*)handle->ptr);
-
-		if (face) {
-
-			cairo_font_type_t type = cairo_font_face_get_type (face);
-
-			if (type == CAIRO_FONT_TYPE_FT) {
-
-				ValuePointer* fontReference = (ValuePointer*)cairo_font_face_get_user_data (face, &userData);
-
-				if (fontReference) {
-
-					Font* font = (Font*)((HL_CFFIPointer*)fontReference->Get ())->ptr;
-					font->SetSize (size, 72);
-
-				}
-
-			}
-
-		}
-
+		// Only Cairo's size is set: sizing the Lime Font's face as well left it at
+		// another size than the one Cairo had set and remembered, so a scaled
+		// context drew its text at the wrong size (#2576)
+		ApplyCairoFontVariations ((cairo_t*)handle->ptr);
 		cairo_set_font_size ((cairo_t*)handle->ptr, size);
 
 	}
