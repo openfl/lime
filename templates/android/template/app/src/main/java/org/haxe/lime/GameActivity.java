@@ -412,7 +412,8 @@ public class GameActivity extends SDLActivity {
 
 		if (requestCode == LIME_PERMISSION_REQUEST) {
 
-			// Without this, a refusal looks the same as never having asked
+			// Without this, a refusal looks the same as never having asked. Only a refusal is recorded, and a
+			// grant clears it, so a permission granted once that lapses later can be asked for again
 			SharedPreferences.Editor editor = getSharedPreferences (LIME_PERMISSION_PREFERENCES, Context.MODE_PRIVATE).edit ();
 
 			// The list is empty when the dialog is dismissed, which counts as a refusal
@@ -422,9 +423,17 @@ public class GameActivity extends SDLActivity {
 
 			}
 
-			for (String permission : permissions) {
+			for (int i = 0; i < permissions.length; i++) {
 
-				editor.putBoolean (permission, true);
+				if (i < grantResults.length && grantResults[i] == PackageManager.PERMISSION_GRANTED) {
+
+					editor.remove (permissions[i]);
+
+				} else {
+
+					editor.putBoolean (permissions[i], true);
+
+				}
 
 			}
 
@@ -624,8 +633,12 @@ public class GameActivity extends SDLActivity {
 
 		}
 
+		SharedPreferences preferences = mSingleton.getSharedPreferences (LIME_PERMISSION_PREFERENCES, Context.MODE_PRIVATE);
+
 		if (mSingleton.checkPermission (permission, android.os.Process.myPid (), android.os.Process.myUid ()) == PackageManager.PERMISSION_GRANTED) {
 
+			// Granted since, in the settings: a refusal recorded before no longer holds
+			if (preferences.contains (permission)) preferences.edit ().remove (permission).apply ();
 			return 1;
 
 		}
@@ -637,8 +650,8 @@ public class GameActivity extends SDLActivity {
 
 		}
 
-		boolean asked = mSingleton.getSharedPreferences (LIME_PERMISSION_PREFERENCES, Context.MODE_PRIVATE).getBoolean (permission, false);
-		return (asked || mSingleton.shouldShowRequestPermissionRationale (permission)) ? 2 : 0;
+		boolean refused = preferences.getBoolean (permission, false);
+		return (refused || mSingleton.shouldShowRequestPermissionRationale (permission)) ? 2 : 0;
 
 	}
 
