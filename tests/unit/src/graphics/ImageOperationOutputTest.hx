@@ -715,8 +715,10 @@ class ImageOperationOutputTest extends Test
 
 	public function testOperationsOnABufferThatStartsPartwayIntoItsBytesKeepTheirOutput():Void
 	{
-		// The buffer's data is a view that starts 64 bytes into a larger array
-		assertPins(["ED901F7B 4A83BD38", "39AE37D4 56741E47", "238F5E9F 4A83BD38", "80A9B148 56741E47", "A64A1DBB 4A83BD38", "235250D8 56741E47"], function(format, premultiplied)
+		// The buffer's data is a view that starts 64 bytes into a larger array. Pinned once the operations, native and
+		// Haxe, stayed in the view: the earlier pins were taken while they read and wrote 64 bytes early (#2642), and
+		// the native and Haxe operations give these alike
+		assertPins(["8BA53D8E A3775B95", "90EAB34C D6089196", "4F8D8CB8 A3775B95", "75F7F592 D6089196", "B94481AF A3775B95", "F76F38FA D6089196"], function(format, premultiplied)
 		{
 			var plain = destImage(format, premultiplied);
 			var bytes = Bytes.alloc(64 + WIDTH * HEIGHT * 4 + 64);

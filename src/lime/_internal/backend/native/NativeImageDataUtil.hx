@@ -195,13 +195,15 @@ class NativeImageDataUtil
 	}
 
 	/**
-		The address of the first byte of an image's data, whatever its view's
-		`byteOffset`, as `Image (value)` reads it.
+		The address of the first byte of an image's data, at its view's
+		`byteOffset` into its buffer, where the operations read and wrote from the
+		start of the buffer (#2642).
 	**/
 	@:noCompletion private static inline function __imageData(image:Image):DataPointer
 	{
 		var data:ArrayBufferView = image.buffer.data;
-		return data == null ? 0 : __bytesData(data.buffer);
+		if (data == null || data.buffer == null || data.buffer.length <= 0) return 0;
+		return __bytesData(data.buffer) + data.byteOffset;
 	}
 
 	/**

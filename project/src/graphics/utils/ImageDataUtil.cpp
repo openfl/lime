@@ -12,7 +12,8 @@ namespace lime {
 		ImageBuffer* buffer = image->buffer;
 		ArrayBufferView* view = buffer ? buffer->data : 0;
 
-		data = (view && view->buffer) ? (uint8_t*)view->buffer->b : 0;
+		// From the view's start in its buffer, not the buffer's (#2642)
+		data = (view && view->buffer) ? (uint8_t*)view->buffer->b + view->byteOffset : 0;
 		length = view ? view->length : 0;
 		byteLength = view ? view->byteLength : 0;
 		bufferWidth = buffer ? buffer->width : 0;
