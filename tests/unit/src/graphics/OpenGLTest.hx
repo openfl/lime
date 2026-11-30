@@ -647,6 +647,221 @@ class OpenGLTest extends Test
 		makeCurrent(main);
 	}
 
+	// deleteFramebuffer() and the other deletes of objects contexts don't share deleted the name in whichever context
+	// was current, so a framebuffer deleted while another window's context was current was never deleted from its
+	// own, and a framebuffer of that name there was deleted instead (#2639). It is deleted in its own context, at
+	// the latest once that is current again, as a collected one is
+	public function testAFramebufferDeletedFromAnotherContextIsDeletedInItsOwn():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var first = createWindow();
+		var other = createWindow();
+		if (first == null || first.context == null || other == null || other.context == null) return;
+
+		makeCurrent(first);
+		var framebuffer = makeFramebuffer(gl);
+		var object:lime.graphics.opengl.GL.GLObject = framebuffer;
+		var name:Int = @:privateAccess object.id;
+
+		makeCurrent(other);
+		gl.deleteFramebuffer(framebuffer);
+
+		makeCurrent(first);
+		collect();
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		var left = gl.isFramebuffer(framebufferNamed(name));
+		Assert.isFalse(left, "a framebuffer deleted while another window's context was current is still in its own");
+		if (left) gl.deleteFramebuffer(framebufferNamed(name));
+
+		clearErrors(gl);
+		makeCurrent(main);
+	}
+
+	// readPixels() of an OpenGL window read whichever context was current, so reading a second window from outside
+	// its own render read another window's pixels (#2649)
+	public function testReadPixelsReadsTheWindowItIsCalledOn():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var red = createWindow();
+		var blue = createWindow();
+		if (red == null || red.context == null || blue == null || blue.context == null) return;
+
+		makeCurrent(red);
+		gl.clearColor(1, 0, 0, 1);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		makeCurrent(blue);
+		gl.clearColor(0, 0, 1, 1);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+
+		var image = red.readPixels(new lime.math.Rectangle(0, 0, 4, 4));
+		Assert.notNull(image, "readPixels() gave nothing");
+		if (image != null) Assert.equals(StringTools.hex(0xFFFF0000, 8), StringTools.hex(image.getPixel32(1, 1, ARGB32), 8), "the red window read as another's pixels");
+
+		gl.clearColor(0, 0, 0, 0);
+		makeCurrent(main);
+	}
+
+	// getAttachedShaders() turned the names GL gives into GLShader objects on HashLink alone, so on C++ and Neko it
+	// gave plain integers typed as GLShader, which are no shader Lime knows (#2657)
+	public function testAttachedShadersAreTheShadersAttached():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var program = gl.createProgram();
+		var shader = gl.createShader(gl.VERTEX_SHADER);
+		gl.attachShader(program, shader);
+
+		var attached = gl.getAttachedShaders(program);
+		Assert.equals(1, attached == null ? 0 : attached.length, "the attached shaders");
+		if (attached != null && attached.length == 1) Assert.isTrue(attached[0] == shader, "the attached shader isn't the GLShader attached: " + attached[0]);
+
+		gl.deleteProgram(program);
+		gl.deleteShader(shader);
+	}
+
+	// getFramebufferAttachmentParameter(OBJECT_NAME) took the name for a texture first, and made and registered a
+	// GLTexture for it when there was none, so a renderbuffer came back as a texture, whose collection later deleted
+	// a real texture of that name (#2659)
+	public function testARenderbufferAttachmentNamesTheRenderbuffer():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var framebuffer = gl.createFramebuffer();
+		var renderbuffer = gl.createRenderbuffer();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+		gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+		gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, 4, 4);
+		gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, renderbuffer);
+
+		var named:Dynamic = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+		Assert.isTrue(named == renderbuffer, "the attachment's name gave " + Std.string(named) + ", not the renderbuffer");
+
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+		gl.deleteFramebuffer(framebuffer);
+		gl.deleteRenderbuffer(renderbuffer);
+		clearErrors(gl);
+	}
+
+	// Queries, transform feedback, syncs, bindBufferBase and uniform*ui were compiled only for GLES 3 targets, so on
+	// Windows, macOS and Android they did nothing (#2675), and getQueryParameter, getInteger64 and other GL 3 getters
+	// were stubs that gave 0 or null (#2677). On a desktop context of GL 3.3 or later both work
+	public function testGL3QueriesAndGettersWorkOnADesktopContext():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var version:String = gl.getParameter(gl.VERSION);
+		var number = ~/^(\d+)\.(\d+)/;
+		if (version == null || version.indexOf("OpenGL ES") > -1 || !number.match(version) || Std.parseInt(number.matched(1)) * 10 + Std.parseInt(number.matched(2)) < 33)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("This context is " + version + ", not desktop GL 3.3 or later, so its GL 3 calls were not tested");
+			Assert.pass();
+			return;
+		}
+
+		var query = gl.createQuery();
+		Assert.notNull(query, "createQuery() gave nothing on " + version);
+		if (query != null)
+		{
+			gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
+			gl.endQuery(gl.ANY_SAMPLES_PASSED);
+			gl.finish();
+			Assert.isTrue(gl.isQuery(query), "the query isn't one");
+			Assert.notNull(gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE), "getQueryParameter() gave nothing");
+			gl.deleteQuery(query);
+		}
+
+		var timeout = gl.getInteger64(gl.MAX_SERVER_WAIT_TIMEOUT);
+		Assert.isFalse(haxe.Int64.isZero(timeout), "getInteger64(MAX_SERVER_WAIT_TIMEOUT) gave 0");
+		clearErrors(gl);
+	}
+
+	// The changelog lists collected vertex arrays as deleted in the context that made them, as framebuffers are, and
+	// no test made one (#2709)
+	public function testACollectedVertexArrayIsDeletedInTheContextThatMadeIt():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var first = createWindow();
+		var other = createWindow();
+		if (first == null || first.context == null || other == null || other.context == null) return;
+
+		makeCurrent(first);
+		var kept = makeVertexArray(gl);
+		if (kept == null)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("This context has no vertex arrays, so they were not tested");
+			Assert.pass();
+			makeCurrent(main);
+			return;
+		}
+
+		makeCurrent(other);
+		var names = makeVertexArrays(gl, 8);
+
+		makeCurrent(first);
+		collect();
+		collect();
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		Assert.isTrue(gl.isVertexArray(kept), "another window's collected vertex array deleted this window's of the same name");
+
+		makeCurrent(other);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		var left = [for (name in names) if (gl.isVertexArray(vertexArrayNamed(name))) name];
+		Assert.isTrue(left.length < names.length / 2, left.length + " of " + names.length + " collected vertex arrays were not deleted in the context that made them");
+		for (name in left) gl.deleteVertexArray(vertexArrayNamed(name));
+
+		makeCurrent(first);
+		gl.deleteVertexArray(kept);
+		clearErrors(gl);
+		makeCurrent(main);
+	}
+
+	private static function makeVertexArray(gl:OpenGLRenderContext):lime.graphics.opengl.GLVertexArrayObject
+	{
+		// A name becomes a vertex array once it is bound
+		var vertexArray = gl.createVertexArray();
+		if (vertexArray == null) return null;
+		gl.bindVertexArray(vertexArray);
+		gl.bindVertexArray(null);
+		return vertexArray;
+	}
+
+	// Made here, so that nothing on the caller's stack keeps them
+	private static function makeVertexArrays(gl:OpenGLRenderContext, count:Int):Array<Int>
+	{
+		var names = [];
+
+		for (i in 0...count)
+		{
+			var object:lime.graphics.opengl.GL.GLObject = makeVertexArray(gl);
+			names.push(@:privateAccess object.id);
+		}
+
+		return names;
+	}
+
+	private static function vertexArrayNamed(name:Int):lime.graphics.opengl.GLVertexArrayObject
+	{
+		return @:privateAccess new lime.graphics.opengl.GL.GLObject(name);
+	}
+
 	public function testABoundFramebufferIsFoundInTheCurrentContext():Void
 	{
 		var main = getMainWindow();
