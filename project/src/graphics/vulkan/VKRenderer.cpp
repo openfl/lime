@@ -60,9 +60,7 @@ namespace lime {
 			case VK_PRESENT_MODE_IMMEDIATE_KHR: return "immediate";
 			case VK_PRESENT_MODE_MAILBOX_KHR: return "mailbox";
 			case VK_PRESENT_MODE_FIFO_KHR: return "fifo";
-			#ifdef VK_PRESENT_MODE_FIFO_RELAXED_KHR
 			case VK_PRESENT_MODE_FIFO_RELAXED_KHR: return "fifo-relaxed";
-			#endif
 			default: return "unknown";
 
 		}
@@ -93,11 +91,9 @@ namespace lime {
 					hasFifo = true;
 					break;
 
-				#ifdef VK_PRESENT_MODE_FIFO_RELAXED_KHR
 				case VK_PRESENT_MODE_FIFO_RELAXED_KHR:
 					hasFifoRelaxed = true;
 					break;
-				#endif
 
 				default:
 					break;
@@ -114,10 +110,10 @@ namespace lime {
 				break;
 
 			case 2:
-				if (hasMailbox) return VK_PRESENT_MODE_MAILBOX_KHR;
-				#ifdef VK_PRESENT_MODE_FIFO_RELAXED_KHR
+				// Adaptive vsync is FIFO relaxed, which an #ifdef on its enum value
+				// left out, so ADAPTIVE got mailbox or plain FIFO (#2692)
 				if (hasFifoRelaxed) return VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-				#endif
+				if (hasMailbox) return VK_PRESENT_MODE_MAILBOX_KHR;
 				break;
 
 			case 3:
@@ -795,13 +791,11 @@ namespace lime {
 		createInfo.enabledExtensionCount = (uint32_t)instanceExtensions.size ();
 		createInfo.ppEnabledExtensionNames = instanceExtensions.empty () ? 0 : instanceExtensions.data ();
 
-		#ifdef VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
 		if (portabilityEnumerationSupported) {
 
 			createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 
 		}
-		#endif
 
 		VkResult result = vkCreateInstance (&createInfo, 0, &instance);
 		if (result != VK_SUCCESS) {

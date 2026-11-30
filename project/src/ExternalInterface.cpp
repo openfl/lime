@@ -299,13 +299,11 @@ namespace lime {
 		createInfo.enabledExtensionCount = (uint32_t)instanceExtensions.size ();
 		createInfo.ppEnabledExtensionNames = instanceExtensions.empty () ? 0 : instanceExtensions.data ();
 
-		#ifdef VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
 		if (portabilityEnumerationSupported) {
 
 			createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 
 		}
-		#endif
 
 		VkResult result = vkCreateInstance (&createInfo, 0, outInstance);
 		if (result != VK_SUCCESS) {
