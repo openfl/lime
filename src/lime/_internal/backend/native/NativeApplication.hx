@@ -181,6 +181,7 @@ class NativeApplication
 		#if (lime_cffi && !macro)
 		if (pauseTimer > -1)
 		{
+			Timer.__takeMadeTimers();
 			var offset = System.__getTimer() - pauseTimer;
 			for (timer in Timer.sRunningTimers)
 			{
@@ -1215,6 +1216,7 @@ class NativeApplication
 		// if that is before an update, as it may be with an idle frame rate.
 		var next = Math.POSITIVE_INFINITY;
 
+		Timer.__takeMadeTimers();
 		if (Timer.sRunningTimers.length > 0)
 		{
 			var currentTime = System.__getTimer();

@@ -368,6 +368,8 @@ class AudioStreamVorbisFileTest extends Test
 	/** The application's timers still running, which this test's own waits have stopped before they call back **/
 	private static function runningTimers():Int
 	{
+		// With the timers made since the last update, which the main thread moves to the running ones then
+		@:privateAccess Timer.__takeMadeTimers();
 		var count = 0;
 		for (timer in @:privateAccess Timer.sRunningTimers)
 		{

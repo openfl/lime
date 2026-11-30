@@ -217,11 +217,26 @@ private class TimerTask extends java.util.TimerTask
 #end
 #else
 import lime.system.System;
+#if lime_threads
+#if (haxe_ver >= 4.0)
+import sys.thread.Deque;
+#elseif cpp
+import cpp.vm.Deque;
+#elseif neko
+import neko.vm.Deque;
+#end
+#end
 
 @:access(lime.system.System)
 class Timer
 {
 	private static var sRunningTimers:Array<Timer> = [];
+
+	#if lime_threads
+	// Timers made on any thread, which the main thread alone moves to the running ones, at its next update, where a
+	// timer made on another thread was pushed onto the list while the main thread replaced it (#2628)
+	private static var sMadeTimers:Deque<Timer> = new Deque<Timer>();
+	#end
 
 	private var mTime:Float;
 	private var mFireAt:Float;
@@ -230,7 +245,11 @@ class Timer
 	public function new(time:Float)
 	{
 		mTime = time;
+		#if lime_threads
+		sMadeTimers.add(this);
+		#else
 		sRunningTimers.push(this);
+		#end
 		mFireAt = getMS() + mTime;
 		mRunning = true;
 
@@ -278,6 +297,18 @@ class Timer
 	public function stop():Void
 	{
 		mRunning = false;
+	}
+
+	/** Moves the timers made since the last update to the running ones, on the main thread. **/
+	@:noCompletion private static function __takeMadeTimers():Void
+	{
+		#if lime_threads
+		var timer:Timer;
+		while ((timer = sMadeTimers.pop(false)) != null)
+		{
+			sRunningTimers.push(timer);
+		}
+		#end
 	}
 
 	@:noCompletion private function __check(inTime:Float)
