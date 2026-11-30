@@ -228,6 +228,80 @@ class InputEventTest extends Test
 		Assert.equals(expected, times.join(","), "a key SDL took 20 seconds in");
 	}
 
+	// A window was closed from onRender in WindowTest, but nothing closed one from its own key, mouse or resize
+	// listener, as a close button drawn in the window or Escape on a dialog does (#2648). The handler goes on, and
+	// another window still gets its events, as does a later one sent to the closed window's ID, which goes nowhere
+	public function testAWindowClosedFromItsOwnInputListenerLeavesTheOthersTheirEvents():Void
+	{
+		var window = open();
+		if (window == null) return;
+
+		for (listener in ["onKeyDown", "onMouseDown", "onMouseUp", "onResize"])
+		{
+			var closing = create();
+			if (closing == null)
+			{
+				Assert.fail("no window could be made to close from its " + listener);
+				return;
+			}
+
+			var id = closing.id;
+			switch (listener)
+			{
+				case "onKeyDown": closing.onKeyDown.add(function(_, _) closing.close());
+				case "onMouseDown": closing.onMouseDown.add(function(_, _, _) closing.close());
+				case "onMouseUp": closing.onMouseUp.add(function(_, _, _) closing.close());
+				default: closing.onResize.add(function(_, _) closing.close());
+			}
+
+			var send = function()
+			{
+				switch (listener)
+				{
+					case "onKeyDown": key(KEY_DOWN, id, KeyCode.ESCAPE, KeyModifier.NONE);
+					case "onMouseDown": mouse(MOUSE_DOWN, id, 5, 5, 0, 0, 0, 1);
+					case "onMouseUp": mouse(MOUSE_UP, id, 5, 5, 0, 0, 0, 1);
+					default: windowEvent(WINDOW_RESIZE, id, 80, 60);
+				}
+			};
+
+			try
+			{
+				send();
+			}
+			catch (error:Dynamic)
+			{
+				Assert.fail("closing a window from its " + listener + " threw " + error);
+			}
+
+			Assert.equals(-1, Application.current.windows.indexOf(closing), "the window closed from its " + listener + " is still one of the application's");
+
+			// Another event for the closed window goes nowhere
+			try
+			{
+				send();
+			}
+			catch (error:Dynamic)
+			{
+				Assert.fail("an event for a window closed from its " + listener + " threw " + error);
+			}
+
+			var heard = [];
+			var down = function(_, _) heard.push("key");
+			var click = function(_, _, _) heard.push("mouse");
+			window.onKeyDown.add(down);
+			window.onMouseDown.add(click);
+			key(KEY_DOWN, window.id, KeyCode.A, KeyModifier.NONE);
+			key(KEY_UP, window.id, KeyCode.A, KeyModifier.NONE);
+			mouse(MOUSE_DOWN, window.id, 5, 5, 0, 0, 0, 1);
+			mouse(MOUSE_UP, window.id, 5, 5, 0, 0, 0, 1);
+			window.onKeyDown.remove(down);
+			window.onMouseDown.remove(click);
+
+			Assert.equals("key,mouse", heard.join(","), "after a window closed from its " + listener + ", another window heard " + heard.join(","));
+		}
+	}
+
 	public function testAKeyReachesOnlyTheWindowItNames():Void
 	{
 		var window = open();
@@ -1112,6 +1186,21 @@ class InputEventTest extends Test
 		var time = (timestamp >= 0 ? timestamp : timestamp + 4294967296.0) + uptime;
 		while (time >= 4294967296.0) time -= 4294967296.0;
 		return Std.int(time >= 2147483648.0 ? time - 4294967296.0 : time);
+	}
+
+	private static inline var WINDOW_RESIZE = 11;
+
+	private static function windowEvent(type:Int, windowID:Int, width:Int, height:Int):Void
+	{
+		var backend = @:privateAccess Application.current.__backend;
+		var info = @:privateAccess backend.windowEventInfo;
+		info.type = cast type;
+		info.windowID = windowID;
+		info.x = 0;
+		info.y = 0;
+		info.width = width;
+		info.height = height;
+		@:privateAccess backend.handleWindowEvent();
 	}
 
 	private static function key(type:Int, windowID:Int, keyCode:KeyCode, modifier:KeyModifier, timestamp:Int = 0):Void
