@@ -186,6 +186,8 @@ jobs:
         env:
           ALSOFT_DRIVERS: "null"
         run: |
+          # Both are checked before the step fails, so one run shows each
+          failed=0
           flags="neko -release -nocolor -DUTEST_PATTERN=HarnessExitTest -Dlime_test_harness_exit"
           lime build $flags
           status=0
@@ -193,18 +195,18 @@ jobs:
           cat harness-exit.log
           if ! grep -q "Running app.HarnessExitTest" harness-exit.log; then
             echo "The run ended before HarnessExitTest started, so nothing was checked"
-            exit 1
-          fi
-          if [ "$status" -eq 0 ]; then
+            failed=1
+          elif [ "$status" -eq 0 ]; then
             echo "A run that ended before its report, when its last window was closed, passed"
-            exit 1
+            failed=1
           fi
           flags="neko -release -nocolor -DUTEST_PATTERN=NoTestIsNamedThis"
           lime build $flags
           if xvfb-run -a lime run $flags; then
             echo "A run whose UTEST_PATTERN matches no test passed"
-            exit 1
+            failed=1
           fi
+          exit $failed
 
       - name: Check a plain hxml HashLink build
         if: ${{ !inputs.tests }}
