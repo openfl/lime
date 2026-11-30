@@ -513,7 +513,10 @@ class System
 			#elseif mac
 			Sys.command("/usr/bin/open", [path]);
 			#elseif linux
-			Sys.command("/usr/bin/xdg-open", [path]);
+			// Started apart, as xdg-open with no desktop runs the handler in the foreground, and openFile() waited
+			// until the browser or viewer it started was closed (#2632). The path is the shell's argument, not
+			// part of its command
+			Sys.command("/bin/sh", ["-c", '/usr/bin/xdg-open "$$1" >/dev/null 2>&1 &', "sh", path]);
 			#elseif (js && html5)
 			Browser.window.open(path, "_blank");
 			#elseif flash
