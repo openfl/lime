@@ -2859,6 +2859,13 @@ class Window
 		__y = y;
 	}
 
+	/**
+		Reads the window's pixels, or those of `rect` within it, as an RGBA image.
+
+		A Vulkan window gives the frame its `VKRenderer` last presented, drawn once more. A Vulkan window drawn with
+		its own `VKSwapchain` gives an empty image, as an image can't be read once it is presented: copy it to a buffer
+		before presenting it instead.
+	**/
 	public function readPixels(rect:Rectangle = null):Image
 	{
 		return __backend.readPixels(rect);

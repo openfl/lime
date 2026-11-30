@@ -9540,6 +9540,8 @@ namespace lime {
 
 			// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
 			if (targetWindow) targetWindow->NoteVulkanPresent ();
+			// The application's own frames, which readPixels can't read, are on the window now
+			if (targetWindow) targetWindow->presentingVulkanRenderer = 0;
 			lastVKError.clear ();
 
 		} else {
@@ -9585,6 +9587,8 @@ namespace lime {
 
 			// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
 			if (targetWindow) targetWindow->NoteVulkanPresent ();
+			// The application's own frames, which readPixels can't read, are on the window now
+			if (targetWindow) targetWindow->presentingVulkanRenderer = 0;
 			lastVKError.clear ();
 
 		} else {

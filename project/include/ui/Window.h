@@ -22,6 +22,9 @@
 namespace lime {
 
 
+	class VulkanRenderer;
+
+
 	class Window {
 
 
@@ -107,6 +110,8 @@ namespace lime {
 
 			Application* currentApplication;
 			int flags;
+			// The renderer that last presented to this window, which readPixels reads through
+			VulkanRenderer* presentingVulkanRenderer = 0;
 
 
 	};

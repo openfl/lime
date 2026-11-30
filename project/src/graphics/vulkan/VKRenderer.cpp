@@ -143,6 +143,7 @@ namespace lime {
 		vkAllocateMemory (0),
 		vkBindBufferMemory (0),
 		vkCmdCopyBufferToImage (0),
+		vkCmdCopyImageToBuffer (0),
 		vkCmdPipelineBarrier (0),
 		vkCreateBuffer (0),
 		vkCreateDevice (0),
@@ -220,10 +221,15 @@ namespace lime {
 		overlayHeight (0),
 		overlayX (0),
 		overlayY (0),
-		overlayEnabled (false) {
+		overlayEnabled (false),
+		swapchainUsage (0),
+		captureBuffer (VK_NULL_HANDLE),
+		captureRecorded (false) {
 
 		memset (&physicalDeviceProperties, 0, sizeof (physicalDeviceProperties));
 		memset (&swapchainExtent, 0, sizeof (swapchainExtent));
+		lastClear[0] = lastClear[1] = lastClear[2] = 0;
+		lastClear[3] = 1;
 
 	}
 
@@ -302,6 +308,8 @@ namespace lime {
 
 	void VulkanRenderer::Destroy () {
 
+		if (window && window->presentingVulkanRenderer == this) window->presentingVulkanRenderer = 0;
+
 		if (device && vkDeviceWaitIdle) {
 
 			vkDeviceWaitIdle (device);
@@ -372,6 +380,11 @@ namespace lime {
 			return false;
 
 		}
+
+		lastClear[0] = red;
+		lastClear[1] = green;
+		lastClear[2] = blue;
+		lastClear[3] = alpha;
 
 		int currentRequestedVSyncMode = window ? window->GetRequestedVSyncMode () : 0;
 		if (swapchainDirty || !swapchain || swapchainExtent.width == 0 || swapchainExtent.height == 0 || currentRequestedVSyncMode != requestedVSyncMode) {
@@ -493,7 +506,12 @@ namespace lime {
 		result = vkQueuePresentKHR (queue, &presentInfo);
 
 		// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
-		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) window->NoteVulkanPresent ();
+		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
+
+			window->NoteVulkanPresent ();
+			window->presentingVulkanRenderer = this;
+
+		}
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
 
@@ -509,6 +527,152 @@ namespace lime {
 		}
 
 		return true;
+
+	}
+
+
+	bool VulkanRenderer::ReadPixels (ImageBuffer* buffer, Rectangle* rect) {
+
+		// The last frame, drawn again with a copy of its image made before it is presented, as a presented image
+		// can't be read until it is acquired again. A Vulkan window's readPixels gave an empty image (#2652)
+		if (!device || !swapchain || swapchainExtent.width == 0 || swapchainExtent.height == 0) return false;
+
+		if (!(swapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
+
+			SetError ("The Vulkan surface's images can't be copied from, so they can't be read");
+			return false;
+
+		}
+
+		bool swapRedBlue = false;
+
+		switch (swapchainFormat) {
+
+			case VK_FORMAT_B8G8R8A8_UNORM:
+			case VK_FORMAT_B8G8R8A8_SRGB:
+				swapRedBlue = true;
+				break;
+
+			case VK_FORMAT_R8G8B8A8_UNORM:
+			case VK_FORMAT_R8G8B8A8_SRGB:
+				break;
+
+			default:
+				SetError ("The Vulkan swapchain's format can't be read as RGBA");
+				return false;
+
+		}
+
+		uint32_t width = swapchainExtent.width;
+		uint32_t height = swapchainExtent.height;
+		VkDeviceSize size = (VkDeviceSize)width * height * 4;
+
+		VkBufferCreateInfo bufferInfo;
+		memset (&bufferInfo, 0, sizeof (bufferInfo));
+		bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		bufferInfo.size = size;
+		bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+		bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+		VkBuffer readBuffer = VK_NULL_HANDLE;
+		if (vkCreateBuffer (device, &bufferInfo, 0, &readBuffer) != VK_SUCCESS) {
+
+			SetError ("vkCreateBuffer failed for readPixels");
+			return false;
+
+		}
+
+		VkMemoryRequirements requirements;
+		vkGetBufferMemoryRequirements (device, readBuffer, &requirements);
+		uint32_t memoryType = FindMemoryType (requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+		VkDeviceMemory readMemory = VK_NULL_HANDLE;
+		bool ready = false;
+
+		if (memoryType != UINT32_MAX) {
+
+			VkMemoryAllocateInfo allocateInfo;
+			memset (&allocateInfo, 0, sizeof (allocateInfo));
+			allocateInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocateInfo.allocationSize = requirements.size;
+			allocateInfo.memoryTypeIndex = memoryType;
+
+			ready = vkAllocateMemory (device, &allocateInfo, 0, &readMemory) == VK_SUCCESS
+				&& vkBindBufferMemory (device, readBuffer, readMemory, 0) == VK_SUCCESS;
+
+		}
+
+		bool read = false;
+
+		if (ready) {
+
+			captureBuffer = readBuffer;
+			captureRecorded = false;
+			bool rendered = Render (lastClear[0], lastClear[1], lastClear[2], lastClear[3]);
+			captureBuffer = VK_NULL_HANDLE;
+
+			void* mapped = 0;
+
+			if (rendered && captureRecorded && vkDeviceWaitIdle (device) == VK_SUCCESS
+				&& vkMapMemory (device, readMemory, 0, size, 0, &mapped) == VK_SUCCESS) {
+
+				int x = 0;
+				int y = 0;
+				int readWidth = (int)width;
+				int readHeight = (int)height;
+
+				if (rect) {
+
+					x = (std::max) (0, (int)rect->x);
+					y = (std::max) (0, (int)rect->y);
+					readWidth = (std::min) ((int)width - x, (int)rect->width);
+					readHeight = (std::min) ((int)height - y, (int)rect->height);
+
+				}
+
+				if (readWidth > 0 && readHeight > 0) {
+
+					buffer->Resize (readWidth, readHeight, 32);
+					unsigned char* pixels = buffer->data->buffer->b;
+					const unsigned char* source = (const unsigned char*)mapped;
+
+					for (int row = 0; row < readHeight; row++) {
+
+						const unsigned char* from = source + ((size_t)(y + row) * width + x) * 4;
+						unsigned char* to = pixels + (size_t)row * readWidth * 4;
+						memcpy (to, from, (size_t)readWidth * 4);
+
+						if (swapRedBlue) {
+
+							for (int i = 0; i < readWidth; i++) {
+
+								unsigned char blue = to[i * 4];
+								to[i * 4] = to[i * 4 + 2];
+								to[i * 4 + 2] = blue;
+
+							}
+
+						}
+
+					}
+
+					read = true;
+
+				}
+
+				vkUnmapMemory (device, readMemory);
+
+			}
+
+		} else {
+
+			SetError ("Could not allocate host memory for readPixels");
+
+		}
+
+		vkDestroyBuffer (device, readBuffer, 0);
+		if (readMemory) vkFreeMemory (device, readMemory, 0);
+		return read;
 
 	}
 
@@ -1130,6 +1294,9 @@ namespace lime {
 		createInfo.imageExtent = swapchainExtent;
 		createInfo.imageArrayLayers = 1;
 		createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+		// For readPixels, where the surface allows it
+		if (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) createInfo.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+		swapchainUsage = createInfo.imageUsage;
 		createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 		createInfo.preTransform = capabilities.currentTransform;
 		createInfo.compositeAlpha = compositeAlpha;
@@ -1385,6 +1552,7 @@ namespace lime {
 		LIME_LOAD_DEVICE_PROC (vkBeginCommandBuffer);
 		LIME_LOAD_DEVICE_PROC (vkBindBufferMemory);
 		LIME_LOAD_DEVICE_PROC (vkCmdCopyBufferToImage);
+		LIME_LOAD_DEVICE_PROC (vkCmdCopyImageToBuffer);
 		LIME_LOAD_DEVICE_PROC (vkCmdBeginRenderPass);
 		LIME_LOAD_DEVICE_PROC (vkCmdEndRenderPass);
 		LIME_LOAD_DEVICE_PROC (vkCmdPipelineBarrier);
@@ -1756,6 +1924,59 @@ namespace lime {
 				0, 0,
 				1, &imageBarrier
 			);
+
+		}
+
+		// For ReadPixels, a copy of the finished image, made before it is presented
+		if (captureBuffer) {
+
+			VkImageMemoryBarrier toSource;
+			memset (&toSource, 0, sizeof (toSource));
+			toSource.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+			toSource.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+			toSource.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			toSource.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+			toSource.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			toSource.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toSource.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toSource.image = swapchainImages[imageIndex];
+			toSource.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			toSource.subresourceRange.levelCount = 1;
+			toSource.subresourceRange.layerCount = 1;
+
+			vkCmdPipelineBarrier (commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+				VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &toSource);
+
+			VkBufferImageCopy region;
+			memset (&region, 0, sizeof (region));
+			region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			region.imageSubresource.layerCount = 1;
+			region.imageExtent.width = swapchainExtent.width;
+			region.imageExtent.height = swapchainExtent.height;
+			region.imageExtent.depth = 1;
+
+			vkCmdCopyImageToBuffer (commandBuffer, swapchainImages[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, captureBuffer, 1, &region);
+
+			VkImageMemoryBarrier toPresent = toSource;
+			toPresent.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			toPresent.dstAccessMask = 0;
+			toPresent.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+			VkBufferMemoryBarrier toHost;
+			memset (&toHost, 0, sizeof (toHost));
+			toHost.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+			toHost.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			toHost.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+			toHost.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toHost.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toHost.buffer = captureBuffer;
+			toHost.size = VK_WHOLE_SIZE;
+
+			vkCmdPipelineBarrier (commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+				0, 0, 0, 1, &toHost, 1, &toPresent);
+
+			captureRecorded = true;
 
 		}
 

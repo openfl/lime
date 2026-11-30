@@ -8,6 +8,10 @@
 #include <string.h>
 #include <vector>
 
+#ifdef LIME_VULKAN
+#include <graphics/vulkan/VKRenderer.h>
+#endif
+
 #ifdef HX_WINDOWS
 #include <SDL_syswm.h>
 #include <windows.h>
@@ -1883,6 +1887,17 @@ namespace lime {
 
 
 	void SDLWindow::ReadPixels (ImageBuffer *buffer, Rectangle *rect) {
+
+		#ifdef LIME_VULKAN
+		// Through the renderer that last presented to the window, where a
+		// Vulkan window gave an empty image (#2652)
+		if (useVulkan) {
+
+			if (presentingVulkanRenderer) presentingVulkanRenderer->ReadPixels (buffer, rect);
+			return;
+
+		}
+		#endif
 
 		if (sdlRenderer) {
 
