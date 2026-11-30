@@ -142,6 +142,43 @@ class VulkanSourceTest extends Test
 		Assert.isTrue(lines.join("\n").toLowerCase().indexOf("experimental") > -1, "the README's Vulkan paragraph doesn't say it is experimental");
 	}
 
+	// VulkanRenderer made its surface once, in Create, destroyed it only on shutdown, and named VK_ERROR_SURFACE_LOST_KHR
+	// only in its table of error names. On Android, pausing the application destroys the window the surface was made
+	// from, so after resuming the renderer went on with a surface for a window that was gone and stayed black (#2686).
+	// A lost surface is handled, and the surface is made again after Create. No Android device runs here, so this
+	// reads the renderer; a fix that names its functions otherwise updates the names here
+	public function testTheRendererMakesItsSurfaceAgainOnceItIsLost():Void
+	{
+		var source = withoutComments(File.getContent(Path.combine(LimeRepo.path(), "project/src/graphics/vulkan/VKRenderer.cpp")));
+
+		var handled = [for (line in source.split("\n")) if (line.indexOf("VK_ERROR_SURFACE_LOST_KHR") > -1 && line.indexOf("return \"VK_ERROR_SURFACE_LOST_KHR\"") == -1) line];
+		Assert.isTrue(handled.length > 0, "VKRenderer.cpp names VK_ERROR_SURFACE_LOST_KHR only in its table of error names, so a lost surface is never handled");
+
+		var create = source.indexOf("bool VulkanRenderer::Create (");
+		Assert.isTrue(create > -1, "VKRenderer.cpp has no VulkanRenderer::Create, where the surface was first made");
+		if (create == -1) return;
+
+		var createEnd = source.indexOf("\n\t}", create);
+		var call = ~/(^|[^A-Za-z0-9_:])(CreateSurface|RecreateSurface)\s*\(/;
+		var outside = 0;
+		var position = 0;
+
+		while (call.matchSub(source, position))
+		{
+			var at = call.matchedPos();
+			if (at.pos < create || at.pos > createEnd) outside++;
+			position = at.pos + at.len;
+		}
+
+		Assert.isTrue(outside > 0, "VKRenderer.cpp makes its surface only in Create, so a surface lost with its window is never made again");
+	}
+
+	/** `text` without its line and block comments, so a comment naming a call isn't read as the call **/
+	private static function withoutComments(text:String):String
+	{
+		return ~/\/\/[^\n]*/g.replace(~/\/\*[\s\S]*?\*\//g.replace(text, " "), "");
+	}
+
 	/** The name and text of every .cpp and .mm file under project/src **/
 	private static function nativeSources(?directory:String, ?found:Array<{name:String, text:String}>):Array<{name:String, text:String}>
 	{
