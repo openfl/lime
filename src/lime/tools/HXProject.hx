@@ -1128,6 +1128,89 @@ class HXProject extends Script
 		return System.hostPlatform;
 	}
 
+	/**
+		What `haxelib path` prints for a library given a path of its own, which haxelib
+		doesn't know of: its extraParams.hxml, its class path and a define of its version,
+		then the same for each of its dependencies, as `haxelib path` gives them (#2565).
+	**/
+	@:noCompletion private function __overriddenHaxelibPathArgs(name:String, visited:Map<String, Bool>):Array<String>
+	{
+		var args:Array<String> = [];
+		var path = Haxelib.pathOverrides.get(name);
+		var jsonPath = Path.combine(path, "haxelib.json");
+		var extraParamsPath = Path.combine(path, "extraParams.hxml");
+		var dependencies:Dynamic = null;
+
+		visited.set(Path.standardize(path), true);
+
+		// `haxelib path` starts with the contents of extraParams.hxml
+		try
+		{
+			if (FileSystem.exists(extraParamsPath))
+			{
+				var hxmlContents = File.getContent(extraParamsPath);
+				args = hxmlContents.split("\n");
+			}
+		}
+		catch (e:Dynamic) {}
+
+		// next it prints the class path, and last a define of the library's version
+		var versionDefine:String = null;
+
+		try
+		{
+			if (FileSystem.exists(jsonPath))
+			{
+				var json = Json.parse(File.getContent(jsonPath));
+				if (json != null && json.classPath != null && json.classPath != "")
+				{
+					path = Path.addTrailingSlash(Path.combine(path, json.classPath));
+				}
+				if (json != null && json.name != null && json.version != null)
+				{
+					versionDefine = "-D " + json.name + "=" + json.version;
+				}
+				if (json != null) dependencies = json.dependencies;
+			}
+		}
+		catch (e:Dynamic) {}
+
+		args.push(path);
+		if (versionDefine != null) args.push(versionDefine);
+
+		if (dependencies != null)
+		{
+			for (dependency in Reflect.fields(dependencies))
+			{
+				var version:String = Std.string(Reflect.field(dependencies, dependency));
+				var versioned = (version != null && version != "" && version != "null") ? dependency + ":" + version : dependency;
+				var overridden = Haxelib.pathOverrides.exists(versioned) ? versioned : (Haxelib.pathOverrides.exists(dependency) ? dependency : null);
+
+				if (overridden != null)
+				{
+					if (!visited.exists(Path.standardize(Haxelib.pathOverrides.get(overridden))))
+					{
+						args = args.concat(__overriddenHaxelibPathArgs(overridden, visited));
+					}
+				}
+				else if (!visited.exists(versioned))
+				{
+					// haxelib knows this one, and gives its dependencies too
+					visited.set(versioned, true);
+
+					var cache = Log.verbose;
+					Log.verbose = Haxelib.debug;
+					var output = Haxelib.runProcess("", ["path", versioned], true, true, true);
+					Log.verbose = cache;
+
+					if (output != null) args = args.concat(output.split("\n"));
+				}
+			}
+		}
+
+		return args;
+	}
+
 	private function get_templateContext():Dynamic
 	{
 		var context:Dynamic = {};
@@ -1319,46 +1402,7 @@ class HXProject extends Script
 
 			if (Haxelib.pathOverrides.exists(name))
 			{
-				// imitate the output of `haxelib path`, so it can be parsed the
-				// same way
-
-				var path = Haxelib.pathOverrides.get(name);
-				var jsonPath = Path.combine(path, "haxelib.json");
-				var extraParamsPath = Path.combine(path, "extraParams.hxml");
-
-				// `haxelib path` starts with the contents of extraParams.hxml
-				try
-				{
-					if (FileSystem.exists(extraParamsPath))
-					{
-						var hxmlContents = File.getContent(extraParamsPath);
-						args = hxmlContents.split("\n");
-					}
-				}
-				catch (e:Dynamic) {}
-
-				// next it prints the class path, and last a define of the library's version
-				var versionDefine:String = null;
-
-				try
-				{
-					if (FileSystem.exists(jsonPath))
-					{
-						var json = Json.parse(File.getContent(jsonPath));
-						if (json != null && json.classPath != null && json.classPath != "")
-						{
-							path = Path.addTrailingSlash(Path.combine(path, json.classPath));
-						}
-						if (json != null && json.name != null && json.version != null)
-						{
-							versionDefine = "-D " + json.name + "=" + json.version;
-						}
-					}
-				}
-				catch (e:Dynamic) {}
-
-				args.push(path);
-				if (versionDefine != null) args.push(versionDefine);
+				args = __overriddenHaxelibPathArgs(name, new Map());
 			}
 			else
 			{
