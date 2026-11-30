@@ -7838,7 +7838,7 @@ namespace lime {
 	}
 
 
-	bool lime_vk_wait_for_fence (value window, int instanceHigh, int instanceLow, int deviceHigh, int deviceLow, int fenceHigh, int fenceLow,
+	int lime_vk_wait_for_fence (value window, int instanceHigh, int instanceLow, int deviceHigh, int deviceLow, int fenceHigh, int fenceLow,
 		int timeoutHigh, int timeoutLow) {
 
 #ifdef LIME_VULKAN
@@ -7848,27 +7848,23 @@ namespace lime {
 		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		uint64_t timeout = CombineVulkanHandle (timeoutHigh, timeoutLow);
 		PFN_vkWaitForFences vkWaitForFences = LIME_VK_DEVICE_PROC (vkWaitForFences);
-		if (!vkWaitForFences) return false;
+		if (!vkWaitForFences) return VK_ERROR_INITIALIZATION_FAILED;
 
+		// The result itself, as a timeout, the usual answer to a poll, and a
+		// lost device were both false with the same error (#2701)
 		VkResult result = vkWaitForFences (device, 1, &fence, VK_TRUE, timeout);
-		if (result != VK_SUCCESS) {
-
-			lastVKError = "vkWaitForFences failed";
-			return false;
-
-		}
-
-		lastVKError.clear ();
-		return true;
+		if (result == VK_SUCCESS) lastVKError.clear ();
+		else if (result != VK_TIMEOUT) lastVKError = "vkWaitForFences failed";
+		return result;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
-		return false;
+		return -3; // VK_ERROR_INITIALIZATION_FAILED
 #endif
 
 	}
 
 
-	HL_PRIM bool HL_NAME(hl_vk_wait_for_fence) (HL_CFFIPointer* window, int instanceHigh, int instanceLow, int deviceHigh, int deviceLow, int fenceHigh,
+	HL_PRIM int HL_NAME(hl_vk_wait_for_fence) (HL_CFFIPointer* window, int instanceHigh, int instanceLow, int deviceHigh, int deviceLow, int fenceHigh,
 		int fenceLow, int timeoutHigh, int timeoutLow) {
 
 #ifdef LIME_VULKAN
@@ -7878,21 +7874,17 @@ namespace lime {
 		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		uint64_t timeout = CombineVulkanHandle (timeoutHigh, timeoutLow);
 		PFN_vkWaitForFences vkWaitForFences = LIME_VK_DEVICE_PROC (vkWaitForFences);
-		if (!vkWaitForFences) return false;
+		if (!vkWaitForFences) return VK_ERROR_INITIALIZATION_FAILED;
 
+		// The result itself, as a timeout, the usual answer to a poll, and a
+		// lost device were both false with the same error (#2701)
 		VkResult result = vkWaitForFences (device, 1, &fence, VK_TRUE, timeout);
-		if (result != VK_SUCCESS) {
-
-			lastVKError = "vkWaitForFences failed";
-			return false;
-
-		}
-
-		lastVKError.clear ();
-		return true;
+		if (result == VK_SUCCESS) lastVKError.clear ();
+		else if (result != VK_TIMEOUT) lastVKError = "vkWaitForFences failed";
+		return result;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
-		return false;
+		return -3; // VK_ERROR_INITIALIZATION_FAILED
 #endif
 
 	}
@@ -15890,7 +15882,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_VOID, hl_vk_destroy_semaphore, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_DYN, hl_vk_create_fence, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_VOID, hl_vk_destroy_fence, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32);
-	DEFINE_HL_PRIM (_BOOL, hl_vk_wait_for_fence, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32);
+	DEFINE_HL_PRIM (_I32, hl_vk_wait_for_fence, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_BOOL, hl_vk_reset_fence, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_BOOL, hl_vk_queue_submit, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_DYN, hl_vk_allocate_memory, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32 _I32);

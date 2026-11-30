@@ -745,7 +745,7 @@ class NativeCFFI
 		fenceLow:Int):Void;
 
 	@:cffi private static function lime_vk_wait_for_fence(handle:Dynamic, instanceHigh:Int, instanceLow:Int, deviceHigh:Int, deviceLow:Int, fenceHigh:Int,
-		fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Bool;
+		fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Int;
 
 	@:cffi private static function lime_vk_reset_fence(handle:Dynamic, instanceHigh:Int, instanceLow:Int, deviceHigh:Int, deviceLow:Int, fenceHigh:Int,
 		fenceLow:Int):Bool;
@@ -1612,8 +1612,8 @@ class NativeCFFI
 		"lime_vk_create_fence", "oiiiiio", false));
 	private static var lime_vk_destroy_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_vk_destroy_fence", "oiiiiiiv", false));
-	private static var lime_vk_wait_for_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
-		"lime_vk_wait_for_fence", "oiiiiiiiib", false));
+	private static var lime_vk_wait_for_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Int->Int->Int>(cpp.Prime._loadPrime("lime",
+		"lime_vk_wait_for_fence", "oiiiiiiiii", false));
 	private static var lime_vk_reset_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_vk_reset_fence", "oiiiiiib", false));
 	private static var lime_vk_queue_submit = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
@@ -3621,9 +3621,9 @@ class NativeCFFI
 		deviceHigh:Int, deviceLow:Int, fenceHigh:Int, fenceLow:Int):Void {}
 
 	@:hlNative("lime", "hl_vk_wait_for_fence") private static function lime_vk_wait_for_fence(handle:CFFIPointer, instanceHigh:Int, instanceLow:Int,
-			deviceHigh:Int, deviceLow:Int, fenceHigh:Int, fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Bool
+			deviceHigh:Int, deviceLow:Int, fenceHigh:Int, fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Int
 	{
-		return false;
+		return 0;
 	}
 
 	@:hlNative("lime", "hl_vk_reset_fence") private static function lime_vk_reset_fence(handle:CFFIPointer, instanceHigh:Int, instanceLow:Int, deviceHigh:Int,

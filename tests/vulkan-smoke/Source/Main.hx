@@ -227,12 +227,14 @@ class Main extends Application
 		if (unsignalled != null)
 		{
 			var before = VK.getLastError();
-			var signalled = unsignalled.wait(Int64.ofInt(0));
+			var result = unsignalled.wait(Int64.ofInt(0));
+			var signalled = result == VK.SUCCESS;
 			var after = VK.getLastError();
 			unsignalled.dispose();
 
 			// The exact text, so that a last error already "vkWaitForFences failed" before the wait doesn't hide it
 			if (signalled) audit("an unsignalled fence's wait(0) said it was signalled");
+			else if (result != VK.TIMEOUT) audit("an unsignalled fence's wait(0) gave " + result + ", not VK.TIMEOUT");
 			else if (after != before || after == "vkWaitForFences failed") audit("an unsignalled fence's wait(0), which timed out, set the last error to \"" + after + "\"");
 		}
 
