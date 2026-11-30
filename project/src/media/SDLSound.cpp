@@ -159,6 +159,40 @@ namespace lime {
 
 		}
 
+		// SDL_sound's ModPlug decoder takes a module only by its extension, which bytes don't have (#2557)
+		if (length >= 17 && SDL_memcmp (bytes, "Extended Module: ", 17) == 0) return "XM";
+		if (length >= 4 && SDL_memcmp (bytes, "IMPM", 4) == 0) return "IT";
+		if (length >= 48 && SDL_memcmp (bytes + 44, "SCRM", 4) == 0) return "S3M";
+		if (length >= 3 && SDL_memcmp (bytes, "MTM", 3) == 0) return "MTM";
+		if (length >= 8 && SDL_memcmp (bytes, "OKTASONG", 8) == 0) return "OKT";
+		if (length >= 4 && SDL_memcmp (bytes, "MMD", 3) == 0 && bytes[3] >= '0' && bytes[3] <= '3') return "MED";
+		if (length >= 14 && SDL_memcmp (bytes, "MAS_UTrack_V00", 14) == 0) return "ULT";
+		if (length >= 4 && SDL_memcmp (bytes, "DBM0", 4) == 0) return "DBM";
+		if (length >= 4 && SDL_memcmp (bytes, "MT20", 4) == 0) return "MT2";
+
+		// A ProTracker module and its kin say how many channels they have at byte 1080
+		if (length >= 1084) {
+
+			const Uint8* tag = bytes + 1080;
+			static const char* tags[] = { "M.K.", "M!K!", "M&K!", "N.T.", "FLT4", "FLT8", "CD81", "OKTA", "OCTA", NULL };
+
+			for (const char** known = tags; *known; known++) {
+
+				if (SDL_memcmp (tag, *known, 4) == 0) return "MOD";
+
+			}
+
+			bool digits1 = (tag[0] >= '1' && tag[0] <= '9');
+			bool digits2 = digits1 && (tag[1] >= '0' && tag[1] <= '9');
+
+			if ((digits1 && SDL_memcmp (tag + 1, "CHN", 3) == 0) || (digits2 && (SDL_memcmp (tag + 2, "CH", 2) == 0 || SDL_memcmp (tag + 2, "CN", 2) == 0))) {
+
+				return "MOD";
+
+			}
+
+		}
+
 		return NULL;
 
 	}
