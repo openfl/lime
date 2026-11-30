@@ -1956,12 +1956,14 @@ jobs:
           lime build HelloWorld neko -release -verbose -nocolor
 
       # A .hxp project is compiled with the Haxe it is built with, against Lime's own project
-      # classes, so they must compile on every Haxe version Lime supports (#2599)
+      # classes, so they must compile on every Haxe version Lime supports (#2599). It names the
+      # lime haxelib, as project.xml does, for the templates Lime's include.xml gives
       - name: Build a .hxp project
         shell: bash
         run: |
           mkdir -p HxpProject/Source
           cat > HxpProject/project.hxp <<'EOF'
+          import hxp.Haxelib;
           import lime.tools.HXProject;
 
           class Project extends HXProject
@@ -1973,6 +1975,7 @@ jobs:
           		app.main = "Main";
           		app.file = "HxpProject";
           		sources.push("Source");
+          		haxelibs.push(new Haxelib("lime"));
           	}
           }
           EOF
