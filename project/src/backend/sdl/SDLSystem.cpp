@@ -52,6 +52,24 @@ using wstring_convert = std::wstring_convert<std::codecvt_utf8<wchar_t>>;
 namespace lime {
 
 
+	// A path as a wide string, or null where it isn't UTF-8, as a folder name in user-dirs.dirs may not be:
+	// from_bytes throws then, and nothing caught it, which ended the process (#2624)
+	static std::wstring* ToWide (const std::string& path) {
+
+		try {
+
+			wstring_convert converter;
+			return new std::wstring (converter.from_bytes (path));
+
+		} catch (...) {
+
+			return 0;
+
+		}
+
+	}
+
+
 	static int id_bounds;
 	static int id_currentMode;
 	static int id_dpi;
@@ -228,8 +246,7 @@ namespace lime {
 
 				if (path != nullptr) {
 
-					wstring_convert converter;
-					result = new std::wstring (converter.from_bytes(path));
+					result = ToWide (path);
 					SDL_free (path);
 
 				}
@@ -244,8 +261,7 @@ namespace lime {
 
 				if (path != nullptr) {
 
-        			wstring_convert converter;
-					result = new std::wstring (converter.from_bytes(path));
+					result = ToWide (path);
 					SDL_free (path);
 
 				}
@@ -277,12 +293,13 @@ namespace lime {
 
 				if (home != NULL) {
 
-					std::string path = std::string (home) + std::string ("/Desktop");
+					std::string fallback = std::string (home) + std::string ("/Desktop");
+					std::string path = fallback;
 					#ifndef __APPLE__
 					GetXDGUserDirectory ("DESKTOP", home, &path);
 					#endif
-					wstring_convert converter;
-					result = new std::wstring (converter.from_bytes(path));
+					result = ToWide (path);
+					if (!result) result = ToWide (fallback);
 
 				}
 
@@ -318,12 +335,13 @@ namespace lime {
 
 				if (home != NULL) {
 
-					std::string path = std::string (home) + std::string ("/Documents");
+					std::string fallback = std::string (home) + std::string ("/Documents");
+					std::string path = fallback;
 					#ifndef __APPLE__
 					GetXDGUserDirectory ("DOCUMENTS", home, &path);
 					#endif
-					wstring_convert converter;
-					result = new std::wstring (converter.from_bytes(path));
+					result = ToWide (path);
+					if (!result) result = ToWide (fallback);
 
 				}
 
@@ -397,8 +415,7 @@ namespace lime {
 				if (home != NULL) {
 
 					std::string path = std::string (home);
-					wstring_convert converter;
-					result = new std::wstring (converter.from_bytes(path));
+					result = ToWide (path);
 
 				}
 
