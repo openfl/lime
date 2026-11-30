@@ -1166,6 +1166,10 @@ class HXProject extends Script
 		context.APP_PACKAGE = context.META_PACKAGE = meta.packageName;
 		// For text in an HTML page, where "&" and "<" have meanings of their own
 		context.APP_TITLE_HTML = StringTools.htmlEscape(meta.title != null ? meta.title : "", true);
+		// For a quoted string in an Xcode project, and for a comment in one, which "*/" would end
+		var title = meta.title != null ? meta.title : "";
+		context.APP_TITLE_PBX = StringTools.replace(StringTools.replace(title, "\\", "\\\\"), "\"", "\\\"");
+		context.APP_TITLE_PBX_COMMENT = StringTools.replace(title, "*/", "* /");
 
 		for (field in Reflect.fields(windows[0]))
 		{
