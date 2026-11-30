@@ -457,8 +457,21 @@ class NativeHTTPRequest
 			contentType = null;
 		}
 
-		initTransfer(uri, method, data, contentType, requestUri);
+		initTransfer(uri, method, data, contentType, referer(requestUri));
 		startTransfer();
+	}
+
+	// A URL as a Referer, without its user, password or fragment, as curl's own redirects send it (RFC 9110 section
+	// 10.1.3), where the URL was sent as it was given (#2529)
+	private static function referer(uri:String):String
+	{
+		var hash = uri.indexOf("#");
+		if (hash > -1) uri = uri.substr(0, hash);
+
+		var credentials = ~/^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^@\/?#]*@/;
+		if (credentials.match(uri)) uri = credentials.matched(1) + credentials.matchedRight();
+
+		return uri;
 	}
 
 	public function loadText(uri:String):Future<String>
