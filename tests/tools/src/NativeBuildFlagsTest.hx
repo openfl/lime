@@ -20,15 +20,24 @@ class NativeBuildFlagsTest extends Test
 	public function testPixmanKeepsItsFastPathCacheForEachThread():Void
 	{
 		var files = File.getContent(Path.combine(LimeRepo.path(), "project/lib/pixman-files.xml"));
-		Assert.isTrue(files.indexOf("PIXMAN_NO_TLS") == -1, "pixman is built with PIXMAN_NO_TLS");
+		// The flag itself, not a comment or note that names it
+		Assert.isFalse(~/<compilerflag[^>]*-DPIXMAN_NO_TLS/.match(files), "pixman is built with PIXMAN_NO_TLS");
 	}
 
 	// With HB_NO_MT, HarfBuzz's mutexes do nothing and its atomics are plain reads and writes, so faces, fonts and
-	// their reference counts aren't safe to use or collect across threads (#2603). Where the limit is kept and
-	// documented on HB, HBFace and HBFont instead, this check goes
+	// their reference counts aren't safe to use or collect across threads (#2603). The issue also takes keeping the
+	// limit and saying so on HB, HBFace and HBFont, which passes too
 	public function testHarfBuzzIsBuiltThreadSafe():Void
 	{
 		var files = File.getContent(Path.combine(LimeRepo.path(), "project/lib/harfbuzz-files.xml"));
-		Assert.isTrue(files.indexOf("HB_NO_MT") == -1, "HarfBuzz is built with HB_NO_MT");
+		var builtSingleThreaded = ~/<compilerflag[^>]*-DHB_NO_MT/.match(files);
+		var documented = true;
+		for (name in ["HB", "HBFace", "HBFont"])
+		{
+			var source = File.getContent(Path.combine(LimeRepo.path(), "src/lime/text/harfbuzz/" + name + ".hx"));
+			var doc = source.substring(0, source.indexOf("class " + name) > -1 ? source.indexOf("class " + name) : source.indexOf("abstract " + name));
+			if (!~/thread/i.match(doc)) documented = false;
+		}
+		Assert.isFalse(builtSingleThreaded && !documented, "HarfBuzz is built with HB_NO_MT, and HB, HBFace and HBFont don't say they aren't safe across threads");
 	}
 }

@@ -353,6 +353,24 @@ class ImageRegionTest extends Test
 		if (parent.buffer.width == 5) Assert.same(before.map(hex), [for (y in 0...4) for (x in 0...5) hex(parent.getPixel32(x, y, ARGB32))], "the image the window was over changed");
 	}
 
+	// And to the size of the buffer it is a window into, which resize() took as a size it already had, so it did
+	// nothing to the pixels and the window became the whole buffer (#2645)
+	public function testResizingAnImageInALargerBufferToTheBuffersSizeScalesItsOwnPixels():Void
+	{
+		var parent = new Image(null, 0, 0, 5, 4, 0);
+		for (y in 0...4) for (x in 0...5) parent.setPixel32(x, y, (x >= 1 && x < 3 && y >= 1 && y < 3) ? RED : WHITE, ARGB32);
+		var before = [for (y in 0...4) for (x in 0...5) parent.getPixel32(x, y, ARGB32)];
+
+		var image = new Image(parent.buffer, 1, 1, 2, 2, null, parent.type);
+		image.resize(5, 4);
+
+		Assert.equals(5, image.width);
+		Assert.equals(4, image.height);
+		Assert.same([for (i in 0...20) hex(RED)], [for (y in 0...4) for (x in 0...5) hex(image.getPixel32(x, y, ARGB32))],
+			"the window resized to its buffer's size isn't its own red pixels");
+		Assert.same(before.map(hex), [for (y in 0...4) for (x in 0...5) hex(parent.getPixel32(x, y, ARGB32))], "the image the window was over changed");
+	}
+
 	public function testResizeChangesTheSizeOfTheImageAndItsBuffer():Void
 	{
 		var image = create(4, 4, 0xFF336699);

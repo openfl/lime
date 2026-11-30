@@ -822,6 +822,35 @@ class ImagePixelTest extends Test
 		}
 	}
 
+	// And no bytes at all: a null pointer, which threw a null access in Haxe, writes nothing and throws nothing (#2651).
+	// On C++ a null access in a release build ends the process, so there it runs in a copy of the application
+	public function testSetPixelsWithNoBytesWritesNothing():Void
+	{
+		#if (cpp && desktop)
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testSetPixelsWithNoBytesWritesNothing");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
+		var image = create(2, 2, 0xFF336699);
+		var thrown:Dynamic = null;
+
+		try
+		{
+			image.setPixels(new Rectangle(0, 0, 2, 2), null);
+		}
+		catch (e:Dynamic)
+		{
+			thrown = e;
+		}
+
+		Assert.isNull(thrown, "setPixels() with no bytes threw " + thrown);
+		Assert.same([for (i in 0...4) hex(0xFF336699)], pixels(image).map(hex), "setPixels() with no bytes wrote into the image");
+	}
+
 	// On Flash, setPixel added offsetX to y, and merge moved the source rectangle by the destination's offsets and
 	// left the destination point alone, so both were only right for images at the origin of their buffers
 	// (#2656). Each is checked on images that are windows into larger buffers

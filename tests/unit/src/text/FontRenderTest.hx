@@ -176,9 +176,9 @@ class FontRenderTest extends Test
 	}
 	#end
 
-	#if cpp
+	#if (cpp || neko)
 	// HB.shape() read an Array<HBFeature> as doubles and gave them to HarfBuzz as feature records, so a non-empty
-	// array crashed (#2598). In a copy of the application
+	// array crashed (#2598). Neko's binding reads the array the same way. In a copy of the application
 	public function testShapingWithFeaturesDoesNotCrash():Void
 	{
 		Assert.equals("ok", inChild("shape-features"), "HB.shape() with a feature in a copy of the application");

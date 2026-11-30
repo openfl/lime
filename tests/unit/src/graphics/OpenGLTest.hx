@@ -406,6 +406,7 @@ class OpenGLTest extends Test
 		{
 			// Only this window hears them
 			@:privateAccess application.__windows = [window];
+			// RenderEventType's RENDER_CONTEXT_LOST and RENDER_CONTEXT_RESTORED, a type private to NativeApplication
 			info.type = 1;
 			backend.handleRenderEvent();
 			info.type = 2;
@@ -848,7 +849,9 @@ class OpenGLTest extends Test
 	}
 
 	// readPixels() of an OpenGL window read whichever context was current, so reading a second window from outside
-	// its own render read another window's pixels (#2649)
+	// its own render read another window's pixels (#2649). The windows are hidden, and the pixel ownership rule leaves
+	// a hidden window's default framebuffer undefined, so this depends on the driver keeping them, as NVIDIA's and
+	// llvmpipe do
 	public function testReadPixelsReadsTheWindowItIsCalledOn():Void
 	{
 		var main = getMainWindow();
@@ -1220,7 +1223,8 @@ class OpenGLTest extends Test
 	// a collected texture where a context it records as sharing it is current, so with that wrong record the delete
 	// went to a context without the texture, and it was never freed. Textures dropped from the main window and
 	// cleared in a window of another pixel format, then in the main window, are gone from the main window's context:
-	// deleted in the other where they're shared, or left for the main window where Lime knows they aren't
+	// deleted in the other where they're shared, or left for the main window where Lime knows they aren't. It can only
+	// fail where wglShareLists fails, which no machine here or on CI makes happen
 	public function testCollectedTexturesAreFreedWhetherOrNotAWindowShares():Void
 	{
 		var main = getMainWindow();

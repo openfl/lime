@@ -454,18 +454,20 @@ class ImageFillTest extends Test
 
 	// colorTransform builds its tables in Haxe with ColorMatrix's get*Table() and natively with GetDataTable, which
 	// truncated a single-precision product where Haxe floors a double with an allowance, so 0.53 maps 100 to 52
-	// natively and 53 in Haxe (#2661). What colorTransform gives is what ColorMatrix's tables give
+	// natively and 53 in Haxe (#2661). What colorTransform gives is what ColorMatrix's tables give, with no offset and
+	// with one of 16, as the issue's figures have
 	public function testColorTransformGivesWhatColorMatrixTablesGive():Void
 	{
 		var mismatches = [];
 
-		for (multiplier in [0.42, 0.52, 0.53, 0.59, 0.65, 0.78, 1.04, 1.05, 1.3])
+		for (offset in [0, 16]) for (multiplier in [0.42, 0.52, 0.53, 0.59, 0.65, 0.78, 1.04, 1.05, 1.3])
 		{
 			var image = create(256, 1, 0);
 			for (x in 0...256) poke(image, x, 0, 0xFF000000 | (x << 16) | (x << 8) | x);
 
 			var matrix = new ColorMatrix();
 			matrix.redMultiplier = multiplier;
+			matrix.redOffset = offset;
 			image.colorTransform(image.rect, matrix);
 
 			var table = matrix.getRedTable();
@@ -474,7 +476,7 @@ class ImageFillTest extends Test
 				var red = (image.getPixel32(x, 0, ARGB32) >> 16) & 0xFF;
 				if (red != table[x])
 				{
-					mismatches.push(multiplier + ": " + x + " gave " + red + " where the table has " + table[x]);
+					mismatches.push(multiplier + " offset " + offset + ": " + x + " gave " + red + " where the table has " + table[x]);
 					break;
 				}
 			}
