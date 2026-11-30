@@ -1506,15 +1506,16 @@ class NativeOpenGLRenderContext
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
 		var result = NativeCFFI.lime_gl_get_attached_shaders(__getObjectID(program));
-		#if hl
-		var _result = new Array();
+		if (result == null) return null;
+
+		// The shaders Lime made for the names GL gives, on every target, where C++ and Neko gave the names themselves
+		// typed as GLShader (#2657)
+		var shaders = new Array<GLShader>();
 		for (i in 0...result.length)
 		{
-			_result.push(GLShader.fromInt(result[i]));
+			shaders.push(GLShader.fromInt(result[i]));
 		}
-		var result = _result;
-		#end
-		return result;
+		return shaders;
 		#else
 		return null;
 		#end

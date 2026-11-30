@@ -2325,14 +2325,15 @@ namespace lime {
 
 		}
 
-		GLsizei count;
+		GLsizei count = 0;
 		GLuint* shaders = new GLuint[maxCount];
 
 		glGetAttachedShaders (program, maxCount, &count, shaders);
 
-		value data = alloc_array (maxCount);
+		// As many as GL wrote
+		value data = alloc_array (count);
 
-		for (int i = 0; i < maxCount; i++) {
+		for (int i = 0; i < count; i++) {
 
 			val_array_set_i (data, i, alloc_int (shaders[i]));
 
@@ -2355,11 +2356,13 @@ namespace lime {
 
 		}
 
-		GLsizei count;
+		GLsizei count = 0;
 		varray* data = hl_alloc_array (&hlt_i32, maxCount);
 
 		glGetAttachedShaders (program, maxCount, &count, (GLuint*)hl_aptr (data, int));
 
+		// As many as GL wrote
+		data->size = count;
 		return data;
 
 	}
