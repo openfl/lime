@@ -794,17 +794,11 @@ namespace lime {
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 				#endif
 
-				if (flags & WINDOW_FLAG_DEPTH_BUFFER) {
-
-					SDL_GL_SetAttribute (SDL_GL_DEPTH_SIZE, 24);
-
-				}
-
-				if (flags & WINDOW_FLAG_STENCIL_BUFFER) {
-
-					SDL_GL_SetAttribute (SDL_GL_STENCIL_SIZE, 8);
-
-				}
+				// Each attribute is set for every window, SDL's default where the
+				// window's flags don't ask for more, as SDL keeps them for the
+				// process and a window took the last one's samples and stencil (#2586)
+				SDL_GL_SetAttribute (SDL_GL_DEPTH_SIZE, (flags & WINDOW_FLAG_DEPTH_BUFFER) ? 24 : 16);
+				SDL_GL_SetAttribute (SDL_GL_STENCIL_SIZE, (flags & WINDOW_FLAG_STENCIL_BUFFER) ? 8 : 0);
 
 				if (flags & WINDOW_FLAG_HW_AA_HIRES) {
 
@@ -815,6 +809,11 @@ namespace lime {
 
 					SDL_GL_SetAttribute (SDL_GL_MULTISAMPLEBUFFERS, true);
 					SDL_GL_SetAttribute (SDL_GL_MULTISAMPLESAMPLES, 2);
+
+				} else {
+
+					SDL_GL_SetAttribute (SDL_GL_MULTISAMPLEBUFFERS, 0);
+					SDL_GL_SetAttribute (SDL_GL_MULTISAMPLESAMPLES, 0);
 
 				}
 
@@ -830,6 +829,7 @@ namespace lime {
 					SDL_GL_SetAttribute (SDL_GL_RED_SIZE, 5);
 					SDL_GL_SetAttribute (SDL_GL_GREEN_SIZE, 6);
 					SDL_GL_SetAttribute (SDL_GL_BLUE_SIZE, 5);
+					SDL_GL_SetAttribute (SDL_GL_ALPHA_SIZE, 0);
 
 				}
 
