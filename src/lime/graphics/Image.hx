@@ -1131,8 +1131,13 @@ class Image
 				ImageDataUtil.merge(this, sourceImage, sourceRect, destPoint, redMultiplier, greenMultiplier, blueMultiplier, alphaMultiplier);
 
 			case FLASH:
-				sourceRect.offset(offsetX, offsetY);
-				buffer.__srcBitmapData.merge(sourceImage.buffer.__srcBitmapData, sourceRect.__toFlashRectangle(), destPoint.__toFlashPoint(), redMultiplier,
+				// The source rectangle by the source's offsets and the point by this image's, as copyPixels does,
+				// where the rectangle took this image's and the point none (#2656)
+				var flashRect = sourceRect.clone();
+				flashRect.offset(sourceImage.offsetX, sourceImage.offsetY);
+				var flashPoint = destPoint.clone();
+				flashPoint.offset(offsetX, offsetY);
+				buffer.__srcBitmapData.merge(sourceImage.buffer.__srcBitmapData, flashRect.__toFlashRectangle(), flashPoint.__toFlashPoint(), redMultiplier,
 					greenMultiplier, blueMultiplier, alphaMultiplier);
 
 			default:
@@ -1266,7 +1271,7 @@ class Image
 					default: (color : RGBA);
 				}
 
-				buffer.__srcBitmapData.setPixel(x + offsetX, y + offsetX, argb);
+				buffer.__srcBitmapData.setPixel(x + offsetX, y + offsetY, argb);
 
 			default:
 		}
