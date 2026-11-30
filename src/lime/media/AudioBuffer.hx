@@ -534,7 +534,7 @@ class AudioBuffer
 	{
 		if (bytes == null) return cast Future.withError("");
 
-		return new Future(fromBytes.bind(bytes), true).then(function(buffer)
+		return Future.__decode(fromBytes.bind(bytes)).then(function(buffer)
 		{
 			return buffer != null ? Future.withValue(buffer) : cast Future.withError("");
 		});
@@ -624,7 +624,7 @@ class AudioBuffer
 
 		return promise.future;
 		#else
-		return new Future(fromFiles.bind(paths), true);
+		return Future.__decode(fromFiles.bind(paths));
 		#end
 	}
 

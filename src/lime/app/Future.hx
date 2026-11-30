@@ -354,6 +354,24 @@ import lime.utils.Log;
 	}
 
 	/**
+		Decodes one of Lime's own assets on a background thread where threads are available. The
+		decodes have a pool of their own, so an image or sound doesn't wait behind the application's
+		futures, nor they behind it.
+	**/
+	@:allow(lime.graphics.Image)
+	@:allow(lime.media.AudioBuffer)
+	private static function __decode<T>(work:Void->T):Future<T>
+	{
+		#if (lime_threads && !html5)
+		var promise = new Promise<T>();
+		FutureWork.runSimpleJob(work, promise, true);
+		return promise.future;
+		#else
+		return new Future(work, true);
+		#end
+	}
+
+	/**
 		Creates a `Future` instance which has finished with an error value
 		@param	error	The error value to set
 		@return	A new `Future` instance
@@ -391,6 +409,9 @@ import lime.utils.Log;
 @:dox(hide) class FutureWork
 {
 	private static var threadPool:ThreadPool;
+	// Lime's own decodes, apart from the application's futures
+	private static var decodePool:ThreadPool;
+	// For both pools, as job IDs are unique across pools
 	private static var promises:Map<Int, PromiseCallbacks>;
 
 	public static var minThreads(default, set):Int = 0;
@@ -407,7 +428,10 @@ import lime.utils.Log;
 	@:allow(lime.app.Promise)
 	private static inline function cancelJob(id:Int):Void
 	{
-		threadPool.cancelJob(id);
+		if ((threadPool == null || !threadPool.cancelJob(id)) && decodePool != null)
+		{
+			decodePool.cancelJob(id);
+		}
 
 		if (promises.remove(id))
 		{
@@ -417,9 +441,25 @@ import lime.utils.Log;
 
 	#if (lime_threads && !html5)
 	@:allow(lime.app.Future)
-	private static function runSimpleJob<T>(work:Void->T, promise:Promise<T>):Void
+	private static function runSimpleJob<T>(work:Void->T, promise:Promise<T>, decode:Bool = false):Void
 	{
-		run(threadPool_doWork, {complete: promise.complete, error: promise.error, progress: promise.progress}, work, MULTI_THREADED);
+		var callbacks:PromiseCallbacks = {complete: promise.complete, error: promise.error, progress: promise.progress};
+
+		if (decode)
+		{
+			if (decodePool == null)
+			{
+				decodePool = new ThreadPool(0, 2, MULTI_THREADED);
+				decodePool.onComplete.add(function(result) settle(decodePool, true, result));
+				decodePool.onError.add(function(error) settle(decodePool, false, error));
+			}
+
+			startJob(decodePool, threadPool_doWork, callbacks, work, MULTI_THREADED);
+		}
+		else
+		{
+			run(threadPool_doWork, callbacks, work, MULTI_THREADED);
+		}
 	}
 	#end
 
@@ -429,9 +469,16 @@ import lime.utils.Log;
 	@:allow(lime.app.Future)
 	private static function update():Void
 	{
-		if (threadPool != null && ThreadPool.isMainThread())
+		if (!ThreadPool.isMainThread()) return;
+
+		if (threadPool != null)
 		{
 			threadPool.__update(0);
+		}
+
+		if (decodePool != null)
+		{
+			decodePool.__update(0);
 		}
 	}
 
@@ -444,14 +491,41 @@ import lime.utils.Log;
 			threadPool.onComplete.add(threadPool_onComplete);
 			threadPool.onError.add(threadPool_onError);
 			threadPool.onProgress.add(threadPool_onProgress);
+		}
 
+		return startJob(threadPool, work, promise, state, mode);
+	}
+
+	private static function startJob(pool:ThreadPool, work:WorkFunction<State->WorkOutput->Void>, promise:PromiseCallbacks, state:State,
+			mode:ThreadMode):Int
+	{
+		if (promises == null)
+		{
 			promises = new Map();
 		}
 
-		var jobID:Int = threadPool.run(work, state, mode);
+		var jobID:Int = pool.run(work, state, mode);
 		promises[jobID] = promise;
 		pendingJobs++;
 		return jobID;
+	}
+
+	private static function settle(pool:ThreadPool, complete:Bool, value:Dynamic):Void
+	{
+		var promise = promises[pool.activeJob.id];
+		if (promise == null) return;
+
+		promises.remove(pool.activeJob.id);
+		pendingJobs--;
+
+		if (complete)
+		{
+			promise.complete(value);
+		}
+		else
+		{
+			promise.error(value);
+		}
 	}
 
 	// Event Handlers
@@ -469,18 +543,12 @@ import lime.utils.Log;
 
 	private static function threadPool_onComplete(result:Dynamic):Void
 	{
-		var promise = promises[threadPool.activeJob.id];
-		promises.remove(threadPool.activeJob.id);
-		pendingJobs--;
-		promise.complete(result);
+		settle(threadPool, true, result);
 	}
 
 	private static function threadPool_onError(error:Dynamic):Void
 	{
-		var promise = promises[threadPool.activeJob.id];
-		promises.remove(threadPool.activeJob.id);
-		pendingJobs--;
-		promise.error(error);
+		settle(threadPool, false, error);
 	}
 
 	private static function threadPool_onProgress(progress:{progress:Int, total:Int}):Void

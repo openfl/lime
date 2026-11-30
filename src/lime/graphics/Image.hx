@@ -1037,7 +1037,7 @@ class Image
 
 		return promise.future;
 		#else
-		return new Future(fromBytes.bind(bytes), true);
+		return Future.__decode(fromBytes.bind(bytes));
 		#end
 	}
 
