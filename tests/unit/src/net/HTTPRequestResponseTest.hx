@@ -563,6 +563,35 @@ class HTTPRequestResponseTest extends Test
 		return headers == null ? "null" : [for (header in headers) header.name + ": " + header.value].join(" | ");
 	}
 
+	// Progress is the larger of the upload and the download, but the last report was made from the response alone, so
+	// an upload larger than its response went back to nearly nothing just before completing (#2595)
+	@:timeout(20000)
+	public function testProgressDoesNotGoBackWhenTheUploadIsLarger(async:Async):Void
+	{
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+		var request = new HTTPRequest<String>();
+		request.method = POST;
+		request.data = Bytes.alloc(4 * 1024 * 1024);
+		LoadOutcome.watch(request.load(server.url("/upload")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			Assert.isTrue(outcome.progress.length > 0, "no progress was reported");
+
+			var previous:Array<Int> = null;
+			var backwards:String = null;
+
+			for (report in outcome.progress)
+			{
+				if (backwards == null && previous != null && report[0] < previous[0]) backwards = previous + " then " + report;
+				previous = report;
+			}
+
+			Assert.isNull(backwards, "progress went back from " + backwards);
+			if (previous != null) Assert.equals(previous[1], previous[0], "the last progress report was " + previous);
+			async.done();
+		});
+	}
+
 	private function serve(answer:RecordedRequest->ScriptedResponse):ScriptedServer
 	{
 		var server = new ScriptedServer(answer);
