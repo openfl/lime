@@ -5,6 +5,7 @@ import lime._internal.backend.native.NativeCFFI;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
 import lime.system.CFFI;
+import lime.system.Clipboard;
 import lime.system.ClipboardFormat;
 import lime.utils.UInt8Array;
 
@@ -71,8 +72,7 @@ class DragData
 		switch (format)
 		{
 			case FILE_LIST:
-				var files:String = CFFI.stringValue(NativeCFFI.lime_drag_data_get_files());
-				return files == null ? null : (files == "" ? [] : files.split("\n"));
+				return @:privateAccess Clipboard.__splitFileList(CFFI.stringValue(NativeCFFI.lime_drag_data_get_files()));
 
 			case IMAGE:
 				var bytes:Bytes = NativeCFFI.lime_drag_data_get_image(Bytes.alloc(0));

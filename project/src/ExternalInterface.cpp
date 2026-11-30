@@ -2151,7 +2151,9 @@ namespace lime {
 	}
 
 
-	// File paths, one to a line, as paths have no line breaks on the systems with these formats
+	// File paths, one to a line, each with its backslashes and line breaks
+	// escaped, as a path on Linux or macOS can hold a line break, which split it
+	// in two (#2618). Clipboard.__splitFileList reads it
 	static std::string JoinClipboardFiles (const std::vector<std::string>& files) {
 
 		std::string result;
@@ -2159,7 +2161,14 @@ namespace lime {
 		for (size_t i = 0; i < files.size (); i++) {
 
 			if (i > 0) result += "\n";
-			result += files[i];
+
+			for (char c : files[i]) {
+
+				if (c == '\\') result += "\\\\";
+				else if (c == '\n') result += "\\n";
+				else result += c;
+
+			}
 
 		}
 

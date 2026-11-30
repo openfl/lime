@@ -107,8 +107,7 @@ class Clipboard
 		switch (format)
 		{
 			case FILE_LIST:
-				var files:String = CFFI.stringValue(NativeCFFI.lime_clipboard_get_files());
-				return files == null ? null : (files == "" ? [] : files.split("\n"));
+				return __splitFileList(CFFI.stringValue(NativeCFFI.lime_clipboard_get_files()));
 
 			case IMAGE:
 				var bytes:Bytes = NativeCFFI.lime_clipboard_get_image(Bytes.alloc(0));
@@ -180,6 +179,43 @@ class Clipboard
 
 	// Little-endian Int32 values: count, then for each item its format and its data, as lime::Clipboard::SetItems and
 	// lime::DragDrop::StartDrag read them
+	// The paths of a file list as the native bindings give it, one to a line, with each one's backslashes and line
+	// breaks escaped, as a path on Linux or macOS can hold a line break (#2618)
+	@:noCompletion private static function __splitFileList(text:String):Array<String>
+	{
+		if (text == null) return null;
+		if (text == "") return [];
+
+		var files = [];
+
+		for (line in text.split("\n"))
+		{
+			var escape = line.indexOf("\\");
+
+			if (escape < 0)
+			{
+				files.push(line);
+				continue;
+			}
+
+			var path = new StringBuf();
+			var start = 0;
+
+			while (escape > -1 && escape + 1 < line.length)
+			{
+				path.add(line.substring(start, escape));
+				path.add(line.charAt(escape + 1) == "n" ? "\n" : line.charAt(escape + 1));
+				start = escape + 2;
+				escape = line.indexOf("\\", start);
+			}
+
+			path.add(line.substr(start));
+			files.push(path.toString());
+		}
+
+		return files;
+	}
+
 	@:noCompletion private static function __encodeItems(items:Map<Int, Dynamic>):Bytes
 	{
 		var output = new haxe.io.BytesOutput();
