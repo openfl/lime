@@ -1131,6 +1131,7 @@ namespace lime {
 			double lastFrameTime;
 			double pixelAspectRatio;
 			bool planar;
+			double seekTime;
 			double skipUntil;
 			bool testFaultAfterSeek;
 			std::string uri;
@@ -1160,6 +1161,7 @@ namespace lime {
 		lastFrameTime = -1;
 		pixelAspectRatio = 0;
 		planar = false;
+		seekTime = -1;
 		skipUntil = -1;
 		videoCaps = NULL;
 		memset (&videoMap, 0, sizeof (videoMap));
@@ -1199,6 +1201,7 @@ namespace lime {
 		lastFrameTime = -1;
 		pixelAspectRatio = 0;
 		planar = false;
+		seekTime = -1;
 		skipUntil = -1;
 		videoPosition = 0;
 		width = 0;
@@ -1549,11 +1552,16 @@ namespace lime {
 
 		}
 
-		// Decoding resumes from the keyframe before the last frame returned
+		// Decoding resumes from the keyframe before the last frame returned, or, when none has been since a seek, from
+		// where the seek went, as the audio did, not from the beginning (#2581)
 		if (lastFrameTime >= 0) {
 
 			video.Seek (lastFrameTime);
 			skipUntil = lastFrameTime;
+
+		} else if (seekTime >= 0) {
+
+			video.Seek (seekTime);
 
 		}
 
@@ -1578,6 +1586,7 @@ namespace lime {
 		}
 
 		lastFrameTime = -1;
+		seekTime = time;
 		skipUntil = -1;
 		testFaultAfterSeek = TestVideoFault ("hardware-after-seek");
 
