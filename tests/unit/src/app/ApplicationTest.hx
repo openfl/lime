@@ -67,7 +67,7 @@ class ApplicationTest extends Test
 				return;
 			}
 
-			var floor = #if mac 1 #else 10 #end;
+			var floor = floorOf(10, 1);
 			Assert.isTrue(count >= floor && count <= 40, "a minimised application asking for 120 frames a second updated " + count + " times in a second; window events:" + windowEvents);
 			async.done();
 		});
@@ -78,7 +78,7 @@ class ApplicationTest extends Test
 	{
 		countMinimisedUpdates(withBackgroundFrameRate(10), function(count)
 		{
-			var floor = #if mac 1 #else 4 #end;
+			var floor = floorOf(4, 1);
 			if (count >= 0) Assert.isTrue(count >= floor && count <= 14, "with a background frame rate of 10, a minimised application updated " + count + " times in a second; window events:" + windowEvents);
 			async.done();
 		});
@@ -93,7 +93,7 @@ class ApplicationTest extends Test
 			// own, and minimised Intel runners have given 79, 42, 31 and 30, so there the count can't tell no
 			// cap from the default one. It still shows that 0 isn't taken as a cap of its own: it is well
 			// above what testABackgroundFrameRateOfItsOwnIsKept allows a cap of 10.
-			var floor = #if mac 20 #else 36 #end;
+			var floor = floorOf(36, 20);
 			if (count >= 0) Assert.isTrue(count >= floor, "with a background frame rate of 0, a minimised application asking for 120 frames a second updated " + count + " times in a second");
 			async.done();
 		});
@@ -121,6 +121,26 @@ class ApplicationTest extends Test
 			async.done();
 		});
 	}
+
+	/**
+		The least a test's count may be: `usual`, or on macOS, which slows an application nobody can
+		see on its own, `slowed`. Those floors couldn't tell a background frame rate of 0 from the
+		default cap, or a cap far below the one asked for (#2653), so where LIME_TEST_APP_NAP is "off",
+		as where CI turns App Nap off with NSAppSleepDisabled, macOS has the usual floors too.
+	**/
+	private static function floorOf(usual:Int, slowed:Int):Int
+	{
+		#if mac
+		if (Sys.getEnv("LIME_TEST_APP_NAP") == "off") return usual;
+		if (!saidAppNap) trace("LIME_TEST_APP_NAP is not off, so the background frame rates were held to macOS's lower floors");
+		saidAppNap = true;
+		return slowed;
+		#else
+		return usual;
+		#end
+	}
+
+	private static var saidAppNap = false;
 
 	private static function withBackgroundFrameRate(rate:Float):lime.app.FrameOptions
 	{

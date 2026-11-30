@@ -373,6 +373,15 @@ class WindowDisplayTest extends Test
 
 		if (mode.refreshRate <= 0)
 		{
+			// The tests skipped this way under Xvfb, on the one platform the fallback of #2474 is for, so they couldn't
+			// fail there (#2672). Where LIME_TEST_DISPLAY_REFRESH is 1, as where CI gives Linux a display whose modes
+			// have rates, a mode without one is a failure
+			if (Sys.getEnv("LIME_TEST_DISPLAY_REFRESH") == "1")
+			{
+				Assert.fail("SDL gives no refresh rate for the display's mode, " + describe(mode) + ", though LIME_TEST_DISPLAY_REFRESH says it has one");
+				return null;
+			}
+
 			// utest takes a warning as a failure, so the test passes, saying why
 			trace("SDL gives no refresh rate for the display's mode here, " + describe(mode) + ", so a window's was not compared with it");
 			Assert.pass();
