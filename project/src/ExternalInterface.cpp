@@ -5647,10 +5647,36 @@ namespace lime {
 	}
 
 
+	// A move to the trash and a read of the volumes can take a while, a large
+	// folder or a network drive, and run on a worker thread, so the collector
+	// is let run meanwhile, with the arguments copied first (#2607)
+	static bool MoveToTrashBlocking (const char* path) {
+
+		if (!path) return false;
+
+		std::string copy (path);
+		System::GCEnterBlocking ();
+		bool result = System::MoveToTrash (copy.c_str ());
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
+	static bool GetStorageVolumesBlocking (std::string* volumes) {
+
+		System::GCEnterBlocking ();
+		bool result = System::GetStorageVolumes (volumes);
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
 	bool lime_system_move_to_trash (HxString path) {
 
 		// hxcpp keeps strings with characters beyond ASCII as UTF-16, which hxs_utf8 converts
-		return System::MoveToTrash (hxs_utf8 (path, nullptr));
+		return MoveToTrashBlocking (hxs_utf8 (path, nullptr));
 
 	}
 
@@ -5658,7 +5684,7 @@ namespace lime {
 	HL_PRIM bool HL_NAME(hl_system_move_to_trash) (hl_vstring* path) {
 
 		// HashLink strings are UTF-16
-		return path && System::MoveToTrash ((const char*)hl_to_utf8 ((const uchar*)path->bytes));
+		return path && MoveToTrashBlocking ((const char*)hl_to_utf8 ((const uchar*)path->bytes));
 
 	}
 
@@ -5666,7 +5692,7 @@ namespace lime {
 	value lime_system_get_storage_volumes () {
 
 		std::string volumes;
-		if (!System::GetStorageVolumes (&volumes)) return alloc_null ();
+		if (!GetStorageVolumesBlocking (&volumes)) return alloc_null ();
 		return alloc_string_len (volumes.c_str (), (int)volumes.size ());
 
 	}
@@ -5675,7 +5701,7 @@ namespace lime {
 	HL_PRIM vbyte* HL_NAME(hl_system_get_storage_volumes) () {
 
 		std::string volumes;
-		if (!System::GetStorageVolumes (&volumes)) return NULL;
+		if (!GetStorageVolumesBlocking (&volumes)) return NULL;
 
 		vbyte* result = hl_alloc_bytes ((int)volumes.size () + 1);
 		memcpy (result, volumes.c_str (), volumes.size () + 1);
