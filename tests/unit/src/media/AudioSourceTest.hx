@@ -113,7 +113,21 @@ class AudioSourceTest extends Test
 
 		var canReopen = @:privateAccess AudioManager.outputDeviceCanReopen;
 		@:privateAccess AudioManager.outputDeviceCanReopen = false;
-		@:privateAccess AudioManager.recoverOutputDevice();
+
+		// The flag is put back whatever happens, as the tests after this one need it
+		try
+		{
+			@:privateAccess AudioManager.recoverOutputDevice();
+		}
+		catch (e:Dynamic)
+		{
+			@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+			Assert.fail("recovering the output on a new context threw " + Std.string(e));
+			AudioManager.resume();
+			source.dispose();
+			return;
+		}
+
 		@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
 
 		var before = source.currentTime;
@@ -305,6 +319,12 @@ class AudioSourceTest extends Test
 	public function testASourceMadeWhenOpenALHasNoneLeftDoesNotThrow():Void
 	{
 		if (!hasOutput("sources beyond OpenAL's")) return;
+
+		#if sys
+		// On HashLink the bug is a crash, which ends the run with no message of its own
+		Sys.println("AudioSourceTest: a crash from here on is #2537's null source reaching AL.sourcei()");
+		Sys.stdout().flush();
+		#end
 
 		var buffer = AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(100)));
 		var held = [];
