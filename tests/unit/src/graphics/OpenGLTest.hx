@@ -953,6 +953,60 @@ class OpenGLTest extends Test
 
 		var timeout = gl.getInteger64(gl.MAX_SERVER_WAIT_TIMEOUT);
 		Assert.isFalse(haxe.Int64.isZero(timeout), "getInteger64(MAX_SERVER_WAIT_TIMEOUT) gave 0");
+
+		// The rest of the lists: a sync, transform feedback, an unsigned uniform and an indexed buffer binding, each of
+		// which does nothing, or gives nothing, while the calls are left out or stubbed
+		var gl2:WebGL2RenderContext = gl;
+		var sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+		Assert.notNull(sync, "fenceSync() gave nothing");
+		if (sync != null)
+		{
+			gl2.finish();
+			Assert.equals(gl2.SIGNALED, gl2.getSyncParameter(sync, gl2.SYNC_STATUS), "a sync after finish() isn't signalled");
+			gl2.deleteSync(sync);
+		}
+
+		var feedback = gl2.createTransformFeedback();
+		Assert.notNull(feedback, "createTransformFeedback() gave nothing");
+		if (feedback != null) gl2.deleteTransformFeedback(feedback);
+
+		var program = gl2.createProgram();
+		var sources = [
+			{type: gl2.VERTEX_SHADER, text: "#version 330\nuniform uint u;\nlayout(std140) uniform Block { vec4 v; };\nout float x;\n"
+				+ "void main () { x = float (u) + v.x; gl_Position = vec4 (0.0); }"},
+			{type: gl2.FRAGMENT_SHADER, text: "#version 330\nin float x;\nout vec4 color;\nvoid main () { color = vec4 (x); }"}
+		];
+		for (source in sources)
+		{
+			var shader = gl2.createShader(source.type);
+			gl2.shaderSource(shader, source.text);
+			gl2.compileShader(shader);
+			gl2.attachShader(program, shader);
+			gl2.deleteShader(shader);
+		}
+		gl2.linkProgram(program);
+		Assert.isTrue(gl2.getProgramParameter(program, gl2.LINK_STATUS) != 0, "the GL 3 program didn't link: " + gl2.getProgramInfoLog(program));
+		gl2.useProgram(program);
+
+		var location = gl2.getUniformLocation(program, "u");
+		gl2.uniform1ui(location, 7);
+		var given:Dynamic = gl2.getUniform(program, location);
+		Assert.equals(7, given == null ? -1 : Std.int(given), "uniform1ui() of 7 read back as " + given);
+
+		var indices = gl2.getUniformIndices(program, ["v"]);
+		Assert.isTrue(indices != null && indices.length == 1, "getUniformIndices() gave " + indices);
+
+		var block = gl2.createBuffer();
+		gl2.bindBuffer(gl2.UNIFORM_BUFFER, block);
+		gl2.bufferData(gl2.UNIFORM_BUFFER, new lime.utils.Float32Array(4), gl2.DYNAMIC_DRAW);
+		gl2.bindBufferBase(gl2.UNIFORM_BUFFER, 0, block);
+		var bound:Dynamic = gl2.getIndexedParameter(gl2.UNIFORM_BUFFER_BINDING, 0);
+		Assert.isTrue(bound != null && bound != 0, "bindBufferBase() left UNIFORM_BUFFER_BINDING at 0 as " + bound);
+		gl2.bindBuffer(gl2.UNIFORM_BUFFER, null);
+		gl2.deleteBuffer(block);
+
+		gl2.useProgram(null);
+		gl2.deleteProgram(program);
 		clearErrors(gl);
 	}
 
@@ -1025,6 +1079,79 @@ class OpenGLTest extends Test
 	}
 
 	private static function vertexArrayNamed(name:Int):lime.graphics.opengl.GLVertexArrayObject
+	{
+		return @:privateAccess new lime.graphics.opengl.GL.GLObject(name);
+	}
+
+	// And queries, which the changelog lists with vertex arrays (#2709). Where createQuery() gives nothing, as on Windows
+	// and macOS until #2675 builds the calls there, the test says so and passes
+	public function testACollectedQueryIsDeletedInTheContextThatMadeIt():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		var first = createWindow();
+		var other = createWindow();
+		if (first == null || first.context == null || other == null || other.context == null) return;
+
+		makeCurrent(first);
+		var kept = makeQuery(gl);
+		if (kept == null)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("This context makes no queries, so collected queries were not tested");
+			Assert.pass();
+			makeCurrent(main);
+			return;
+		}
+
+		makeCurrent(other);
+		var names = makeQueries(gl, 8);
+
+		makeCurrent(first);
+		collect();
+		collect();
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		Assert.isTrue(gl.isQuery(kept), "another window's collected query deleted this window's of the same name");
+
+		makeCurrent(other);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		var left = [for (name in names) if (gl.isQuery(queryNamed(name))) name];
+		Assert.isTrue(left.length < names.length / 2, left.length + " of " + names.length + " collected queries were not deleted in the context that made them");
+		for (name in left) gl.deleteQuery(queryNamed(name));
+
+		makeCurrent(first);
+		gl.deleteQuery(kept);
+		clearErrors(gl);
+		makeCurrent(main);
+	}
+
+	private static function makeQuery(gl:OpenGLRenderContext):lime.graphics.opengl.GLQuery
+	{
+		// A name becomes a query once it is begun
+		var query = gl.createQuery();
+		if (query == null) return null;
+		gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
+		gl.endQuery(gl.ANY_SAMPLES_PASSED);
+		return query;
+	}
+
+	// Made here, so that nothing on the caller's stack keeps them
+	private static function makeQueries(gl:OpenGLRenderContext, count:Int):Array<Int>
+	{
+		var names = [];
+
+		for (i in 0...count)
+		{
+			var object:lime.graphics.opengl.GL.GLObject = makeQuery(gl);
+			names.push(@:privateAccess object.id);
+		}
+
+		return names;
+	}
+
+	private static function queryNamed(name:Int):lime.graphics.opengl.GLQuery
 	{
 		return @:privateAccess new lime.graphics.opengl.GL.GLObject(name);
 	}

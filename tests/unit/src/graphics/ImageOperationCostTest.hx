@@ -85,35 +85,47 @@ class ImageOperationCostTest extends Test
 
 	// The times were only traced, and the test ended with Assert.pass(), so flat prims slower than the object ones
 	// passed (#2665). Each ImageDataUtil call, through the flat prims, is no slower than the object prim's, with room
-	// for a busy runner. The times are medians of several runs
+	// for a busy runner: twice the time, as the flat prims are 1.2 to 12 times faster here. The two are timed in turns,
+	// a run of each, so that a burst of load on a shared runner falls on both rather than on one, and each time is the
+	// median of its runs
 	private function report(name:String, util:Int, objectPrim:Int, image:Int):Void
 	{
-		var utilTime = time(util);
-		var objectTime = time(objectPrim);
+		var times = timeInTurns([util, objectPrim]);
+		var utilTime = times[0];
+		var objectTime = times[1];
 		var line = 'ImageOperationCost $name: ImageDataUtil ${format(utilTime)} ns, object prim ${format(objectTime)} ns';
-		if (image != -1) line += ', Image ${format(time(image))} ns';
+		if (image != -1) line += ', Image ${format(timeInTurns([image])[0])} ns';
 		trace(line);
 
-		Assert.isTrue(utilTime <= objectTime * 1.5 + 100, '$name through ImageDataUtil took ${format(utilTime)} ns a call, where the object prim took ${format(objectTime)} ns');
+		Assert.isTrue(utilTime <= objectTime * 2 + 100, '$name through ImageDataUtil took ${format(utilTime)} ns a call, where the object prim took ${format(objectTime)} ns');
 	}
 
-	private function time(operation:Int):Float
+	/** The median time a call of each of `operations`, which take turns, a run of each at a time **/
+	private function timeInTurns(operations:Array<Int>):Array<Float>
 	{
-		// Once first, so that nothing is set up while timing
-		run(operation, 1);
+		// Each once first, so that nothing is set up while timing
+		for (operation in operations) run(operation, 1);
 
-		var times = [];
+		var times = [for (operation in operations) []];
 
 		for (i in 0...RUNS)
 		{
-			var start:Float = untyped __global__.__time_stamp();
-			run(operation, CALLS);
-			var end:Float = untyped __global__.__time_stamp();
-			times.push((end - start) / CALLS * 1e9);
+			for (index in 0...operations.length)
+			{
+				var start:Float = untyped __global__.__time_stamp();
+				run(operations[index], CALLS);
+				var end:Float = untyped __global__.__time_stamp();
+				times[index].push((end - start) / CALLS * 1e9);
+			}
 		}
 
-		times.sort(Reflect.compare);
-		return times[RUNS >> 1];
+		return [
+			for (runs in times)
+			{
+				runs.sort(Reflect.compare);
+				runs[RUNS >> 1];
+			}
+		];
 	}
 
 	private function run(operation:Int, calls:Int):Void

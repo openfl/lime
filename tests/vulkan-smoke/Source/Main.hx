@@ -33,6 +33,7 @@ import lime.graphics.vulkan.VKSemaphore;
 import lime.graphics.vulkan.VKShaderModule;
 import lime.graphics.vulkan.VKSurface;
 import lime.graphics.vulkan.VKSwapchain;
+import lime.graphics.vulkan.VKUploadRing;
 import lime.graphics.vulkan.VKVertexAttribute;
 import lime.graphics.vulkan.VKVertexBinding;
 import lime.system.System;
@@ -212,7 +213,8 @@ class Main extends Application
 		}
 
 		// The scale came from an SDL renderer's output or an OpenGL drawable, and a Vulkan window has neither, so it was
-		// always 1, where the swapchain, sized from SDL_Vulkan_GetDrawableSize, is in pixels (#2690)
+		// always 1, where the swapchain, sized from SDL_Vulkan_GetDrawableSize, is in pixels (#2690). It can only fail at a
+		// scale other than 1, which no CI runner has
 		var pixels = Math.round(window.width * window.scale);
 		if (pixels != swapchain.width)
 		{
@@ -229,8 +231,9 @@ class Main extends Application
 			var after = VK.getLastError();
 			unsignalled.dispose();
 
+			// The exact text, so that a last error already "vkWaitForFences failed" before the wait doesn't hide it
 			if (signalled) audit("an unsignalled fence's wait(0) said it was signalled");
-			else if (after != before) audit("an unsignalled fence's wait(0), which timed out, set the last error to \"" + after + "\"");
+			else if (after != before || after == "vkWaitForFences failed") audit("an unsignalled fence's wait(0), which timed out, set the last error to \"" + after + "\"");
 		}
 
 		// Mapped memory is written and flushed inside its allocation (#2706). Writes past it are checked at the end, in
@@ -259,7 +262,8 @@ class Main extends Application
 
 		// The device is made with every optional feature off, and createDevice() has no way to ask for one, so an
 		// anisotropic sampler on it is invalid usage that may be ignored or crash (#2699). Unless the feature was enabled,
-		// asking for one fails cleanly
+		// asking for one fails cleanly. The fix is expected to take features as createDevice()'s argument, as the issue
+		// asks: one that turns on every feature the device has by default fails this
 		var sampler = device.createSampler(VK.FILTER_LINEAR, VK.SAMPLER_ADDRESS_MODE_REPEAT, VK.SAMPLER_MIPMAP_MODE_LINEAR, true, 16);
 		if (sampler != null)
 		{
@@ -1160,6 +1164,14 @@ class Main extends Application
 
 		renderer.render(0, 0, 0);
 		window.minimized = true;
+
+		// With no window manager, as under xvfb, minimising does nothing, and the check can't fail. (SDL keeps a minimised
+		// window's size, so only the state tells; the surface's extent is what goes to 0x0)
+		if (!window.minimized)
+		{
+			trace("The window couldn't be minimised to an empty surface here, so a swapchain at a zero extent was not tested");
+		}
+
 		renderer.resize();
 		renderer.render(0, 0, 0);
 		var minimisedError = renderer.lastError;
@@ -1192,29 +1204,37 @@ class Main extends Application
 			return;
 		}
 
-		var red = new lime.graphics.Image(null, 0, 0, 16, 16, 0xFF0000FF);
-		if (!renderer.setOverlayImage(red, 0, 0))
-		{
-			audit("setOverlayImage() refused a 16x16 RGBA image: " + renderer.lastError);
-		}
-		else
-		{
-			for (i in 0...3) renderer.render(0, 0, 0);
+		checkOverlayIsRed(renderer, new lime.graphics.Image(null, 0, 0, 16, 16, 0xFF0000FF), "an opaque red 16x16 overlay");
 
-			var image = window.readPixels();
-			if (image == null || image.width < 8 || image.height < 8)
-			{
-				audit("the overlay couldn't be read back, as readPixels() gave " + (image == null ? "null" : image.width + "x" + image.height + " pixels"));
-			}
-			else
-			{
-				var pixel = image.getPixel32(4, 4, RGBA32);
-				var channels = [(pixel >> 24) & 0xFF, (pixel >> 16) & 0xFF, (pixel >> 8) & 0xFF];
-				if (channels[0] < 200 || channels[1] > 50 || channels[2] > 50) audit("an opaque red overlay read back as red, green, blue " + channels.join(", "));
-			}
-		}
+		// An overlay that is a window into a larger image showed the larger image's first rows (#2697): a red 16x16
+		// window at (16, 16) of a 32x32 image that is blue elsewhere reads back red
+		var whole = new lime.graphics.Image(null, 0, 0, 32, 32, 0x0000FFFF);
+		whole.fillRect(new lime.math.Rectangle(16, 16, 16, 16), 0xFF0000FF);
+		checkOverlayIsRed(renderer, new lime.graphics.Image(whole.buffer, 16, 16, 16, 16), "an overlay that is a red 16x16 window into a blue 32x32 image");
 
 		renderer.dispose();
+	}
+
+	private function checkOverlayIsRed(renderer:lime.graphics.vulkan.VKRenderer, image:lime.graphics.Image, what:String):Void
+	{
+		if (!renderer.setOverlayImage(image, 0, 0))
+		{
+			audit("setOverlayImage() refused " + what + ": " + renderer.lastError);
+			return;
+		}
+
+		for (i in 0...3) renderer.render(0, 0, 0);
+
+		var read = window.readPixels();
+		if (read == null || read.width < 8 || read.height < 8)
+		{
+			audit(what + " couldn't be read back, as readPixels() gave " + (read == null ? "null" : read.width + "x" + read.height + " pixels"));
+			return;
+		}
+
+		var pixel = read.getPixel32(4, 4, RGBA32);
+		var channels = [(pixel >> 24) & 0xFF, (pixel >> 16) & 0xFF, (pixel >> 8) & 0xFF];
+		if (channels[0] < 200 || channels[1] > 50 || channels[2] > 50) audit(what + " read back as red, green, blue " + channels.join(", "));
 	}
 
 	// Each logical device records commands through its own Vulkan functions. Two devices alive at once
@@ -1265,6 +1285,11 @@ class Main extends Application
 
 		if (first != null) first.dispose();
 		if (second != null) second.dispose();
+
+		// The upload ring was in no check, though the renderer stages every dynamic upload through one (#2706)
+		var ringFailure = UploadRingCheck.run(checkPhysicalDevice, family);
+		if (ringFailure != null) audit(ringFailure);
+
 		checkInstance.dispose();
 
 		if (result != null)
@@ -1582,5 +1607,96 @@ private class ClearTarget
 		commandBuffer = null;
 		commandPool = null;
 		device = null;
+	}
+}
+
+/**
+	A device of its own with a 64-byte VKUploadRing. Two slices fill the ring, which is copied into a buffer and read
+	back; a full ring gives no third; and the next frame starts over at the front, which is written and read back again
+**/
+private class UploadRingCheck
+{
+	private static inline var CAPACITY = 64;
+
+	/** What went wrong, or null **/
+	public static function run(physicalDevice:VKPhysicalDevice, family:VKQueueFamilyInfo):String
+	{
+		var device = physicalDevice.createDevice(family);
+		if (device == null || !device.isValid()) return "a device for the upload ring check could not be made: " + VK.getLastError();
+
+		var commandPool = device.createCommandPool(family);
+		var commandBuffer = commandPool != null ? commandPool.allocateCommandBuffer() : null;
+		var fence = device.createFence(false);
+		var ring = new VKUploadRing(device, CAPACITY);
+		var readback = device.createBufferWithMemory(Int64.ofInt(CAPACITY), VK.BUFFER_USAGE_TRANSFER_DST_BIT,
+			VK.MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK.MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+		var result:String = null;
+		if (commandBuffer == null || fence == null || !ring.isValid() || readback == null)
+		{
+			result = "the upload ring check's ring, buffer or commands could not be made: " + VK.getLastError();
+		}
+		else
+		{
+			result = fill(ring, [0x11, 0x22], 0, device, commandBuffer, fence, readback);
+			if (result == null && ring.reserve(1, 1) != null) result = "a full upload ring of " + CAPACITY + " bytes gave another slice";
+			if (result == null)
+			{
+				ring.beginFrame(1);
+				result = fill(ring, [0x33, 0x44], 1, device, commandBuffer, fence, readback);
+			}
+		}
+
+		device.waitIdle();
+		if (readback != null) readback.dispose(true);
+		ring.dispose();
+		if (fence != null) fence.dispose();
+		if (commandBuffer != null) commandBuffer.dispose();
+		if (commandPool != null) commandPool.dispose();
+		device.dispose();
+		return result;
+	}
+
+	/** Two slices of half the ring each, written with `values`, then the ring copied out and read back **/
+	private static function fill(ring:VKUploadRing, values:Array<Int>, frame:Int, device:VKDevice, commandBuffer:VKCommandBuffer, fence:VKFence,
+			readback:VKBuffer):String
+	{
+		var half = CAPACITY >> 1;
+
+		for (index in 0...values.length)
+		{
+			var slice = ring.reserve(half, 4);
+			if (slice == null) return "frame " + frame + "'s upload ring gave no slice " + index + " of " + half + " bytes";
+
+			var bytes = Bytes.alloc(half);
+			bytes.fill(0, half, values[index]);
+			if (!ring.writeBytes(slice, bytes)) return "frame " + frame + "'s upload ring slice " + index + " could not be written: " + VK.getLastError();
+		}
+
+		if (!ring.flush()) return "the upload ring could not be flushed: " + VK.getLastError();
+
+		if (!commandBuffer.reset()
+			|| !commandBuffer.begin(VK.COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)
+			|| !commandBuffer.copyBuffer(ring.buffer, readback, Int64.ofInt(CAPACITY))
+			|| !commandBuffer.end())
+		{
+			return "the upload ring's copy could not be recorded: " + VK.getLastError();
+		}
+
+		if (!fence.reset() || !device.graphicsQueue.submit(commandBuffer, fence) || !fence.waitForever())
+		{
+			return "the upload ring's copy could not be run: " + VK.getLastError();
+		}
+
+		var read = Bytes.alloc(CAPACITY);
+		if (!readback.download(read)) return "the upload ring's copy could not be read back: " + VK.getLastError();
+
+		for (i in 0...CAPACITY)
+		{
+			var expected = values[i < half ? 0 : 1];
+			if (read.get(i) != expected) return "frame " + frame + "'s upload ring read back byte " + i + " as " + read.get(i) + ", where " + expected + " was written";
+		}
+
+		return null;
 	}
 }

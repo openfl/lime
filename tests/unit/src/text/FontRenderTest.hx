@@ -19,9 +19,10 @@ class FontRenderTest extends Test
 	#if (lime_cffi && !macro && sys)
 	private static inline var CHILD = "LIME_TEST_TEXT_CRASH";
 
-	// FreeType's FT_LOAD_RENDER and FT_LOAD_TARGET_MONO
+	// FreeType's FT_LOAD_RENDER, FT_LOAD_TARGET_MONO and FT_LOAD_TARGET_LCD
 	private static inline var LOAD_RENDER = 1 << 2;
 	private static inline var LOAD_TARGET_MONO = 2 << 16;
+	private static inline var LOAD_TARGET_LCD = 3 << 16;
 	#end
 
 	public function new()
@@ -32,7 +33,8 @@ class FontRenderTest extends Test
 	#if (lime_cffi && !macro && sys)
 	// With FT_LOAD_RENDER, FreeType renders in the load target's mode while loading, and the later render leaves
 	// that bitmap as it is, so a mono glyph's 1-bit rows were read as one byte a pixel, past their end (#2582).
-	// A glyph rendered mono has only fully covered and empty pixels
+	// A glyph rendered mono has only fully covered and empty pixels, some of each, and the size of the same glyph
+	// rendered in grey, give or take the partly covered pixel grey adds at each edge
 	public function testAGlyphRenderedMonoHasOnlyFullAndEmptyPixels():Void
 	{
 		var font = Font.fromFile("assets/mono.ttf");
@@ -46,6 +48,27 @@ class FontRenderTest extends Test
 
 		var others = [for (value in values.keys()) if (value != 0 && value != 255) value];
 		Assert.same([], others, "a mono glyph has partly covered pixels, as its bits read as bytes give");
+		Assert.isTrue(values.exists(255), "the mono glyph has no fully covered pixel");
+
+		var grey = font.renderGlyphWithLoadFlags(font.getGlyph("A"), 32, 96, LOAD_RENDER);
+		if (grey != null)
+		{
+			Assert.isTrue(Math.abs(image.width - grey.width) <= 2 && Math.abs(image.height - grey.height) <= 2,
+				"the mono glyph is " + image.width + "x" + image.height + " where the grey one is " + grey.width + "x" + grey.height);
+		}
+	}
+
+	// And an LCD render has three bytes a pixel, which read as one byte a pixel made the image three times as wide. It
+	// is the grey render's width, give or take the pixel or two of padding LCD filtering adds
+	public function testAGlyphRenderedForLCDIsItsOwnWidth():Void
+	{
+		var font = Font.fromFile("assets/mono.ttf");
+		var lcd = font.renderGlyphWithLoadFlags(font.getGlyph("A"), 32, 96, LOAD_RENDER | LOAD_TARGET_LCD);
+		var grey = font.renderGlyphWithLoadFlags(font.getGlyph("A"), 32, 96, LOAD_RENDER);
+		Assert.isTrue(lcd != null && grey != null, "nothing was rendered");
+		if (lcd == null || grey == null) return;
+
+		Assert.isTrue(Math.abs(lcd.width - grey.width) <= 2, "the LCD glyph is " + lcd.width + " wide where the grey one is " + grey.width);
 	}
 
 	// renderGlyphs() packs glyphs into an atlas that starts at 128x128 and only grew for height, so a glyph wider
