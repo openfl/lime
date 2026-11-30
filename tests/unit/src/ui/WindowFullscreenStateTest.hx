@@ -254,12 +254,27 @@ class WindowFullscreenStateTest extends Test
 
 	/**
 		Ends a test whose window got no `event` event. A window system can leave a change undone, as
-		X11 without a window manager does under Xvfb, so the test passes, saying what was not tested.
+		X11 without a window manager does under Xvfb, so there the test passes, saying what was not
+		tested. That passed on Windows too, which always makes the change, so a regression that
+		stopped the change or its event passed there with a trace (#2711). A missing event fails on
+		Windows, and wherever LIME_TEST_WINDOW_MANAGER is 1, as where CI runs a window manager.
 	**/
 	private static function notSent(event:String, async:Async):Void
 	{
-		trace("No " + event + " event came within " + EVENT_SECONDS + " seconds, so the fullscreen state after it was not tested");
-		Assert.pass();
+		var said = "No " + event + " event came within " + EVENT_SECONDS + " seconds";
+		#if windows
+		Assert.fail(said + ", though Windows always sends it");
+		#else
+		if (Sys.getEnv("LIME_TEST_WINDOW_MANAGER") == "1")
+		{
+			Assert.fail(said + ", though LIME_TEST_WINDOW_MANAGER says a window manager makes the change");
+		}
+		else
+		{
+			trace(said + ", so the fullscreen state after it was not tested");
+			Assert.pass();
+		}
+		#end
 		async.done();
 	}
 
