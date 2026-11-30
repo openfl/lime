@@ -589,6 +589,8 @@ class NativeAudioSource
 				setCurrentTime(time);
 			}
 
+			// A loop is played from the stream timer, whose timer is replaced, not left running (#2526)
+			if (streamTimer != null) streamTimer.stop();
 			streamTimer = new Timer(STREAM_TIMER_FREQUENCY);
 			streamTimer.run = streamTimer_onRun;
 			// A source waiting for AudioSource.playTogether is stopped, and OpenAL counts a stopped source's buffers as
@@ -1533,7 +1535,12 @@ class NativeAudioSource
 		{
 			if (length == null && parent.buffer.__srcSDLSoundDuration <= 0)
 			{
-				length = Std.int(streamPosition * 1000) - parent.offset;
+				// Only the SDL_sound reader moves streamPosition: libvorbis says where it is itself (#2526)
+				var end = streamPosition;
+				#if lime_vorbis
+				if (!streamSDLSound && vorbisStream != null) end = vorbisStream.timeTell();
+				#end
+				length = Std.int(end * 1000) - parent.offset;
 				if (length < 0)
 				{
 					length = 0;
