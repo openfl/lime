@@ -512,6 +512,17 @@ class AssetLibraryTest extends Test
 	// its handler (#2544). They are ignored now, and the library loads again
 	public function testUnloadingDuringALoadIgnoresTheLoadsItStarted():Void
 	{
+		#if target.threaded
+		// Where the report holds, the null access ends a C++ build, which can't catch it, so it runs in a copy of
+		// the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testUnloadingDuringALoadIgnoresTheLoadsItStarted", 20);
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
 		var library = new DeferredLibrary(["a", "b", "c"]);
 		library.load();
 		library.unload();
