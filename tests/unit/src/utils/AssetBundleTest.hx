@@ -118,9 +118,20 @@ class AssetBundleTest extends Test
 	// Decoding a bundled image or font removed its bytes, and getBytes() then looked for a file at its path,
 	// which a bundled asset doesn't have, so it gave the bytes before the asset was shown and null after (#2539).
 	// loadBytes() asked for a file at that path too
-	@:timeout(5000)
+	@:timeout(30000)
 	public function testABundledImageOrFontKeepsItsBytesOnceDecoded(async:Async):Void
 	{
+		#if target.threaded
+		// Where the report holds, the C++ build ends there, so it runs in a copy of the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testABundledImageOrFontKeepsItsBytesOnceDecoded", 20);
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			async.done();
+			return;
+		}
+		#end
+
 		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(false)));
 		Assert.notNull(library);
 		if (library == null)
