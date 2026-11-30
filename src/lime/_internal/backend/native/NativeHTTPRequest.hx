@@ -332,7 +332,8 @@ class NativeHTTPRequest
 	{
 		if (uri == null)
 		{
-			return cast Future.withError("The URI must not be null");
+			// As every other error, which HTTPRequest reads as an error response (#2719)
+			return cast Future.withError(new _HTTPRequestErrorResponse("The URI must not be null", null));
 		}
 
 		var promise = new Promise<Bytes>();
