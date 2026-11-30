@@ -407,6 +407,9 @@ class VKCommandBuffer
 	public function drawIndirect(buffer:VKBuffer, offset:Int64, drawCount:Int, stride:Int):Bool
 	{
 		#if (!macro && lime_cffi && lime_vulkan)
+		// More than one draw needs VK.FEATURE_MULTI_DRAW_INDIRECT, without which it is invalid usage
+		if (drawCount > 1 && device != null && (device.features & VK.FEATURE_MULTI_DRAW_INDIRECT) == 0) return false;
+
 		if (isValid() && device != null && device.isValid() && buffer != null && buffer.isValid())
 		{
 			return NativeCFFI.lime_vk_cmd_draw_indirect(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
@@ -421,6 +424,8 @@ class VKCommandBuffer
 	public function drawIndexedIndirect(buffer:VKBuffer, offset:Int64, drawCount:Int, stride:Int):Bool
 	{
 		#if (!macro && lime_cffi && lime_vulkan)
+		if (drawCount > 1 && device != null && (device.features & VK.FEATURE_MULTI_DRAW_INDIRECT) == 0) return false;
+
 		if (isValid() && device != null && device.isValid() && buffer != null && buffer.isValid())
 		{
 			return NativeCFFI.lime_vk_cmd_draw_indexed_indirect(device.instance.context.__windowHandle, device.instance.handle.high,

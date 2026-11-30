@@ -611,8 +611,17 @@ namespace lime {
 	}
 
 
+	// The optional device features VK's FEATURE_ bits stand for, the ones the
+	// API's samplers, pipelines and indirect draws can need (#2699)
+	static int GetManagedVulkanFeatureBits (const VkPhysicalDeviceFeatures& features) {
+
+		return (features.samplerAnisotropy ? 1 : 0) | (features.fillModeNonSolid ? 2 : 0) | (features.multiDrawIndirect ? 4 : 0);
+
+	}
+
+
 	static bool CreateManagedVulkanDevice (Window* targetWindow, VkInstance instance, VkPhysicalDevice physicalDevice, uint32_t queueFamilyIndex,
-		const std::vector<std::string>& requestedExtensions, VkDevice* outDevice, VkQueue* outQueue) {
+		const std::vector<std::string>& requestedExtensions, int features, VkDevice* outDevice, VkQueue* outQueue) {
 
 		LogVulkanNativeBootstrap ("CreateManagedVulkanDevice: begin");
 		if (!targetWindow || !instance || !physicalDevice || !outDevice || !outQueue) {
@@ -761,8 +770,31 @@ namespace lime {
 		}
 		#endif
 
+		// The features asked for, each of which the device must have, where the
+		// device was made with every one off, so the API's options that need
+		// one were invalid usage (#2699)
 		VkPhysicalDeviceFeatures deviceFeatures;
 		memset (&deviceFeatures, 0, sizeof (deviceFeatures));
+
+		if (features != 0) {
+
+			VkPhysicalDeviceFeatures supported;
+			memset (&supported, 0, sizeof (supported));
+			PFN_vkGetPhysicalDeviceFeatures vkGetPhysicalDeviceFeatures = (PFN_vkGetPhysicalDeviceFeatures)vkGetInstanceProcAddr (instance, "vkGetPhysicalDeviceFeatures");
+			if (vkGetPhysicalDeviceFeatures) vkGetPhysicalDeviceFeatures (physicalDevice, &supported);
+
+			if ((features & ~GetManagedVulkanFeatureBits (supported)) != 0) {
+
+				lastVKError = "The Vulkan physical device lacks a feature asked for";
+				return false;
+
+			}
+
+			deviceFeatures.samplerAnisotropy = (features & 1) ? VK_TRUE : VK_FALSE;
+			deviceFeatures.fillModeNonSolid = (features & 2) ? VK_TRUE : VK_FALSE;
+			deviceFeatures.multiDrawIndirect = (features & 4) ? VK_TRUE : VK_FALSE;
+
+		}
 
 		VkDeviceCreateInfo createInfo;
 		memset (&createInfo, 0, sizeof (createInfo));
@@ -6690,6 +6722,11 @@ namespace lime {
 			memset (&properties, 0, sizeof (properties));
 			vkGetPhysicalDeviceProperties (physicalDevices[i], &properties);
 
+			VkPhysicalDeviceFeatures supportedFeatures;
+			memset (&supportedFeatures, 0, sizeof (supportedFeatures));
+			PFN_vkGetPhysicalDeviceFeatures vkGetPhysicalDeviceFeatures = (PFN_vkGetPhysicalDeviceFeatures)vkGetInstanceProcAddr (instance, "vkGetPhysicalDeviceFeatures");
+			if (vkGetPhysicalDeviceFeatures) vkGetPhysicalDeviceFeatures (physicalDevices[i], &supportedFeatures);
+
 			uint32_t queueFamilyCount = 0;
 			vkGetPhysicalDeviceQueueFamilyProperties (physicalDevices[i], &queueFamilyCount, 0);
 			std::vector<VkQueueFamilyProperties> queueFamilies (queueFamilyCount);
@@ -6742,6 +6779,7 @@ namespace lime {
 				CreateVulkanHandleValue ((uint64_t)properties.limits.minUniformBufferOffsetAlignment));
 			alloc_field (deviceObject, id_nonCoherentAtomSize, CreateVulkanHandleValue ((uint64_t)properties.limits.nonCoherentAtomSize));
 			alloc_field (deviceObject, id_queueFamilies, queueFamilyArray);
+			alloc_field (deviceObject, val_id ("features"), alloc_int (GetManagedVulkanFeatureBits (supportedFeatures)));
 			val_array_set_i (devices, i, deviceObject);
 
 		}
@@ -6856,6 +6894,11 @@ namespace lime {
 			memset (&properties, 0, sizeof (properties));
 			vkGetPhysicalDeviceProperties (physicalDevices[i], &properties);
 
+			VkPhysicalDeviceFeatures supportedFeatures;
+			memset (&supportedFeatures, 0, sizeof (supportedFeatures));
+			PFN_vkGetPhysicalDeviceFeatures vkGetPhysicalDeviceFeatures = (PFN_vkGetPhysicalDeviceFeatures)vkGetInstanceProcAddr (instance, "vkGetPhysicalDeviceFeatures");
+			if (vkGetPhysicalDeviceFeatures) vkGetPhysicalDeviceFeatures (physicalDevices[i], &supportedFeatures);
+
 			uint32_t queueFamilyCount = 0;
 			vkGetPhysicalDeviceQueueFamilyProperties (physicalDevices[i], &queueFamilyCount, 0);
 			std::vector<VkQueueFamilyProperties> queueFamilies (queueFamilyCount);
@@ -6897,6 +6940,7 @@ namespace lime {
 			hl_dyn_seti (deviceObject, id_apiVersion, &hlt_i32, properties.apiVersion);
 			hl_dyn_seti (deviceObject, id_driverVersion, &hlt_i32, properties.driverVersion);
 			hl_dyn_seti (deviceObject, id_vendorID, &hlt_i32, properties.vendorID);
+			hl_dyn_seti (deviceObject, hl_hash_utf8 ("features"), &hlt_i32, GetManagedVulkanFeatureBits (supportedFeatures));
 			hl_dyn_seti (deviceObject, id_deviceID, &hlt_i32, properties.deviceID);
 			hl_dyn_seti (deviceObject, id_deviceType, &hlt_i32, properties.deviceType);
 			hl_dyn_seti (deviceObject, id_framebufferColorSampleCounts, &hlt_i32, properties.limits.framebufferColorSampleCounts);
@@ -6925,7 +6969,7 @@ namespace lime {
 
 
 	value lime_vk_create_device (value window, int instanceHigh, int instanceLow, int physicalDeviceHigh, int physicalDeviceLow, int queueFamilyIndex,
-		value extensions) {
+		value extensions, int features) {
 
 #ifdef LIME_VULKAN
 		LogVulkanNativeBootstrap ("lime_vk_create_device: begin");
@@ -6945,7 +6989,7 @@ namespace lime {
 		VkDevice device = VK_NULL_HANDLE;
 		VkQueue queue = VK_NULL_HANDLE;
 
-		if (!CreateManagedVulkanDevice (targetWindow, instance, physicalDevice, queueFamilyIndex, deviceExtensions, &device, &queue)) {
+		if (!CreateManagedVulkanDevice (targetWindow, instance, physicalDevice, queueFamilyIndex, deviceExtensions, features, &device, &queue)) {
 
 			LogVulkanNativeBootstrap ("lime_vk_create_device: CreateManagedVulkanDevice failed");
 			return alloc_null ();
@@ -6968,7 +7012,7 @@ namespace lime {
 
 
 	HL_PRIM vdynamic* HL_NAME(hl_vk_create_device) (HL_CFFIPointer* window, int instanceHigh, int instanceLow, int physicalDeviceHigh,
-		int physicalDeviceLow, int queueFamilyIndex, hl_varray* extensions) {
+		int physicalDeviceLow, int queueFamilyIndex, hl_varray* extensions, int features) {
 
 #ifdef LIME_VULKAN
 		Window* targetWindow = (Window*)window->ptr;
@@ -6978,7 +7022,7 @@ namespace lime {
 		VkDevice device = VK_NULL_HANDLE;
 		VkQueue queue = VK_NULL_HANDLE;
 
-		if (!CreateManagedVulkanDevice (targetWindow, instance, physicalDevice, queueFamilyIndex, deviceExtensions, &device, &queue)) {
+		if (!CreateManagedVulkanDevice (targetWindow, instance, physicalDevice, queueFamilyIndex, deviceExtensions, features, &device, &queue)) {
 
 			return 0;
 
@@ -15604,7 +15648,7 @@ namespace lime {
 	DEFINE_PRIME3v (lime_vk_destroy_instance);
 	DEFINE_PRIME5v (lime_vk_destroy_surface);
 	DEFINE_PRIME5 (lime_vk_get_physical_devices);
-	DEFINE_PRIME7 (lime_vk_create_device);
+	DEFINE_PRIME8 (lime_vk_create_device);
 	DEFINE_PRIME5v (lime_vk_destroy_device);
 	DEFINE_PRIME5 (lime_vk_device_wait_idle);
 	DEFINE_PRIME7 (lime_vk_queue_wait_idle);
@@ -16010,7 +16054,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_VOID, hl_vk_destroy_instance, _TCFFIPOINTER _I32 _I32);
 	DEFINE_HL_PRIM (_VOID, hl_vk_destroy_surface, _TCFFIPOINTER _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_ARR, hl_vk_get_physical_devices, _TCFFIPOINTER _I32 _I32 _I32 _I32);
-	DEFINE_HL_PRIM (_DYN, hl_vk_create_device, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _ARR);
+	DEFINE_HL_PRIM (_DYN, hl_vk_create_device, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _ARR _I32);
 	DEFINE_HL_PRIM (_VOID, hl_vk_destroy_device, _TCFFIPOINTER _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_BOOL, hl_vk_device_wait_idle, _TCFFIPOINTER _I32 _I32 _I32 _I32);
 	DEFINE_HL_PRIM (_BOOL, hl_vk_queue_wait_idle, _TCFFIPOINTER _I32 _I32 _I32 _I32 _I32 _I32);

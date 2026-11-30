@@ -701,7 +701,7 @@ class NativeCFFI
 
 	#if lime_vulkan
 	@:cffi private static function lime_vk_create_device(handle:Dynamic, instanceHigh:Int, instanceLow:Int, physicalDeviceHigh:Int, physicalDeviceLow:Int,
-		queueFamilyIndex:Int, extensions:Array<String>):Dynamic;
+		queueFamilyIndex:Int, extensions:Array<String>, features:Int):Dynamic;
 
 	@:cffi private static function lime_vk_destroy_device(handle:Dynamic, instanceHigh:Int, instanceLow:Int, deviceHigh:Int, deviceLow:Int):Void;
 
@@ -1580,8 +1580,8 @@ class NativeCFFI
 	private static var lime_vk_get_physical_devices = new cpp.Callable<cpp.Object->Int->Int->Int->Int->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_vk_get_physical_devices", "oiiiio", false));
 	#if lime_vulkan
-	private static var lime_vk_create_device = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime",
-		"lime_vk_create_device", "oiiiiioo", false));
+	private static var lime_vk_create_device = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_vk_create_device", "oiiiiioio", false));
 	private static var lime_vk_destroy_device = new cpp.Callable<cpp.Object->Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_vk_destroy_device", "oiiiiv", false));
 	private static var lime_vk_device_wait_idle = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
@@ -3540,7 +3540,7 @@ class NativeCFFI
 
 	#if lime_vulkan
 	@:hlNative("lime", "hl_vk_create_device") private static function lime_vk_create_device(handle:CFFIPointer, instanceHigh:Int, instanceLow:Int,
-			physicalDeviceHigh:Int, physicalDeviceLow:Int, queueFamilyIndex:Int, extensions:hl.NativeArray<String>):Dynamic
+			physicalDeviceHigh:Int, physicalDeviceLow:Int, queueFamilyIndex:Int, extensions:hl.NativeArray<String>, features:Int):Dynamic
 	{
 		return null;
 	}

@@ -16,6 +16,9 @@ import lime._internal.backend.native.NativeCFFI;
 class VKDevice
 {
 	public var extensions(default, null):Array<String>;
+
+	/** The `VK.FEATURE_` features the device was made with. **/
+	public var features(default, null):Int;
 	public var graphicsQueue(default, null):VKQueue;
 	public var handle(default, null):Int64;
 	public var instance(default, null):VKInstance;
@@ -23,8 +26,9 @@ class VKDevice
 	public var queueFamily(default, null):VKQueueFamilyInfo;
 
 	@:allow(lime.graphics.vulkan.VKPhysicalDevice)
-	private function new(physicalDevice:VKPhysicalDevice, queueFamily:VKQueueFamilyInfo, extensions:Array<String>, data:Dynamic)
+	private function new(physicalDevice:VKPhysicalDevice, queueFamily:VKQueueFamilyInfo, extensions:Array<String>, data:Dynamic, features:Int = 0)
 	{
+		this.features = features;
 		this.physicalDevice = physicalDevice;
 		this.instance = physicalDevice.instance;
 		this.queueFamily = queueFamily;
@@ -304,6 +308,12 @@ class VKDevice
 			info = new VKGraphicsPipelineInfo();
 		}
 
+		// Lines and points need VK.FEATURE_FILL_MODE_NON_SOLID, without which they are invalid usage
+		if (info.polygonMode != VK.POLYGON_MODE_FILL && (features & VK.FEATURE_FILL_MODE_NON_SOLID) == 0)
+		{
+			return null;
+		}
+
 		var cacheHandle = cache != null && cache.isValid() ? cache.handle : Int64.ofInt(0);
 
 		#if (!macro && lime_cffi && lime_vulkan)
@@ -444,6 +454,9 @@ class VKDevice
 			mipmapMode:Int = VK.SAMPLER_MIPMAP_MODE_LINEAR, anisotropyEnable:Bool = false, maxAnisotropy:Float = 1, compareOp:Int = -1, minLod:Float = 0,
 			maxLod:Float = 0):VKSampler
 	{
+		// Anisotropy needs VK.FEATURE_SAMPLER_ANISOTROPY, without which it is invalid usage
+		if (anisotropyEnable && (features & VK.FEATURE_SAMPLER_ANISOTROPY) == 0) return null;
+
 		#if (!macro && lime_cffi && lime_vulkan)
 		if (isValid())
 		{

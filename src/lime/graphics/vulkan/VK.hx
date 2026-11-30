@@ -213,6 +213,15 @@ class VK
 	public static inline var PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP = 4;
 	public static inline var PRIMITIVE_TOPOLOGY_TRIANGLE_FAN = 5;
 
+	/** A device feature for `VKPhysicalDevice.createDevice()`: anisotropic samplers (`samplerAnisotropy`). **/
+	public static inline var FEATURE_SAMPLER_ANISOTROPY = 1;
+
+	/** A device feature for `VKPhysicalDevice.createDevice()`: pipelines that draw lines or points (`fillModeNonSolid`). **/
+	public static inline var FEATURE_FILL_MODE_NON_SOLID = 2;
+
+	/** A device feature for `VKPhysicalDevice.createDevice()`: indirect draws of more than one draw (`multiDrawIndirect`). **/
+	public static inline var FEATURE_MULTI_DRAW_INDIRECT = 4;
+
 	public static inline var POLYGON_MODE_FILL = 0;
 	public static inline var POLYGON_MODE_LINE = 1;
 	public static inline var POLYGON_MODE_POINT = 2;
