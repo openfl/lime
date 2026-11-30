@@ -115,7 +115,8 @@ class ProjectXMLParser extends HXProject
 	{
 		merge(project);
 
-		var parser = Std.downcast(project, ProjectXMLParser);
+		// Haxe 4.1 added downcast, and an .hxp project compiles this with the Haxe it is built with (#2599)
+		var parser = #if (haxe_ver >= 4.1) Std.downcast #else Std.instance #end (project, ProjectXMLParser);
 
 		if (parser == null) return;
 
