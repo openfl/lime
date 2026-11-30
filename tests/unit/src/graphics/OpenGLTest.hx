@@ -1342,7 +1342,9 @@ class OpenGLTest extends Test
 	// whenever it couldn't run, as with no DISPLAY on Wayland or KMSDRM, and then set LIBGL_ALWAYS_SOFTWARE for the
 	// process (#2671). A copy of the application with no DISPLAY, on Wayland where there is one and on SDL's offscreen
 	// driver elsewhere, isn't put on the software renderer, which shows on any Linux machine, llvmpipe ones too, as
-	// llvmpipe is what the GPU path gives there. Where this window has hardware GL on Wayland, the copy draws with it
+	// llvmpipe is what the GPU path gives there. Lime's SDL has neither driver, so there the copy has no video at all,
+	// and software OpenGL, which can't help that, isn't chosen either. Where this window has hardware GL and the copy
+	// makes a context, it draws with the GPU
 	public function testWithoutAnX11DisplayTheGPUIsNotGivenUpOn():Void
 	{
 		var main = getMainWindow();
@@ -1405,9 +1407,12 @@ class OpenGLTest extends Test
 		Assert.isTrue(said > -1 && answer.indexOf("LIBGL_ALWAYS_SOFTWARE=1") == -1,
 			"a copy with no X11 display, on " + (onWayland ? "Wayland" : "SDL's offscreen driver") + ", was put on the software renderer: " + answer);
 
-		if (hardware && onWayland)
+		var drew = answer.indexOf("renderer=");
+		if (hardware && drew > -1)
 		{
-			Assert.isTrue(answer.indexOf("renderer=") > -1, "with hardware GL here (" + renderer + "), a copy on Wayland with no X11 display gave " + answer);
+			var copyRenderer = answer.substring(drew + 9);
+			Assert.isFalse(~/llvmpipe|softpipe|swrast|software/i.match(copyRenderer),
+				"with hardware GL here (" + renderer + "), a copy with no X11 display drew with " + copyRenderer);
 		}
 	}
 

@@ -5,6 +5,7 @@
 #include "../../graphics/opengl/OpenGL.h"
 #include "../../graphics/opengl/OpenGLBindings.h"
 #include "../../graphics/opengl/OpenGLShareGroups.h"
+#include <string.h>
 #include <vector>
 
 #ifdef HX_WINDOWS
@@ -520,7 +521,7 @@ namespace lime {
 		#elif defined (HX_MACOS)
 		SDL_GL_SetAttribute (SDL_GL_ACCELERATED_VISUAL, 0);
 		#else
-		// Mesa and GLVND read these as SDL's display first uses GLX, see HasX11HardwareOpenGL
+		// Mesa and GLVND read these as SDL's display first uses GLX, see ProbeX11HardwareOpenGL
 		SDL_setenv ("LIBGL_ALWAYS_SOFTWARE", "1", 1);
 		SDL_setenv ("__GLX_VENDOR_LIBRARY_NAME", "mesa", 1);
 		#endif
@@ -536,18 +537,20 @@ namespace lime {
 	// Mesa and GLVND choose a display's renderer once, as it first uses GLX, so SDL's
 	// display could not be asked for software after it failed on the GPU. A display of
 	// its own tries the GPU first instead
-	static bool HasX11HardwareOpenGL () {
+	// 1 where X11 has a hardware OpenGL, 0 where it has only software, and -1
+	// where that can't be told, without X11 or its libraries
+	static int ProbeX11HardwareOpenGL () {
 
-		bool hardware = false;
+		int hardware = -1;
 
 		void* x11 = SDL_LoadObject ("libX11.so.6");
-		if (!x11) return false;
+		if (!x11) return -1;
 
 		void* gl = SDL_LoadObject ("libGL.so.1");
 		if (!gl) {
 
 			SDL_UnloadObject (x11);
-			return false;
+			return -1;
 
 		}
 
@@ -589,6 +592,8 @@ namespace lime {
 
 		if (display) {
 
+			hardware = 0;
+
 			// A failed request would otherwise end the process
 			XErrorHandler previousHandler = limeXSetErrorHandler (IgnoreX11Error);
 
@@ -606,7 +611,7 @@ namespace lime {
 
 					const char* version = (const char*)limeGlGetString (GL_VERSION);
 					float versionScan = 0;
-					hardware = version && sscanf (version, "%f", &versionScan) == 1 && versionScan >= 2;
+					hardware = (version && sscanf (version, "%f", &versionScan) == 1 && versionScan >= 2) ? 1 : 0;
 
 					limeGlXMakeContextCurrent (display, None, None, NULL);
 
@@ -830,9 +835,23 @@ namespace lime {
 					softwareOpenGLChecked = true;
 
 					#if defined (HX_LINUX)
-					if (IsSoftwareOpenGLForced () || !HasX11HardwareOpenGL ()) {
+					// Software only where X11 is known to lack hardware OpenGL. Where
+					// SDL runs without X11, as on Wayland or KMSDRM, or the probe can't
+					// run, the GPU is tried first and software after a failed context,
+					// as elsewhere, where a probe that couldn't run chose software (#2671)
+					const char* videoDriver = SDL_GetCurrentVideoDriver ();
+					int x11Hardware = (videoDriver && strcmp (videoDriver, "x11") == 0) ? ProbeX11HardwareOpenGL () : -1;
+
+					if (IsSoftwareOpenGLForced () || x11Hardware == 0) {
 
 						LoadSoftwareOpenGL ();
+
+					} else if (x11Hardware < 0 && videoDriver) {
+
+						// Not without a video driver, as with no DISPLAY where SDL
+						// has only X11, which software OpenGL can't help
+
+						retrySoftwareOpenGL = true;
 
 					}
 					#else
