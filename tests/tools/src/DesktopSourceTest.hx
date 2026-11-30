@@ -57,6 +57,35 @@ class DesktopSourceTest extends Test
 		Assert.isTrue(~/points|pixels/i.match(docBefore(mode, "public var height")), "DisplayMode.height doesn't say whether it is in points or pixels");
 	}
 
+	// SDL 2's Cocoa backend reads the displays once, so after one is unplugged SDL still counts it while NSScreen no
+	// longer has it, and GetSafeAreaInsets read [NSScreen screens] at that index unchecked, which raised
+	// NSRangeException and ended the application (#2583). The index is checked against NSScreen's count
+	public function testMacOSSafeAreaInsetsCheckTheScreenIndex():Void
+	{
+		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/system/Display.mm"));
+		var lookup = source.indexOf("objectAtIndex");
+		Assert.isTrue(lookup == -1 || ~/screens\]\s*count|\.count|count\]/.match(source.substring(0, lookup)),
+			"GetSafeAreaInsets reads [NSScreen screens] by index with no check of its count");
+	}
+
+	// Display.onConnect, onDisconnect and onMove say they are dispatched on native desktop targets, and SDL 2 never
+	// sends display events on macOS, so on macOS they never were (#2583). Lime follows the screens there itself, or
+	// the docs say macOS doesn't dispatch them
+	public function testMacOSDisplayEventsAreSentOrDocumentedAsNot():Void
+	{
+		var native = File.getContent(Path.combine(LimeRepo.path(), "project/src/system/Display.mm"));
+		var followed = ~/NSApplicationDidChangeScreenParametersNotification|CGDisplayRegisterReconfigurationCallback/.match(native);
+		var display = File.getContent(Path.combine(LimeRepo.path(), "src/lime/system/Display.hx"));
+		var documented = true;
+
+		for (event in ["onConnect", "onDisconnect", "onMove"])
+		{
+			if (!~/mac/i.match(docBefore(display, "public static var " + event))) documented = false;
+		}
+
+		Assert.isTrue(followed || documented, "macOS dispatches no display events, and Display.onConnect, onDisconnect and onMove don't say so");
+	}
+
 	/** The doc comment just before `declaration`, or "" **/
 	private static function docBefore(source:String, declaration:String):String
 	{
