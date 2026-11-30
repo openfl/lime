@@ -312,6 +312,9 @@ class WindowTest extends Test
 	}
 
 	#if (cpp && windows)
+	// The sizes expected were read back from window.width and height, which are set from the same onResize events the
+	// test records, so a wrong size was expected and reported alike (#2650). They come from Windows: the client size
+	// after each step, in points
 	@:timeout(5000)
 	public function testEachSizeTheWindowTakesWhileResizedIsDrawn(async:Async):Void
 	{
@@ -337,7 +340,7 @@ class WindowTest extends Test
 			{
 				var before = renders;
 				resizeWindow(hwnd, 320 + step * 40, 240 + step * 20);
-				expected.push(window.width + "x" + window.height);
+				expected.push(clientSize(hwnd, window.scale));
 				drawn.push(renders > before);
 			}
 			sendWindowMessage(hwnd, 0x0232 /* WM_EXITSIZEMOVE */);
@@ -469,6 +472,15 @@ class WindowTest extends Test
 	{
 		// As Windows does at each step of a resize: the window takes the size, and is sent WM_SIZE
 		untyped __cpp__("SetWindowPos ((HWND)(intptr_t){0}, NULL, 0, 0, {1}, {2}, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)", hwnd, width, height);
+	}
+
+	/** The window's client size as Windows has it, in pixels, converted to points with the scale given **/
+	private static function clientSize(hwnd:haxe.Int64, scale:Float):String
+	{
+		var width = 0;
+		var height = 0;
+		untyped __cpp__("{ RECT client; GetClientRect ((HWND)(intptr_t){0}, &client); {1} = client.right - client.left; {2} = client.bottom - client.top; }", hwnd, width, height);
+		return Math.round(width / scale) + "x" + Math.round(height / scale);
 	}
 
 	private static function proposeWindowSize(hwnd:haxe.Int64, width:Int, height:Int):Void
