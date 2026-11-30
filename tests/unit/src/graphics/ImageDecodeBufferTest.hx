@@ -368,13 +368,16 @@ class ImageDecodeBufferTest extends Test
 			report.push(decode.name + " " + Math.round(best * 10000) / 10 + " ms" + (peak >= 0 ? ", " + Math.round(peak / 1024) + " MB more held at most" : ""));
 
 			// The peak was only traced, so a decode that held the pixels twice again, into a native buffer copied
-			// after, passed (#2666). Decoded straight into the image's buffer, the 16 MB of pixels need well under
-			// twice that at the peak, where holding them twice takes about 32 MB. The peak is read on Linux only, and
-			// the straight decode is hxcpp's
+			// after, passed (#2666). Decoded straight into the image's buffer, the 16 MB of pixels are held once,
+			// beside the copy of the encoded bytes the decoder reads from, so that a decode on a worker thread
+			// reads no Haxe memory: about 16 MB more for the PNG of noise. Holding the pixels twice takes 16 MB
+			// over that. The peak is read on Linux only, and the straight decode is hxcpp's
 			#if cpp
 			if (peak >= 0)
 			{
-				Assert.isTrue(peak < 24 * 1024, "decoding the " + decode.name + " held " + Math.round(peak / 1024) + " MB more at most, for 16 MB of pixels");
+				var encodedKB = decode.bytes.length / 1024;
+				Assert.isTrue(peak < 24 * 1024 + encodedKB, "decoding the " + decode.name + " held " + Math.round(peak / 1024) + " MB more at most, for 16 MB of pixels and "
+					+ Math.round(encodedKB / 1024) + " MB encoded");
 			}
 			#end
 		}
