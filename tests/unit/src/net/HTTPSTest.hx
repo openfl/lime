@@ -207,7 +207,11 @@ WQOQHOTFl2Yzx98B2h8ihoFcqdotqxGujzuyHLYU7BHEvpV/FTYy7Fbw
 		Assert.equals(SSL_CACERT, result.code, "a reset handle accepted a self-signed certificate: " + CURL.strerror(result.code));
 	}
 
-	#if mac
+	#if (mac || windows)
+	// A CA the system distrusts is refused, and one it trusts is accepted. On macOS the CI job sets the test CA to Never
+	// Trust and the other to Always Trust. On Windows it puts the test CA in the ROOT store and in the Disallowed store,
+	// as Windows distrusts a CA, and the other in ROOT alone: Lime read ROOT, and never Disallowed, so it still trusted
+	// a CA Windows had distrusted (#2600)
 	public function testTheSystemsTrustSettingsAreFollowed():Void
 	{
 		if (Sys.getEnv("LIME_TEST_TRUST_SETTINGS") == null)
@@ -221,12 +225,12 @@ WQOQHOTFl2Yzx98B2h8ihoFcqdotqxGujzuyHLYU7BHEvpV/FTYy7Fbw
 		var denied = new TLSServer(SERVER_CERTIFICATE, SERVER_KEY);
 		var result = fetch(denied.url);
 		denied.stop();
-		Assert.equals(SSL_CACERT, result.code, "a certificate from a CA set to Never Trust was accepted: " + CURL.strerror(result.code));
+		Assert.equals(SSL_CACERT, result.code, "a certificate from a CA the system distrusts (Never Trust, or Windows' Disallowed store) was accepted: " + CURL.strerror(result.code));
 
 		var trusted = new TLSServer(TRUSTED_SERVER_CERTIFICATE, TRUSTED_SERVER_KEY);
 		result = fetch(trusted.url);
 		trusted.stop();
-		Assert.equals(OK, result.code, "a certificate from a CA set to Always Trust was rejected: " + CURL.strerror(result.code));
+		Assert.equals(OK, result.code, "a certificate from a CA the system trusts was rejected: " + CURL.strerror(result.code));
 		Assert.equals(BODY, result.body);
 	}
 	#end
