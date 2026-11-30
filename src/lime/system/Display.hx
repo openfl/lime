@@ -41,7 +41,9 @@ class Display
 	public static var onMove(default, null) = new Event<Int->Void>();
 
 	/**
-	 * The desktop area represented by this display, with the upper-leftmost display at 0,0
+	 * The desktop area represented by this display, with the upper-leftmost display at 0,0,
+	 * in points, the unit window sizes and positions are in. With high DPI, as on Windows
+	 * and macOS, a point is `Window.scale` pixels, while `DisplayMode` sizes are in pixels.
 	**/
 	public var bounds(default, null):Rectangle;
 
