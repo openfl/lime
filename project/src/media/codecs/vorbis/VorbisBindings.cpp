@@ -813,7 +813,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_vorbis_file_bitrate_instant);
 	DEFINE_PRIME1v (lime_vorbis_file_clear);
 	DEFINE_PRIME2 (lime_vorbis_file_comment);
-	DEFINE_PRIME2v (lime_vorbis_file_crosslap);
+	DEFINE_PRIME2 (lime_vorbis_file_crosslap);
 	DEFINE_PRIME1 (lime_vorbis_file_from_bytes);
 	DEFINE_PRIME1 (lime_vorbis_file_from_file);
 	DEFINE_PRIME2 (lime_vorbis_file_info);
