@@ -1050,7 +1050,8 @@ class OpenGLTest extends Test
 		gl2.bufferData(gl2.UNIFORM_BUFFER, new lime.utils.Float32Array(4), gl2.DYNAMIC_DRAW);
 		gl2.bindBufferBase(gl2.UNIFORM_BUFFER, 0, block);
 		var bound:Dynamic = gl2.getIndexedParameter(gl2.UNIFORM_BUFFER_BINDING, 0);
-		Assert.isTrue(bound != null && bound != 0, "bindBufferBase() left UNIFORM_BUFFER_BINDING at 0 as " + bound);
+		// WebGL 2 gives the buffer, and a number is compared only as one, which HashLink needs
+		Assert.isTrue(bound != null && !(Std.isOfType(bound, Int) && (bound : Int) == 0), "bindBufferBase() left UNIFORM_BUFFER_BINDING at 0 as " + bound);
 		gl2.bindBuffer(gl2.UNIFORM_BUFFER, null);
 		gl2.deleteBuffer(block);
 

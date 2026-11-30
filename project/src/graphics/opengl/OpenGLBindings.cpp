@@ -3443,12 +3443,14 @@ namespace lime {
 	}
 
 
+	// glGetSynciv, which these left out (#2677)
 	int lime_gl_get_sync_parameteri (value sync, int pname) {
 
-		// TODO
-
 		GLint param = 0;
-		//glGetSynciv ((GLsync)(uintptr_t)sync, pname, &param);
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetSynciv) || val_is_null (sync)) return 0;
+		glGetSynciv ((GLsync)val_data (sync), pname, 1, NULL, &param);
+		#endif
 		return param;
 
 	}
@@ -3456,10 +3458,11 @@ namespace lime {
 
 	HL_PRIM int HL_NAME(hl_gl_get_sync_parameteri) (HL_CFFIPointer* sync, int pname) {
 
-		// TODO
-
 		GLint param = 0;
-		//glGetSynciv ((GLsync)(uintptr_t)sync, pname, &param);
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetSynciv) || !sync) return 0;
+		glGetSynciv ((GLsync)sync->ptr, pname, 1, NULL, &param);
+		#endif
 		return param;
 
 	}
@@ -3467,18 +3470,20 @@ namespace lime {
 
 	void lime_gl_get_sync_parameteriv (value sync, int pname, double params) {
 
-		// TODO
-
-		//glGetSynciv ((GLsync)(uintptr_t)sync, pname, (GLint*)(uintptr_t)param);
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetSynciv) || val_is_null (sync)) return;
+		glGetSynciv ((GLsync)val_data (sync), pname, 1, NULL, (GLint*)DataPointerToAddress (params));
+		#endif
 
 	}
 
 
 	HL_PRIM void HL_NAME(hl_gl_get_sync_parameteriv) (HL_CFFIPointer* sync, int pname, double params) {
 
-		// TODO
-
-		//glGetSynciv ((GLsync)(uintptr_t)sync, pname, (GLint*)(uintptr_t)param);
+		#ifdef LIME_GL3_API
+		if (LIME_GL_MISSING (glGetSynciv) || !sync) return;
+		glGetSynciv ((GLsync)sync->ptr, pname, 1, NULL, (GLint*)DataPointerToAddress (params));
+		#endif
 
 	}
 

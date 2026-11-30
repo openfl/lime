@@ -276,6 +276,7 @@ OGL_EXT(glIsSync, GLboolean, (GLsync sync));
 OGL_EXT(glGetStringi, const GLubyte *, (GLenum name, GLuint index));
 OGL_EXT(glGetFragDataLocation, GLint, ( 	GLuint program, const char * name));
 OGL_EXT(glFenceSync, GLsync, (GLenum condition, GLbitfield flags));
+OGL_EXT(glGetSynciv, void, (GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values));
 
 
 #ifdef DYNAMIC_OGL
