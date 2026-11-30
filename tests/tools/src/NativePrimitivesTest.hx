@@ -11,11 +11,32 @@ import utest.Test;
 class NativePrimitivesTest extends Test
 {
 	/**
-		Primitives kept for code outside Lime, which loads them by name with CFFI.load("lime", ...), as an
-		Android extension may. Each is listed with who loads it. lime_jni_get_jobject and
-		lime_cffi_set_finalizer are still to be decided with the maintainer, so they aren't listed yet.
+		Primitives kept for code outside Lime, which loads them by name, each with who loads it: an Android
+		extension or other native code through CFFI.load("lime", ...), or a library built against an older Lime
+		whose primitive has since gained an argument, where the old one stands in with that argument's default
 	**/
-	private static var KEPT = new Map<String, String>();
+	private static var KEPT = [
+		"lime_jni_get_jobject" => "Android extensions, for the jobject behind a JNI value",
+		"lime_jni_getenv" => "Android extensions, for the JNIEnv of the calling thread",
+		"hl_jni_getenv" => "Android extensions on HashLink, as lime_jni_getenv",
+		"lime_cffi_set_finalizer" => "native extensions, to set a finalizer on a value",
+		"lime_system_get_windows_console_mode" => "hxp's Log, for coloured output from Lime's command-line tools on Windows",
+		"lime_system_set_windows_console_mode" => "hxp's Log, for coloured output from Lime's command-line tools on Windows",
+		"hl_system_get_windows_console_mode" => "the HashLink twin of lime_system_get_windows_console_mode, which hxp's Log loads",
+		"hl_system_set_windows_console_mode" => "the HashLink twin of lime_system_set_windows_console_mode, which hxp's Log loads",
+		"lime_deflate_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"hl_deflate_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"lime_gzip_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"hl_gzip_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"lime_lzma_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"hl_lzma_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"lime_zlib_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"hl_zlib_compress" => "libraries built against Lime 8.3, before the compression level (#2440)",
+		"lime_image_data_util_get_pixels" => "libraries built against Lime 8.3, before getPixels' endian (#2439)",
+		"hl_image_data_util_get_pixels" => "libraries built against Lime 8.3, before getPixels' endian (#2439)",
+		"lime_window_create" => "libraries built against Lime 8.3, before a window's display and position (#2442)",
+		"hl_window_create" => "libraries built against Lime 8.3, before a window's display and position (#2442)"
+	];
 
 	public function new()
 	{
@@ -23,8 +44,9 @@ class NativePrimitivesTest extends Test
 	}
 
 	// Ten primitives and their HashLink twins were registered, and no @:cffi, CFFI.load, _loadPrime or
-	// @:hlNative named them (#2680). Each primitive the native library registers in code that is compiled is
-	// loaded by something in src or templates, or kept for code outside Lime
+	// @:hlNative named them (#2680). Those nothing outside Lime loads were removed. Each primitive the native
+	// library registers in code that is compiled is loaded by something in src or templates, or kept for code
+	// outside Lime
 	public function testEveryRegisteredPrimitiveIsLoaded():Void
 	{
 		var haxe = new StringBuf();

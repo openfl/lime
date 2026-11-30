@@ -2989,40 +2989,6 @@ namespace lime {
 	}
 
 
-	int lime_curl_multi_cleanup (value multi_handle) {
-
-		if (!val_is_null (multi_handle)) {
-
-			lock_curl_gc ();
-			release_finalized_curl ();
-			release_curl_multi (multi_handle, (CURLM*)val_data (multi_handle));
-			val_gc (multi_handle, 0);
-			curl_gc_mutex.Unlock ();
-
-		}
-
-		return CURLM_OK;
-
-	}
-
-
-	HL_PRIM int HL_NAME(hl_curl_multi_cleanup) (HL_CFFIPointer* multi_handle) {
-
-		if (multi_handle) {
-
-			lock_curl_gc ();
-			hl_release_finalized_curl ();
-			hl_release_curl_multi (multi_handle, (CURLM*)multi_handle->ptr);
-			multi_handle->finalizer = NULL;
-			curl_gc_mutex.Unlock ();
-
-		}
-
-		return CURLM_OK;
-
-	}
-
-
 	value lime_curl_multi_init () {
 
 		lock_curl_gc ();
@@ -3682,7 +3648,6 @@ namespace lime {
 	DEFINE_PRIME2 (lime_curl_getdate);
 	DEFINE_PRIME0v (lime_curl_global_cleanup);
 	DEFINE_PRIME1 (lime_curl_global_init);
-	DEFINE_PRIME1 (lime_curl_multi_cleanup);
 	DEFINE_PRIME0 (lime_curl_multi_init);
 	DEFINE_PRIME3 (lime_curl_multi_add_handle);
 	DEFINE_PRIME1 (lime_curl_multi_get_running_handles);
@@ -3719,7 +3684,6 @@ namespace lime {
 	DEFINE_HL_PRIM (_F64, hl_curl_getdate, _STRING _F64);
 	DEFINE_HL_PRIM (_VOID, hl_curl_global_cleanup, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_curl_global_init, _I32);
-	DEFINE_HL_PRIM (_I32, hl_curl_multi_cleanup, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_curl_multi_init, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_curl_multi_add_handle, _TCFFIPOINTER _DYN _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_I32, hl_curl_multi_get_running_handles, _TCFFIPOINTER);
