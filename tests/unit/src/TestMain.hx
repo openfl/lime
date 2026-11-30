@@ -104,6 +104,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && !macro && (cpp || hl || neko))
+		// TimerThreadTest makes timers on other threads in a copy of the application
+		if (app.TimerThreadTest.isChild())
+		{
+			app.TimerThreadTest.startChild(this);
+			return;
+		}
+		#end
+
 		#if (lime_cffi && !macro && (windows || mac || linux) && !rpi)
 		// WindowStateTest tries windows in a copy of the application
 		if (ui.WindowStateTest.isChild())
@@ -133,6 +142,7 @@ class TestMain extends Application
 		#end
 		runner.addCase(new app.PromiseTest());
 		runner.addCase(new app.QuitRequestTest());
+		runner.addCase(new app.TimerThreadTest());
 		runner.addCase(new graphics.CairoArgumentTest());
 		runner.addCase(new graphics.CairoCompositeTest());
 		runner.addCase(new graphics.CairoDrawTest());
