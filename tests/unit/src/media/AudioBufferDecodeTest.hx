@@ -218,6 +218,24 @@ class AudioBufferDecodeTest extends Test
 				{
 					failures.push(name + " decoded to " + buffer.data.byteLength + " bytes of " + (count * channels * 2));
 				}
+				else
+				{
+					// Each sample is the top 16 bits of its 24-bit one, give or take one for SDL's conversion, so a
+					// fallback that takes the low bits or gives zeros fails too
+					var data = buffer.data;
+					for (i in 0...count * channels)
+					{
+						var expected = Std.int(Math.sin(i * 2 * Math.PI * 440 / 44100) * 0x3FFFFF) >> 8;
+						var value = data[i * 2] | (data[i * 2 + 1] << 8);
+						if (value >= 0x8000) value -= 0x10000;
+
+						if (Math.abs(value - expected) > 1)
+						{
+							failures.push(name + ": sample " + i + " is " + value + ", not " + expected);
+							break;
+						}
+					}
+				}
 			}
 		}
 
@@ -424,7 +442,9 @@ class AudioBufferDecodeTest extends Test
 	{
 		var path = "AudioBufferDecodeTest-before.wav";
 		File.saveBytes(path, wav(samples(100, 2, 16), 22050, 2, 16));
+		var before = openFiles();
 		var buffer = AudioBuffer.fromFile(path);
+		var after = openFiles();
 
 		var deleted = "deleted";
 		try
@@ -437,8 +457,17 @@ class AudioBufferDecodeTest extends Test
 		}
 
 		var stdout = Sys.stdout();
-		stdout.writeString("decoded " + (buffer == null || buffer.data == null ? "null" : Std.string(buffer.data.byteLength)) + ", " + deleted + "\n");
+		stdout.writeString("decoded " + (buffer == null || buffer.data == null ? "null" : Std.string(buffer.data.byteLength)) + ", " + deleted + (after > before ? ", " + (after - before) + " more open" : "") + "\n");
 		stdout.flush();
+	}
+
+	/**
+		How many files this process has open, where the system lists them (/proc/self/fd on Linux), or 0. On Linux and
+		macOS an open file can be deleted, so the count is what shows a file left open there
+	**/
+	private static function openFiles():Int
+	{
+		return sys.FileSystem.exists("/proc/self/fd") ? sys.FileSystem.readDirectory("/proc/self/fd").length : 0;
 	}
 
 	private static function assertFails(mode:String, what:String, ?pos:haxe.PosInfos):Void
