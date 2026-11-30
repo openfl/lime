@@ -803,7 +803,8 @@ class AudioBuffer
 		if (position < reader.position || position > reader.position + buffered + 4096)
 		{
 			// SDL_sound seeks to a millisecond, at the frame it rounds down to, and the rest is decoded past
-			var ms = Math.floor(position * 1000 / sampleRate);
+			// Divided first, as position * 1000 passes the largest Int at about 48 seconds (#2541)
+			var ms = Math.floor(position / sampleRate * 1000);
 			var frame = Math.floor(ms / 1000 * sampleRate);
 
 			if (__srcSDLSoundCanSeek && frame <= position && NativeCFFI.lime_sdl_sound_stream_seek(reader.sdlSound, ms))
