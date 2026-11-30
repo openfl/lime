@@ -1040,6 +1040,13 @@ namespace lime
 					swapMs = ((double)(s_swapTicks - swapTicks) * 1000.0) / (double)performanceFrequency;
 
 				PaceFrameAfterRender(s_contextFlips != flips, swapMs, s_unpacedSwaps != unpacedSwaps);
+
+				// The idle step, as the incremental collector's, gets half of what the swap waited, as a
+				// loop paced by swaps never waits before a frame, where idle events are dispatched, so
+				// it never ran (#2636). Half, so a step that takes all it is given still leaves the next
+				// frame its time before the refresh
+				if (schedulerUnthrottled && s_contextFlips != flips && idleEvents && idleArmed && swapMs * 0.5 >= IDLE_MIN_REMAINING)
+					DispatchIdle(swapMs * 0.5);
 			}
 		}
 	}
