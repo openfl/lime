@@ -1166,7 +1166,7 @@ class FrameLoopTest extends Test
 		It brings no frame either: a listener that changes what is drawn asks for one. A job of a
 		thread pool reports on the main thread, between frames as well.
 	**/
-	@:timeout(15000)
+	@:timeout(30000)
 	public function testAThreadPoolsJobIsHeardOfWhenItEndsWithAnIdleFrameRate(async:Async):Void
 	{
 		var pool = new ThreadPool(0, 1, MULTI_THREADED);
@@ -1186,7 +1186,7 @@ class FrameLoopTest extends Test
 	}
 
 	/** A future's work is done by a thread pool **/
-	@:timeout(15000)
+	@:timeout(30000)
 	public function testAFuturesWorkIsHeardOfWhenItEndsWithAnIdleFrameRate(async:Async):Void
 	{
 		delivery(async, "the work of a future", function(heard:Void->Void)
@@ -1201,7 +1201,7 @@ class FrameLoopTest extends Test
 	}
 
 	/** A file is loaded by a thread pool, as an asset is **/
-	@:timeout(15000)
+	@:timeout(30000)
 	public function testAFileThatWasLoadedIsHeardOfWhenItIsReadWithAnIdleFrameRate(async:Async):Void
 	{
 		var path = haxe.io.Path.join([Sys.getCwd(), "FrameLoopTestLoad.txt"]);
@@ -1217,37 +1217,39 @@ class FrameLoopTest extends Test
 		}, function()
 		{
 			try sys.FileSystem.deleteFile(path) catch (error:Dynamic) {}
-		}, null, 850);
+		}, null, 850, HEARD_IN_A_REFRESH);
 	}
 
 	/** A background worker's messages are heard on the main thread the same way **/
-	@:timeout(15000)
+	@:timeout(30000)
 	public function testABackgroundWorkersMessageIsHeardWhenItIsSentWithAnIdleFrameRate(async:Async):Void
 	{
 		var worker = new BackgroundWorker();
+		var heardNow:Void->Void = null;
+
+		// Once, as every listener of doWork runs for each delivery
+		worker.doWork.add(function(_)
+		{
+			Sys.sleep(0.3);
+			workEnded = Timer.stamp();
+			worker.sendComplete();
+		});
+		worker.onComplete.add(function(_) if (heardNow != null) heardNow());
 
 		delivery(async, "the completion a background worker sent", function(heard:Void->Void)
 		{
-			worker.doWork.add(function(_)
-			{
-				Sys.sleep(0.3);
-				workEnded = Timer.stamp();
-				worker.sendComplete();
-			});
-
-			worker.onComplete.add(function(_) heard());
+			heardNow = heard;
 			worker.run();
 		});
 	}
 
 	#if (haxe_ver >= 4.2)
 	/**
-		The main thread's events are run with the timers, between frames as well. A timer of the
-		test runner's own keeps the timers running here, so this passes without the loop being
-		woken for the event. It is here so that waking it doesn't get in the event's way, and the
-		frame loop bench has the time an event waits where no timer runs.
+		The main thread's events are run with the timers, between frames as well, and the loop is
+		woken for one another thread gives it. The frame loop bench has the time an event waits
+		where no timer runs.
 	**/
-	@:timeout(15000)
+	@:timeout(30000)
 	public function testAnEventAnotherThreadGivesTheMainThreadRunsWhenItIsGivenWithAnIdleFrameRate(async:Async):Void
 	{
 		var main = Thread.current();
@@ -1265,7 +1267,7 @@ class FrameLoopTest extends Test
 	#end
 
 	/** WebSockets are polled, between frames as well while any is open **/
-	@:timeout(20000)
+	@:timeout(30000)
 	public function testAWebSocketsMessageIsHeardWhenItComesWithAnIdleFrameRate(async:Async):Void
 	{
 		if (!WebSocketServer.isSupported)
@@ -1303,7 +1305,7 @@ class FrameLoopTest extends Test
 	}
 
 	/** What a web view reports is read between frames as well **/
-	@:timeout(30000)
+	@:timeout(45000)
 	public function testAWebViewsMessageIsHeardWhenItIsPostedWithAnIdleFrameRate(async:Async):Void
 	{
 		if (!WebView.isSupported)
@@ -1328,7 +1330,7 @@ class FrameLoopTest extends Test
 				workEnded = Timer.stamp();
 				view.evaluateJavaScript("window.chrome.webview.postMessage('now');");
 			}, 300);
-		}, function() view.close(), function() return loaded);
+		}, function() view.close(), function() return loaded, 150, HEARD_IN_A_REFRESH);
 	}
 
 	// Not on HashLink: FileWatcher.addDirectory() ends in an access violation there, on develop
@@ -1336,13 +1338,13 @@ class FrameLoopTest extends Test
 	// this test found and doesn't fix. Not on macOS, whose file events come a while after the change.
 	#if ((windows || linux) && !hl)
 	/** What a file watcher saw is heard on the main thread the same way **/
-	@:timeout(15000)
+	@:timeout(30000)
 	public function testAChangeAFileWatcherSawIsHeardOfWhenItHappensWithAnIdleFrameRate(async:Async):Void
 	{
 		var directory = haxe.io.Path.join([Sys.getCwd(), "FrameLoopTestWatched"]);
-		var file = haxe.io.Path.join([directory, "added.txt"]);
 		if (!sys.FileSystem.exists(directory)) sys.FileSystem.createDirectory(directory);
-		if (sys.FileSystem.exists(file)) sys.FileSystem.deleteFile(file);
+		for (name in sys.FileSystem.readDirectory(directory)) sys.FileSystem.deleteFile(haxe.io.Path.join([directory, name]));
+		var added = 0;
 
 		var watcher = new FileWatcher();
 
@@ -1359,10 +1361,11 @@ class FrameLoopTest extends Test
 			watcher.onAdd.add(function(_) heard());
 			watcher.onModify.add(function(_) heard());
 
+			// A new file each time, as saving the same one again may report nothing
 			Timer.delay(function()
 			{
 				workEnded = Timer.stamp();
-				sys.io.File.saveContent(file, "now");
+				sys.io.File.saveContent(haxe.io.Path.join([directory, "added" + (added++) + ".txt"]), "now");
 			}, 300);
 		}, function()
 		{
@@ -1370,7 +1373,7 @@ class FrameLoopTest extends Test
 
 			try
 			{
-				sys.FileSystem.deleteFile(file);
+				for (name in sys.FileSystem.readDirectory(directory)) sys.FileSystem.deleteFile(haxe.io.Path.join([directory, name]));
 				sys.FileSystem.deleteDirectory(directory);
 			}
 			catch (error:Dynamic) {}
@@ -1381,18 +1384,34 @@ class FrameLoopTest extends Test
 	// When the work of a delivery test ended, by Timer.stamp(), from whichever thread it ran on
 	private static var workEnded = 0.0;
 
+	// How many times each delivery test delivers, and the median time from the end of the work to it being heard. A
+	// loaded file and a web view's message come a refresh after they end, some 17 ms on Windows, so theirs is wider
+	private static inline var DELIVERIES = 15;
+	private static inline var MEDIAN_WITHIN = 15;
+	private static inline var HEARD_IN_A_REFRESH = 25;
+
 	/**
 		Sets an idle frame rate of 1 and, as an idle frame ends, calls `start`, which begins work
 		that ends some 300 ms later, sets `workEnded` as it does, and has its listener call the
 		function it is given. With nothing to bring it forward, the listener would hear in the
-		next idle frame, 700 ms after the work ended. It is to hear within `within` milliseconds,
-		and before any update, as nothing here asks for a frame. `ready` is waited for first, at
-		the frame rate.
+		next idle frame, 700 ms after the work ended. `ready` is waited for first, at the frame rate.
+
+		The loop also wakes for every timer, and utest keeps one going every 100 ms while it runs,
+		each of which hands over what is waiting, so a single delivery heard within 150 ms passed with
+		the delivery's own wake deleted (#2660). So it is delivered `DELIVERIES` times, each from a
+		different point between those wakes, and the median time to be heard is to be under
+		`medianWithin` milliseconds. With the wake deleted the median was 27 ms on Windows, where
+		these wakes came some 70 ms apart, and with it a millisecond or two. Each is to be heard
+		within `within` milliseconds, and before any update, as nothing here asks for a frame. Each
+		call of `start` gets a function of its own, so a listener it added for an earlier delivery
+		hears nothing.
 	**/
-	private function delivery(async:Async, what:String, start:(Void->Void)->Void, ?finish:Void->Void, ?ready:Void->Bool, within:Float = 150):Void
+	private function delivery(async:Async, what:String, start:(Void->Void)->Void, ?finish:Void->Void, ?ready:Void->Bool, within:Float = 150,
+			medianWithin:Float = MEDIAN_WITHIN):Void
 	{
 		var application = Application.current;
 		var updates = 0;
+		var delivered = 0;
 		var updatesAtStart = -1;
 		var updatesWhenHeard = 0;
 		var heardAt = -1.0;
@@ -1400,6 +1419,9 @@ class FrameLoopTest extends Test
 		var begun = Timer.stamp();
 		var idle = false;
 		var finished = false;
+		var waits:Array<Float> = [];
+		var late:Array<String> = [];
+		var framesBetween = 0;
 		var listener:Int->Void = null;
 		workEnded = 0.0;
 
@@ -1419,19 +1441,39 @@ class FrameLoopTest extends Test
 				}
 				else
 				{
-					var waited = (heardAt - workEnded) * 1000;
-					var frames = updatesWhenHeard - updatesAtStart;
-
-					Assert.isTrue(waited < within, what + ", which ended " + round((workEnded - startedAt) * 1000)
-						+ " ms into a wait of a second for an idle frame, was heard of " + round(waited) + " ms after it ended");
+					var usual = median(waits);
+					Assert.isTrue(usual < medianWithin, what + ", delivered " + waits.length + " times into a wait of a second for an idle frame, was heard of a median "
+						+ round(usual) + " ms after it ended (" + [for (wait in waits) round(wait)].join(", ") + " ms)");
+					Assert.equals(0, late.length, what + " was heard of " + late.join(", ") + " ms after it ended, where " + within + " is allowed");
 
 					// It is handed over between frames, and brings none
-					Assert.equals(0, frames, "there were " + frames + " updates between " + what
-						+ " being begun and being heard of, where no frame was asked for");
+					Assert.equals(0, framesBetween, "there were " + framesBetween + " updates between " + what
+						+ " being begun and being heard of, over " + waits.length + " deliveries, where no frame was asked for");
 				}
 
 				async.done();
 			}, 1);
+		};
+
+		// Starts the next delivery, in an update, after a delay that moves it to another point between utest's timers
+		var begin = function()
+		{
+			var current = ++delivered;
+			heardAt = -1;
+			workEnded = 0.0;
+			updatesAtStart = updates;
+			startedAt = Timer.stamp();
+
+			Timer.delay(function()
+			{
+				if (finished) return;
+				start(function()
+				{
+					if (current != delivered || heardAt >= 0) return;
+					heardAt = Timer.stamp();
+					updatesWhenHeard = updates;
+				});
+			}, (current * 37) % 100);
 		};
 
 		listener = function(_:Int)
@@ -1458,26 +1500,25 @@ class FrameLoopTest extends Test
 
 			if (heardAt >= 0)
 			{
-				end(null);
+				var waited = (heardAt - workEnded) * 1000;
+				waits.push(waited);
+				if (waited >= within) late.push(Std.string(round(waited)));
+				framesBetween += updatesWhenHeard - updatesAtStart;
+
+				// The next starts in this update, which the test asked for once the last was heard
+				if (delivered >= DELIVERIES) end(null);
+				else begin();
 			}
-			else if (updatesAtStart >= 0 && now - startedAt > 4)
+			else if (delivered > 0 && now - startedAt > 4)
 			{
-				end(what + " was not heard of at all");
+				end(what + " was not heard of at all" + (delivered > 1 ? " in delivery " + delivered : ""));
 			}
-			else if (updatesAtStart < 0 && updates == 2)
+			else if (delivered == 0 && updates == 2)
 			{
 				// The first update may be one that was due before the idle frame rate was set
-				updatesAtStart = updates;
-				startedAt = now;
+				begin();
 
-				start(function()
-				{
-					if (heardAt >= 0) return;
-					heardAt = Timer.stamp();
-					updatesWhenHeard = updates;
-				});
-
-				// The test ends in an update, which this thread asks for once the listener has
+				// Each delivery ends in an update, which this thread asks for once the listener has
 				// heard. A timer that looked for that would run the main thread's events and
 				// poll the sockets as it did, which is what is being tested.
 				Thread.create(function()
@@ -1485,7 +1526,7 @@ class FrameLoopTest extends Test
 					while (!finished)
 					{
 						Sys.sleep(0.02);
-						if (heardAt >= 0 || Timer.stamp() - startedAt > 4) application.requestFrame();
+						if (heardAt >= 0 || (delivered > 0 && Timer.stamp() - startedAt > 4)) application.requestFrame();
 					}
 				});
 			}
