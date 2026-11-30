@@ -100,6 +100,8 @@ class CameraInput
 	/**
 		Dispatched once when the camera is found disconnected, as when it is
 		unplugged or another application takes it, after which the input stops.
+		Calling `start` afterwards opens the camera again, as once it is plugged
+		back in, and dispatches `onError` while it cannot be opened.
 	**/
 	public var onDisconnect = new Event<Void->Void>();
 

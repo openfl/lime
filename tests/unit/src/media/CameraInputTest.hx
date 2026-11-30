@@ -456,10 +456,16 @@ class CameraInputTest extends Test
 			// What a lost camera leads to in readFrame(): the handle kept, disconnected set and the capture stopped
 			@:privateAccess input.__backend.disconnected = true;
 			input.stop();
+			// Compared as objects, since CFFIPointer's == does not find one equal to itself
+			var lost:Dynamic = @:privateAccess input.__backend.handle;
 
 			capture(async, function(frames, seconds)
 			{
 				Assert.isTrue(frames.length > 0, "started again after a disconnect, the camera delivered no frame");
+			}, function()
+			{
+				// Started again, the camera is opened again, as a lost one would have to be, not only marked as connected
+				Assert.isFalse(lost != null && lost == (@:privateAccess input.__backend.handle : Dynamic), "the camera started again on the handle it had lost");
 			});
 		});
 	}

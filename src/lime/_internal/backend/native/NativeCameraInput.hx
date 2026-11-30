@@ -136,13 +136,7 @@ class NativeCameraInput
 
 	public function dispose():Void
 	{
-		#if (lime_cffi && !macro)
-		if (handle != null)
-		{
-			NativeCFFI.lime_camera_capture_close(handle);
-			handle = null;
-		}
-		#end
+		close();
 	}
 
 	public function readFrame(frame:VideoFrame):Bool
@@ -182,6 +176,13 @@ class NativeCameraInput
 	public function start():Bool
 	{
 		#if (lime_cffi && !macro)
+		// A camera that was lost stays lost to its capture, even once it is plugged back in, so its handle is let
+		// go here and the camera opened again below
+		if (handle != null && (disconnected || !NativeCFFI.lime_camera_capture_is_connected(handle)))
+		{
+			close();
+		}
+
 		if (handle == null)
 		{
 			var id = parent.device != null && parent.device.id != null ? parent.device.id : "";
@@ -212,6 +213,17 @@ class NativeCameraInput
 	{
 		#if (lime_cffi && !macro)
 		if (handle != null) NativeCFFI.lime_camera_capture_stop(handle);
+		#end
+	}
+
+	private function close():Void
+	{
+		#if (lime_cffi && !macro)
+		if (handle != null)
+		{
+			NativeCFFI.lime_camera_capture_close(handle);
+			handle = null;
+		}
 		#end
 	}
 
