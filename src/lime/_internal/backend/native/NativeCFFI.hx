@@ -77,6 +77,8 @@ class NativeCFFI
 
 	@:cffi private static function lime_application_test_push_event(type:Int, a:Int, b:Int, c:Int, x:Float, y:Float, z:Float, text:String):Bool;
 
+	@:cffi private static function lime_application_test_window_flags(windowID:Int):Int;
+
 	@:cffi private static function lime_application_set_idle_frame_rate(handle:Dynamic, value:Float):Void;
 
 	@:cffi private static function lime_application_set_main_loop(handle:Dynamic, profile:Int, frameRate:Float, timePrecision:Int, busyWait:Int,
@@ -1079,6 +1081,8 @@ class NativeCFFI
 		"lime_application_set_idle_events", "obv", false));
 	private static var lime_application_test_push_event = new cpp.Callable<Int->Int->Int->Int->Float->Float->Float->String->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_application_test_push_event", "iiiidddsb", false));
+	private static var lime_application_test_window_flags = new cpp.Callable<Int->Int>(cpp.Prime._loadPrime("lime", "lime_application_test_window_flags",
+		"ii", false));
 	private static var lime_application_set_idle_frame_rate = new cpp.Callable<cpp.Object->Float->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_application_set_idle_frame_rate", "odv", false));
 	private static var lime_application_set_main_loop = new cpp.Callable<cpp.Object->Int->Float->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
@@ -1855,6 +1859,7 @@ class NativeCFFI
 	private static var lime_application_request_timer = CFFI.load("lime", "lime_application_request_timer", 2);
 	private static var lime_application_set_idle_events = CFFI.load("lime", "lime_application_set_idle_events", 2);
 	private static var lime_application_test_push_event = CFFI.load("lime", "lime_application_test_push_event", -1);
+	private static var lime_application_test_window_flags = CFFI.load("lime", "lime_application_test_window_flags", 1);
 	private static var lime_application_set_idle_frame_rate = CFFI.load("lime", "lime_application_set_idle_frame_rate", 2);
 	private static var lime_application_set_main_loop = CFFI.load("lime", "lime_application_set_main_loop", -1);
 	private static var lime_application_set_frame_rate = CFFI.load("lime", "lime_application_set_frame_rate", 2);
@@ -2325,6 +2330,11 @@ class NativeCFFI
 		y:Float, z:Float, text:String):Bool
 	{
 		return false;
+	}
+
+	@:hlNative("lime", "hl_application_test_window_flags") private static function lime_application_test_window_flags(windowID:Int):Int
+	{
+		return 0;
 	}
 
 	@:hlNative("lime", "hl_application_set_idle_frame_rate") private static function lime_application_set_idle_frame_rate(handle:CFFIPointer,

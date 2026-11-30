@@ -7,6 +7,9 @@ import utest.Test;
 	What the SDL backend's sources do where a run here can't show it: code that runs in a finalizer, on whichever
 	thread the collector runs on; macOS, X11, iOS and WebAssembly paths; events that need hardware or a display to be
 	plugged in; and docs that have to say what a platform does.
+
+	Code is read without its comments, so a fix that leaves a comment saying why doesn't fail its own test. Only the
+	docs checks read comments.
 **/
 class DesktopSourceTest extends Test
 {
@@ -17,25 +20,38 @@ class DesktopSourceTest extends Test
 
 	// A collected window's handle is deleted by its finalizer, and SDLWindow's destructor unregistered the window
 	// from the application there, erasing it from the window list the loop iterates and re-applying the loop's
-	// settings from the collector's thread (#2625). The destructor leaves the application's state to the main thread
+	// settings from the collector's thread (#2625). The destructor leaves the application's state to the main thread,
+	// either by queueing the window for it, or by calling UnregisterWindow where that changes the list under a lock
+	// and leaves the loop's settings to be applied again on the main thread
 	public function testAWindowsDestructorLeavesTheApplicationsStateAlone():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/backend/sdl/SDLWindow.cpp"));
+		var source = code(read("project/src/backend/sdl/SDLWindow.cpp"));
 		var body = bodyOf(source, "SDLWindow::~SDLWindow");
 		Assert.notNull(body, "SDLWindow.cpp has no destructor");
 		if (body == null) return;
 
-		var calls = [for (name in ["UnregisterWindow", "UpdateWindowsHidden", "RefreshVSyncState"]) if (body.indexOf(name) > -1) name];
+		var calls = callsIn(body, ["UnregisterWindow", "UpdateWindowsHidden", "RefreshVSyncState"]);
+
+		if (calls.join(", ") == "UnregisterWindow")
+		{
+			var unregister = bodyOf(code(read("project/src/backend/sdl/SDLApplication.cpp")), "void SDLApplication::UnregisterWindow");
+			if (unregister != null && ~/lock|mutex/i.match(unregister) && callsIn(unregister, ["UpdateWindowsHidden", "RefreshVSyncState"]).length == 0)
+			{
+				calls = [];
+			}
+		}
+
 		Assert.equals("", calls.join(", "), "SDLWindow's destructor, which a finalizer runs, calls " + calls.join(", "));
 	}
 
 	// Under Windows high DPI, display modes are in pixels while bounds and window sizes are in points, and the docs
 	// gave no unit for either, so a window sized from currentMode was too large by the display's scale (#2622). The
-	// docs say which unit each is in
+	// docs say which unit each is in. The issue also allows giving the modes in points, and that fix says so in the
+	// docs too
 	public function testDisplaySizesSayTheirUnits():Void
 	{
-		var display = File.getContent(Path.combine(LimeRepo.path(), "src/lime/system/Display.hx"));
-		var mode = File.getContent(Path.combine(LimeRepo.path(), "src/lime/system/DisplayMode.hx"));
+		var display = read("src/lime/system/Display.hx");
+		var mode = read("src/lime/system/DisplayMode.hx");
 
 		Assert.isTrue(~/points|pixels/i.match(docBefore(display, "public var bounds")), "Display.bounds doesn't say whether it is in points or pixels");
 		Assert.isTrue(~/points|pixels/i.match(docBefore(mode, "public var width")), "DisplayMode.width doesn't say whether it is in points or pixels");
@@ -44,23 +60,31 @@ class DesktopSourceTest extends Test
 
 	// SDL 2's Cocoa backend reads the displays once, so after one is unplugged SDL still counts it while NSScreen no
 	// longer has it, and GetSafeAreaInsets read [NSScreen screens] at that index unchecked, which raised
-	// NSRangeException and ended the application (#2583). The index is checked against NSScreen's count
+	// NSRangeException and ended the application (#2583). The index is checked against NSScreen's count, or the
+	// screen is found another way, as by its CGDirectDisplayID, with no index into the list
 	public function testMacOSSafeAreaInsetsCheckTheScreenIndex():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/system/Display.mm"));
-		var lookup = source.indexOf("objectAtIndex");
-		Assert.isTrue(lookup == -1 || ~/screens\]\s*count|\.count|count\]/.match(source.substring(0, lookup)),
+		var body = bodyOf(code(read("project/src/system/Display.mm")), "void Display::GetSafeAreaInsets");
+		Assert.notNull(body, "Display.mm has no GetSafeAreaInsets");
+		if (body == null) return;
+
+		var lookup = body.indexOf("objectAtIndex");
+		Assert.isTrue(lookup == -1 || ~/screens\]\s*count|\.count|count\]/.match(body.substring(0, lookup)),
 			"GetSafeAreaInsets reads [NSScreen screens] by index with no check of its count");
 	}
 
 	// Display.onConnect, onDisconnect and onMove say they are dispatched on native desktop targets, and SDL 2 never
-	// sends display events on macOS, so on macOS they never were (#2583). Lime follows the screens there itself, or
-	// the docs say macOS doesn't dispatch them
+	// sends display events on macOS, so on macOS they never were (#2583). Lime follows the screens there itself, in
+	// any of its Objective-C sources, or the docs say macOS doesn't dispatch them
 	public function testMacOSDisplayEventsAreSentOrDocumentedAsNot():Void
 	{
-		var native = File.getContent(Path.combine(LimeRepo.path(), "project/src/system/Display.mm"));
-		var followed = ~/NSApplicationDidChangeScreenParametersNotification|CGDisplayRegisterReconfigurationCallback/.match(native);
-		var display = File.getContent(Path.combine(LimeRepo.path(), "src/lime/system/Display.hx"));
+		var followed = false;
+		for (source in sources(Path.combine(LimeRepo.path(), "project/src"), ".mm"))
+		{
+			if (~/NSApplicationDidChangeScreenParametersNotification|CGDisplayRegisterReconfigurationCallback/.match(code(source))) followed = true;
+		}
+
+		var display = read("src/lime/system/Display.hx");
 		var documented = true;
 
 		for (event in ["onConnect", "onDisconnect", "onMove"])
@@ -76,8 +100,7 @@ class DesktopSourceTest extends Test
 	// SDL dropped the next press as no change (#2547). The release reaches SDL's own button state
 	public function testTheReleaseAfterADragReachesSDLsButtonState():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/backend/sdl/SDLMenu.cpp"));
-		var body = bodyOf(source, "static void FinishDrag (int id, int action) {", true);
+		var body = bodyOf(code(read("project/src/backend/sdl/SDLMenu.cpp")), "static void FinishDrag (int id, int action) {", true);
 		Assert.notNull(body, "SDLMenu.cpp has no FinishDrag that does anything");
 		if (body == null) return;
 
@@ -87,18 +110,27 @@ class DesktopSourceTest extends Test
 
 	// Display.onConnect was dispatched with the display at the event's index, looked up when Lime handled the event,
 	// and by then a display that disconnected in the same refresh had moved the new one down, so the event was dropped
-	// or named another display (#2550). The display is not found by an index read after SDL may have changed its list
+	// or named another display (#2550). Either the native side reads the display when SDL queues the event and hands
+	// on what it read, or the Haxe side doesn't look the display up by the event's index
 	public function testAConnectedDisplayIsNotLookedUpByALateIndex():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "src/lime/_internal/backend/native/NativeApplication.hx"));
-		var start = source.indexOf("case DISPLAY_CONNECT:");
+		var haxe = code(read("src/lime/_internal/backend/native/NativeApplication.hx"));
+		var start = haxe.indexOf("case DISPLAY_CONNECT:");
 		Assert.isTrue(start > -1, "NativeApplication.hx has no DISPLAY_CONNECT case");
 		if (start < 0) return;
 
-		var next = source.indexOf("case ", start + 5);
-		var handler = source.substring(start, next > -1 ? next : source.length);
-		Assert.isFalse(~/System\.getDisplay\(\s*display\s*\)/.match(handler),
-			"Display.onConnect is dispatched with System.getDisplay() of the event's index, which a display disconnecting in the same refresh has moved");
+		var next = haxe.indexOf("case ", start + 5);
+		var handler = haxe.substring(start, next > -1 ? next : haxe.length);
+		var lookedUpByIndex = ~/System\.getDisplay\(\s*(display|orientationEventInfo\.display)\s*\)/.match(handler);
+
+		var native = code(read("project/src/backend/sdl/SDLApplication.cpp"));
+		var connected = native.indexOf("case SDL_DISPLAYEVENT_CONNECTED:");
+		var end = connected > -1 ? native.indexOf("break;", connected) : -1;
+		var indexCopied = connected > -1
+			&& ~/orientationEvent\.display\s*=\s*event->display\.display\s*;/.match(native.substring(connected, end > -1 ? end : native.length));
+
+		Assert.isFalse(lookedUpByIndex && indexCopied, "Display.onConnect is dispatched with System.getDisplay() of the event's index, "
+			+ "which SDLApplication copies from SDL's event unchanged, and which a display disconnecting in the same refresh has moved");
 	}
 
 	// The custom cursor is documented per window, but SDLWindow keeps one for the process, freeing the last one
@@ -107,9 +139,9 @@ class DesktopSourceTest extends Test
 	// it is the application's and every set reaches SDL
 	public function testTheCustomCursorIsOnePerWindowOrDocumentedAsTheApplications():Void
 	{
-		var window = File.getContent(Path.combine(LimeRepo.path(), "src/lime/ui/Window.hx"));
-		var native = File.getContent(Path.combine(LimeRepo.path(), "src/lime/_internal/backend/native/NativeWindow.hx"));
-		var sdl = File.getContent(Path.combine(LimeRepo.path(), "project/src/backend/sdl/SDLWindow.cpp"));
+		var window = read("src/lime/ui/Window.hx");
+		var native = code(read("src/lime/_internal/backend/native/NativeWindow.hx"));
+		var sdl = code(read("project/src/backend/sdl/SDLWindow.cpp"));
 
 		var documentedPerWindow = ~/this window|set here/.match(docBefore(window, "public function setCustomCursor"));
 		var oneForTheProcess = sdl.indexOf("SDLCursor::customCursor") > -1;
@@ -124,14 +156,16 @@ class DesktopSourceTest extends Test
 
 	// Lime builds SDL with SDL_HIDAPI_DISABLED everywhere, and the drivers left on Windows and macOS have no sensors,
 	// touchpads, lights or trigger rumble, so the 8.4 gamepad features can't work on a real controller there, with
-	// nothing to say so (#2601). SDL has HIDAPI on desktop, or the docs say where these work
+	// nothing to say so (#2601). SDL has HIDAPI on desktop, with the flag kept to the other platforms by its own
+	// condition or a section's, or the docs say where these work
 	public function testGamepadSensorsAndLightsHaveADriverOrSayWhereTheyWork():Void
 	{
-		var files = File.getContent(Path.combine(LimeRepo.path(), "project/lib/sdl-files.xml"));
-		var gamepad = File.getContent(Path.combine(LimeRepo.path(), "src/lime/ui/Gamepad.hx"));
+		var files = ~/<!--[\s\S]*?-->/g.replace(read("project/lib/sdl-files.xml"), "");
+		var gamepad = read("src/lime/ui/Gamepad.hx");
 
 		var flag = ~/<compilerflag value="-DSDL_HIDAPI_DISABLED"[^>]*>/;
-		var offEverywhere = flag.match(files) && !~/(if|unless)=/.match(flag.matched(0));
+		var offEverywhere = flag.match(files) && !~/(if|unless)=/.match(flag.matched(0))
+			&& !inAConditionalSection(files.substring(0, flag.matchedPos().pos));
 
 		var undocumented = [];
 		for (name in ["setSensorEnabled", "setLED", "rumbleTriggers", "hasSensor", "hasLED", "hasTriggerRumble"])
@@ -145,21 +179,23 @@ class DesktopSourceTest extends Test
 
 	// allowHighDPI on Windows and the report of a first window that can't be made were set up by Lime's own
 	// ApplicationMain template only, so OpenFL's template, or any project's own, got neither (#2606). Lime does both
-	// without the template
+	// without the template. The issue also allows the fix in OpenFL's template, which this test can't see, so it holds
+	// Lime to doing both itself
 	public function testHighDPIAndTheFirstWindowsCheckDoNotNeedLimesTemplate():Void
 	{
 		var setsHighDPI = false;
 		var checksWindow = false;
 
-		for (source in sources(Path.combine(LimeRepo.path(), "src/lime")))
+		for (source in sources(Path.combine(LimeRepo.path(), "src/lime"), ".hx"))
 		{
+			source = code(source);
 			// The flag set outside the template, a define the tools pass, or the native call made without the flag
 			if (~/__allowHighDPI\s*=\s*true/.match(source) || ~/#(if|elseif)[^\n]*allow_?high_?dpi/i.match(source)) setsHighDPI = true;
 			for (line in source.split("\n"))
 			{
 				if (~/lime_application_allow_high_dpi\(\)\s*;/.match(line) && line.indexOf("__allowHighDPI") < 0) setsHighDPI = true;
 			}
-			if (source.indexOf("Could not create a window") > -1) checksWindow = true;
+			if (~/Could not create (a |the )?(first )?window/i.match(source)) checksWindow = true;
 		}
 
 		Assert.isTrue(setsHighDPI, "only templates/haxe/ApplicationMain.hx makes a Windows process DPI aware for allowHighDPI");
@@ -168,13 +204,15 @@ class DesktopSourceTest extends Test
 
 	// On Windows, doDragDrop runs OLE's own message loop until the drag ends, and Lime never gave native-desktop the
 	// modal callback its drag source calls meanwhile, so no update, render or timer ran for the whole drag, and the
-	// docs didn't say so (#2617). Lime sets the callback, and the docs say what doDragDrop does on Windows
+	// docs didn't say so (#2617). Lime sets the callback, with the menus or with its modal loop code, and the docs say
+	// what doDragDrop does on Windows
 	public function testADragOnWindowsKeepsTheFrameLoopAndIsDocumented():Void
 	{
-		var menu = File.getContent(Path.combine(LimeRepo.path(), "project/src/backend/sdl/SDLMenu.cpp"));
-		var window = File.getContent(Path.combine(LimeRepo.path(), "src/lime/ui/Window.hx"));
+		var native = code(read("project/src/backend/sdl/SDLMenu.cpp")) + code(read("project/src/backend/sdl/SDLApplication.cpp"));
+		var window = read("src/lime/ui/Window.hx");
 
-		Assert.isTrue(menu.indexOf("SetModalCallback") > -1, "Lime gives native-desktop no modal callback, so frames stop for a drag on Windows");
+		// native-desktop's Menu::SetModalCallback, not Lime's own SetModalCallbacks for its live resize
+		Assert.isTrue(callsIn(native, ["SetModalCallback"]).length > 0, "Lime gives native-desktop no modal callback, so frames stop for a drag on Windows");
 		Assert.isTrue(~/Windows/.match(docBefore(window, "public function doDragDrop")), "Window.doDragDrop doesn't say what it does on Windows");
 	}
 
@@ -183,31 +221,112 @@ class DesktopSourceTest extends Test
 	// millisecond early, and frames came a refresh late and then early (#2615). The gate allows some slack there
 	public function testTheDisplayDrivenFrameGateHasSlack():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/backend/sdl/SDLApplication.cpp"));
+		var source = code(read("project/src/backend/sdl/SDLApplication.cpp"));
 		var gate = bodyOf(source, "bool SDLApplication::IsFrameDue");
 		Assert.notNull(gate, "SDLApplication.cpp has no IsFrameDue");
 		if (gate == null) return;
 
-		var exact = ~/return\s*\(?\s*now\s*>=\s*nextUpdate\s*\)?\s*;/.match(gate) && !~/slack/i.match(gate);
+		var exact = ~/return\s*\(?\s*now\s*>=\s*nextUpdate\s*\)?\s*;/.match(gate) && !~/slack|tolerance|margin|epsilon|leeway/i.match(gate);
 		var slackAtCall = ~/IsFrameDue\s*\(\s*currentUpdate\s*\+/.match(source);
 		Assert.isFalse(exact && !slackAtCall, "IsFrameDue is now >= nextUpdate with no slack, also where the display calls for each update");
 	}
 
 	// On Windows a window message handled during the buffer swap runs RunPendingModalFrame, and the swap set the
 	// event wait's flag, which is what that checks, so a window event then could draw a whole frame inside the
-	// current one (#2619). The swap is marked apart from the wait, or the modal frame path knows a frame is under way
+	// current one (#2619). The swap is marked apart from the wait, or the modal frame path knows a frame is under way.
+	// What a frame in progress is called is the fix's to choose, so the names here are only the likely ones, and the
+	// fix session adds its own if it picks another
 	public function testAMessageDuringTheSwapDrawsNoFrameInsideTheCurrentOne():Void
 	{
-		var source = File.getContent(Path.combine(LimeRepo.path(), "project/src/backend/sdl/SDLApplication.cpp"));
+		var source = code(read("project/src/backend/sdl/SDLApplication.cpp"));
 		var swap = bodyOf(source, "void SDLApplication::EnterSwapBlocking");
 		var modal = bodyOf(source, "void SDLApplication::RunPendingModalFrame");
+		var pump = bodyOf(source, "void SDLApplication::PumpOneFrameFromWatch");
 		Assert.isTrue(swap != null && modal != null, "SDLApplication.cpp has no EnterSwapBlocking or RunPendingModalFrame");
 		if (swap == null || modal == null) return;
 
+		var frameNames = ~/inFrame|frameInProgress|frameDepth|dispatchingFrame|inSwap|swapping|swapInProgress|rendering|inRender|renderDepth|inUpdate|updating/i;
 		var swapIsAWait = swap.indexOf("s_waitEventBlocking") > -1;
-		var knowsTheFrame = ~/inFrame|frameInProgress|dispatchingFrame|inSwap|swapping|swapInProgress/i.match(modal);
+		var knowsTheFrame = frameNames.match(modal) || (pump != null && frameNames.match(pump));
 		Assert.isFalse(swapIsAWait && !knowsTheFrame,
 			"a swap sets the event wait's flag, and RunPendingModalFrame checks nothing else, so a message during the swap can draw a frame inside the current one");
+	}
+
+	private static function read(path:String):String
+	{
+		return File.getContent(Path.combine(LimeRepo.path(), path));
+	}
+
+	/**
+		`text` without its line and block comments, each block left as a space, so a comment that names a call isn't
+		read as the call. Strings and characters are kept whole, with anything inside them that looks like a comment.
+	**/
+	private static function code(text:String):String
+	{
+		var out = new StringBuf();
+		var length = text.length;
+		var i = 0;
+
+		while (i < length)
+		{
+			var char = text.charAt(i);
+			var next = i + 1 < length ? text.charAt(i + 1) : "";
+
+			if (char == "/" && next == "/")
+			{
+				while (i < length && text.charAt(i) != "\n") i++;
+			}
+			else if (char == "/" && next == "*")
+			{
+				var end = text.indexOf("*/", i + 2);
+				i = end < 0 ? length : end + 2;
+				out.add(" ");
+			}
+			else if (char == "\"" || char == "'")
+			{
+				var start = i++;
+				while (i < length && text.charAt(i) != char && text.charAt(i) != "\n")
+				{
+					if (text.charAt(i) == "\\") i++;
+					i++;
+				}
+				i++;
+				out.add(text.substring(start, i));
+			}
+			else
+			{
+				out.add(char);
+				i++;
+			}
+		}
+
+		return out.toString();
+	}
+
+	/** Which of `names` `body` calls directly, by that name and not as part of a longer one **/
+	private static function callsIn(body:String, names:Array<String>):Array<String>
+	{
+		return [
+			for (name in names)
+				if (new EReg("(^|[^A-Za-z0-9_])" + name + "\\s*\\(", "").match(body)) name
+		];
+	}
+
+	/** Whether the end of `before`, an XML file's text, is inside a `<section>` with an `if` or `unless` **/
+	private static function inAConditionalSection(before:String):Bool
+	{
+		var open:Array<Bool> = [];
+		var tag = ~/<(\/?)section\b([^>]*)>/;
+		var rest = before;
+
+		while (tag.match(rest))
+		{
+			if (tag.matched(1) == "/") open.pop();
+			else if (!StringTools.endsWith(StringTools.trim(tag.matched(2)), "/")) open.push(~/(if|unless)=/.match(tag.matched(2)));
+			rest = tag.matchedRight();
+		}
+
+		return open.indexOf(true) > -1;
 	}
 
 	/**
@@ -243,15 +362,15 @@ class DesktopSourceTest extends Test
 		}
 	}
 
-	/** The text of every .hx file under `path` **/
-	private static function sources(path:String):Array<String>
+	/** The text of every file under `path` whose name ends with `extension` **/
+	private static function sources(path:String, extension:String):Array<String>
 	{
 		var found = [];
 		for (name in sys.FileSystem.readDirectory(path))
 		{
 			var child = Path.combine(path, name);
-			if (sys.FileSystem.isDirectory(child)) found = found.concat(sources(child));
-			else if (StringTools.endsWith(name, ".hx")) found.push(File.getContent(child));
+			if (sys.FileSystem.isDirectory(child)) found = found.concat(sources(child, extension));
+			else if (StringTools.endsWith(name, extension)) found.push(File.getContent(child));
 		}
 		return found;
 	}

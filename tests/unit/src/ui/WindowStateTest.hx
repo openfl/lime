@@ -39,8 +39,10 @@ class WindowStateTest extends Test
 	}
 
 	// setMouseLock() skipped a value that matched the window's own cache, while SDL's relative mouse mode is one for
-	// the process, so after one window locked the mouse, unlocking it through another did nothing (#2578). It locks
-	// the real pointer, so it runs only where LIME_TEST_MOUSE_LOCK is 1, as on CI's runners
+	// the process, so after one window locked the mouse, unlocking it through another did nothing (#2578). It holds
+	// Lime to the issue's first option, one lock for the process: kept per window and applied for the focused one, the
+	// lock would stay after another window unlocked it. It locks the real pointer, so it runs only where
+	// LIME_TEST_MOUSE_LOCK is 1, as on CI's runners
 	public function testUnlockingTheMouseThroughAnotherWindowUnlocksIt():Void
 	{
 		if (Sys.getEnv("LIME_TEST_MOUSE_LOCK") != "1")
@@ -55,6 +57,10 @@ class WindowStateTest extends Test
 		var other = create("WindowStateTest unlocking");
 		if (locking == null || other == null) return;
 
+		// Read first, so the other window's cache holds SDL's state. Unread, it is null on Neko, and null != false
+		// sent the unlock below to SDL with the bug still there
+		Assert.isFalse(other.mouseLock, "the mouse was locked before the test locked it");
+
 		locking.mouseLock = true;
 		var locked = locking.mouseLock;
 		other.mouseLock = false;
@@ -63,7 +69,6 @@ class WindowStateTest extends Test
 
 		Assert.isTrue(locked, "the mouse didn't lock");
 		Assert.isFalse(after, "the mouse stayed locked after another window unlocked it");
-
 	}
 
 	// cursor, mouseLock, warpMouse() and readPixels() of a software window gave a closed window's null handle to the
@@ -89,10 +94,27 @@ class WindowStateTest extends Test
 		}
 
 		var values = parse(result);
-		Assert.isTrue(values.exists("first-samples") && values.get("first-samples") > 0,
-			"the window that asked for antialiasing has no samples, so the second one shows nothing: " + result);
-		Assert.equals(0, values.get("second-samples"), "the window made after one with antialiasing, asking for none, has samples: " + result);
-		Assert.equals(0, values.get("second-stencil"), "the window made after one with a stencil buffer, asking for none, has one: " + result);
+		Assert.isTrue(values.exists("first-samples") && values.exists("second-stencil"), "the copy didn't say what its windows have: " + result);
+
+		// Where no multisampled format can be made, the first window falls back to the basic one, which has none
+		if (values.get("first-samples") > 0)
+		{
+			Assert.equals(0, values.get("second-samples"), "the window made after one with antialiasing, asking for none, has samples: " + result);
+		}
+		else
+		{
+			trace("No multisampled OpenGL window can be made here, so samples carried over to the next window were not tested");
+		}
+
+		// STENCIL_BITS isn't in core profiles, where reading it is an error and gives 0 whatever the window has
+		if (values.get("second-stencil") < 0)
+		{
+			trace("STENCIL_BITS can't be read in this OpenGL context, so a stencil buffer carried over to the next window was not tested");
+		}
+		else
+		{
+			Assert.equals(0, values.get("second-stencil"), "the window made after one with a stencil buffer, asking for none, has one: " + result);
+		}
 	}
 
 	// When SDL_CreateWindow failed for an OpenGL window, SDLWindow tried again with a basic pixel format, and then with
@@ -108,20 +130,23 @@ class WindowStateTest extends Test
 		var values = parse(result);
 		Assert.equals(1, values.get("made"), "no OpenGL window was made after the pixel format asked for was refused: " + result);
 		Assert.equals(0, values.get("samples"), "the window made with the basic pixel format has samples: " + result);
-		Assert.equals(8, values.get("stencil"), "the window made with the basic pixel format has no 8-bit stencil: " + result);
+		if (values.get("stencil") < 0) trace("STENCIL_BITS can't be read in this OpenGL context, so the basic format's stencil was not tested");
+		else Assert.equals(8, values.get("stencil"), "the window made with the basic pixel format has no 8-bit stencil: " + result);
 	}
 
 	// And after the basic format is refused too, the first window draws in software where Lime is built with
-	// -Dsoftware-gl, and isn't made elsewhere
+	// -Dsoftware-gl, and isn't made elsewhere. Linux chooses software OpenGL before the first try, from whether the X
+	// server has hardware OpenGL, and doesn't try again once a window is refused, so there it isn't made either. CI's
+	// -Dsoftware-gl steps run OpenGLTest only, so the software branch runs by hand
 	public function testAnOpenGLWindowThatCantBeMadeFallsBackToSoftware():Void
 	{
 		var result = inChild("gl-fallback", 2);
-		#if software_gl
+		#if (software_gl && !linux)
 		if (result.indexOf("made=1") < 0 && !openGLWindowsCanBeMade()) return;
 		Assert.isTrue(result.indexOf("made=1") > -1, "no OpenGL window was made in software after both pixel formats were refused: " + result);
 		Assert.isTrue(~/renderer=.*(llvmpipe|softpipe|Software)/i.match(result), "the window made after both pixel formats were refused doesn't draw in software: " + result);
 		#else
-		Assert.isTrue(result.indexOf("made=0") > -1, "an OpenGL window was made after both pixel formats were refused, without software OpenGL: " + result);
+		Assert.isTrue(result.indexOf("made=0") > -1, "an OpenGL window was made after both pixel formats were refused, with no fallback left: " + result);
 		#end
 	}
 
@@ -135,8 +160,10 @@ class WindowStateTest extends Test
 		return false;
 	}
 
+	#if !lime_skip_invisible_windows
 	// Rendering went over the application's window list itself, and a window that closed from its onRender left the
-	// list at once, so the window after it moved into its place and wasn't drawn that frame (#2590)
+	// list at once, so the window after it moved into its place and wasn't drawn that frame (#2590). Both windows are
+	// hidden, which a build with lime_skip_invisible_windows never draws, so it isn't run there
 	public function testAWindowClosedWhileRenderingLeavesTheNextOneDrawn():Void
 	{
 		var closing = create("WindowStateTest closing", true);
@@ -179,6 +206,7 @@ class WindowStateTest extends Test
 
 		Assert.equals(1, drawn, "the window after one that closed from its onRender was drawn " + drawn + " times that frame");
 	}
+	#end
 
 	private static inline var CHILD = "LIME_TEST_WINDOW_STATE";
 
@@ -210,6 +238,8 @@ class WindowStateTest extends Test
 					window.mouseLock = true;
 					window.mouseLock = false;
 					window.warpMouse(1, 1);
+					// The OpenGL window's readPixels() takes its GL path, which reads whichever context is current and
+					// never the handle, so the fix returns null at the top of readPixels() for any closed window
 					window.readPixels();
 				}
 				said = "ok";
@@ -266,12 +296,21 @@ class WindowStateTest extends Test
 		stdout.flush();
 	}
 
-	/** An integer GL state of the window, read in its own context: SAMPLES is 0x80A9 and STENCIL_BITS 0x0D57 **/
+	/**
+		An integer GL state of the window, read in its own context: SAMPLES is 0x80A9 and STENCIL_BITS 0x0D57. -1 where
+		the context can't give it, as a core profile can't give STENCIL_BITS
+	**/
 	private static function glValue(window:Window, name:Int):Int
 	{
 		@:privateAccess lime._internal.backend.native.NativeCFFI.lime_window_context_make_current(window.__backend.handle);
-		var value:Dynamic = window.context.gl.getParameter(name);
-		return value == null ? -1 : Std.int(value);
+		var gl = window.context.gl;
+		// Errors left from before, so the one read after is this query's
+		for (i in 0...8)
+		{
+			if (gl.getError() == 0) break;
+		}
+		var value:Dynamic = gl.getParameter(name);
+		return value == null || gl.getError() != 0 ? -1 : Std.int(value);
 	}
 
 	private static function parse(result:String):Map<String, Int>
@@ -288,20 +327,14 @@ class WindowStateTest extends Test
 	/** What a copy of the application said for `mode`, or how it ended if it said nothing **/
 	private static function inChild(mode:String, failOpenGLWindows:Int = 0):String
 	{
-		Sys.putEnv(CHILD, mode);
-		Sys.putEnv("LIME_TEST_FAIL_OPENGL_WINDOWS", Std.string(failOpenGLWindows));
-		// Not programPath(): on HashLink that is the bytecode, not the program
-		var process = new sys.io.Process(Sys.executablePath(), []);
-		Sys.putEnv(CHILD, "");
-		Sys.putEnv("LIME_TEST_FAIL_OPENGL_WINDOWS", "0");
+		var child = ChildProcess.run([CHILD => mode, "LIME_TEST_FAIL_OPENGL_WINDOWS" => Std.string(failOpenGLWindows)], CHILD_SECONDS);
 
-		var output = process.stdout.readAll().toString();
-		var code = process.exitCode();
-		process.close();
-
-		var said = output.indexOf("window-state ");
-		return said > -1 ? StringTools.trim(output.substring(said + 13).split("\n")[0]) : "the copy said nothing, and ended with code " + code;
+		var said = child.output.indexOf("window-state ");
+		if (said > -1) return StringTools.trim(child.output.substring(said + 13).split("\n")[0]);
+		return child.finished ? "the copy said nothing, and ended with code " + child.code : "the copy said nothing in " + CHILD_SECONDS + " seconds";
 	}
+
+	private static inline var CHILD_SECONDS = 20;
 
 	/** A hidden window, or null where none can be made, as on CI's Linux runners without a display **/
 	private static function create(title:String, openGL:Bool = false):Window

@@ -968,7 +968,8 @@ class InputEventTest extends Test
 
 	// A composition longer than SDL_TEXTEDITING's 32 bytes comes as SDL_TEXTEDITING_EXT, whose text SDL leaves to the
 	// application to free, and the onTextEdit tests filled in the event info for the Haxe handler, so that case ran
-	// in no test (#2648). SDL's own event is pushed here, and the application's loop takes and translates it
+	// in no test (#2648). SDL's own event is pushed here, and the application's loop takes and translates it. The
+	// issue also names SDL_HINT_IME_SUPPORT_EXTENDED_TEXT, which no test can read without a binding of its own
 	@:timeout(5000)
 	public function testALongCompositionReachesOnTextEdit(async:Async):Void
 	{

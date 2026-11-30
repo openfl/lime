@@ -340,7 +340,7 @@ class WindowTest extends Test
 			{
 				var before = renders;
 				resizeWindow(hwnd, 320 + step * 40, 240 + step * 20);
-				expected.push(clientSize(hwnd, window.scale));
+				expected.push(clientSize(hwnd, dpiScale(hwnd)));
 				drawn.push(renders > before);
 			}
 			sendWindowMessage(hwnd, 0x0232 /* WM_EXITSIZEMOVE */);
@@ -472,6 +472,14 @@ class WindowTest extends Test
 	{
 		// As Windows does at each step of a resize: the window takes the size, and is sent WM_SIZE
 		untyped __cpp__("SetWindowPos ((HWND)(intptr_t){0}, NULL, 0, 0, {1}, {2}, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)", hwnd, width, height);
+	}
+
+	/** The window's scale as Windows has it, from its DPI, so an expectation doesn't take Lime's own window.scale **/
+	private static function dpiScale(hwnd:haxe.Int64):Float
+	{
+		var dpi = 96;
+		untyped __cpp__("{0} = (int)GetDpiForWindow ((HWND)(intptr_t){1})", dpi, hwnd);
+		return dpi / 96;
 	}
 
 	/** The window's client size as Windows has it, in pixels, converted to points with the scale given **/

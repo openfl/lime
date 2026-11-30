@@ -107,17 +107,18 @@ class GamepadTest extends Test
 		gamepad.onTouchpadMove.add(function(finger, x, y) heard.push("move " + [finger, x, y].join(",")));
 		gamepad.onTouchpadUp.add(function(finger, x, y) heard.push("up " + [finger, x, y].join(",")));
 
-		// SDL_SENSOR_GYRO is 2; the touchpad's finger 1 at a pressure of 1, then 0 as it lifts
-		var pushed = push(SDL_CONTROLLERSENSORUPDATE, GamepadSensorType.GYROSCOPE, 0, 0.5, -1.5, 2)
-			&& push(SDL_CONTROLLERTOUCHPADDOWN, 0, 1, 0.25, 0.5, 1)
-			&& push(SDL_CONTROLLERTOUCHPADMOTION, 0, 1, 0.5, 0.5, 1)
-			&& push(SDL_CONTROLLERTOUCHPADUP, 0, 1, 0.75, 0.5, 0);
+		// SDL_SENSOR_GYRO is 2, SDL's own value rather than Lime's; the touchpad's finger 2 at a pressure of 0.5
+		// throughout, so a finger read from the pressure, or the pressure from the finger, shows in every event
+		var pushed = push(SDL_CONTROLLERSENSORUPDATE, 2, 0, 0.5, -1.5, 2)
+			&& push(SDL_CONTROLLERTOUCHPADDOWN, 0, 2, 0.25, 0.5, 0.5)
+			&& push(SDL_CONTROLLERTOUCHPADMOTION, 0, 2, 0.5, 0.5, 0.5)
+			&& push(SDL_CONTROLLERTOUCHPADUP, 0, 2, 0.75, 0.5, 0.5);
 
 		haxe.Timer.delay(function()
 		{
 			Gamepad.__disconnect(ID);
 			Assert.isTrue(pushed, "SDL's gamepad events could not be pushed");
-			Assert.equals("sensor 2,0.5,-1.5,2|down 1,0.25,0.5|move 1,0.5,0.5|up 1,0.75,0.5", heard.join("|"));
+			Assert.equals("sensor 2,0.5,-1.5,2|down 2,0.25,0.5|move 2,0.5,0.5|up 2,0.75,0.5", heard.join("|"));
 			async.done();
 		}, 300);
 	}

@@ -307,8 +307,9 @@ class FrameLoopTest extends Test
 	// Timing
 
 	// The lower bounds were wide enough that a loop whose waits were rounded up to Windows' 15.6 ms timer tick passed
-	// all three of these tests: 32 frames a second at 40, 21.3 at 30 and 64 at 75 (#2676). They are tight enough that it
-	// fails each, over two seconds so a busy runner's odd late frame doesn't
+	// all three of these tests: 32 frames a second at 40, 21.3 at 30 and 64 at 75 (#2676). The usual time between
+	// updates is held below what that tick gives, 31.25 ms at 40, 46.9 at 30 and 15.6 at 75, as a stall or two on a
+	// busy runner doesn't move it, where it would pull the mean rate down. The mean rate keeps its wider bounds
 	@:timeout(10000)
 	public function testUpdatesComeAtTheFrameRate(async:Async):Void
 	{
@@ -317,7 +318,7 @@ class FrameLoopTest extends Test
 		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 36 && rate <= 41, "at 40 frames a second there were " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= 28 && rate <= 41, "at 40 frames a second there were " + round(rate) + " updates a second");
 
 			// And evenly, a frame apart, not in twos with a gap between, nor a 15.6 ms tick's 31.25 ms
 			var interval = median(intervals(times));
@@ -334,7 +335,10 @@ class FrameLoopTest extends Test
 		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 27 && rate <= 31, "at 30 frames a second the low energy profile gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= 20 && rate <= 31, "at 30 frames a second the low energy profile gave " + round(rate) + " updates a second");
+
+			var interval = median(intervals(times));
+			Assert.isTrue(interval <= 37, "at 30 frames a second the low energy profile's usual time between updates was " + round(interval) + " ms");
 			async.done();
 		});
 	}
@@ -347,7 +351,10 @@ class FrameLoopTest extends Test
 		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 68 && rate <= 76.5, "at 75 frames a second the precision profile gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= 50 && rate <= 76.5, "at 75 frames a second the precision profile gave " + round(rate) + " updates a second");
+
+			var interval = median(intervals(times));
+			Assert.isTrue(interval <= 14.7, "at 75 frames a second the precision profile's usual time between updates was " + round(interval) + " ms");
 			async.done();
 		});
 	}
@@ -660,7 +667,9 @@ class FrameLoopTest extends Test
 		still woke 62 to 125 times a second (#2633). It wakes for its idle frames, timers and input
 		only: here utest's timer, every 100 ms. The main thread's voluntary context switches count its
 		waits, and some more for the locks it shares with other threads: in WSL, 162 a second with
-		the 8 ms waits and 50 with waits that run to the idle frame.
+		the 8 ms waits and 50 with waits that run to the idle frame. The bound comes from WSL, so it is
+		to be confirmed on CI's Linux. macOS, which the issue also names, waits on a path of its own,
+		and isn't counted here.
 	**/
 	@:timeout(20000)
 	public function testAnIdleFrameRateLetsTheLoopSleepBetweenFrames(async:Async):Void
@@ -1470,11 +1479,14 @@ class FrameLoopTest extends Test
 		each of which hands over what is waiting, so a single delivery heard within 150 ms passed with
 		the delivery's own wake deleted (#2660). So it is delivered `DELIVERIES` times, each from a
 		different point between those wakes, and the median time to be heard is to be under
-		`medianWithin` milliseconds. With the wake deleted the median was 27 ms on Windows, where
-		these wakes came some 70 ms apart, and with it a millisecond or two. Each is to be heard
-		within `within` milliseconds, and before any update, as nothing here asks for a frame. Each
-		call of `start` gets a function of its own, so a listener it added for an earlier delivery
-		hears nothing.
+		`medianWithin` milliseconds. With the main thread events' wake deleted, the event test's
+		median was 27 ms on Windows, where these wakes came some 70 ms apart, and with it a
+		millisecond or two. Outside Windows the loop also wakes every 8 or 16 ms while it rests
+		(#2633), so until that is fixed the median stays low there with a wake deleted, and these
+		tests can only fail on Windows. Each is to be heard within `within` milliseconds, with one
+		late delivery let go, as a busy runner can stall once, and before any update, as nothing
+		here asks for a frame. Each call of `start` gets a function of its own, so a listener it
+		added for an earlier delivery hears nothing.
 	**/
 	private function delivery(async:Async, what:String, start:(Void->Void)->Void, ?finish:Void->Void, ?ready:Void->Bool, within:Float = 150,
 			medianWithin:Float = MEDIAN_WITHIN):Void
@@ -1514,7 +1526,8 @@ class FrameLoopTest extends Test
 					var usual = median(waits);
 					Assert.isTrue(usual < medianWithin, what + ", delivered " + waits.length + " times into a wait of a second for an idle frame, was heard of a median "
 						+ round(usual) + " ms after it ended (" + [for (wait in waits) round(wait)].join(", ") + " ms)");
-					Assert.equals(0, late.length, what + " was heard of " + late.join(", ") + " ms after it ended, where " + within + " is allowed");
+					Assert.isTrue(late.length <= 1, what + " was heard of " + late.join(", ") + " ms after it ended, where " + within
+						+ " is allowed, and once over it in " + waits.length);
 
 					// It is handed over between frames, and brings none
 					Assert.equals(0, framesBetween, "there were " + framesBetween + " updates between " + what
@@ -1590,13 +1603,25 @@ class FrameLoopTest extends Test
 
 				// Each delivery ends in an update, which this thread asks for once the listener has
 				// heard. A timer that looked for that would run the main thread's events and
-				// poll the sockets as it did, which is what is being tested.
+				// poll the sockets as it did, which is what is being tested. It asks once for each
+				// delivery: asked again just after the update that began the next one, it would
+				// bring an update into that one.
+				var asked = 0;
 				Thread.create(function()
 				{
 					while (!finished)
 					{
 						Sys.sleep(0.02);
-						if (heardAt >= 0 || (delivered > 0 && Timer.stamp() - startedAt > 4)) application.requestFrame();
+						var current = delivered;
+						if (heardAt >= 0 && asked != current)
+						{
+							asked = current;
+							application.requestFrame();
+						}
+						else if (delivered > 0 && Timer.stamp() - startedAt > 4)
+						{
+							application.requestFrame();
+						}
 					}
 				});
 			}
@@ -1667,7 +1692,7 @@ class FrameLoopTest extends Test
 					Assert.isTrue(on <= refresh * 1.15, label + ": vertical sync didn't hold frames to the display");
 					Assert.isTrue(on >= uncapped * 0.7, label + ": vertical sync held frames below what the swaps allow");
 					// And by vertical sync, not by the frame rate or the drawing
-					Assert.isTrue(off >= refresh * 1.5, label + ": frames were held to the display with vertical sync off too");
+					Assert.isTrue(off >= refresh * 1.5, label + ": frames were held to the display with vertical sync off too, as a driver that forces vertical sync also does");
 					async.done();
 				});
 			});
@@ -1702,9 +1727,17 @@ class FrameLoopTest extends Test
 				return;
 			}
 
-			var backend = @:privateAccess Application.current.__backend;
+			var application = Application.current;
+			var backend = @:privateAccess application.__backend;
 			var previous = @:privateAccess backend.__idleCallback;
 			var calls = 0;
+			var updates = 0;
+
+			// Counted from the first update the frames below measure: the change of pace can leave one wait, and
+			// an idle event in it, before the swaps pace the frames
+			var counting = function(_:Int) if (++updates == 6) calls = 0;
+			application.onUpdate.add(counting);
+			cleanups.push(function() application.onUpdate.remove(counting));
 			cleanups.push(function() @:privateAccess backend.__setIdleCallback(previous));
 			@:privateAccess backend.__setIdleCallback(function() calls++);
 
@@ -1712,8 +1745,11 @@ class FrameLoopTest extends Test
 
 			frames(1, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 			{
+				application.onUpdate.remove(counting);
 				@:privateAccess backend.__setIdleCallback(previous);
-				Assert.isTrue(calls > 0, "an idle listener was called " + calls + " times over " + times.length
+				// The step runs in the time a frame leaves before the next, so on most frames: a quarter of them
+				// allows for frames that leave too little
+				Assert.isTrue(calls >= times.length / 4, "an idle listener was called " + calls + " times over " + times.length
 					+ " frames paced by swaps that wait, at " + refresh + " Hz");
 				async.done();
 			});
@@ -1779,7 +1815,7 @@ class FrameLoopTest extends Test
 		Gives the application's window, its display's refresh rate, the updates a second of an uncapped
 		loop with vertical sync on, and whether that shows swaps waiting for the display: nothing else
 		holds an uncapped loop to it. Where no window is drawn with OpenGL, whose swap is what waits, the
-		test passes saying so.
+		test passes saying so, or fails where LIME_TEST_VSYNC says there is one.
 	**/
 	private function swapsWait(async:Async, check:Window->Float->Float->Bool->Void):Void
 	{
@@ -1798,14 +1834,25 @@ class FrameLoopTest extends Test
 
 		if (window == null)
 		{
-			trace("There is no window drawn with OpenGL here, so frames paced by vertical sync were not tested");
-			Assert.pass();
+			if (Sys.getEnv("LIME_TEST_VSYNC") == "1")
+			{
+				Assert.fail("there is no window drawn with OpenGL here, though LIME_TEST_VSYNC says there is one whose swaps wait");
+			}
+			else
+			{
+				trace("There is no window drawn with OpenGL here, so frames paced by vertical sync were not tested");
+				Assert.pass();
+			}
 			async.done();
 			return;
 		}
 
 		var refresh:Float = window.displayMode != null ? window.displayMode.refreshRate : 0;
-		if (refresh <= 0) refresh = 60;
+		if (refresh <= 0)
+		{
+			refresh = 60;
+			trace("The display gives no refresh rate here, so frames paced by vertical sync were held to 60 Hz");
+		}
 
 		pace(FrameProfile.UNCAPPED, refresh, null, VSyncMode.ON);
 

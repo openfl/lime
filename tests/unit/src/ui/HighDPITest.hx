@@ -46,6 +46,13 @@ class HighDPITest extends Test
 			return;
 		}
 
+		// At a whole scale, such as 200%, the ratio of the sizes is exact whatever the width, so the test passes there
+		// whatever Lime does
+		if (window.scale == Math.ffloor(window.scale))
+		{
+			trace("The display's scale is " + window.scale + " here, a whole number, so the rounding of a fractional scale was not tested");
+		}
+
 		var changes = 0;
 		var scales = [window.scale];
 		window.onDisplayScaleChange.add(function() changes++);
@@ -64,35 +71,64 @@ class HighDPITest extends Test
 		});
 	}
 
+	#if cpp
 	// Lime's window subclass pushes a size change for every WM_SIZE, with the client size from lParam, which is in
-	// pixels, while SDL's own events and Window.width and height are in points, so at 150% a resize could report the
-	// size in pixels (#2560). Every size dispatched while a window is resized is in points
-	@:timeout(30000)
+	// pixels, while SDL's own events and Window.width and height are in points, so at 150% a live resize could report
+	// the size in pixels (#2560). A resize from the application's own code doesn't show it, as the queue's handler
+	// takes the size from SDL: only a size handled as Windows resizes the window is dispatched as pushed. So the window
+	// is resized in a sizing loop, as WindowTest's live resize test does, and every size it dispatches is the size
+	// Windows gave it, in points at the display's scale
+	@:timeout(10000)
 	public function testEverySizeDispatchedWhileResizingIsInPoints(async:Async):Void
 	{
-		var window = highDPIWindow("HighDPITest live resize");
+		var window = highDPIWindow("HighDPITest live resize", true);
 		if (window == null)
 		{
 			async.done();
 			return;
 		}
 
-		var widths = [for (i in 0...10) 300 + i * 10];
-		var largest = 0;
-		window.onResize.add(function(width, height) if (width > largest) largest = width);
-
-		resizeThrough(window, widths, function() {}, function()
+		// The sizing loop only draws once the application's own loop runs
+		Timer.delay(function()
 		{
-			Assert.isTrue(largest <= widths[widths.length - 1], "while resized to widths up to " + widths[widths.length - 1]
-				+ " points at a scale of " + window.scale + ", the window dispatched a width of " + largest);
+			var application = Application.current;
+			var backend = @:privateAccess application.__backend;
+			// Frames a second apart: none is due while the window is resized, so each size comes from the resize
+			backend.configureFrameTiming(application.frameProfile, 1, application.frameOptions);
+
+			var reported = [];
+			var expected = [];
+			window.onResize.add(function(width, height) reported.push(width + "x" + height));
+
+			var hwnd = window.nativeHandle.window;
+			var scale = @:privateAccess WindowTest.dpiScale(hwnd);
+			@:privateAccess WindowTest.sendWindowMessage(hwnd, 0x0231 /* WM_ENTERSIZEMOVE */);
+			for (step in 1...4)
+			{
+				@:privateAccess WindowTest.resizeWindow(hwnd, 480 + step * 60, 360 + step * 30);
+				expected.push(@:privateAccess WindowTest.clientSize(hwnd, scale));
+			}
+			@:privateAccess WindowTest.sendWindowMessage(hwnd, 0x0232 /* WM_EXITSIZEMOVE */);
+			backend.configureFrameTiming(application.frameProfile, @:privateAccess application.__frameRate, application.frameOptions);
+
+			Assert.equals(expected.join(","), reported.join(","), "at a scale of " + scale + " the window took " + expected.join(",")
+				+ " in points while resized, but reported " + reported.join(","));
 			async.done();
-		});
+		}, 1);
 	}
+	#end
 
 	/** A hidden window that allows high DPI, or null, saying why, where the display's scale is 1 **/
-	private static function highDPIWindow(title:String):Window
+	private static function highDPIWindow(title:String, resizable:Bool = false):Window
 	{
-		var window = Application.current.createWindow({width: 400, height: 300, hidden: true, title: title, allowHighDPI: true});
+		var window = Application.current.createWindow({
+			width: 400,
+			height: 300,
+			hidden: true,
+			resizable: resizable,
+			title: title,
+			allowHighDPI: true
+		});
 		if (window == null)
 		{
 			trace("No window can be made here, so high DPI windows were not tested");

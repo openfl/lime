@@ -104,7 +104,7 @@ class TestMain extends Application
 		}
 		#end
 
-		#if (lime_cffi && !macro && (cpp || hl || neko))
+		#if (lime_cffi && !macro && desktop && (cpp || hl || neko))
 		// TimerThreadTest makes timers on other threads in a copy of the application
 		if (app.TimerThreadTest.isChild())
 		{

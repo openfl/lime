@@ -434,7 +434,10 @@ namespace lime {
 #endif
 
 	// LIME_TEST_FAIL_OPENGL_WINDOWS=<n> makes the first n tries at an OpenGL window fail before SDL makes them, so the
-	// unit tests can run the fallbacks that a driver refusing a pixel format, or a system without OpenGL, leads to
+	// unit tests can run the fallbacks that a driver refusing a pixel format, or a system without OpenGL, leads to. It
+	// is read in release builds too, as LIME_SOFTWARE_GL is, and is meant for the tests only. The software OpenGL
+	// retries call SDL_CreateWindow themselves, so this can refuse at most the first try and the basic format's, which
+	// is what lets -Dsoftware-gl reach its fallback: keep them off this function
 	static int testFailedOpenGLWindows = 0;
 
 	static SDL_Window* CreateSDLWindow (const char* title, int x, int y, int width, int height, Uint32 flags) {

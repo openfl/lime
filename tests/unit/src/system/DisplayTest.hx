@@ -87,7 +87,9 @@ class DisplayTest extends Test
 			Application.current.onDisplayOrientationChange.remove(orientation);
 
 			Assert.isTrue(pushed, "SDL's display events could not be pushed");
-			// Display 0 is connected only where there is a display to read, unlike on the Linux runners without one
+			// Display 0 is connected only where there is a display to read, unlike on the Linux runners without one.
+			// It is a display Lime already has, and the fix of #2550, which stops finding a connected display by the
+			// event's index, decides what a connect for one gives, so that fix settles this part
 			var connected = System.numDisplays > 0 ? "connect 0|" : "";
 			Assert.equals(connected + "disconnect 1|move 2|orientation 0 3", heard.join("|"));
 			async.done();

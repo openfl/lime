@@ -109,8 +109,13 @@ class WindowOrderTest extends Test
 		shown windows are stacked as asked, read back from the system: on macOS from
 		CGWindowListCopyWindowInfo, front to back, and on X11 from the window manager's
 		_NET_CLIENT_LIST_STACKING or, with none, from the X server's own order. A call that is
-		refused, as a window manager may refuse it, is said in the output. The windows are closed
-		after, so none is left on screen.
+		refused on X11, as a window manager may refuse it, is said in the output, and on macOS,
+		which has no window manager, fails. The windows are closed after, so none is left on screen.
+
+		Under Xvfb with no window manager this fails at a.orderAbove(b): native-desktop's X11
+		orderAbove and orderBelow only message a window manager, and return true without one
+		(DimensionscapeOrg/native-desktop#10), so Lime's side of that fix is a native-desktop update.
+		The macOS branch hasn't run yet.
 	**/
 	private static function stackShownWindows():Void
 	{
@@ -147,8 +152,13 @@ class WindowOrderTest extends Test
 				}
 				else
 				{
+					#if mac
+					// macOS has no window manager to refuse, so a refusal is native-desktop's
+					Assert.fail(call + " was refused for shown windows");
+					#else
 					trace(call + " was refused here, as a window manager may, so the order after it was not read back");
 					Assert.pass();
+					#end
 				}
 				break;
 			}
@@ -200,11 +210,16 @@ class WindowOrderTest extends Test
 	private static function stackingOrder():Array<String>
 	{
 		#if mac
-		var command = "osascript";
+		// Only this process's windows, so another application's window at the same place can't be taken for one of
+		// them: the shell's parent is this process, and the script is given its id
+		var command = "/bin/sh";
 		var args = [
-			"-l", "JavaScript", "-e",
-			"ObjC.import('CoreGraphics'); var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));"
-			+ " list.filter(function(w) { return w.kCGWindowLayer == 0; }).map(function(w) { return Math.round(w.kCGWindowBounds.X); }).join(' ')"
+			"-c",
+			"exec osascript -l JavaScript -e \"$0\" \"$PPID\"",
+			"function run(argv) { ObjC.import('CoreGraphics');"
+			+ " var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));"
+			+ " return list.filter(function(w) { return w.kCGWindowLayer == 0 && w.kCGWindowOwnerPID == Number(argv[0]); })"
+			+ ".map(function(w) { return Math.round(w.kCGWindowBounds.X); }).join(' '); }"
 		];
 		#else
 		var command = "python3";

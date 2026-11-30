@@ -138,6 +138,9 @@ class WindowDisplayTest extends Test
 		saySingleDisplay("a fullscreen window on a display other than the primary one");
 	}
 
+	// In desktop fullscreen, SDL gives the display's desktop mode as the window's, which is what currentMode is, so
+	// comparing the modes passed with displayMode ignored (#2637). The window is also in exclusive fullscreen, read
+	// from SDL's flags for it: SDL_WINDOW_FULLSCREEN is 0x1, and desktop fullscreen adds 0x1000
 	public function testAWindowCreatedFullscreenAtADisplayModeUsesIt():Void
 	{
 		if (!hasDisplays()) return;
@@ -146,7 +149,8 @@ class WindowDisplayTest extends Test
 		var mode = System.getDisplay(0).currentMode;
 		if (mode == null)
 		{
-			Assert.pass("the display gives no current mode here");
+			trace("The display gives no current mode here, so a fullscreen window at a display mode was not tested");
+			Assert.pass();
 			return;
 		}
 
@@ -155,6 +159,12 @@ class WindowDisplayTest extends Test
 
 		Assert.isTrue(window.fullscreen, "a window created fullscreen at a display mode says it is not fullscreen");
 		Assert.equals(describe(mode), describe(window.displayMode), "the window's display mode");
+
+		#if (lime_cffi && !macro)
+		var flags:Int = @:privateAccess lime._internal.backend.native.NativeCFFI.lime_application_test_window_flags(window.id);
+		Assert.equals(0x1, flags & 0x1001, "a window created fullscreen at a display mode isn't in exclusive fullscreen: SDL's flags for it are 0x"
+			+ StringTools.hex(flags));
+		#end
 	}
 
 	public function testADisplayModeWithoutFullscreenIsTheModeForFullscreen():Void

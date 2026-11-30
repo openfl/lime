@@ -1,6 +1,6 @@
 package app;
 
-#if (lime_cffi && !macro && (cpp || hl || neko))
+#if (lime_cffi && !macro && desktop && (cpp || hl || neko))
 import haxe.Timer;
 import lime.app.Application;
 import sys.thread.Mutex;
@@ -24,7 +24,7 @@ class TimerThreadTest extends Test
 		super();
 	}
 
-	#if (lime_cffi && !macro && (cpp || hl || neko))
+	#if (lime_cffi && !macro && desktop && (cpp || hl || neko))
 	private static inline var CHILD = "LIME_TEST_TIMER_THREADS";
 	private static inline var THREADS = 4;
 	private static inline var TIMERS = 400;
@@ -32,17 +32,13 @@ class TimerThreadTest extends Test
 	// The constructor pushed onto the running timers with no lock, while the main thread filtered the list, so a timer
 	// made on another thread could land on the list being replaced and never run, and the list could lose one or hold
 	// a null as it grew, which stopped the main thread on HashLink, or throw $ablit as it was made on Neko (#2628).
-	// Every timer made on another thread is made, and runs
-	@:timeout(60000)
+	// Every timer made on another thread is made, and runs. The issue also allows documenting that timers are made on
+	// the main thread only, which fails this test: it holds Lime to timers that can be made on any thread
 	public function testEveryTimerMadeOnAnotherThreadRuns():Void
 	{
-		Sys.putEnv(CHILD, "1");
-		// Not programPath(): on HashLink that is the bytecode, not the program
-		var process = new sys.io.Process(Sys.executablePath(), []);
-		Sys.putEnv(CHILD, "");
-		var output = process.stdout.readAll().toString();
-		var code = process.exitCode();
-		process.close();
+		// The copy gives its count after 25 seconds at most, so one still running at 40 is stuck
+		var child = ChildProcess.run([CHILD => "1"], 40);
+		var output = child.output;
 
 		var unfinished = ~/unfinished (\d+)/;
 		if (unfinished.match(output))
@@ -54,7 +50,8 @@ class TimerThreadTest extends Test
 		var said = ~/timers (\d+) of (\d+), (\d+) threw ?([^\r\n]*)/;
 		if (!said.match(output))
 		{
-			Assert.fail("the copy making timers on " + THREADS + " threads said nothing, and ended with code " + code + ": " + lastLine(output));
+			Assert.fail("the copy making timers on " + THREADS + " threads said nothing, and "
+				+ (child.finished ? "ended with code " + child.code : "was still running after 40 seconds") + ": " + lastLine(output));
 			return;
 		}
 
@@ -112,7 +109,7 @@ class TimerThreadTest extends Test
 					}
 					lock.release();
 
-					// Spread over a second or so of updates, each of which filters out the timers that ran
+					// Spread over a few frames of updates, each of which filters out the timers that ran
 					if (i % 50 == 49) Sys.sleep(0.02);
 				}
 

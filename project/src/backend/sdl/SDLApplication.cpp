@@ -273,6 +273,14 @@ namespace lime
 		return false;
 	}
 
+	// For the unit tests, which can't tell from Lime whether a fullscreen window is in exclusive fullscreen or in the
+	// desktop's: SDL's flags for the window, or 0 where it has none
+	int SDLApplication::GetTestWindowFlags(int windowID)
+	{
+		SDL_Window *window = SDL_GetWindowFromID((Uint32)windowID);
+		return window ? (int)SDL_GetWindowFlags(window) : 0;
+	}
+
 	void AllowHighDPI()
 	{
 
