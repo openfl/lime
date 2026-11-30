@@ -59,6 +59,7 @@ class ToolsTestMain
 		runner.addCase(new ChangelogTest());
 		runner.addCase(new NativePrimitivesTest());
 		runner.addCase(new NativeBuildFlagsTest());
+		runner.addCase(new VulkanSourceTest());
 
 		// Each test is named as it starts, so a run that stops (the tools exit on errors) shows where
 		runner.onTestStart.add(function(handler)
