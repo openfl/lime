@@ -59,6 +59,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && lime_curl && sys && target.threaded && !macro)
+		// CURLEasyTest makes transfers that may crash in a copy of the application
+		if (net.CURLEasyTest.isChild())
+		{
+			net.CURLEasyTest.runChild();
+			Sys.exit(0);
+		}
+		#end
+
 		#if (lime_cffi && cpp && windows && !macro)
 		// QuitRequestTest starts a copy of the application to ask it to quit
 		if (app.QuitRequestTest.isChild())
