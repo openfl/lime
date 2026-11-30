@@ -1523,7 +1523,11 @@ class HTML5Window
 	{
 		if (cursor != value)
 		{
-			if (value == null)
+			if (parent.element == null)
+			{
+				// A window made without an element has nothing to show a cursor over, so it is only kept
+			}
+			else if (value == null)
 			{
 				parent.element.style.cursor = "none";
 			}
@@ -1555,6 +1559,9 @@ class HTML5Window
 
 	public function setCustomCursor(image:Image, hotSpotX:Int, hotSpotY:Int):Bool
 	{
+		// With no element, there is nothing to show the cursor over (#2626)
+		if (parent.element == null || image == null) return false;
+
 		// a copy, as the image is converted to a canvas to be encoded
 		var copy = image.clone();
 		copy.premultiplied = false;

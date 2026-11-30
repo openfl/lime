@@ -71,6 +71,9 @@ class Window
 		The display mode the window uses in fullscreen. Setting a mode makes fullscreen
 		exclusive at that mode, and setting `null` returns it to desktop (borderless)
 		fullscreen, which is not minimized when another window takes focus.
+
+		On HTML5 fullscreen is the browser's, at the display's own mode, and a mode
+		set here is not applied.
 	**/
 	public var displayMode(get, set):DisplayMode;
 
@@ -341,6 +344,11 @@ class Window
 	**/
 	public var onDisplayScaleChange(default, null) = new Event<Void->Void>();
 
+	/**
+		The window's opacity, from 0, fully transparent, to 1. On HTML5 it is
+		always 1: the page decides how the window's element is shown, with its
+		CSS `opacity`.
+	**/
 	public var opacity(get, set):Float;
 	public var parameters:Dynamic;
 	public var resizable(get, set):Bool;
@@ -3232,6 +3240,11 @@ class Window
 		return __backend.setTextInputEnabled(value);
 	}
 
+	/**
+		Tells the platform where text input is, in the window, so the input method
+		can show its candidates beside it. On HTML5 the browser places them by its
+		own input element, and the rectangle is only kept.
+	**/
 	public function setTextInputRect(value:Rectangle):Rectangle
 	{
 		return __backend.setTextInputRect(value);
