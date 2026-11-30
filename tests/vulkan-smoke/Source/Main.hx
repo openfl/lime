@@ -783,7 +783,10 @@ class Main extends Application
 		info.depthWrite = true;
 		info.depthCompareOp = VK.COMPARE_OP_LESS;
 		info.cullMode = VK.CULL_MODE_BACK_BIT;
-		info.frontFace = VK.FRONT_FACE_CLOCKWISE;
+		// The faces wind counter-clockwise seen from outside, and the projection's flip of Y undoes Vulkan's downward Y,
+		// so they still do on screen. Taken as clockwise, the faces toward the viewer were the ones culled, and the cube
+		// was drawn inside out, its far faces showing, which looked distorted as it turned
+		info.frontFace = VK.FRONT_FACE_COUNTER_CLOCKWISE;
 		info.rasterizationSamples = msaaSamples;
 		info.vertexBindings.push(new VKVertexBinding(0, 36, VK.VERTEX_INPUT_RATE_VERTEX));
 		info.vertexAttributes.push(new VKVertexAttribute(0, 0, VK.FORMAT_R32G32B32_SFLOAT, 0));
@@ -896,9 +899,12 @@ class Main extends Application
 			return false;
 		}
 
+		// The offscreen image is every face's texture, with the quad in its middle. Its border is cleared to a mid grey,
+		// which each face's colour tints, so the faces reach their edges and meet: cleared near black, as the window's
+		// background is, the borders vanished and the cube looked like six squares apart
 		if (!commandBuffer.reset()
 			|| !commandBuffer.begin(VK.COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)
-			|| !commandBuffer.beginRenderPass(offscreenRenderPass, offscreenFramebuffer, OFFSCREEN_SIZE, OFFSCREEN_SIZE, 0.02, 0.04, 0.07, 1.0)
+			|| !commandBuffer.beginRenderPass(offscreenRenderPass, offscreenFramebuffer, OFFSCREEN_SIZE, OFFSCREEN_SIZE, 0.45, 0.5, 0.55, 1.0)
 			|| !commandBuffer.setViewport(0, 0, OFFSCREEN_SIZE, OFFSCREEN_SIZE)
 			|| !commandBuffer.setScissor(0, 0, OFFSCREEN_SIZE, OFFSCREEN_SIZE)
 			|| !commandBuffer.bindPipeline(offscreenPipeline)
