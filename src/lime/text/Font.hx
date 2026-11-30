@@ -598,6 +598,23 @@ class Font
 				height = bytes.getInt32(recordPosition + 8);
 				bytesPosition = recordPosition + GLYPH_IMAGE_SIZE + width * height * 4;
 
+				// A glyph wider than the atlas widens it, as a row running out of height makes it taller, where it was
+				// written across the atlas' rows and past its end (#2591)
+				if (width > bufferWidth)
+				{
+					while (width > bufferWidth)
+					{
+						bufferWidth *= 2;
+					}
+
+					offsetX = 0;
+					offsetY = 0;
+					maxRows = 0;
+					bytesPosition = 4;
+					i = 0;
+					continue;
+				}
+
 				if (offsetX + width > bufferWidth)
 				{
 					offsetY += maxRows + 1;
