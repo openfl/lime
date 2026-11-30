@@ -347,6 +347,18 @@ class PackedAssetLibraryTest extends Test
 	@:timeout(5000)
 	public function testAPackShorterThanItsManifestFailsTheLoad(async:Async):Void
 	{
+		#if target.threaded
+		// Where the report holds, the throw comes from inside the pack's completion listener and ends the
+		// application, so the test runs itself in a copy of it, which can't take the rest of the run with it
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAPackShorterThanItsManifestFailsTheLoad");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			async.done();
+			return;
+		}
+		#end
+
 		var manifest = shortPack("short-preloaded.pak");
 		for (asset in manifest.assets) asset.preload = true;
 
