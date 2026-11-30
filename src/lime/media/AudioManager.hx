@@ -496,6 +496,18 @@ class AudioManager
 
 		refreshOutputDeviceRecovery();
 
+		if (outputDevice == null)
+		{
+			// With no output when Lime opened its own, one that comes later is opened then (#2552)
+			if (outputDeviceFollowsDefault)
+			{
+				outputDeviceTimer = new Timer(OUTPUT_DEVICE_POLL_TIME);
+				outputDeviceTimer.run = updateOutputDeviceRecovery;
+			}
+
+			return;
+		}
+
 		if (!outputDeviceHasDisconnectExt)
 		{
 			return;
@@ -553,6 +565,29 @@ class AudioManager
 		{
 			return;
 		}
+
+		#if lime_openalsoft
+		if (outputDevice == null)
+		{
+			// No output has opened yet: one is tried about once a second, as opening can be slow
+			var now = Timer.stamp();
+
+			if (now >= outputDeviceRetryStamp)
+			{
+				outputDeviceRetryStamp = now + OUTPUT_DEVICE_RETRY_TIME;
+
+				if (openOpenALContext())
+				{
+					setupOutputDeviceRecovery();
+
+					// The new device starts playing, so it is paused until resume()
+					if (__suspended) suspend();
+				}
+			}
+
+			return;
+		}
+		#end
 
 		var defaultChanged = false;
 		var devicesChanged = false;
