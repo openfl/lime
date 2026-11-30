@@ -739,6 +739,12 @@ namespace lime {
 
 	int VideoDecoder::ReadTexture (double time) {
 
+		#if defined (LIME_VIDEO_TEXTURES) && defined (LIME_SDL)
+		// With no OpenGL context current there is nowhere to put a frame's texture, so none is read yet: the OpenGL
+		// calls made without one crashed the application (#2715)
+		if (!VideoBackend::GetCurrentGLContext ()) return VIDEO_READ_NOT_READY;
+		#endif
+
 		Frame* frame = 0;
 
 		{
