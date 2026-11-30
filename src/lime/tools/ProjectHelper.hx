@@ -251,23 +251,36 @@ class ProjectHelper
 		Compares two values of a condition: numbers as numbers, dotted versions such as
 		10.0.0 part by part, and anything else as text. A number with at most one dot,
 		such as `haxe_ver`'s 4.307, is a decimal number, so 4.005 comes before 4.1.
+		A version may have a pre-release and build metadata, as in semver: 10.0.0-alpha.1
+		comes after 9.5.0 and before 10.0.0, and what follows a + doesn't order versions.
 	**/
 	public static function compareValues(a:String, b:String):Int
 	{
-		var number = ~/^[0-9]+(\.[0-9]+)*$/;
+		var version = ~/^([0-9]+(\.[0-9]+)*)(-([0-9A-Za-z.-]+))?(\+[0-9A-Za-z.-]*)?$/;
 
-		if (!number.match(a) || !number.match(b))
+		if (!version.match(a))
 		{
-			return (a < b) ? -1 : (a > b ? 1 : 0);
+			return compareText(a, b);
 		}
 
-		var aParts = a.split(".");
-		var bParts = b.split(".");
+		var aCore = version.matched(1);
+		var aPre = version.matched(4);
 
-		if (aParts.length <= 2 && bParts.length <= 2)
+		if (!version.match(b))
 		{
-			var aValue = Std.parseFloat(a);
-			var bValue = Std.parseFloat(b);
+			return compareText(a, b);
+		}
+
+		var bCore = version.matched(1);
+		var bPre = version.matched(4);
+
+		var aParts = aCore.split(".");
+		var bParts = bCore.split(".");
+
+		if (aParts.length <= 2 && bParts.length <= 2 && aPre == null && bPre == null)
+		{
+			var aValue = Std.parseFloat(aCore);
+			var bValue = Std.parseFloat(bCore);
 			return (aValue < bValue) ? -1 : (aValue > bValue ? 1 : 0);
 		}
 
@@ -278,7 +291,44 @@ class ProjectHelper
 			if (aPart != bPart) return (aPart < bPart) ? -1 : 1;
 		}
 
-		return 0;
+		// A pre-release comes before its release
+		if (aPre == null || bPre == null)
+		{
+			return (aPre == bPre) ? 0 : (aPre == null ? 1 : -1);
+		}
+
+		var aIDs = aPre.split(".");
+		var bIDs = bPre.split(".");
+		var numeric = ~/^[0-9]+$/;
+
+		for (i in 0...Std.int(Math.min(aIDs.length, bIDs.length)))
+		{
+			var aNumeric = numeric.match(aIDs[i]);
+			var bNumeric = numeric.match(bIDs[i]);
+
+			if (aNumeric && bNumeric)
+			{
+				var aValue = Std.parseFloat(aIDs[i]);
+				var bValue = Std.parseFloat(bIDs[i]);
+				if (aValue != bValue) return (aValue < bValue) ? -1 : 1;
+			}
+			else if (aNumeric != bNumeric)
+			{
+				// A numeric identifier comes before a named one
+				return aNumeric ? -1 : 1;
+			}
+			else if (aIDs[i] != bIDs[i])
+			{
+				return compareText(aIDs[i], bIDs[i]);
+			}
+		}
+
+		return (aIDs.length == bIDs.length) ? 0 : (aIDs.length < bIDs.length ? -1 : 1);
+	}
+
+	private static inline function compareText(a:String, b:String):Int
+	{
+		return (a < b) ? -1 : (a > b ? 1 : 0);
 	}
 
 	public static function substitutePath(project:HXProject, path:String):String
