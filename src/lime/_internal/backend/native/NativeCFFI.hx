@@ -9741,6 +9741,8 @@ class NativeCFFI
 
 	@:cffi private static function lime_vorbis_file_streams(vorbisFile:Dynamic):Int;
 
+	@:cffi private static function lime_vorbis_file_test_live_count():Int;
+
 	@:cffi private static function lime_vorbis_file_time_seek(vorbisFile:Dynamic, s:Float):Int;
 
 	@:cffi private static function lime_vorbis_file_time_seek_lap(vorbisFile:Dynamic, s:Float):Int;
@@ -9796,6 +9798,8 @@ class NativeCFFI
 	private static var lime_vorbis_file_serial_number = new cpp.Callable<cpp.Object->Int->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_serial_number",
 		"oii", false));
 	private static var lime_vorbis_file_streams = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_streams", "oi", false));
+	private static var lime_vorbis_file_test_live_count = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_test_live_count", "i",
+		false));
 	private static var lime_vorbis_file_time_seek = new cpp.Callable<cpp.Object->Float->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_time_seek", "odi",
 		false));
 	private static var lime_vorbis_file_time_seek_lap = new cpp.Callable<cpp.Object->Float->Int>(cpp.Prime._loadPrime("lime",
@@ -9834,6 +9838,7 @@ class NativeCFFI
 	private static var lime_vorbis_file_seekable = CFFI.load("lime", "lime_vorbis_file_seekable", 1);
 	private static var lime_vorbis_file_serial_number = CFFI.load("lime", "lime_vorbis_file_serial_number", 2);
 	private static var lime_vorbis_file_streams = CFFI.load("lime", "lime_vorbis_file_streams", 1);
+	private static var lime_vorbis_file_test_live_count = CFFI.load("lime", "lime_vorbis_file_test_live_count", 0);
 	private static var lime_vorbis_file_time_seek = CFFI.load("lime", "lime_vorbis_file_time_seek", 2);
 	private static var lime_vorbis_file_time_seek_lap = CFFI.load("lime", "lime_vorbis_file_time_seek_lap", 2);
 	private static var lime_vorbis_file_time_seek_page = CFFI.load("lime", "lime_vorbis_file_time_seek_page", 2);
@@ -9955,6 +9960,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_vorbis_file_streams") private static function lime_vorbis_file_streams(vorbisFile:CFFIPointer):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_vorbis_file_test_live_count") private static function lime_vorbis_file_test_live_count():Int
 	{
 		return 0;
 	}
