@@ -70,7 +70,17 @@ class NativeAudioSource
 	#if lime_openalsoft
 	private static var hasDirectChannelsExt:Null<Bool>;
 	#end
+	// The sources from play() until stop() or dispose(), which a lost output's recovery carries on. A source only
+	// in the application's hands can be collected with its OpenAL source, so it isn't held here (#2537)
 	private static var activeSources:Array<NativeAudioSource> = [];
+	// Counts the OpenAL contexts made again after a lost output, so a source that wasn't playing then makes its
+	// own OpenAL source again when it is next used
+	private static var contextGeneration:Int = 0;
+
+	private var handleGeneration:Int = 0;
+	// As set, for a source whose OpenAL source is made again
+	private var gain:Float = 1;
+	private var pitch:Float = 1;
 
 	private var buffers:Array<ALBuffer>;
 	private var bufferTimeBlocks:Array<Float>;
@@ -144,7 +154,6 @@ class NativeAudioSource
 		this.parent = parent;
 
 		position = new Vector4();
-		activeSources.push(this);
 	}
 
 	private inline function lockDecode():Void
@@ -264,6 +273,8 @@ class NativeAudioSource
 	@:allow(lime.media.AudioManager)
 	private static function prepareAudioContextRecovery():Void
 	{
+		contextGeneration++;
+
 		for (source in activeSources.copy())
 		{
 			source.prepareAudioContextRecoverySource();
@@ -416,7 +427,8 @@ class NativeAudioSource
 					bufferTimeBlocks.push(0);
 				}
 
-				handle = AL.createSource();
+				handle = AL.createSource();
+				handleGeneration = contextGeneration;
 			}
 			else if (parent.buffer.__srcVorbisFile == null && parent.buffer.data == null)
 			{
@@ -441,7 +453,8 @@ class NativeAudioSource
 					bufferTimeBlocks.push(0);
 				}
 
-				handle = AL.createSource();
+				handle = AL.createSource();
+				handleGeneration = contextGeneration;
 			}
 			else if (parent.buffer.data == null)
 			{
@@ -470,7 +483,8 @@ class NativeAudioSource
 
 			dataLength = parent.buffer.data.length;
 
-			handle = AL.createSource();
+			handle = AL.createSource();
+			handleGeneration = contextGeneration;
 
 			if (handle != null)
 			{
@@ -548,12 +562,15 @@ class NativeAudioSource
 			AL.sourcei(handle, AL.DIRECT_FILTER, filter);
 			trace(AL.getErrorString()); */
 
+		recoverStaleHandle();
+
 		if (playing || handle == null)
 		{
 			return;
 		}
 
 		playing = true;
+		if (activeSources.indexOf(this) == -1) activeSources.push(this);
 
 		if (stream)
 		{
@@ -1092,6 +1109,51 @@ class NativeAudioSource
 		}
 	}
 
+	// A source that wasn't playing when the OpenAL context was made again after a lost output still has an
+	// OpenAL source of the old context, so it makes one in the new, set as it was
+	private function recoverStaleHandle():Void
+	{
+		if (handle == null || handleGeneration == contextGeneration || parent.buffer == null) return;
+
+		lockAll();
+
+		try
+		{
+			var wasCompleted = completed;
+			var wasLength = length;
+			var wasLoops = loops;
+
+			handle = null;
+			buffers = null;
+			bufferTimeBlocks = null;
+			queuedBufferCount = 0;
+			queuedBufferLoopCounts = [];
+			queuedStreamLoopCount = 0;
+			clearSDLSoundStream();
+			clearVorbisStream();
+
+			__init();
+
+			completed = wasCompleted;
+			length = wasLength;
+			loops = wasLoops;
+
+			if (handle != null)
+			{
+				AL.sourcef(handle, AL.GAIN, gain);
+				AL.sourcef(handle, AL.PITCH, pitch);
+				AL.source3f(handle, AL.POSITION, position.x, position.y, position.z);
+			}
+		}
+		catch (e:Dynamic)
+		{
+			unlockAll();
+			throw e;
+		}
+
+		unlockAll();
+	}
+
 	private function ensureReadBuffer(length:Int):Bool
 	{
 		if (length <= 0)
@@ -1409,6 +1471,7 @@ class NativeAudioSource
 		}
 
 		playing = false;
+		activeSources.remove(this);
 
 		if (streamTimer != null)
 		{
@@ -1696,6 +1759,8 @@ class NativeAudioSource
 
 	public function getGain():Float
 	{
+		recoverStaleHandle();
+
 		if (handle != null)
 		{
 			return AL.getSourcef(handle, AL.GAIN);
@@ -1708,6 +1773,9 @@ class NativeAudioSource
 
 	public function setGain(value:Float):Float
 	{
+		recoverStaleHandle();
+		gain = value;
+
 		if (handle != null)
 		{
 			AL.sourcef(handle, AL.GAIN, value);
@@ -1787,6 +1855,8 @@ class NativeAudioSource
 
 	public function getPitch():Float
 	{
+		recoverStaleHandle();
+
 		if (handle != null)
 		{
 			return AL.getSourcef(handle, AL.PITCH);
@@ -1800,6 +1870,8 @@ class NativeAudioSource
 	public function setPitch(value:Float):Float
 	{
 		lockAll();
+		recoverStaleHandle();
+		pitch = value;
 
 		if (playing && value != getPitch())
 		{
