@@ -1680,11 +1680,20 @@ class NativeOpenGLRenderContext
 
 		if (pname == FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)
 		{
-			var texture:GLTexture = value;
-			if (texture != null) return texture;
+			// The object of the attachment's own type that Lime made, or null: the name was taken for a texture
+			// first, and a GLTexture made and registered for it, so a renderbuffer came back as a texture whose
+			// collection later deleted a real texture of that name (#2659)
+			if (value == 0) return null;
 
-			var renderbuffer:GLRenderbuffer = value;
-			if (renderbuffer != null) return renderbuffer;
+			var type = getFramebufferAttachmentParameteri(target, attachment, FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+			var objectType = type == TEXTURE ? GLObjectType.TEXTURE : (type == RENDERBUFFER ? GLObjectType.RENDERBUFFER : GLObjectType.UNKNOWN);
+			if (objectType == GLObjectType.UNKNOWN) return null;
+
+			#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+			return NativeCFFI.lime_gl_object_from_id(value, objectType);
+			#else
+			return null;
+			#end
 		}
 
 		return value;
