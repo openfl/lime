@@ -263,6 +263,16 @@ class HTTPRequestTest extends Test
 		});
 	}
 
+	// The native backend failed a load of a null URI with a bare message, where HTTPRequest takes every error for
+	// an error response, so on HashLink load() itself threw a cast error, and on Neko the load failed with null,
+	// not a reason (#2719). AssetLibrary.loadBytes() of an asset with no path makes that load. It runs in a copy of
+	// the application, as on C++ the cast gives a null pointer, whose fields the listener then reads
+	public function testLoadingANullURIFailsWithAReason():Void
+	{
+		var result = CURLEasyTest.inChild("http-request-null-uri");
+		Assert.equals("failed, failed", result, "a Bytes request, then a String request, of a null URI: " + result);
+	}
+
 	@:timeout(10000)
 	public function testAFileURLLoadsTheFileItNames(async:Async):Void
 	{

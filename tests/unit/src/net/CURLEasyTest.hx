@@ -917,6 +917,9 @@ class CURLEasyTest extends Test
 				result = last(server).header("Range");
 				curl.cleanup();
 
+			case "http-request-null-uri":
+				result = loadANullURI(true) + ", " + loadANullURI(false);
+
 			default:
 				result = "no such check";
 		}
@@ -928,11 +931,31 @@ class CURLEasyTest extends Test
 		stdout.flush();
 	}
 
+	// What came of an HTTPRequest's load of a null URI, whose future the native backend fails before any transfer,
+	// so it has failed by the time load() returns
+	private static function loadANullURI(binary:Bool):String
+	{
+		var outcome = "not settled";
+
+		try
+		{
+			var future:lime.app.Future<Dynamic> = binary ? cast new lime.net.HTTPRequest<Bytes>().load(null) : cast new lime.net.HTTPRequest<String>().load(null);
+			future.onComplete(function(_) outcome = "loaded");
+			future.onError(function(error) outcome = error == null ? "failed with null" : "failed");
+		}
+		catch (e:Dynamic)
+		{
+			outcome = "threw " + Std.string(e);
+		}
+
+		return outcome;
+	}
+
 	/**
 		What a copy of the application said came of the transfer `mode` names, or how it ended if it never said, given
-		ten seconds
+		ten seconds. HTTPRequestTest runs its loads that may crash here too
 	**/
-	private static function inChild(mode:String):String
+	public static function inChild(mode:String):String
 	{
 		Sys.putEnv(CHILD, mode);
 		// Not programPath(), the replacement Haxe suggests: on HashLink that is the bytecode, hlboot.dat, not the program
