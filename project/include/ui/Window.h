@@ -122,6 +122,11 @@ namespace lime {
 
 
 	Window* CreateWindow (Application* application, int width, int height, int flags, const char* title, int x = 0, int y = 0, int display = 0);
+
+	// A collected window is deleted on the main thread, at the loop's next turn, as its finalizer runs on the
+	// collector's thread, and deleting it changed the application's window list and loop settings there (#2625)
+	void QueueWindowDeletion (Window* window);
+	void DeleteQueuedWindows ();
 	const char* GetWindowCreationError ();
 	void AlertWindow (const char* message, const char* title);
 	void SetWindowAppearance (Window* window, int appearance);

@@ -80,6 +80,7 @@
 #include <cstring>
 #include <map>
 #include <unordered_map>
+#include <mutex>
 #include <vector>
 
 #ifdef LIME_SDL_SOUND
@@ -1471,10 +1472,45 @@ namespace lime {
 	}
 
 
+	static std::mutex queuedWindowDeletionsMutex;
+	static std::vector<Window*> queuedWindowDeletions;
+
+
+	void QueueWindowDeletion (Window* window) {
+
+		if (!window) return;
+		std::lock_guard<std::mutex> lock (queuedWindowDeletionsMutex);
+		queuedWindowDeletions.push_back (window);
+
+	}
+
+
+	void DeleteQueuedWindows () {
+
+		std::vector<Window*> windows;
+
+		{
+			std::lock_guard<std::mutex> lock (queuedWindowDeletionsMutex);
+			windows.swap (queuedWindowDeletions);
+		}
+
+		for (size_t i = 0; i < windows.size (); i++) {
+
+			delete windows[i];
+
+		}
+
+	}
+
+
 	void gc_window (value handle) {
 
 		Window* window = (Window*)val_data (handle);
+		#ifdef LIME_SDL
+		QueueWindowDeletion (window);
+		#else
 		delete window;
+		#endif
 
 	}
 
@@ -1482,7 +1518,11 @@ namespace lime {
 	void hl_gc_window (HL_CFFIPointer* handle) {
 
 		Window* window = (Window*)handle->ptr;
+		#ifdef LIME_SDL
+		QueueWindowDeletion (window);
+		#else
 		delete window;
+		#endif
 
 	}
 

@@ -2751,6 +2751,8 @@ namespace lime
 	bool SDLApplication::Update()
 	{
 
+		// Windows the collector finalized, deleted here on the main thread (#2625)
+		DeleteQueuedWindows();
 		SDLTrayIcon::Update();
 		LocalSocket::Update();
 

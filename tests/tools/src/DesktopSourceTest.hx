@@ -41,6 +41,14 @@ class DesktopSourceTest extends Test
 			}
 		}
 
+		// A finalizer that only queues the window leaves the destructor to the main thread
+		var finalizer = bodyOf(code(read("project/src/ExternalInterface.cpp")), "void gc_window (value handle)");
+		if (finalizer != null && finalizer.indexOf("QueueWindowDeletion") > -1 && finalizer.indexOf("delete window") == -1
+			|| finalizer != null && ~/#ifdef LIME_SDL\s+QueueWindowDeletion/.match(finalizer))
+		{
+			calls = [];
+		}
+
 		Assert.equals("", calls.join(", "), "SDLWindow's destructor, which a finalizer runs, calls " + calls.join(", "));
 	}
 
