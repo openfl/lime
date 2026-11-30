@@ -994,7 +994,9 @@ namespace lime {
 
 		#ifndef HX_WINDOWS
 
-		success = SDL_RWseek (stream ? (SDL_RWops*)stream->handle : NULL, offset, origin);
+		// 0 or -1, as C's fseek gives on Windows, where SDL_RWseek gives the new offset, so a caller that
+		// checked for 0, as the WAV decoder does, failed on every seek past the start
+		success = SDL_RWseek (stream ? (SDL_RWops*)stream->handle : NULL, offset, origin) < 0 ? -1 : 0;
 
 		#else
 
