@@ -246,6 +246,35 @@ namespace lime {
 	}
 
 
+	// The *_LARGE options take a curl_off_t, which a double passed in its
+	// place isn't, and Haxe gives an Int or a Float for them (#2609)
+	curl_off_t curl_off_value (value parameter) {
+
+		if (val_is_null (parameter)) return 0;
+		return (curl_off_t)val_number (parameter);
+
+	}
+
+
+	curl_off_t hl_curl_off_value (vdynamic* parameter) {
+
+		if (!parameter) return 0;
+
+		switch (parameter->t->kind) {
+
+			case HUI8: return parameter->v.ui8;
+			case HUI16: return parameter->v.ui16;
+			case HI32: return parameter->v.i;
+			case HI64: return parameter->v.i64;
+			case HF32: return (curl_off_t)parameter->v.f;
+			case HF64: return (curl_off_t)parameter->v.d;
+			default: return 0;
+
+		}
+
+	}
+
+
 	void release_curl (value handle, CURL* curl) {
 
 		if (curlMultiReferences.find (handle) != curlMultiReferences.end ()) {
@@ -1950,7 +1979,7 @@ namespace lime {
 			case CURLOPT_MAX_SEND_SPEED_LARGE:
 			case CURLOPT_MAX_RECV_SPEED_LARGE:
 
-				code = curl_easy_setopt (easy_handle, type, val_float (parameter));
+				code = curl_easy_setopt (easy_handle, type, curl_off_value (parameter));
 				break;
 
 			case CURLOPT_ERRORBUFFER:
@@ -2396,7 +2425,7 @@ namespace lime {
 			case CURLOPT_MAX_SEND_SPEED_LARGE:
 			case CURLOPT_MAX_RECV_SPEED_LARGE:
 
-				code = curl_easy_setopt (easy_handle, type, parameter->v.f);
+				code = curl_easy_setopt (easy_handle, type, hl_curl_off_value (parameter));
 				break;
 
 			case CURLOPT_ERRORBUFFER:
