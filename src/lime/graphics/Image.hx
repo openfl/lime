@@ -1148,6 +1148,27 @@ class Image
 	**/
 	public function resize(newWidth:Int, newHeight:Int):Void
 	{
+		if (buffer == null) return;
+
+		if (offsetX != 0 || offsetY != 0 || width != buffer.width || height != buffer.height)
+		{
+			// A window into a larger buffer is resized from its own pixels, in a buffer of its own, where it
+			// sampled the buffer from its start and replaced it under every other image over it (#2645)
+			var own = new Image(null, 0, 0, width, height, 0, type);
+
+			if (own.buffer != null)
+			{
+				own.buffer.format = buffer.format;
+				own.buffer.premultiplied = buffer.premultiplied;
+				own.buffer.transparent = buffer.transparent;
+				own.copyPixels(this, new Rectangle(0, 0, width, height), new Vector2());
+
+				buffer = own.buffer;
+				offsetX = 0;
+				offsetY = 0;
+			}
+		}
+
 		switch (type)
 		{
 			case CANVAS:
