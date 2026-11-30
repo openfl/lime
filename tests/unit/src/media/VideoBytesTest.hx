@@ -532,16 +532,32 @@ class VideoBytesTest extends Test
 			Assert.notNull(path, "no temporary file was written");
 			if (path == null) return;
 
-			var directory = haxe.io.Path.directory(path);
-			var stat = sys.FileSystem.stat(directory);
-
-			// Group and others can do nothing with it, and it is this user's, as a file the test makes is
+			// It is this user's, as a file the test makes is, and group and others can do nothing with it or with a
+			// folder of this user's that holds it, which is as private
 			var mine = haxe.io.Path.join([base, "mine"]);
 			sys.io.File.saveContent(mine, "");
 			var uid = sys.FileSystem.stat(mine).uid;
 
-			Assert.equals(0, stat.mode & 63, directory + " has mode " + octal(stat.mode & 511) + ", which others can use");
+			var directory = haxe.io.Path.directory(path);
+			var stat = sys.FileSystem.stat(directory);
 			Assert.equals(uid, stat.uid, directory + " is not owned by the user that wrote into it");
+
+			var privateFolder:String = null;
+			var folder = directory;
+
+			while (folder != null && folder != "" && folder != "/")
+			{
+				var folderStat = sys.FileSystem.stat(folder);
+				if (folderStat.uid != uid) break;
+				if ((folderStat.mode & 63) == 0)
+				{
+					privateFolder = folder;
+					break;
+				}
+				folder = haxe.io.Path.directory(folder);
+			}
+
+			Assert.notNull(privateFolder, directory + " has mode " + octal(stat.mode & 511) + ", and no folder of the user's that holds it is private");
 		});
 	}
 
@@ -585,9 +601,10 @@ class VideoBytesTest extends Test
 		var base = haxe.io.Path.join(["/tmp", "lime-video-test-" + StringTools.hex(Std.random(0x1000000), 6)]);
 		sys.FileSystem.createDirectory(base);
 
-		var temp = Sys.getEnv("TEMP");
-		var tmpdir = Sys.getEnv("TMPDIR");
-		Sys.putEnv("TEMP", "");
+		// The XDG folders, which a fix may prefer and most desktops and CI's runners set, are cleared, so it is the
+		// shared folder, the one left where they aren't set, that is tested
+		var saved = [for (name in ENVIRONMENT) name => Sys.getEnv(name)];
+		for (name in ENVIRONMENT) Sys.putEnv(name, "");
 		Sys.putEnv("TMPDIR", base);
 
 		try
@@ -606,10 +623,38 @@ class VideoBytesTest extends Test
 		}
 		decoders = [];
 
-		Sys.putEnv("TEMP", temp != null ? temp : "");
-		Sys.putEnv("TMPDIR", tmpdir != null ? tmpdir : "");
+		// One that wasn't set comes back as "", which the decoder and the platform take as unset
+		for (name in ENVIRONMENT) Sys.putEnv(name, saved.get(name) != null ? saved.get(name) : "");
 		run("chmod", ["-R", "u+rwx", base]);
 		run("rm", ["-rf", base]);
+	}
+
+	private static var ENVIRONMENT = ["TEMP", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME"];
+
+	// Where XDG_RUNTIME_DIR is set, it is the user's own folder, made private by the system, and the copies go there
+	// rather than to the folder every user shares (#2568)
+	public function testCopiesGoUnderTheUsersRuntimeFolder():Void
+	{
+		withSharedTemporaryDirectory(function(base)
+		{
+			var runtime = haxe.io.Path.join([base, "run"]);
+			sys.FileSystem.createDirectory(runtime);
+			run("chmod", ["700", runtime]);
+			Sys.putEnv("XDG_RUNTIME_DIR", runtime);
+
+			var decoder = VideoDecoder.fromBytes(readVideo());
+			if (decoder != null) decoders.push(decoder);
+
+			if (decoder == null)
+			{
+				didNotOpen();
+				return;
+			}
+
+			var path = temporaryPath(decoder);
+			Assert.notNull(path, "no temporary file was written");
+			if (path != null) Assert.isTrue(StringTools.startsWith(path, runtime + "/"), "the copy went to " + path + ", not under XDG_RUNTIME_DIR " + runtime);
+		});
 	}
 
 	/** The names in `base` another user could take first: lime-video, and lime-video-<uid>, which #2568 suggests **/
