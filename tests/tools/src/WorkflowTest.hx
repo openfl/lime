@@ -244,6 +244,28 @@ class WorkflowTest extends Test
 		Assert.isTrue(unforced.length > 0, "every step that runs the software-gl OpenGL tests sets LIME_SOFTWARE_GL, so the automatic fallback never runs");
 	}
 
+	// The VK classes pass Haxe arrays where the HashLink declarations take hl.NativeArray, so the API didn't compile on
+	// HashLink, and no job ever built it there (#2683). The Vulkan smoke test ran on Linux lavapipe alone (#2706). Some
+	// job runs it on HashLink, and one on Windows
+	public function testTheVulkanSmokeTestRunsOnHashLinkAndWindows():Void
+	{
+		var hashLink = [];
+		var windows = [];
+
+		for (name in jobs.keys())
+		{
+			for (step in steps(jobs.get(name)))
+			{
+				if (step.indexOf("tests/vulkan-smoke") == -1) continue;
+				if (~/lime test hl\b/.match(step) || (~/lime build hl\b/.match(step) && step.indexOf("hl ") > -1)) hashLink.push(name);
+				if (~/lime test windows\b/.match(step) || (name == "windows" && step.indexOf("LimeVulkanSmoke") > -1)) windows.push(name);
+			}
+		}
+
+		Assert.isTrue(hashLink.length > 0, "no job runs the Vulkan smoke test on HashLink");
+		Assert.isTrue(windows.length > 0, "no job runs the Vulkan smoke test on Windows");
+	}
+
 	/** The job runs the OpenGL tests with -Dsoftware-gl and -Dlime_test_require_opengl on each of `targets` **/
 	private function assertOpenGLRunsOn(name:String, targets:Array<String>, ?pos:haxe.PosInfos):Void
 	{
