@@ -98,6 +98,20 @@ namespace lime {
 
 	}
 
+
+	// What a flush does after a header function returns, with the lock held:
+	// stops, if it cleaned the handle up, leaves the rest of the lines, if it
+	// took itself away or set another, or goes on (#2592)
+	enum CURL_FlushNext { CURL_FLUSH_STOP, CURL_FLUSH_SKIP_HEADERS, CURL_FLUSH_CONTINUE };
+
+	CURL_FlushNext curl_flush_next (void* handle, ValuePointer* headerCallback) {
+
+		if (curlValid.find (handle) == curlValid.end ()) return CURL_FLUSH_STOP;
+		if (headerCallbacks.find (handle) == headerCallbacks.end () || headerCallbacks[handle] != headerCallback) return CURL_FLUSH_SKIP_HEADERS;
+		return CURL_FLUSH_CONTINUE;
+
+	}
+
 	void lock_curl_gc () {
 
 		// The thread that holds the lock may allocate, and so wait for a
@@ -967,23 +981,33 @@ namespace lime {
 
 		if (headerCallbacks.find (easy_handle) != headerCallbacks.end ()) {
 
+			// The lines are taken from the handle first, as a callback that
+			// calls cleanup() frees its list, and with it the callback (#2592)
+			std::vector<char*> lines;
+			lines.swap (*headerValues[easy_handle]);
 			ValuePointer* headerCallback = headerCallbacks[easy_handle];
-			std::vector<char*>* values = headerValues[easy_handle];
 
-			if (values->size () > 0) {
+			for (size_t i = 0; i < lines.size (); i++) {
 
-				for (std::vector<char*>::iterator it = values->begin (); it != values->end (); ++it) {
+				curl_gc_mutex.Unlock ();
+				headerCallback->Call (alloc_string (lines[i]));
+				lock_curl_gc ();
 
+				CURL_FlushNext next = curl_flush_next (easy_handle, headerCallback);
+
+				if (next == CURL_FLUSH_STOP) {
+
+					free_header_values (&lines);
 					curl_gc_mutex.Unlock ();
-					headerCallback->Call (alloc_string (*it));
-					lock_curl_gc ();
+					return;
 
 				}
 
-				free_header_values (values);
-				values->clear ();
+				if (next == CURL_FLUSH_SKIP_HEADERS) break;
 
 			}
+
+			free_header_values (&lines);
 
 		}
 
@@ -1072,26 +1096,36 @@ namespace lime {
 
 		if (headerCallbacks.find (easy_handle) != headerCallbacks.end ()) {
 
+			// The lines are taken from the handle first, as a callback that
+			// calls cleanup() frees its list, and with it the callback (#2592)
+			std::vector<char*> lines;
+			lines.swap (*headerValues[easy_handle]);
 			ValuePointer* headerCallback = headerCallbacks[easy_handle];
-			std::vector<char*>* values = headerValues[easy_handle];
 
-			if (values->size () > 0) {
+			for (size_t i = 0; i < lines.size (); i++) {
 
-				for (std::vector<char*>::iterator it = values->begin (); it != values->end (); ++it) {
+				vdynamic* bytes = hl_alloc_dynamic (&hlt_bytes);
+				bytes->v.bytes = (vbyte*)lines[i];
 
-					vdynamic* bytes = hl_alloc_dynamic (&hlt_bytes);
-					bytes->v.bytes = (vbyte*)*it;
+				curl_gc_mutex.Unlock ();
+				headerCallback->Call (bytes);
+				lock_curl_gc ();
 
+				CURL_FlushNext next = curl_flush_next (easy_handle, headerCallback);
+
+				if (next == CURL_FLUSH_STOP) {
+
+					free_header_values (&lines);
 					curl_gc_mutex.Unlock ();
-					headerCallback->Call (bytes);
-					lock_curl_gc ();
+					return;
 
 				}
 
-				free_header_values (values);
-				values->clear ();
+				if (next == CURL_FLUSH_SKIP_HEADERS) break;
 
 			}
+
+			free_header_values (&lines);
 
 		}
 
