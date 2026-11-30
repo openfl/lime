@@ -301,11 +301,12 @@ class WebSocketTest extends Test
 		// A public wss:// server whose certificate native HTTPRequest trusts verifies
 		// here too, from the same authorities. Needs a network.
 		var result = HTTPSTest.fetch("https://echo.websocket.org/");
+
+		// It skipped on any result but OK, so a certificate error passed it too, the fault it is here for (#2670)
+		if (HTTPSTest.skippedForNoNetwork(result.code, "WebSocket certificates")) return;
 		if (result.code != lime.net.curl.CURLCode.OK)
 		{
-			// utest takes a warning as a failure, as in HTTPSTest's public internet test
-			Sys.println("WARNING: WebSocket certificates not checked: " + lime.net.curl.CURL.strerror(result.code));
-			Assert.pass();
+			Assert.fail("HTTPRequest's authorities rejected the wss:// server's certificate: " + lime.net.curl.CURL.strerror(result.code));
 			return;
 		}
 

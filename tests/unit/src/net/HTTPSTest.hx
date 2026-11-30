@@ -106,6 +106,9 @@ WQOQHOTFl2Yzx98B2h8ihoFcqdotqxGujzuyHLYU7BHEvpV/FTYy7Fbw
 
 	private static inline var BODY = "ok";
 
+	// A public server, for the checks of the system's certificates, which need a network
+	private static inline var PUBLIC_URL = "https://www.howsmyssl.com/a/check";
+
 	public function new()
 	{
 		super();
@@ -231,28 +234,49 @@ WQOQHOTFl2Yzx98B2h8ihoFcqdotqxGujzuyHLYU7BHEvpV/FTYy7Fbw
 	public function testThePublicInternetIsTrusted():Void
 	{
 		// Checks that the system's certificates are found; needs a network
-		var result = fetch("https://www.howsmyssl.com/a/check");
-
-		if (result.code == COULDNT_RESOLVE_HOST || result.code == COULDNT_CONNECT || result.code == OPERATION_TIMEDOUT)
-		{
-			// utest would take an Assert.warn as a failure, and a runner without a network is not
-			// a failure of Lime, so this is printed, as Undisturbed does
-			var message = "No network to check the system's certificates with: " + CURL.strerror(result.code);
-
-			if (Sys.getEnv("GITHUB_ACTIONS") == "true")
-			{
-				Sys.println("::warning title=Certificates not checked::" + message);
-			}
-			else
-			{
-				Sys.println("WARNING: Certificates not checked: " + message);
-			}
-
-			Assert.pass();
-			return;
-		}
+		var result = fetch(PUBLIC_URL);
+		if (skippedForNoNetwork(result.code, "the system's certificates")) return;
 
 		Assert.equals(OK, result.code, "a public server's certificate was rejected: " + CURL.strerror(result.code));
+	}
+
+	// A reset handle was only checked to reject a self-signed certificate, which it does with or without Lime's CA set,
+	// so the test passed when reset() left the handle with no authorities and it rejected every real server (#2685)
+	public function testAResetHandleTrustsWhatANewHandleTrusts():Void
+	{
+		var curl = new CURL();
+		curl.setOption(SSL_VERIFYPEER, false);
+		curl.reset();
+		var result = perform(curl, PUBLIC_URL);
+		curl.cleanup();
+		if (skippedForNoNetwork(result.code, "a reset handle's certificates")) return;
+
+		Assert.equals(OK, result.code, "a reset handle rejected a public server's certificate: " + CURL.strerror(result.code));
+	}
+
+	/**
+		Whether `code` is a network error, rather than one of the certificates, in which case the check of `what` is
+		skipped, saying so. CI's runners have a network, so there it fails instead, as a skip there leaves the check
+		unmade with the run green (#2670).
+	**/
+	public static function skippedForNoNetwork(code:CURLCode, what:String, ?pos:haxe.PosInfos):Bool
+	{
+		if (code != COULDNT_RESOLVE_HOST && code != COULDNT_CONNECT && code != OPERATION_TIMEDOUT) return false;
+
+		var message = "No network to check " + what + " with: " + CURL.strerror(code);
+
+		if (Sys.getEnv("GITHUB_ACTIONS") == "true")
+		{
+			Assert.fail(message, pos);
+		}
+		else
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			Sys.println("WARNING: " + message);
+			Assert.pass();
+		}
+
+		return true;
 	}
 
 	@:timeout(20000)
