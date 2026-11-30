@@ -1615,10 +1615,17 @@ namespace lime {
 
 		cairo_pattern_t* pattern = cairo_pop_group ((cairo_t*)val_data (handle));
 
+		// cairo_pop_group gives a reference of its own, which the wrapper takes,
+		// where it took another and every popped group leaked (#2588)
 		void* found = GetCairoObject (pattern);
-		if (found) return (value)found;
 
-		cairo_pattern_reference (pattern);
+		if (found) {
+
+			cairo_pattern_destroy (pattern);
+			return (value)found;
+
+		}
+
 		value object = CFFIPointer (pattern, gc_cairo_pattern);
 		return (value)SetCairoObject (pattern, object);
 
@@ -1629,10 +1636,17 @@ namespace lime {
 
 		cairo_pattern_t* pattern = cairo_pop_group ((cairo_t*)handle->ptr);
 
+		// cairo_pop_group gives a reference of its own, which the wrapper takes,
+		// where it took another and every popped group leaked (#2588)
 		void* found = GetCairoObject (pattern);
-		if (found) return (HL_CFFIPointer*)found;
 
-		cairo_pattern_reference (pattern);
+		if (found) {
+
+			cairo_pattern_destroy (pattern);
+			return (HL_CFFIPointer*)found;
+
+		}
+
 		HL_CFFIPointer* object = HLCFFIPointer (pattern, (hl_finalizer)hl_gc_cairo_pattern);
 		return (HL_CFFIPointer*)SetCairoObject (pattern, object);
 
