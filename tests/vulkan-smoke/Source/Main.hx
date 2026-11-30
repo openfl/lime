@@ -62,11 +62,19 @@ class Main extends Application
 	private var descriptorPool:VKDescriptorPool;
 	private var device:VKDevice;
 	private var fence:VKFence;
-	private var finished:Bool;
-	private var pacingBugRate:Float;
-	private var pacingFrames:Int;
+	private var finished:Bool = false;
+	// What the checks for the audit's issues found, all reported together at the end, so one failing doesn't hide the rest
+	private var auditFailures:Array<String> = [];
+	// 0: the first frames and the pacing check; 1: frames after a resize; 2: pacing with slow frames; 3: done
+	private var auditStage:Int = 0;
+	private var auditFrames:Int = 0;
+	private var auditStart:Float = -1;
+	private var presentedFrames:Int = 0;
+	private var pacingRenderer:lime.graphics.vulkan.VKRenderer;
+	private var pacingBugRate:Float = 0;
+	private var pacingFrames:Int = 0;
 	private var pacingMeasureStart:Float = -1;
-	private var pacingRefreshRate:Float;
+	private var pacingRefreshRate:Float = 0;
 	private var pacingStart:Float = -1;
 	private var framebuffers:Array<VKFramebuffer> = [];
 	private var imageAvailable:VKSemaphore;
@@ -82,7 +90,7 @@ class Main extends Application
 	private var offscreenSampler:VKSampler;
 	private var offscreenView:VKImageView;
 	private var physicalDevice:VKPhysicalDevice;
-	private var preloadComplete:Bool;
+	private var preloadComplete:Bool = false;
 	private var quadFragmentShader:VKShaderModule;
 	private var quadIndexBuffer:VKBuffer;
 	private var quadVertexBuffer:VKBuffer;
@@ -97,7 +105,7 @@ class Main extends Application
 	private var surface:VKSurface;
 	private var swapchain:VKSwapchain;
 	private var uniformBuffer:VKBuffer;
-	private var windowCreated:Bool;
+	private var windowCreated:Bool = false;
 
 	public function new()
 	{
@@ -146,23 +154,194 @@ class Main extends Application
 	{
 		super.render(context);
 
-		if (finished || device == null)
+		if (finished)
 		{
 			return;
 		}
 
-		if (!drawFrame())
+		// The frames of the last stage are VKRenderer's, once this test's own renderer is gone
+		if (auditStage == 2)
+		{
+			if (!checkSlowFramePacing()) return;
+			auditStage = 3;
+			finished = true;
+			Timer.delay(complete, 50);
+			return;
+		}
+
+		if (device == null || !drawFrame())
 		{
 			return;
 		}
 
-		if (!checkPacing())
+		switch (auditStage)
 		{
-			return;
+			case 0:
+				if (!checkPacing()) return;
+				checkWhileRendering();
+
+				// A resize recreates the swapchain, which the frames after it must be drawn at (#2706)
+				auditStage = 1;
+				auditFrames = 0;
+				window.resize(96, 80);
+
+			case 1:
+				if (++auditFrames < 10) return;
+				checkResize();
+				auditStage = 2;
+
+			default:
+		}
+	}
+
+	private function audit(failure:String):Void
+	{
+		trace("Vulkan smoke check failed: " + failure);
+		auditFailures.push(failure);
+	}
+
+	// The checks that need the swapchain and the device the frames are drawn with
+	private function checkWhileRendering():Void
+	{
+		// readPixels() on a Vulkan window took the software path, which reads through an SDL renderer, and a Vulkan
+		// window has none, so it gave an empty image with no error (#2652)
+		var image = window.readPixels();
+		if (image == null || image.width <= 0 || image.height <= 0)
+		{
+			audit("readPixels() on a Vulkan window gave " + (image == null ? "null" : image.width + "x" + image.height + " pixels"));
 		}
 
-		finished = true;
-		Timer.delay(complete, 50);
+		// The scale came from an SDL renderer's output or an OpenGL drawable, and a Vulkan window has neither, so it was
+		// always 1, where the swapchain, sized from SDL_Vulkan_GetDrawableSize, is in pixels (#2690)
+		var pixels = Math.round(window.width * window.scale);
+		if (pixels != swapchain.width)
+		{
+			audit("window.scale is " + window.scale + " for a window " + window.width + " wide, whose swapchain is " + swapchain.width + " pixels wide");
+		}
+
+		// A wait that timed out, the usual answer to a poll, came back as a failure that set the last error, the same as a
+		// lost device (#2701)
+		var unsignalled = device.createFence(false);
+		if (unsignalled != null)
+		{
+			var before = VK.getLastError();
+			var signalled = unsignalled.wait(Int64.ofInt(0));
+			var after = VK.getLastError();
+			unsignalled.dispose();
+
+			if (signalled) audit("an unsignalled fence's wait(0) said it was signalled");
+			else if (after != before) audit("an unsignalled fence's wait(0), which timed out, set the last error to \"" + after + "\"");
+		}
+
+		// map() with the default size recorded VK_WHOLE_SIZE, for which writeMapped() skipped its only bounds check, so a
+		// write past the end of the allocation went ahead (#2688). Mapped, written and flushed inside it, a write past its
+		// end is refused (#2706)
+		var buffer = device.createBufferWithMemory(Int64.ofInt(256), VK.BUFFER_USAGE_TRANSFER_SRC_BIT,
+			VK.MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK.MEMORY_PROPERTY_HOST_COHERENT_BIT);
+		if (buffer == null || buffer.memory == null)
+		{
+			audit("a host-visible buffer could not be made: " + VK.getLastError());
+		}
+		else
+		{
+			var memory = buffer.memory;
+			var size = Int64.toInt(memory.size);
+			if (!memory.map())
+			{
+				audit("host-visible memory could not be mapped: " + VK.getLastError());
+			}
+			else
+			{
+				if (!memory.writeBytes(Bytes.alloc(size)) || !memory.flush()) audit("writing and flushing a mapped allocation's own bytes failed: " + VK.getLastError());
+				if (memory.writeBytes(Bytes.alloc(size + 256))) audit("writeBytes() wrote " + (size + 256) + " bytes into a mapped allocation of " + size);
+				memory.unmap();
+			}
+			buffer.dispose(true);
+		}
+
+		// The device is made with every optional feature off, and createDevice() has no way to ask for one, so an
+		// anisotropic sampler on it is invalid usage that may be ignored or crash (#2699). Unless the feature was enabled,
+		// asking for one fails cleanly
+		var sampler = device.createSampler(VK.FILTER_LINEAR, VK.SAMPLER_ADDRESS_MODE_REPEAT, VK.SAMPLER_MIPMAP_MODE_LINEAR, true, 16);
+		if (sampler != null)
+		{
+			sampler.dispose();
+			audit("an anisotropic sampler was made on a device created without the samplerAnisotropy feature");
+		}
+	}
+
+	private function checkResize():Void
+	{
+		var width = Math.round(window.width * window.scale);
+		if (window.width != 96) audit("the window is " + window.width + " wide after resizing it to 96");
+		if (swapchain.width != width) audit("after resizing the window to " + window.width + " wide, its swapchain is " + swapchain.width + " pixels wide");
+	}
+
+	// With vsync on, the loop runs unpaced and lets each swap wait for the display, and to know whether swaps wait it
+	// timed them; Vulkan's presents weren't timed, so the whole render stood for the swap, and a render taking a quarter
+	// of a refresh counted as a swap that waited. A mailbox present never waits, so frames that take a while ran
+	// unthrottled (#2694). Frames that each take a third of a refresh still come no faster than the display. Returns
+	// false while it measures
+	private function checkSlowFramePacing():Bool
+	{
+		var now = Timer.stamp();
+		if (auditStart < 0)
+		{
+			// VKRenderer picks a mailbox present first where the driver has it, for vsync AUTO, so the frames from here on
+			// are its, on the surface this test's own swapchain gives up
+			var deviceType = physicalDevice.deviceType;
+			disposeRenderer();
+			window.vsyncMode = lime.app.VSyncMode.AUTO;
+			pacingRenderer = window.context.vulkan.createRenderer("Lime Vulkan Smoke pacing");
+
+			if (pacingRenderer == null || !pacingRenderer.isValid || pacingRenderer.info.toLowerCase().indexOf("mailbox") == -1
+				|| deviceType == VK.PHYSICAL_DEVICE_TYPE_CPU || pacingRefreshRate <= 0)
+			{
+				trace("VKRenderer presents with " + (pacingRenderer != null ? pacingRenderer.info : "nothing")
+					+ " here, so pacing with slow frames on a hardware mailbox swapchain was not measured");
+				if (pacingRenderer != null) pacingRenderer.dispose();
+				pacingRenderer = null;
+				return true;
+			}
+
+			window.frameRate = pacingRefreshRate * 4;
+			auditStart = now;
+			auditFrames = 0;
+			return false;
+		}
+
+		if (!pacingRenderer.render(0.1, 0.2, 0.3))
+		{
+			audit("VKRenderer stopped rendering while pacing was measured: " + pacingRenderer.lastError);
+			pacingRenderer.dispose();
+			pacingRenderer = null;
+			return true;
+		}
+
+		// Each frame takes a third of a refresh
+		var end = now + 1 / pacingRefreshRate / 3;
+		while (Timer.stamp() < end) {}
+
+		if (now - auditStart < 0.5) return false;
+		auditFrames++;
+		if (now - auditStart < 3.5) return false;
+
+		var rate = auditFrames / (now - auditStart - 0.5);
+		window.frameRate = 60;
+		pacingRenderer.dispose();
+		pacingRenderer = null;
+
+		if (rate > pacingRefreshRate * 1.25 + 2)
+		{
+			audit("with vsync AUTO and a mailbox swapchain, frames that each took a third of a refresh came " + Math.round(rate * 10) / 10
+				+ " a second at a refresh rate of " + pacingRefreshRate + " Hz");
+		}
+		else
+		{
+			trace("With vsync AUTO and a mailbox swapchain, slow frames came " + Math.round(rate * 10) / 10 + " a second at " + pacingRefreshRate + " Hz");
+		}
+
+		return true;
 	}
 
 	// With vsync on and the frame rate above the refresh rate, each frame waits on the present, as it
@@ -767,6 +946,7 @@ class Main extends Application
 			return false;
 		}
 
+		presentedFrames++;
 		return true;
 	}
 
@@ -885,11 +1065,94 @@ class Main extends Application
 			return;
 		}
 
+		checkRendererWhileMinimised();
+		checkOverlay();
+
+		// A frame that only recreated the swapchain counted as drawn, so the test could pass without presenting (#2706)
+		if (presentedFrames == 0) audit("no frame was presented");
+
+		if (auditFailures.length > 0)
+		{
+			fail(auditFailures.length + " checks failed: " + auditFailures.join("; "));
+			return;
+		}
+
 		if (window != null)
 		{
 			window.close();
 		}
 		System.exit(0);
+	}
+
+	// A minimised window's surface reports a currentExtent of 0x0 on Windows, which the swapchain was made at, and
+	// Vulkan allows no zero-sized swapchain (#2695). Resized while minimised, the renderer makes none, and renders once
+	// the window is restored
+	private function checkRendererWhileMinimised():Void
+	{
+		var renderer = window.context.vulkan.createRenderer("Lime Vulkan Smoke minimised");
+		if (renderer == null || !renderer.isValid)
+		{
+			audit("VKRenderer was not created for the minimised window check: " + (renderer != null ? renderer.lastError : "null"));
+			return;
+		}
+
+		renderer.render(0, 0, 0);
+		window.minimized = true;
+		renderer.resize();
+		renderer.render(0, 0, 0);
+		var minimisedError = renderer.lastError;
+		window.minimized = false;
+		renderer.resize();
+
+		var rendered = false;
+		for (i in 0...5)
+		{
+			if (renderer.render(0, 0, 0)) rendered = true;
+		}
+
+		if (minimisedError != null && minimisedError.indexOf("vkCreateSwapchainKHR") > -1)
+		{
+			audit("resizing while minimised made a swapchain at the surface's zero extent: " + minimisedError);
+		}
+		if (!rendered) audit("VKRenderer didn't render once the window was restored: " + renderer.lastError);
+		renderer.dispose();
+	}
+
+	// setOverlayImage() gave the native renderer the whole buffer with no length, in the buffer's own layout, and the
+	// frame copied it byte for byte into a B8G8R8A8 swapchain image, so an RGBA image showed red and blue swapped
+	// (#2697). An opaque red overlay reads back red (through readPixels(), so it fails with it too, #2652)
+	private function checkOverlay():Void
+	{
+		var renderer = window.context.vulkan.createRenderer("Lime Vulkan Smoke overlay");
+		if (renderer == null || !renderer.isValid)
+		{
+			audit("VKRenderer was not created for the overlay check: " + (renderer != null ? renderer.lastError : "null"));
+			return;
+		}
+
+		var red = new lime.graphics.Image(null, 0, 0, 16, 16, 0xFF0000FF);
+		if (!renderer.setOverlayImage(red, 0, 0))
+		{
+			audit("setOverlayImage() refused a 16x16 RGBA image: " + renderer.lastError);
+		}
+		else
+		{
+			for (i in 0...3) renderer.render(0, 0, 0);
+
+			var image = window.readPixels();
+			if (image == null || image.width < 8 || image.height < 8)
+			{
+				audit("the overlay couldn't be read back, as readPixels() gave " + (image == null ? "null" : image.width + "x" + image.height + " pixels"));
+			}
+			else
+			{
+				var pixel = image.getPixel32(4, 4, RGBA32);
+				var channels = [(pixel >> 24) & 0xFF, (pixel >> 16) & 0xFF, (pixel >> 8) & 0xFF];
+				if (channels[0] < 200 || channels[1] > 50 || channels[2] > 50) audit("an opaque red overlay read back as red, green, blue " + channels.join(", "));
+			}
+		}
+
+		renderer.dispose();
 	}
 
 	// Each logical device records commands through its own Vulkan functions. Two devices alive at once
