@@ -66,6 +66,16 @@ struct AMediaDataSource;
 namespace lime {
 
 
+	// Tests set LIME_TEST_VIDEO_FAULT to make a failure no test machine has, such as a sample that can't be read.
+	// Unset, as it is outside the tests, nothing changes
+	static bool TestVideoFault (const char* name) {
+
+		const char* value = getenv ("LIME_TEST_VIDEO_FAULT");
+		return value && strcmp (value, name) == 0;
+
+	}
+
+
 	// AHardwareBuffer_Desc, which older NDK headers only declare from API level 26
 	struct HardwareBufferDesc {
 
@@ -975,6 +985,9 @@ namespace lime {
 			// Where the extractor seeks before reading next, or -1
 			int64_t seekPosition;
 
+			// The samples read before one fails, for the tests, or 0
+			int testFaultAfter;
+
 		private:
 
 			bool QueueInput ();
@@ -996,6 +1009,7 @@ namespace lime {
 		inputError = false;
 		interrupted = false;
 		memset (&info, 0, sizeof (info));
+		testFaultAfter = 0;
 		pending = false;
 		reads = NULL;
 		reopen = false;
@@ -1125,6 +1139,9 @@ namespace lime {
 		ssize_t size = buffer ? ndk.AMediaExtractor_readSampleData (extractor, buffer, capacity) : -1;
 		int64_t time = ndk.AMediaExtractor_getSampleTime (extractor);
 		EndRead ();
+
+		// One sample fails to read partway, as one lost to a network error does, for the tests
+		if (testFaultAfter > 0 && --testFaultAfter == 0) size = -1;
 
 		if (cancelled || (time >= 0 && size < 0)) {
 
@@ -2321,6 +2338,8 @@ namespace lime {
 
 
 	bool MediaCodecVideoBackend::Open (const char* path, bool hardwareDecoding, VideoStreamInfo* info) {
+
+		video.testFaultAfter = TestVideoFault ("input-error") ? 10 : 0;
 
 		Close ();
 
