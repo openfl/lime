@@ -181,6 +181,72 @@ class WorkflowTest extends Test
 		Assert.isTrue(found > 0, "no job builds the unit tests in tests/unit for HTML5");
 	}
 
+	// The Linux jobs run the tests under xvfb-run with no window manager and no tray, so windows can't be
+	// minimised or maximised, the background frame rate, the fullscreen state after those changes and the tray
+	// icon events were never tested there (#2634). Each Linux job that runs the unit tests starts a window manager
+	// and a tray host, and says so with LIME_TEST_WINDOW_MANAGER, which turns a missing window event into a failure
+	public function testTheLinuxJobsGiveTheTestsAWindowManagerAndATray():Void
+	{
+		for (name in ["linux", "linux-arm64"])
+		{
+			var text = job(name);
+			Assert.isTrue(~/\b(openbox|fluxbox|xfwm4|metacity|marco|icewm|matchbox-window-manager|twm|i3)\b/.match(text), "the " + name + " job starts no window manager");
+			Assert.isTrue(~/\b(stalonetray|trayer|snixembed|xfce4-panel|tint2)\b/.match(text), "the " + name + " job starts no tray host");
+			Assert.isTrue(~/LIME_TEST_WINDOW_MANAGER(: "?1"?|=1)/.match(text), "the " + name + " job doesn't set LIME_TEST_WINDOW_MANAGER");
+		}
+	}
+
+	// No desktop runner had a shown OpenGL window whose swaps wait for the display, so the pacing tests said so and
+	// passed everywhere, and vertical sync that held nothing, or an idle step that never ran while swaps paced the
+	// frames, couldn't fail (#2634, #2647, #2636). Each desktop job gives the tests one, software GL where it has no
+	// GPU, and says so with LIME_TEST_VSYNC, which turns swaps that don't wait into a failure
+	public function testEachDesktopJobHasASwapThatWaits():Void
+	{
+		for (name in ["linux", "linux-arm64", "macos", "macos-intel", "windows"])
+		{
+			Assert.isTrue(~/LIME_TEST_VSYNC(: "?1"?|=1)/.match(job(name)), "the " + name + " job doesn't set LIME_TEST_VSYNC for a shown OpenGL window whose swaps wait");
+		}
+	}
+
+	// macOS slows an application nobody can see, so its background frame rate floors were too low to tell a rate of
+	// 0 from the default cap (#2653), and no minimise event came within 10 seconds there (#2634). The macOS jobs turn
+	// App Nap off and say so with LIME_TEST_APP_NAP, which gives macOS the usual floors
+	public function testTheMacOSJobsTurnAppNapOff():Void
+	{
+		for (name in ["macos", "macos-intel"])
+		{
+			var text = job(name);
+			Assert.isTrue(text.indexOf("NSAppSleepDisabled") > -1, "the " + name + " job doesn't turn App Nap off");
+			Assert.isTrue(~/LIME_TEST_APP_NAP(: "?off"?|=off)/.match(text), "the " + name + " job doesn't set LIME_TEST_APP_NAP to off");
+		}
+	}
+
+	// The refresh rate fallback of #2474 is for Linux, where the window's mode has no rate, but Xvfb's modes have
+	// none either, so its tests skipped on the one platform they are for (#2672). A Linux job gives the display modes
+	// with rates, as Xorg's dummy driver does, and says so with LIME_TEST_DISPLAY_REFRESH
+	public function testALinuxJobGivesTheDisplayARefreshRate():Void
+	{
+		var found = [];
+
+		for (name in ["linux", "linux-arm64"])
+		{
+			var text = job(name);
+			if (~/xserver-xorg-video-dummy|Driver\s+\\?"dummy|xrandr\s+--newmode/.match(text) && ~/LIME_TEST_DISPLAY_REFRESH(: "?1"?|=1)/.match(text))
+			{
+				found.push(name);
+			}
+		}
+
+		Assert.isTrue(found.length > 0, "no Linux job runs the tests on a display whose modes have refresh rates, with LIME_TEST_DISPLAY_REFRESH set");
+	}
+
+	// SDL's relative mouse mode is one for the process, and WindowStateTest's check that one window unlocks the mouse
+	// another locked locks the real pointer, so it runs only where LIME_TEST_MOUSE_LOCK is 1 (#2578)
+	public function testTheMouseLockTestRunsInSomeJob():Void
+	{
+		Assert.isTrue(~/LIME_TEST_MOUSE_LOCK(: "?1"?|=1)/.match(workflow), "no job sets LIME_TEST_MOUSE_LOCK, so the mouse lock shared between windows is never tested");
+	}
+
 	// Whether a text file of its own in tests/unit, such as a README, names `variable`, as a list of the
 	// tests that are run by hand
 	private static function listedAsRunByHand(variable:String):Bool
