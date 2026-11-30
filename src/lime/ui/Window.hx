@@ -2930,9 +2930,10 @@ class Window
 	}
 
 	/**
-		Shows an image as the mouse cursor over this window. `cursor` is then
-		`CUSTOM`, until it is set to another cursor; setting it back to `CUSTOM`
-		shows the last image set here again.
+		Shows an image as the mouse cursor. On native targets the cursor is one
+		for the application, shown over each of its windows, whichever window
+		set it. `cursor` is then `CUSTOM`, until it is set to another cursor;
+		setting it back to `CUSTOM` shows the last image set again.
 
 		Supported on native desktop targets and HTML5. Most platforms show a
 		cursor up to 32×32 pixels as it is, and may scale a larger one.

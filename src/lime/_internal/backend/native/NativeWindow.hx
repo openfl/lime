@@ -257,7 +257,14 @@ class NativeWindow
 		// candidate windows appearing unexpectedly when holding down a key.
 		// See, for example: openfl/openfl#2697
 		// it appears that SDL 3 may behave differently, if we ever upgrade.
-		setTextInputEnabled(false);
+		// SDL's text input is one for the process, so it is left on where another window has it, which opening a
+		// window stopped (#2578)
+		var othersOpen = false;
+		for (window in parent.application.windows)
+		{
+			if (window != parent) othersOpen = true;
+		}
+		if (!othersOpen || !getTextInputEnabled()) setTextInputEnabled(false);
 	}
 
 	// Fills a RenderContext for the window's OpenGL or Vulkan context, which is current, when the window is made and
@@ -632,6 +639,9 @@ class NativeWindow
 
 	public function readPixels(rect:Rectangle):Image
 	{
+		// Nothing after close(), when the handle is gone (#2573)
+		if (handle == null) return null;
+
 		var imageBuffer:ImageBuffer = null;
 
 		// Every context type is read natively: an OpenGL window in its own context and default framebuffer, which the
@@ -789,7 +799,9 @@ class NativeWindow
 
 	public function setCursor(value:MouseCursor):MouseCursor
 	{
-		if (cursor != value)
+		// Every set reaches SDL, as the cursor shown is one for the application, which another window may have changed
+		// since this one last set it (#2567), and none after close(), when the handle is gone (#2573)
+		if (handle != null)
 		{
 			if (value == null)
 			{
@@ -961,13 +973,15 @@ class NativeWindow
 
 	public function setMouseLock(value:Bool):Bool
 	{
-		if (mouseLock != value)
+		// SDL's relative mouse mode is one for the process, so a value that matches this window's last one may still
+		// change it, where another window had set it since (#2578), and none after close() (#2573)
+		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
 			NativeCFFI.lime_window_set_mouse_lock(handle, value);
 			#end
-			mouseLock = value;
 		}
+		mouseLock = value;
 		return mouseLock;
 	}
 
@@ -1164,8 +1178,9 @@ class NativeWindow
 
 	public function warpMouse(x:Int, y:Int):Void
 	{
+		// Nothing after close(), when the handle is gone (#2573)
 		#if (!macro && lime_cffi)
-		NativeCFFI.lime_window_warp_mouse(handle, x, y);
+		if (handle != null) NativeCFFI.lime_window_warp_mouse(handle, x, y);
 		#end
 	}
 }
