@@ -951,9 +951,11 @@ class NativeApplication
 	private function handleRenderEvent():Void
 	{
 		// TODO: Allow windows to render independently
-		for (window in parent.__windows)
+		// Over a copy, as a listener can close a window, which takes it out of the list and made the loop skip the next
+		// one, and without the windows closed along the way (#2590)
+		for (window in parent.__windows.copy())
 		{
-			if (window == null) continue;
+			if (window == null || parent.__windows.indexOf(window) == -1) continue;
 			// parent.renderer = renderer;
 			switch (renderEventInfo.type)
 			{
@@ -974,7 +976,7 @@ class NativeApplication
 						window.__backend.render();
 						window.onRender.dispatch(window.context);
 
-						if (!window.onRender.canceled)
+						if (!window.onRender.canceled && parent.__windows.indexOf(window) > -1)
 						{
 							window.__backend.contextFlip();
 						}
