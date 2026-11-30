@@ -68,6 +68,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && !macro && linux && !android)
+		// UserDirectoryTest reads a folder name that may end the process in a copy of the application
+		if (system.UserDirectoryTest.isChild())
+		{
+			system.UserDirectoryTest.runChild();
+			Sys.exit(0);
+		}
+		#end
+
 		#if (lime_cffi && cpp && windows && !macro)
 		// QuitRequestTest starts a copy of the application to ask it to quit
 		if (app.QuitRequestTest.isChild())
