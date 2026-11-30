@@ -852,12 +852,23 @@ class CountingListener
 
 	public function stop():Void
 	{
+		lock.acquire();
 		stopped = true;
+		lock.release();
+	}
+
+	private function isStopped():Bool
+	{
+		lock.acquire();
+		var value = stopped;
+		lock.release();
+		return value;
 	}
 
 	private function accept():Void
 	{
-		while (!stopped)
+		// Read under the lock, as it is written on another thread
+		while (!isStopped())
 		{
 			// Waits briefly, so stopping is seen
 			if (sys.net.Socket.select([listener], null, null, 0.1).read.length == 0) continue;
@@ -868,8 +879,7 @@ class CountingListener
 				lock.acquire();
 				count++;
 				lock.release();
-				connection.output.writeString("421 Service not available
-");
+				connection.output.writeString("421 Service not available\r\n");
 				connection.close();
 			}
 			catch (e:Dynamic) {}

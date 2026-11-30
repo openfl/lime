@@ -27,7 +27,7 @@ class LocalSocketTest extends Test
 		super();
 	}
 
-	#if (lime_cffi && (windows || mac || linux))
+	#if (lime_cffi && !macro && (windows || mac || linux))
 	public function setup():Void
 	{
 		// The runner can run these before the application's loop starts, which
@@ -331,9 +331,21 @@ class LocalSocketTest extends Test
 	// Update clears its dispatching flag in a C++ destructor, which a HashLink throw, a longjmp, skips on Linux
 	// and macOS, so once a local socket handler threw, no local socket event was dispatched again for any
 	// socket in the process (#2589). What the handler throws is caught here, as an application's uncaught
-	// error handler would, and the next message must still arrive
+	// error handler would, and the next message must still arrive. The throw may come out of the update, or, as
+	// #2459 does for other handlers, be caught by the dispatcher and kept for the application's next frame
 	public function testAHandlerThatThrowsLeavesLaterEventsDispatched():Void
 	{
+		#if target.threaded
+		// Where the report holds, no local socket event is dispatched again in the process, which failed the tests
+		// of this class that came after, so it runs in a copy of the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAHandlerThatThrowsLeavesLaterEventsDispatched");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
 		var name = uniqueName("throw");
 		var server = new LocalServer();
 		var taken:LocalSocket = null;
@@ -376,7 +388,12 @@ class LocalSocketTest extends Test
 		}
 
 		Assert.isTrue(pumpCatching(function() return received >= 1), "the first message did not arrive");
-		Assert.equals(1, thrown, "what the handler threw didn't reach the code that dispatched it");
+		var deferred = @:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending
+			&& @:privateAccess lime._internal.backend.native.NativeApplication.deferredException == "thrown by the handler";
+		// Nothing is left to come out of the application's own next update
+		@:privateAccess lime._internal.backend.native.NativeApplication.deferredException = null;
+		@:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending = false;
+		Assert.isTrue(thrown == 1 || (thrown == 0 && deferred), "what the handler threw neither came out of the update that dispatched it nor was kept for the next frame");
 
 		Assert.isTrue(client.send(pattern(10, 2)));
 		Assert.isTrue(pumpCatching(function() return received >= 2), "no message was dispatched once a handler had thrown");

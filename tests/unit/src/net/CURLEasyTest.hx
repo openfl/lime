@@ -819,7 +819,9 @@ class CURLEasyTest extends Test
 		}
 	}
 
-	// CURL.perform() held the whole response and handed it to the write function only once the transfer had ended (#2605)
+	// CURL.perform() held the whole response and handed it to the write function only once the transfer had ended (#2605).
+	// The issue's other parts, a first block of 16 KB filled with no check of its size and sizes held in an int, are left
+	// to review and the fix: an over-write of a heap block rarely crashes without a memory checker
 	public function testPerformHandsOverTheBodyAsItArrives():Void
 	{
 		var server = serve(function(_)
@@ -848,6 +850,9 @@ class CURLEasyTest extends Test
 		Assert.isTrue(first >= 0 && ended - first > 0.75, "the first piece reached the write function " + (ended - first) + " s before perform() returned, of a transfer that takes 1.5 s");
 	}
 
+	// A crashing HashLink program on Windows shows a dialog and waits for it to be closed, so on a run there each of
+	// these would leave a dialog on the screen of whoever runs it. They run on HashLink elsewhere, and on C++ and Neko
+	#if !(hl && windows)
 	// The header lines are handed over after the transfer, from a list the loop went on walking after cleanup() from the
 	// header function had freed it, with the header function itself, a use after free and a double free (#2592). It
 	// can crash, so it runs in a copy of the application
@@ -867,6 +872,7 @@ class CURLEasyTest extends Test
 	{
 		Assert.equals("bytes=5-", inChild("resume-from-large"), "the Range sent for RESUME_FROM_LARGE of 5");
 	}
+	#end
 
 	private static inline var CHILD = "LIME_TEST_CURL";
 
@@ -926,8 +932,7 @@ class CURLEasyTest extends Test
 
 		server.stop();
 		var stdout = Sys.stdout();
-		stdout.writeString("curl " + result + "
-");
+		stdout.writeString("curl " + result + "\n");
 		stdout.flush();
 	}
 
@@ -953,7 +958,7 @@ class CURLEasyTest extends Test
 
 	/**
 		What a copy of the application said came of the transfer `mode` names, or how it ended if it never said, given
-		ten seconds. HTTPRequestTest runs its loads that may crash here too
+		twenty seconds, which start a whole copy of the application. HTTPRequestTest runs its loads that may crash here too
 	**/
 	public static function inChild(mode:String):String
 	{
@@ -976,7 +981,7 @@ class CURLEasyTest extends Test
 		});
 
 		var output:String = null;
-		var end = Timer.stamp() + 10;
+		var end = Timer.stamp() + 20;
 		while ((output = finished.pop(false)) == null && Timer.stamp() < end)
 		{
 			Sys.sleep(0.05);
@@ -987,14 +992,13 @@ class CURLEasyTest extends Test
 			process.kill();
 			finished.pop(true);
 			process.close();
-			return "no answer in 10 s";
+			return "no answer in 20 s";
 		}
 
 		var code = process.exitCode();
 		process.close();
 
-		for (line in output.split("
-"))
+		for (line in output.split("\n"))
 		{
 			line = StringTools.trim(line);
 			if (StringTools.startsWith(line, "curl ")) return line.substr(5);

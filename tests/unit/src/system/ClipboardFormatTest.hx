@@ -153,10 +153,14 @@ class ClipboardFormatTest extends Test
 		if (!canRun()) return;
 
 		Clipboard.text = StringTools.lpad("", "x", 1024 * 1024);
+		// Each read also makes a 2 MB Haxe string, 400 MB over the test, which the collector frees but the heap
+		// keeps, so it collects before each measure and every 20 reads, and only what it can't free counts
+		hl.Gc.major();
 		var before = residentKilobytes();
 
 		for (i in 0...200)
 		{
+			if (i % 20 == 0) hl.Gc.major();
 			if (@:privateAccess lime._internal.backend.native.NativeCFFI.lime_clipboard_get_text() == null)
 			{
 				Assert.fail("the clipboard gave no text");
@@ -164,6 +168,7 @@ class ClipboardFormatTest extends Test
 			}
 		}
 
+		hl.Gc.major();
 		var grown = residentKilobytes() - before;
 		Assert.isTrue(grown < 50 * 1024, "200 reads of a 1 MB text grew the process by " + Std.int(grown / 1024) + " MB");
 	}

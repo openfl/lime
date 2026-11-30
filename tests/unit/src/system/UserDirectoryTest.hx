@@ -116,53 +116,85 @@ class UserDirectoryTest extends Test
 
 	// xdg-user-dirs-update writes the folder names in the user's locale, so on a system set up with Latin-1 a
 	// name such as "Área de Trabalho" isn't UTF-8. The conversion threw std::range_error, which nothing caught,
-	// so reading the desktop folder ended the process (#2624). A copy of the application reads it here
+	// so reading the desktop folder ended the process (#2624). The documents folder converts its name in a place of
+	// its own, so both are read, by a copy of the application
 	public function testAFolderNameThatIsNotUTF8DoesNotEndTheProcess():Void
 	{
-		var line = new haxe.io.BytesBuffer();
-		line.addString('XDG_DESKTOP_DIR="$$HOME/');
-		// Á in Latin-1, which on its own is no UTF-8
-		line.addByte(0xC1);
-		line.addString('rea de Trabalho"\n');
-		File.saveBytes(Path.join([configHome, "user-dirs.dirs"]), line.getBytes());
+		var lines = new haxe.io.BytesBuffer();
+		for (folder in [{variable: "XDG_DESKTOP_DIR", rest: "rea de Trabalho"}, {variable: "XDG_DOCUMENTS_DIR", rest: "rea de Documentos"}])
+		{
+			lines.addString(folder.variable + '="$$HOME/');
+			// Á in Latin-1, which on its own is no UTF-8
+			lines.addByte(0xC1);
+			lines.addString(folder.rest + '"\n');
+		}
+		File.saveBytes(Path.join([configHome, "user-dirs.dirs"]), lines.getBytes());
 
 		Sys.putEnv(CHILD, "1");
 		// Not programPath(): on HashLink that is the bytecode, not the program
 		var process = new sys.io.Process(Sys.executablePath(), []);
 		Sys.putEnv(CHILD, "");
 
-		var output = "";
-		var ended:String;
+		// Read on a thread with a time limit, so a copy that hangs instead of ending can't hang the run
+		var read = new sys.thread.Deque<String>();
+		sys.thread.Thread.create(function()
+		{
+			var text = "";
+			try
+			{
+				text = process.stdout.readAll().toString();
+			}
+			catch (_:Dynamic) {}
+			read.add(text);
+		});
 
-		try
+		var output:String = null;
+		var end = haxe.Timer.stamp() + 20;
+		while ((output = read.pop(false)) == null && haxe.Timer.stamp() < end)
 		{
-			output = process.stdout.readAll().toString();
-			ended = "with code " + process.exitCode();
+			Sys.sleep(0.05);
 		}
-		catch (e:Dynamic)
+
+		var ended:String;
+		if (output == null)
 		{
-			// Neko throws for a process that a signal ended, as abort() does
-			ended = Std.string(e);
+			process.kill();
+			output = read.pop(true);
+			ended = "only when it was killed after 20 s";
+		}
+		else
+		{
+			try
+			{
+				ended = "with code " + process.exitCode();
+			}
+			catch (e:Dynamic)
+			{
+				// Neko throws for a process that a signal ended, as abort() does
+				ended = Std.string(e);
+			}
 		}
 
 		process.close();
 
-		Assert.isTrue(output.indexOf("desktop read") > -1, "the copy reading a folder name that isn't UTF-8 ended " + ended + ", having said: " + output);
+		Assert.isTrue(output.indexOf("desktop read") > -1, "the copy reading a desktop folder name that isn't UTF-8 ended " + ended + ", having said: " + output);
+		Assert.isTrue(output.indexOf("documents read") > -1, "the copy reading a documents folder name that isn't UTF-8 ended " + ended + ", having said: " + output);
 	}
 
-	/** Whether this is a copy of the application started to read the desktop folder **/
+	/** Whether this is a copy of the application started to read the desktop and documents folders **/
 	public static function isChild():Bool
 	{
 		var mode = Sys.getEnv(CHILD);
 		return mode != null && mode != "";
 	}
 
-	/** In the copy: reads the desktop folder, and says so if that didn't end it **/
+	/** In the copy: reads the desktop folder, then the documents folder, saying so after each that didn't end it **/
 	public static function runChild():Void
 	{
-		var desktop = directory(DESKTOP);
 		var stdout = Sys.stdout();
-		stdout.writeString("desktop read: " + desktop + "\n");
+		stdout.writeString("desktop read: " + directory(DESKTOP) + "\n");
+		stdout.flush();
+		stdout.writeString("documents read: " + directory(DOCUMENTS) + "\n");
 		stdout.flush();
 	}
 
