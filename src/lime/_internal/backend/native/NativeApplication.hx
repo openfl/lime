@@ -812,7 +812,22 @@ class NativeApplication
 		}
 	}
 
+	// Native code calls this while it dispatches, with a flag its own cleanup clears, which a HashLink or Neko throw,
+	// a longjmp, skipped: no local socket event was dispatched again. What a handler throws is thrown from the frame
+	// loop instead, as for menus and drags (#2589)
 	private function handleLocalSocketEvent():Void
+	{
+		try
+		{
+			dispatchLocalSocketEvent();
+		}
+		catch (exception:Dynamic)
+		{
+			deferException(exception);
+		}
+	}
+
+	private function dispatchLocalSocketEvent():Void
 	{
 		switch (localSocketEventInfo.type)
 		{
