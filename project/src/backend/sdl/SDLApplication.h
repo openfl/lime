@@ -54,6 +54,7 @@ namespace lime {
 			void RegisterWindow (SDLWindow *window);
 			void UnregisterWindow (SDLWindow *window);
 			static void NoteContextFlip ();
+			static void NoteUnpacedSwap ();
 			// Wakes a loop that is waiting for events or for a frame, from any thread
 			static void Wake ();
 			static void EnterSwapBlocking ();
@@ -90,7 +91,7 @@ namespace lime {
 			double NextTimerTime () const;
 			bool IsSchedulerUnthrottled () const;
 			void MakeFrameDue (double now);
-			void PaceFrameAfterRender (bool swapped, double swapMs);
+			void PaceFrameAfterRender (bool swapped, double swapMs, bool unpaced);
 			void Reschedule ();
 			void TakeFrameRequest ();
 			void RefreshVSyncState ();

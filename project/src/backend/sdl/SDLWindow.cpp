@@ -1304,9 +1304,25 @@ namespace lime {
 	}
 
 
-	void SDLWindow::NoteVulkanPresent () {
+	void SDLWindow::NoteVulkanPresent (bool paced) {
 
-		if (useVulkan) SDLApplication::NoteContextFlip ();
+		if (!useVulkan) return;
+		SDLApplication::NoteContextFlip ();
+		if (!paced) SDLApplication::NoteUnpacedSwap ();
+
+	}
+
+
+	void SDLWindow::EnterVulkanSwap () {
+
+		if (useVulkan) SDLApplication::EnterSwapBlocking ();
+
+	}
+
+
+	void SDLWindow::ExitVulkanSwap () {
+
+		if (useVulkan) SDLApplication::ExitSwapBlocking ();
 
 	}
 

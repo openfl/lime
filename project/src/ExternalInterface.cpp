@@ -170,6 +170,9 @@ namespace lime {
 	typedef std::map<ManagedVulkanMemoryKey, ManagedVulkanMappedMemory> ManagedVulkanMappedMemoryMap;
 	static ManagedVulkanMappedMemoryMap mappedVulkanMemory;
 	static std::map<ManagedVulkanMemoryKey, VkDeviceSize> managedVulkanAllocationSizes;
+	// Each swapchain's present mode, as a present to one that doesn't wait for
+	// the display doesn't pace the frame loop (#2694)
+	static std::map<uint64_t, VkPresentModeKHR> managedVulkanSwapchainModes;
 	static std::unordered_map<uint64_t, std::unordered_map<std::string, PFN_vkVoidFunction> > managedVulkanDeviceProcCache;
 
 
@@ -1385,6 +1388,7 @@ namespace lime {
 		outSwapchain->colorSpace = surfaceFormat.colorSpace;
 		outSwapchain->extent = extent;
 		outSwapchain->presentMode = createInfo.presentMode;
+		managedVulkanSwapchainModes[(uint64_t)swapchain] = createInfo.presentMode;
 		outSwapchain->imageCount = swapchainImageCount;
 		lastVKError.clear ();
 		return true;
@@ -9466,6 +9470,7 @@ namespace lime {
 		PFN_vkDestroySwapchainKHR vkDestroySwapchainKHR = LIME_VK_DEVICE_PROC (vkDestroySwapchainKHR);
 		if (vkDestroySwapchainKHR) {
 
+			managedVulkanSwapchainModes.erase ((uint64_t)swapchain);
 			vkDestroySwapchainKHR (device, swapchain, 0);
 			lastVKError.clear ();
 
@@ -9489,6 +9494,7 @@ namespace lime {
 		PFN_vkDestroySwapchainKHR vkDestroySwapchainKHR = LIME_VK_DEVICE_PROC (vkDestroySwapchainKHR);
 		if (vkDestroySwapchainKHR) {
 
+			managedVulkanSwapchainModes.erase ((uint64_t)swapchain);
 			vkDestroySwapchainKHR (device, swapchain, 0);
 			lastVKError.clear ();
 
@@ -9629,7 +9635,9 @@ namespace lime {
 		if (!vkAcquireNextImageKHR || !swapchain) return CreateVulkanAcquireValue (VK_ERROR_INITIALIZATION_FAILED, -1);
 
 		uint32_t imageIndex = 0;
+		if (targetWindow) targetWindow->EnterVulkanSwap ();
 		VkResult result = vkAcquireNextImageKHR (device, swapchain, timeout, semaphore, fence, &imageIndex);
+		if (targetWindow) targetWindow->ExitVulkanSwap ();
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
 
 			lastVKError.clear ();
@@ -9669,7 +9677,9 @@ namespace lime {
 		if (!vkAcquireNextImageKHR || !swapchain) return HLCreateVulkanAcquireValue (VK_ERROR_INITIALIZATION_FAILED, -1);
 
 		uint32_t imageIndex = 0;
+		if (targetWindow) targetWindow->EnterVulkanSwap ();
 		VkResult result = vkAcquireNextImageKHR (device, swapchain, timeout, semaphore, fence, &imageIndex);
+		if (targetWindow) targetWindow->ExitVulkanSwap ();
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
 
 			lastVKError.clear ();
@@ -9710,11 +9720,15 @@ namespace lime {
 		uint32_t swapchainImageIndex = (uint32_t)imageIndex;
 		presentInfo.pImageIndices = &swapchainImageIndex;
 
+		if (targetWindow) targetWindow->EnterVulkanSwap ();
 		VkResult result = vkQueuePresentKHR (queue, &presentInfo);
+		if (targetWindow) targetWindow->ExitVulkanSwap ();
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
 
 			// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
-			if (targetWindow) targetWindow->NoteVulkanPresent ();
+			std::map<uint64_t, VkPresentModeKHR>::iterator mode = managedVulkanSwapchainModes.find ((uint64_t)swapchain);
+			bool paced = mode == managedVulkanSwapchainModes.end () || mode->second == VK_PRESENT_MODE_FIFO_KHR || mode->second == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+			if (targetWindow) targetWindow->NoteVulkanPresent (paced);
 			// The application's own frames, which readPixels can't read, are on the window now
 			if (targetWindow) targetWindow->presentingVulkanRenderer = 0;
 			lastVKError.clear ();
@@ -9757,11 +9771,15 @@ namespace lime {
 		uint32_t swapchainImageIndex = (uint32_t)imageIndex;
 		presentInfo.pImageIndices = &swapchainImageIndex;
 
+		if (targetWindow) targetWindow->EnterVulkanSwap ();
 		VkResult result = vkQueuePresentKHR (queue, &presentInfo);
+		if (targetWindow) targetWindow->ExitVulkanSwap ();
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
 
 			// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
-			if (targetWindow) targetWindow->NoteVulkanPresent ();
+			std::map<uint64_t, VkPresentModeKHR>::iterator mode = managedVulkanSwapchainModes.find ((uint64_t)swapchain);
+			bool paced = mode == managedVulkanSwapchainModes.end () || mode->second == VK_PRESENT_MODE_FIFO_KHR || mode->second == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+			if (targetWindow) targetWindow->NoteVulkanPresent (paced);
 			// The application's own frames, which readPixels can't read, are on the window now
 			if (targetWindow) targetWindow->presentingVulkanRenderer = 0;
 			lastVKError.clear ();

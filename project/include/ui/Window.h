@@ -105,8 +105,12 @@ namespace lime {
 			}
 			virtual bool GetVulkanInstanceExtensions (unsigned int* count, const char** names) { return false; }
 			virtual void* GetVulkanInstanceProcAddr () { return 0; }
-			// Counts a Vulkan present as a swap, so vsync paces the frame loop as it does swaps
-			virtual void NoteVulkanPresent () {}
+			// Counts a Vulkan present as a swap, so vsync paces the frame loop as it does swaps. One to a
+			// swapchain that doesn't wait for the display, as a mailbox one, isn't paced
+			virtual void NoteVulkanPresent (bool paced = true) {}
+			// Around a Vulkan acquire or present, which wait for the display as a swap does, and are timed as one
+			virtual void EnterVulkanSwap () {}
+			virtual void ExitVulkanSwap () {}
 
 			Application* currentApplication;
 			int flags;

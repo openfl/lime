@@ -420,7 +420,9 @@ namespace lime {
 		}
 
 		uint32_t imageIndex = 0;
+		window->EnterVulkanSwap ();
 		result = vkAcquireNextImageKHR (device, swapchain, UINT64_MAX, imageAvailableSemaphore, VK_NULL_HANDLE, &imageIndex);
+		window->ExitVulkanSwap ();
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR) {
 
@@ -503,12 +505,14 @@ namespace lime {
 		presentInfo.pSwapchains = &swapchain;
 		presentInfo.pImageIndices = &imageIndex;
 
+		window->EnterVulkanSwap ();
 		result = vkQueuePresentKHR (queue, &presentInfo);
+		window->ExitVulkanSwap ();
 
 		// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
 		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
 
-			window->NoteVulkanPresent ();
+			window->NoteVulkanPresent (swapchainPresentMode == VK_PRESENT_MODE_FIFO_KHR || swapchainPresentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR);
 			window->presentingVulkanRenderer = this;
 
 		}

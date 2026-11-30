@@ -65,6 +65,7 @@ namespace lime
 
 	// Swaps made by every window, counted on the main thread
 	static unsigned int s_contextFlips = 0;
+	static unsigned int s_unpacedSwaps = 0;
 
 	// The swaps that were timed, and how long they took, in performance counter ticks
 	static unsigned int s_timedSwaps = 0;
@@ -1020,6 +1021,7 @@ namespace lime
 		if (renderFrame)
 		{
 			unsigned int flips = s_contextFlips;
+			unsigned int unpacedSwaps = s_unpacedSwaps;
 			unsigned int timedSwaps = s_timedSwaps;
 			Uint64 swapTicks = s_swapTicks;
 			double renderStart = swapPaced ? GetCurrentTimeMs() : 0.0;
@@ -1027,13 +1029,14 @@ namespace lime
 
 			if (swapPaced)
 			{
-				// How long the swaps took, apart from the drawing before them. Vulkan presents
-				// outside ContextFlip, so its swaps aren't timed and the whole render stands for them.
+				// How long the swaps took, apart from the drawing before them: Vulkan's acquires
+				// and presents are timed as OpenGL's swaps are, where its whole render stood for
+				// them, so a slow render was taken for the display pacing frames (#2694)
 				double swapMs = GetCurrentTimeMs() - renderStart;
 				if (s_timedSwaps != timedSwaps && performanceFrequency != 0)
 					swapMs = ((double)(s_swapTicks - swapTicks) * 1000.0) / (double)performanceFrequency;
 
-				PaceFrameAfterRender(s_contextFlips != flips, swapMs);
+				PaceFrameAfterRender(s_contextFlips != flips, swapMs, s_unpacedSwaps != unpacedSwaps);
 			}
 		}
 	}
@@ -1042,6 +1045,12 @@ namespace lime
 	{
 
 		s_contextFlips++;
+	}
+
+	void SDLApplication::NoteUnpacedSwap()
+	{
+
+		s_unpacedSwaps++;
 	}
 
 	// A swap with vsync waits for the display for most of a light frame, and the
@@ -1068,7 +1077,7 @@ namespace lime
 		System::GCExitBlocking();
 	}
 
-	void SDLApplication::PaceFrameAfterRender(bool swapped, double swapMs)
+	void SDLApplication::PaceFrameAfterRender(bool swapped, double swapMs, bool unpaced)
 	{
 
 		double refreshPeriod = 1000.0 / displayRefreshRate;
@@ -1082,6 +1091,27 @@ namespace lime
 			activePeriod = refreshPeriod;
 			frameSlot = currentUpdate;
 			Reschedule();
+			return;
+		}
+
+		// A swapchain that never waits for the display, as a mailbox or immediate one, is
+		// timed from its first frame, no faster than the display, where the loop ran
+		// unthrottled until frames came too fast, and went back to that whenever a
+		// present happened to take a while (#2694)
+		if (unpaced)
+		{
+			double period = framePeriod > refreshPeriod ? framePeriod : refreshPeriod;
+
+			if (!swapFallback || activePeriod != period)
+			{
+				swapFallback = true;
+				shortSwaps = 0;
+				schedulerUnthrottled = false;
+				activePeriod = period;
+				frameSlot = currentUpdate;
+				Reschedule();
+			}
+
 			return;
 		}
 
