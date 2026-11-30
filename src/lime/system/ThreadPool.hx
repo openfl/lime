@@ -387,6 +387,15 @@ class ThreadPool extends WorkOutput
 		var job:JobData = __multiThreadedJobs.removeJob(jobID);
 		if (job != null)
 		{
+			#if lime_threads_deque
+			// A thread that takes the job's event from the shared queue after this passes it over
+			if (job.__workEvent != null)
+			{
+				job.__workEvent.canceled = true;
+				job.__workEvent = null;
+			}
+			#end
+
 			for (threadData in __threads)
 			{
 				if (threadData != null && threadData.jobID == jobID)
@@ -730,6 +739,17 @@ class ThreadPool extends WorkOutput
 					continue;
 				}
 
+				#if lime_threads_deque
+				if (event.canceled == true)
+				{
+					// The job was canceled while it waited on the queue. The main thread still counts
+					// the event as queued until a thread reports taking it, so it is reported, unrun.
+					output.sendThreadEvent({event: WORK, jobID: event.jobID, threadID: args.threadID});
+					event = null;
+					continue;
+				}
+				#end
+
 				// Get to work.
 				output.activeJob = new JobData(event.doWork, event.state, event.jobID);
 
@@ -880,12 +900,13 @@ class ThreadPool extends WorkOutput
 		var jobStartTime:Float;
 		while (__singleThreadedJobs.length > 0 && (jobStartTime = timestamp()) < endTime)
 		{
-			activeJob = __singleThreadedJobs.first();
+			var job:JobData = __singleThreadedJobs.first();
+			activeJob = job;
 
-			if (!activeJob.started)
+			if (!job.started)
 			{
-				activeJob.startTime = jobStartTime;
-				onRun.dispatch(activeJob.state);
+				job.startTime = jobStartTime;
+				onRun.dispatch(job.state);
 			}
 
 			__jobComplete.value = false;
@@ -896,25 +917,27 @@ class ThreadPool extends WorkOutput
 				do
 				{
 					workIterations.value = workIterations.value + 1;
-					activeJob.doWork.dispatch(activeJob.state, this);
+					job.doWork.dispatch(job.state, this);
 				}
-				while (!__jobComplete.value && timestamp() < endTime);
+				// A listener may cancel the job, as a promise settled by its own job does
+				while (!__jobComplete.value && __singleThreadedJobs.first() == job && timestamp() < endTime);
 			}
 			catch (e:#if (haxe_ver >= 4.1) Exception #else Dynamic #end)
 			{
 				__jobComplete.value = true;
-				__dispatchJobOutput({event: UNCAUGHT_ERROR, message: e, jobID: activeJob.id});
+				__dispatchJobOutput({event: UNCAUGHT_ERROR, message: e, jobID: job.id});
 			}
 
 			var jobEndTime:Float = timestamp();
 
-			activeJob.duration += jobEndTime - jobStartTime;
+			job.duration += jobEndTime - jobStartTime;
 
 			activeJob = null;
 
 			if (__jobComplete.value)
 			{
-				__singleThreadedJobs.shift();
+				// By its ID: when a listener of its output already canceled it, the first job is the next one
+				__singleThreadedJobs.removeJob(job.id);
 				__singleThreadedJobRunning = __singleThreadedJobs.length > 0;
 			}
 		}
@@ -1038,6 +1061,7 @@ class ThreadPool extends WorkOutput
 			};
 
 		#if lime_threads_deque
+		job.__workEvent = threadEvent;
 		__multiThreadedQueue.add(threadEvent);
 		__queuedWorkEvents++;
 		if (idleThreads <= __queuedWorkEvents && currentThreads < maxThreads)

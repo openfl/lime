@@ -336,6 +336,12 @@ class JobData
 	@:allow(lime.system.WorkOutput)
 	private var startTime:Float = -1;
 
+	#if lime_threads_deque
+	// The job's event on the threads' shared queue, marked there when the job is canceled before a thread takes it
+	@:allow(lime.system.ThreadPool)
+	private var __workEvent:ThreadEvent;
+	#end
+
 	@:allow(lime.system.WorkOutput)
 	private inline function new(doWork:WorkFunction<State->WorkOutput->Void>, state:State, ?id:Int)
 	{
@@ -383,6 +389,9 @@ typedef ThreadEvent =
 	// Only for WORK events sent by the main thread to a worker
 	@:optional var doWork:WorkFunction<State->WorkOutput->Void>;
 	@:optional var state:State;
+
+	// Set by the main thread on a WORK event still on the threads' shared queue when its job is canceled
+	@:optional var canceled:Bool;
 }
 
 class JSAsync
