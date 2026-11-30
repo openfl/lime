@@ -1142,6 +1142,8 @@ class NativeOpenGLRenderContext
 	public function deleteFramebuffer(framebuffer:GLFramebuffer):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		// Made in another context, it is left for that one, where it was deleted in this context (#2639)
+		if (framebuffer != null && NativeCFFI.lime_gl_object_defer_delete(framebuffer)) return;
 		if (framebuffer != null) NativeCFFI.lime_gl_object_deregister(framebuffer);
 		NativeCFFI.lime_gl_delete_framebuffer(__getObjectID(framebuffer));
 		#end
@@ -1158,6 +1160,7 @@ class NativeOpenGLRenderContext
 	public function deleteQuery(query:GLQuery):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (query != null && NativeCFFI.lime_gl_object_defer_delete(query)) return;
 		if (query != null) NativeCFFI.lime_gl_object_deregister(query);
 		NativeCFFI.lime_gl_delete_query(__getObjectID(query));
 		#end
@@ -1205,6 +1208,7 @@ class NativeOpenGLRenderContext
 	public function deleteTransformFeedback(transformFeedback:GLTransformFeedback):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (transformFeedback != null && NativeCFFI.lime_gl_object_defer_delete(transformFeedback)) return;
 		if (transformFeedback != null) NativeCFFI.lime_gl_object_deregister(transformFeedback);
 		NativeCFFI.lime_gl_delete_transform_feedback(__getObjectID(transformFeedback));
 		#end
@@ -1213,6 +1217,7 @@ class NativeOpenGLRenderContext
 	public function deleteVertexArray(vertexArray:GLVertexArrayObject):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (vertexArray != null && NativeCFFI.lime_gl_object_defer_delete(vertexArray)) return;
 		if (vertexArray != null) NativeCFFI.lime_gl_object_deregister(vertexArray);
 		NativeCFFI.lime_gl_delete_vertex_array(__getObjectID(vertexArray));
 		#end

@@ -4313,6 +4313,54 @@ namespace lime {
 	}
 
 
+	// Whether an explicit delete of an object one context alone can use, made
+	// in a context that isn't current, is left for that context, queued as a
+	// collected one is, and dropped with it if it goes first. The delete ran
+	// in whichever context was current, deleting another object of that name
+	// there (#2639)
+	static bool gl_object_defer_delete (void* object) {
+
+		bool deferred = false;
+
+		lock_gl_objects ();
+
+		std::map<void*, GLObjectType>::iterator type = glObjectTypes.find (object);
+
+		if (type != glObjectTypes.end () && gl_type_is_per_context (type->second)) {
+
+			std::map<void*, int>::iterator scope = glObjectScopes.find (object);
+			int objectScope = scope != glObjectScopes.end () ? scope->second : 0;
+
+			if (objectScope != gl_current_scope (type->second)) {
+
+				gc_gl_queue_object (object);
+				deferred = true;
+
+			}
+
+		}
+
+		gc_gl_mutex.Unlock ();
+
+		return deferred;
+
+	}
+
+
+	bool lime_gl_object_defer_delete (value object) {
+
+		return gl_object_defer_delete (object);
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_gl_object_defer_delete) (void* object) {
+
+		return gl_object_defer_delete (object);
+
+	}
+
+
 	void lime_gl_object_deregister (value object) {
 
 		value handle = 0;
@@ -6238,6 +6286,7 @@ namespace lime {
 	DEFINE_PRIME2v (lime_gl_polygon_mode);
 	DEFINE_PRIME1v (lime_gl_link_program);
 	DEFINE_PRIME4 (lime_gl_map_buffer_range);
+	DEFINE_PRIME1 (lime_gl_object_defer_delete);
 	DEFINE_PRIME1v (lime_gl_object_deregister);
 	DEFINE_PRIME2 (lime_gl_object_from_id);
 	DEFINE_PRIME3 (lime_gl_object_register);
@@ -6517,6 +6566,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_VOID, hl_gl_polygon_mode, _I32 _I32);
 	DEFINE_HL_PRIM (_VOID, hl_gl_link_program, _I32);
 	DEFINE_HL_PRIM (_F64, hl_gl_map_buffer_range, _I32 _F64 _I32 _I32);
+	DEFINE_HL_PRIM (_BOOL, hl_gl_object_defer_delete, _TGLOBJECT);
 	DEFINE_HL_PRIM (_VOID, hl_gl_object_deregister, _TGLOBJECT);
 	DEFINE_HL_PRIM (_TGLOBJECT, hl_gl_object_from_id, _I32 _I32);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_gl_object_register, _I32 _I32 _TGLOBJECT);
