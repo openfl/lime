@@ -1072,6 +1072,17 @@ namespace lime {
 
 		}
 
+		// A minimised window's surface is 0x0 while SDL keeps its restored
+		// drawable size, and Vulkan allows no zero-sized swapchain (#2695)
+		if (swapchainExtent.width == 0 || swapchainExtent.height == 0) {
+
+			swapchainExtent.width = 0;
+			swapchainExtent.height = 0;
+			swapchainDirty = true;
+			return true;
+
+		}
+
 		uint32_t imageCount = capabilities.minImageCount + 1;
 		if (capabilities.maxImageCount > 0 && imageCount > capabilities.maxImageCount) {
 

@@ -1179,6 +1179,15 @@ namespace lime {
 
 		}
 
+		// A minimised window's surface is 0x0 while SDL keeps its restored
+		// drawable size, and Vulkan allows no zero-sized swapchain (#2695)
+		if (extent.width == 0 || extent.height == 0) {
+
+			lastVKError = "Vulkan surface extent is zero";
+			return false;
+
+		}
+
 		if ((capabilities.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0) {
 
 			lastVKError = "Vulkan surface images do not support color attachments";
