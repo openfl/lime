@@ -73,6 +73,10 @@ class HTML5Window
 	// The scale the canvas has pixels for
 	private var canvasScale:Float;
 	// Reports changes of the element's size, where the browser has it, so the size isn't read every frame
+	private var elementSizeChanged:Bool;
+	// Whether the application wants the pointer locked, which a lock the browser grants later is held to
+	private var mouseLockWanted:Bool;
+	private var mouseLockListening:Bool;
 	private var elementSizeObserver:Dynamic;
 	private var cacheMouseX:Float;
 	private var cacheMouseY:Float;
@@ -208,7 +212,13 @@ class HTML5Window
 		// report comes after layout, so a change made between frames reaches the window a frame later.
 		if (element != null && untyped Browser.window.ResizeObserver != null)
 		{
-			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_) updateSize());
+			// Browsers report the size after the frame's animation callbacks, just before the page is
+			// painted, and a new size clears the canvas, so it is taken at the start of the next frame
+			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_)
+			{
+				elementSizeChanged = true;
+				if (parent.application != null) parent.application.requestFrame();
+			});
 			try
 			{
 				// The border box, as the client size also changes with the padding
@@ -1893,11 +1903,21 @@ class HTML5Window
 	}
 	#end
 
-	// The size, for a frame, where nothing reports when it changes. A window that fills the page hears
-	// of changes from the window's resize event.
+	// The size, for a frame, where nothing reports when it changes, or the element's observer has
+	// reported a change. A window that fills the page hears of changes from the window's resize event.
 	private function updateSizeForFrame():Void
 	{
-		if (elementSizeObserver == null && parent.element != null) updateSize();
+		if (elementSizeObserver != null)
+		{
+			if (!elementSizeChanged) return;
+			elementSizeChanged = false;
+		}
+		else if (parent.element == null)
+		{
+			return;
+		}
+
+		updateSize();
 	}
 
 	private function updateSize():Void

@@ -487,11 +487,6 @@ class HTML5Application
 	{
 		// TODO: Support independent window frame rates
 
-		for (window in parent.__windows)
-		{
-			window.__backend.updateSizeForFrame();
-		}
-
 		// navigator.getGamepads() makes a new snapshot each time, so it isn't called while no pad is
 		// connected, as browsers expose a pad only once it is used on the page and say so
 		if (!gamepadEvents || gamepadsConnected > 0)
@@ -516,6 +511,13 @@ class HTML5Application
 			#if stats
 			stats.begin();
 			#end
+
+			// A new size clears the canvas, so it is taken in a frame that draws again before the
+			// page is painted (#2556)
+			for (window in parent.__windows)
+			{
+				window.__backend.updateSizeForFrame();
+			}
 
 			// This frame is the one that was asked for. One asked for while it runs comes after it.
 			frameRequested = false;
