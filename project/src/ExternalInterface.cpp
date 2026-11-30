@@ -5676,10 +5676,12 @@ namespace lime {
 	}
 
 
-	HL_PRIM void HL_NAME(hl_system_open_file) (vbyte* path) {
+	// The strings are String objects, whose characters are UTF-16, not the
+	// characters themselves (#2525)
+	HL_PRIM void HL_NAME(hl_system_open_file) (hl_vstring* path) {
 
 		#if defined (IPHONE) || (defined (HX_WINDOWS) && !defined (HX_WINRT))
-		System::OpenFile ((char*)path);
+		System::OpenFile (path ? (const char*)hl_to_utf8 ((const uchar*)path->bytes) : NULL);
 		#endif
 
 	}
@@ -5694,10 +5696,10 @@ namespace lime {
 	}
 
 
-	HL_PRIM void HL_NAME(hl_system_open_url) (vbyte* url, vbyte* target) {
+	HL_PRIM void HL_NAME(hl_system_open_url) (hl_vstring* url, hl_vstring* target) {
 
 		#if defined (IPHONE) || (defined (HX_WINDOWS) && !defined (HX_WINRT))
-		System::OpenURL ((char*)url, (char*)target);
+		System::OpenURL (url ? (const char*)hl_to_utf8 ((const uchar*)url->bytes) : NULL, target ? (const char*)hl_to_utf8 ((const uchar*)target->bytes) : NULL);
 		#endif
 
 	}
