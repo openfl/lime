@@ -993,7 +993,7 @@ namespace lime {
 
 		}
 
-		surface = (VkSurfaceKHR)(uintptr_t)nativeSurface;
+		surface = (VkSurfaceKHR)nativeSurface;
 		return true;
 
 	}

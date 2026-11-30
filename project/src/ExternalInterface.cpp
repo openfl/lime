@@ -111,6 +111,9 @@ namespace lime {
 	}
 
 
+	// Non-dispatchable handles (VkFence, VkBuffer and the rest) are uint64_t on
+	// 32-bit builds, so they go to and from this without uintptr_t, which dropped
+	// their high half there. Dispatchable ones are pointers on every build (#2684)
 	static uint64_t CombineVulkanHandle (int high, int low) {
 
 		return ((uint64_t)(uint32_t)high << 32) | (uint32_t)low;
@@ -165,7 +168,7 @@ namespace lime {
 
 	static uint64_t GetManagedVulkanMappedMemoryKey (VkDeviceMemory memory) {
 
-		return (uint64_t)(uintptr_t)memory;
+		return (uint64_t)memory;
 
 	}
 
@@ -495,14 +498,14 @@ namespace lime {
 			if (kind == 0) {
 
 				if (index + 11 > packed.size ()) return false;
-				write.dstSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (packed[index], packed[index + 1]);
+				write.dstSet = (VkDescriptorSet)CombineVulkanHandle (packed[index], packed[index + 1]);
 				write.dstBinding = (uint32_t)packed[index + 2];
 				write.dstArrayElement = (uint32_t)packed[index + 3];
 				write.descriptorType = (VkDescriptorType)packed[index + 4];
 
 				VkDescriptorBufferInfo bufferInfo;
 				memset (&bufferInfo, 0, sizeof (bufferInfo));
-				bufferInfo.buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (packed[index + 5], packed[index + 6]);
+				bufferInfo.buffer = (VkBuffer)CombineVulkanHandle (packed[index + 5], packed[index + 6]);
 				bufferInfo.offset = (VkDeviceSize)CombineVulkanHandle (packed[index + 7], packed[index + 8]);
 				bufferInfo.range = NormalizeVulkanRangeSize (CombineVulkanHandle (packed[index + 9], packed[index + 10]));
 				bufferInfos.push_back (bufferInfo);
@@ -512,15 +515,15 @@ namespace lime {
 			} else if (kind == 1) {
 
 				if (index + 10 > packed.size ()) return false;
-				write.dstSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (packed[index], packed[index + 1]);
+				write.dstSet = (VkDescriptorSet)CombineVulkanHandle (packed[index], packed[index + 1]);
 				write.dstBinding = (uint32_t)packed[index + 2];
 				write.dstArrayElement = (uint32_t)packed[index + 3];
 				write.descriptorType = (VkDescriptorType)packed[index + 4];
 
 				VkDescriptorImageInfo imageInfo;
 				memset (&imageInfo, 0, sizeof (imageInfo));
-				imageInfo.imageView = (VkImageView)(uintptr_t)CombineVulkanHandle (packed[index + 5], packed[index + 6]);
-				imageInfo.sampler = (VkSampler)(uintptr_t)CombineVulkanHandle (packed[index + 7], packed[index + 8]);
+				imageInfo.imageView = (VkImageView)CombineVulkanHandle (packed[index + 5], packed[index + 6]);
+				imageInfo.sampler = (VkSampler)CombineVulkanHandle (packed[index + 7], packed[index + 8]);
 				imageInfo.imageLayout = (VkImageLayout)packed[index + 9];
 				imageInfos.push_back (imageInfo);
 				write.pImageInfo = &imageInfos[imageInfos.size () - 1];
@@ -790,7 +793,7 @@ namespace lime {
 	static value CreateVulkanSwapchainValue (const ManagedVulkanSwapchain& swapchain) {
 
 		value result = alloc_empty_object ();
-		alloc_field (result, val_id ("handle"), CreateVulkanHandleValue ((uint64_t)(uintptr_t)swapchain.handle));
+		alloc_field (result, val_id ("handle"), CreateVulkanHandleValue ((uint64_t)swapchain.handle));
 		alloc_field (result, val_id ("format"), alloc_int ((int)swapchain.format));
 		alloc_field (result, val_id ("colorSpace"), alloc_int ((int)swapchain.colorSpace));
 		alloc_field (result, val_id ("width"), alloc_int ((int)swapchain.extent.width));
@@ -813,7 +816,7 @@ namespace lime {
 		const int id_presentMode = hl_hash_utf8 ("presentMode");
 
 		vdynamic* result = (vdynamic*)hl_alloc_dynobj ();
-		hl_dyn_setp (result, id_handle, &hlt_dynobj, HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)swapchain.handle));
+		hl_dyn_setp (result, id_handle, &hlt_dynobj, HLCreateVulkanHandleValue ((uint64_t)swapchain.handle));
 		hl_dyn_seti (result, id_format, &hlt_i32, (int)swapchain.format);
 		hl_dyn_seti (result, id_colorSpace, &hlt_i32, (int)swapchain.colorSpace);
 		hl_dyn_seti (result, id_width, &hlt_i32, (int)swapchain.extent.width);
@@ -877,7 +880,7 @@ namespace lime {
 	static value CreateVulkanMemoryValue (VkDeviceMemory memory, uint32_t memoryTypeIndex) {
 
 		value result = alloc_empty_object ();
-		alloc_field (result, val_id ("handle"), CreateVulkanHandleValue ((uint64_t)(uintptr_t)memory));
+		alloc_field (result, val_id ("handle"), CreateVulkanHandleValue ((uint64_t)memory));
 		alloc_field (result, val_id ("memoryTypeIndex"), alloc_int ((int)memoryTypeIndex));
 		return result;
 
@@ -890,7 +893,7 @@ namespace lime {
 		const int id_memoryTypeIndex = hl_hash_utf8 ("memoryTypeIndex");
 
 		vdynamic* result = (vdynamic*)hl_alloc_dynobj ();
-		hl_dyn_setp (result, id_handle, &hlt_dynobj, HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)memory));
+		hl_dyn_setp (result, id_handle, &hlt_dynobj, HLCreateVulkanHandleValue ((uint64_t)memory));
 		hl_dyn_seti (result, id_memoryTypeIndex, &hlt_i32, (int)memoryTypeIndex);
 		return result;
 
@@ -7199,7 +7202,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)commandPool);
+		return CreateVulkanHandleValue ((uint64_t)commandPool);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -7234,7 +7237,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)commandPool);
+		return HLCreateVulkanHandleValue ((uint64_t)commandPool);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -7251,7 +7254,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		PFN_vkDestroyCommandPool vkDestroyCommandPool = LIME_VK_DEVICE_PROC (vkDestroyCommandPool);
 		if (vkDestroyCommandPool) vkDestroyCommandPool (device, commandPool, 0);
 #else
@@ -7269,7 +7272,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		PFN_vkDestroyCommandPool vkDestroyCommandPool = LIME_VK_DEVICE_PROC (vkDestroyCommandPool);
 		if (vkDestroyCommandPool) vkDestroyCommandPool (device, commandPool, 0);
 #else
@@ -7286,7 +7289,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		PFN_vkResetCommandPool vkResetCommandPool = LIME_VK_DEVICE_PROC (vkResetCommandPool);
 		if (!vkResetCommandPool) return false;
 
@@ -7315,7 +7318,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		PFN_vkResetCommandPool vkResetCommandPool = LIME_VK_DEVICE_PROC (vkResetCommandPool);
 		if (!vkResetCommandPool) return false;
 
@@ -7344,7 +7347,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers = LIME_VK_DEVICE_PROC (vkAllocateCommandBuffers);
 		if (!vkAllocateCommandBuffers) return alloc_null ();
 
@@ -7381,7 +7384,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers = LIME_VK_DEVICE_PROC (vkAllocateCommandBuffers);
 		if (!vkAllocateCommandBuffers) return 0;
 
@@ -7419,7 +7422,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
 		PFN_vkFreeCommandBuffers vkFreeCommandBuffers = LIME_VK_DEVICE_PROC (vkFreeCommandBuffers);
 		if (vkFreeCommandBuffers) vkFreeCommandBuffers (device, commandPool, 1, &commandBuffer);
@@ -7438,7 +7441,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkCommandPool commandPool = (VkCommandPool)(uintptr_t)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
+		VkCommandPool commandPool = (VkCommandPool)CombineVulkanHandle (commandPoolHigh, commandPoolLow);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
 		PFN_vkFreeCommandBuffers vkFreeCommandBuffers = LIME_VK_DEVICE_PROC (vkFreeCommandBuffers);
 		if (vkFreeCommandBuffers) vkFreeCommandBuffers (device, commandPool, 1, &commandBuffer);
@@ -7656,7 +7659,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)semaphore);
+		return CreateVulkanHandleValue ((uint64_t)semaphore);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -7688,7 +7691,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)semaphore);
+		return HLCreateVulkanHandleValue ((uint64_t)semaphore);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -7705,7 +7708,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSemaphore semaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
+		VkSemaphore semaphore = (VkSemaphore)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
 		PFN_vkDestroySemaphore vkDestroySemaphore = LIME_VK_DEVICE_PROC (vkDestroySemaphore);
 		if (vkDestroySemaphore) vkDestroySemaphore (device, semaphore, 0);
 #else
@@ -7723,7 +7726,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSemaphore semaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
+		VkSemaphore semaphore = (VkSemaphore)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
 		PFN_vkDestroySemaphore vkDestroySemaphore = LIME_VK_DEVICE_PROC (vkDestroySemaphore);
 		if (vkDestroySemaphore) vkDestroySemaphore (device, semaphore, 0);
 #else
@@ -7757,7 +7760,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)fence);
+		return CreateVulkanHandleValue ((uint64_t)fence);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -7791,7 +7794,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)fence);
+		return HLCreateVulkanHandleValue ((uint64_t)fence);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -7807,7 +7810,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		PFN_vkDestroyFence vkDestroyFence = LIME_VK_DEVICE_PROC (vkDestroyFence);
 		if (vkDestroyFence) vkDestroyFence (device, fence, 0);
 #else
@@ -7825,7 +7828,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		PFN_vkDestroyFence vkDestroyFence = LIME_VK_DEVICE_PROC (vkDestroyFence);
 		if (vkDestroyFence) vkDestroyFence (device, fence, 0);
 #else
@@ -7842,7 +7845,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		uint64_t timeout = CombineVulkanHandle (timeoutHigh, timeoutLow);
 		PFN_vkWaitForFences vkWaitForFences = LIME_VK_DEVICE_PROC (vkWaitForFences);
 		if (!vkWaitForFences) return false;
@@ -7872,7 +7875,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		uint64_t timeout = CombineVulkanHandle (timeoutHigh, timeoutLow);
 		PFN_vkWaitForFences vkWaitForFences = LIME_VK_DEVICE_PROC (vkWaitForFences);
 		if (!vkWaitForFences) return false;
@@ -7901,7 +7904,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		PFN_vkResetFences vkResetFences = LIME_VK_DEVICE_PROC (vkResetFences);
 		if (!vkResetFences) return false;
 
@@ -7930,7 +7933,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		PFN_vkResetFences vkResetFences = LIME_VK_DEVICE_PROC (vkResetFences);
 		if (!vkResetFences) return false;
 
@@ -7961,7 +7964,7 @@ namespace lime {
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkQueue queue = (VkQueue)(uintptr_t)CombineVulkanHandle (queueHigh, queueLow);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		PFN_vkQueueSubmit vkQueueSubmit = LIME_VK_DEVICE_PROC (vkQueueSubmit);
 		if (!vkQueueSubmit) return false;
 
@@ -8000,7 +8003,7 @@ namespace lime {
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkQueue queue = (VkQueue)(uintptr_t)CombineVulkanHandle (queueHigh, queueLow);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		PFN_vkQueueSubmit vkQueueSubmit = LIME_VK_DEVICE_PROC (vkQueueSubmit);
 		if (!vkQueueSubmit) return false;
 
@@ -8127,7 +8130,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkFreeMemory vkFreeMemory = LIME_VK_DEVICE_PROC (vkFreeMemory);
 		if (vkFreeMemory) {
 
@@ -8160,7 +8163,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkFreeMemory vkFreeMemory = LIME_VK_DEVICE_PROC (vkFreeMemory);
 		if (vkFreeMemory) {
 
@@ -8192,7 +8195,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		Bytes data (bytes);
 		if (!memory || !data.b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > data.length) {
@@ -8234,7 +8237,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!memory || !bytes || !bytes->b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > bytes->length) {
 
@@ -8275,7 +8278,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		Bytes data (bytes);
 		if (!memory || !data.b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > data.length) {
@@ -8317,7 +8320,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!memory || !bytes || !bytes->b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > bytes->length) {
 
@@ -8358,7 +8361,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		VkDeviceSize offset = (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow);
 		VkDeviceSize size = NormalizeVulkanRangeSize (CombineVulkanHandle (sizeHigh, sizeLow));
 		if (!memory) return false;
@@ -8407,7 +8410,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		VkDeviceSize offset = (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow);
 		VkDeviceSize size = NormalizeVulkanRangeSize (CombineVulkanHandle (sizeHigh, sizeLow));
 		if (!memory) return false;
@@ -8455,7 +8458,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
 		std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (mapKey);
 		if (mapped == mappedVulkanMemory.end ()) return;
@@ -8480,7 +8483,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t mapKey = GetManagedVulkanMappedMemoryKey (memory);
 		std::unordered_map<uint64_t, ManagedVulkanMappedMemory>::iterator mapped = mappedVulkanMemory.find (mapKey);
 		if (mapped == mappedVulkanMemory.end ()) return;
@@ -8503,7 +8506,7 @@ namespace lime {
 
 #ifdef LIME_VULKAN
 		Bytes data (bytes);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!memory || !data.b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > data.length) {
 
@@ -8550,7 +8553,7 @@ namespace lime {
 		int memoryHigh, int memoryLow, int offsetHigh, int offsetLow, Bytes* bytes, int byteOffset, int byteLength) {
 
 #ifdef LIME_VULKAN
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		uint64_t offset = CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!memory || !bytes || !bytes->b || byteOffset < 0 || byteLength < 0 || byteOffset + byteLength > bytes->length) {
 
@@ -8600,7 +8603,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkFlushMappedMemoryRanges vkFlushMappedMemoryRanges =
 			LIME_VK_DEVICE_PROC (vkFlushMappedMemoryRanges);
 		if (!vkFlushMappedMemoryRanges || !memory) return false;
@@ -8636,7 +8639,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkFlushMappedMemoryRanges vkFlushMappedMemoryRanges =
 			LIME_VK_DEVICE_PROC (vkFlushMappedMemoryRanges);
 		if (!vkFlushMappedMemoryRanges || !memory) return false;
@@ -8672,7 +8675,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkInvalidateMappedMemoryRanges vkInvalidateMappedMemoryRanges =
 			LIME_VK_DEVICE_PROC (vkInvalidateMappedMemoryRanges);
 		if (!vkInvalidateMappedMemoryRanges || !memory) return false;
@@ -8708,7 +8711,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkInvalidateMappedMemoryRanges vkInvalidateMappedMemoryRanges =
 			LIME_VK_DEVICE_PROC (vkInvalidateMappedMemoryRanges);
 		if (!vkInvalidateMappedMemoryRanges || !memory) return false;
@@ -8763,7 +8766,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)buffer);
+		return CreateVulkanHandleValue ((uint64_t)buffer);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -8799,7 +8802,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)buffer);
+		return HLCreateVulkanHandleValue ((uint64_t)buffer);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -8815,7 +8818,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		PFN_vkDestroyBuffer vkDestroyBuffer = LIME_VK_DEVICE_PROC (vkDestroyBuffer);
 		if (vkDestroyBuffer) {
 
@@ -8838,7 +8841,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		PFN_vkDestroyBuffer vkDestroyBuffer = LIME_VK_DEVICE_PROC (vkDestroyBuffer);
 		if (vkDestroyBuffer) {
 
@@ -8860,7 +8863,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		PFN_vkGetBufferMemoryRequirements vkGetBufferMemoryRequirements =
 			LIME_VK_DEVICE_PROC (vkGetBufferMemoryRequirements);
 		if (!vkGetBufferMemoryRequirements || !buffer) return alloc_null ();
@@ -8885,7 +8888,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		PFN_vkGetBufferMemoryRequirements vkGetBufferMemoryRequirements =
 			LIME_VK_DEVICE_PROC (vkGetBufferMemoryRequirements);
 		if (!vkGetBufferMemoryRequirements || !buffer) return 0;
@@ -8910,8 +8913,8 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkBindBufferMemory vkBindBufferMemory = LIME_VK_DEVICE_PROC (vkBindBufferMemory);
 		if (!vkBindBufferMemory || !buffer || !memory) return false;
 
@@ -8940,8 +8943,8 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkBindBufferMemory vkBindBufferMemory = LIME_VK_DEVICE_PROC (vkBindBufferMemory);
 		if (!vkBindBufferMemory || !buffer || !memory) return false;
 
@@ -9004,7 +9007,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)image);
+		return CreateVulkanHandleValue ((uint64_t)image);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -9054,7 +9057,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)image);
+		return HLCreateVulkanHandleValue ((uint64_t)image);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -9070,7 +9073,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		PFN_vkDestroyImage vkDestroyImage = LIME_VK_DEVICE_PROC (vkDestroyImage);
 		if (vkDestroyImage) {
 
@@ -9093,7 +9096,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		PFN_vkDestroyImage vkDestroyImage = LIME_VK_DEVICE_PROC (vkDestroyImage);
 		if (vkDestroyImage) {
 
@@ -9115,7 +9118,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		PFN_vkGetImageMemoryRequirements vkGetImageMemoryRequirements =
 			LIME_VK_DEVICE_PROC (vkGetImageMemoryRequirements);
 		if (!vkGetImageMemoryRequirements || !image) return alloc_null ();
@@ -9140,7 +9143,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		PFN_vkGetImageMemoryRequirements vkGetImageMemoryRequirements =
 			LIME_VK_DEVICE_PROC (vkGetImageMemoryRequirements);
 		if (!vkGetImageMemoryRequirements || !image) return 0;
@@ -9165,8 +9168,8 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkBindImageMemory vkBindImageMemory = LIME_VK_DEVICE_PROC (vkBindImageMemory);
 		if (!vkBindImageMemory || !image || !memory) return false;
 
@@ -9195,8 +9198,8 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
-		VkDeviceMemory memory = (VkDeviceMemory)(uintptr_t)CombineVulkanHandle (memoryHigh, memoryLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
+		VkDeviceMemory memory = (VkDeviceMemory)CombineVulkanHandle (memoryHigh, memoryLow);
 		PFN_vkBindImageMemory vkBindImageMemory = LIME_VK_DEVICE_PROC (vkBindImageMemory);
 		if (!vkBindImageMemory || !image || !memory) return false;
 
@@ -9228,7 +9231,7 @@ namespace lime {
 		VkPhysicalDevice physicalDevice = (VkPhysicalDevice)(uintptr_t)CombineVulkanHandle (physicalDeviceHigh, physicalDeviceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkSurfaceKHR surface = UInt64ToVulkanSurface (CombineVulkanHandle (surfaceHigh, surfaceLow));
-		VkSwapchainKHR oldSwapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (oldSwapchainHigh, oldSwapchainLow);
+		VkSwapchainKHR oldSwapchain = (VkSwapchainKHR)CombineVulkanHandle (oldSwapchainHigh, oldSwapchainLow);
 		ManagedVulkanSwapchain swapchain;
 
 		if (!CreateManagedVulkanSwapchain (targetWindow, instance, physicalDevice, device, surface, (uint32_t)queueFamilyIndex, width, height,
@@ -9257,7 +9260,7 @@ namespace lime {
 		VkPhysicalDevice physicalDevice = (VkPhysicalDevice)(uintptr_t)CombineVulkanHandle (physicalDeviceHigh, physicalDeviceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkSurfaceKHR surface = UInt64ToVulkanSurface (CombineVulkanHandle (surfaceHigh, surfaceLow));
-		VkSwapchainKHR oldSwapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (oldSwapchainHigh, oldSwapchainLow);
+		VkSwapchainKHR oldSwapchain = (VkSwapchainKHR)CombineVulkanHandle (oldSwapchainHigh, oldSwapchainLow);
 		ManagedVulkanSwapchain swapchain;
 
 		if (!CreateManagedVulkanSwapchain (targetWindow, instance, physicalDevice, device, surface, (uint32_t)queueFamilyIndex, width, height,
@@ -9283,7 +9286,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
 		PFN_vkDestroySwapchainKHR vkDestroySwapchainKHR = LIME_VK_DEVICE_PROC (vkDestroySwapchainKHR);
 		if (vkDestroySwapchainKHR) {
 
@@ -9306,7 +9309,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
 		PFN_vkDestroySwapchainKHR vkDestroySwapchainKHR = LIME_VK_DEVICE_PROC (vkDestroySwapchainKHR);
 		if (vkDestroySwapchainKHR) {
 
@@ -9328,7 +9331,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
 		PFN_vkGetSwapchainImagesKHR vkGetSwapchainImagesKHR = LIME_VK_DEVICE_PROC (vkGetSwapchainImagesKHR);
 		if (!vkGetSwapchainImagesKHR || !swapchain) return alloc_null ();
 
@@ -9360,7 +9363,7 @@ namespace lime {
 
 		for (uint32_t i = 0; i < imageCount; ++i) {
 
-			val_array_set_i (images, i, CreateVulkanHandleValue ((uint64_t)(uintptr_t)swapchainImages[i]));
+			val_array_set_i (images, i, CreateVulkanHandleValue ((uint64_t)swapchainImages[i]));
 
 		}
 
@@ -9381,7 +9384,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
 		PFN_vkGetSwapchainImagesKHR vkGetSwapchainImagesKHR = LIME_VK_DEVICE_PROC (vkGetSwapchainImagesKHR);
 		if (!vkGetSwapchainImagesKHR || !swapchain) return 0;
 
@@ -9414,7 +9417,7 @@ namespace lime {
 		vdynamic** imageData = hl_aptr (images, vdynamic*);
 		for (uint32_t i = 0; i < imageCount; ++i) {
 
-			*imageData++ = HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)swapchainImages[i]);
+			*imageData++ = HLCreateVulkanHandleValue ((uint64_t)swapchainImages[i]);
 
 		}
 
@@ -9435,10 +9438,10 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
 		uint64_t timeout = CombineVulkanHandle (timeoutHigh, timeoutLow);
-		VkSemaphore semaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkSemaphore semaphore = (VkSemaphore)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		if (!semaphore && !fence) {
 
 			lastVKError = "Vulkan image acquisition requires a semaphore or fence";
@@ -9475,10 +9478,10 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
 		uint64_t timeout = CombineVulkanHandle (timeoutHigh, timeoutLow);
-		VkSemaphore semaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (fenceHigh, fenceLow);
+		VkSemaphore semaphore = (VkSemaphore)CombineVulkanHandle (semaphoreHigh, semaphoreLow);
+		VkFence fence = (VkFence)CombineVulkanHandle (fenceHigh, fenceLow);
 		if (!semaphore && !fence) {
 
 			lastVKError = "Vulkan image acquisition requires a semaphore or fence";
@@ -9516,8 +9519,8 @@ namespace lime {
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkQueue queue = (VkQueue)(uintptr_t)CombineVulkanHandle (queueHigh, queueLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
-		VkSemaphore waitSemaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (waitSemaphoreHigh, waitSemaphoreLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSemaphore waitSemaphore = (VkSemaphore)CombineVulkanHandle (waitSemaphoreHigh, waitSemaphoreLow);
 		PFN_vkQueuePresentKHR vkQueuePresentKHR = LIME_VK_DEVICE_PROC (vkQueuePresentKHR);
 		if (!vkQueuePresentKHR || !queue || !swapchain) return VK_ERROR_INITIALIZATION_FAILED;
 
@@ -9561,8 +9564,8 @@ namespace lime {
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkQueue queue = (VkQueue)(uintptr_t)CombineVulkanHandle (queueHigh, queueLow);
-		VkSwapchainKHR swapchain = (VkSwapchainKHR)(uintptr_t)CombineVulkanHandle (swapchainHigh, swapchainLow);
-		VkSemaphore waitSemaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (waitSemaphoreHigh, waitSemaphoreLow);
+		VkSwapchainKHR swapchain = (VkSwapchainKHR)CombineVulkanHandle (swapchainHigh, swapchainLow);
+		VkSemaphore waitSemaphore = (VkSemaphore)CombineVulkanHandle (waitSemaphoreHigh, waitSemaphoreLow);
 		PFN_vkQueuePresentKHR vkQueuePresentKHR = LIME_VK_DEVICE_PROC (vkQueuePresentKHR);
 		if (!vkQueuePresentKHR || !queue || !swapchain) return VK_ERROR_INITIALIZATION_FAILED;
 
@@ -9605,7 +9608,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		if (!image || format == VK_FORMAT_UNDEFINED) {
 
 			lastVKError = "Missing Vulkan image or image view format";
@@ -9638,7 +9641,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)imageView);
+		return CreateVulkanHandleValue ((uint64_t)imageView);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -9654,7 +9657,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		if (!image || format == VK_FORMAT_UNDEFINED) {
 
 			lastVKError = "Missing Vulkan image or image view format";
@@ -9687,7 +9690,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)imageView);
+		return HLCreateVulkanHandleValue ((uint64_t)imageView);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -9704,7 +9707,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImageView imageView = (VkImageView)(uintptr_t)CombineVulkanHandle (imageViewHigh, imageViewLow);
+		VkImageView imageView = (VkImageView)CombineVulkanHandle (imageViewHigh, imageViewLow);
 		PFN_vkDestroyImageView vkDestroyImageView = LIME_VK_DEVICE_PROC (vkDestroyImageView);
 		if (vkDestroyImageView) {
 
@@ -9727,7 +9730,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImageView imageView = (VkImageView)(uintptr_t)CombineVulkanHandle (imageViewHigh, imageViewLow);
+		VkImageView imageView = (VkImageView)CombineVulkanHandle (imageViewHigh, imageViewLow);
 		PFN_vkDestroyImageView vkDestroyImageView = LIME_VK_DEVICE_PROC (vkDestroyImageView);
 		if (vkDestroyImageView) {
 
@@ -9749,7 +9752,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		if (!image || format == VK_FORMAT_UNDEFINED) {
 
 			lastVKError = "Missing Vulkan image or image view format";
@@ -9782,7 +9785,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)imageView);
+		return CreateVulkanHandleValue ((uint64_t)imageView);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -9799,7 +9802,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkImage image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		VkImage image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		if (!image || format == VK_FORMAT_UNDEFINED) {
 
 			lastVKError = "Missing Vulkan image or image view format";
@@ -9832,7 +9835,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)imageView);
+		return HLCreateVulkanHandleValue ((uint64_t)imageView);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -9965,7 +9968,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)renderPass);
+		return CreateVulkanHandleValue ((uint64_t)renderPass);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -10099,7 +10102,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)renderPass);
+		return HLCreateVulkanHandleValue ((uint64_t)renderPass);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -10122,7 +10125,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkRenderPass renderPass = (VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow);
+		VkRenderPass renderPass = (VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow);
 		PFN_vkDestroyRenderPass vkDestroyRenderPass = LIME_VK_DEVICE_PROC (vkDestroyRenderPass);
 		if (vkDestroyRenderPass) {
 
@@ -10145,7 +10148,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkRenderPass renderPass = (VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow);
+		VkRenderPass renderPass = (VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow);
 		PFN_vkDestroyRenderPass vkDestroyRenderPass = LIME_VK_DEVICE_PROC (vkDestroyRenderPass);
 		if (vkDestroyRenderPass) {
 
@@ -10167,7 +10170,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkRenderPass renderPass = (VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow);
+		VkRenderPass renderPass = (VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow);
 		std::vector<int> packed = GetVulkanIntVector (attachments);
 		if (packed.empty () || packed.size () < (size_t)(1 + packed[0] * 2)) {
 
@@ -10180,7 +10183,7 @@ namespace lime {
 		imageViews.reserve ((size_t)packed[0]);
 		for (int i = 0; i < packed[0]; ++i) {
 
-			imageViews.push_back ((VkImageView)(uintptr_t)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
+			imageViews.push_back ((VkImageView)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
 
 		}
 
@@ -10207,7 +10210,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)framebuffer);
+		return CreateVulkanHandleValue ((uint64_t)framebuffer);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -10223,7 +10226,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkRenderPass renderPass = (VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow);
+		VkRenderPass renderPass = (VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow);
 		std::vector<int> packed = GetHLVulkanIntVector (attachments);
 		if (packed.empty () || packed.size () < (size_t)(1 + packed[0] * 2)) {
 
@@ -10236,7 +10239,7 @@ namespace lime {
 		imageViews.reserve ((size_t)packed[0]);
 		for (int i = 0; i < packed[0]; ++i) {
 
-			imageViews.push_back ((VkImageView)(uintptr_t)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
+			imageViews.push_back ((VkImageView)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
 
 		}
 
@@ -10263,7 +10266,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)framebuffer);
+		return HLCreateVulkanHandleValue ((uint64_t)framebuffer);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -10280,7 +10283,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFramebuffer framebuffer = (VkFramebuffer)(uintptr_t)CombineVulkanHandle (framebufferHigh, framebufferLow);
+		VkFramebuffer framebuffer = (VkFramebuffer)CombineVulkanHandle (framebufferHigh, framebufferLow);
 		PFN_vkDestroyFramebuffer vkDestroyFramebuffer = LIME_VK_DEVICE_PROC (vkDestroyFramebuffer);
 		if (vkDestroyFramebuffer) {
 
@@ -10303,7 +10306,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkFramebuffer framebuffer = (VkFramebuffer)(uintptr_t)CombineVulkanHandle (framebufferHigh, framebufferLow);
+		VkFramebuffer framebuffer = (VkFramebuffer)CombineVulkanHandle (framebufferHigh, framebufferLow);
 		PFN_vkDestroyFramebuffer vkDestroyFramebuffer = LIME_VK_DEVICE_PROC (vkDestroyFramebuffer);
 		if (vkDestroyFramebuffer) {
 
@@ -10352,7 +10355,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)shaderModule);
+		return CreateVulkanHandleValue ((uint64_t)shaderModule);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -10394,7 +10397,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)shaderModule);
+		return HLCreateVulkanHandleValue ((uint64_t)shaderModule);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -10411,7 +10414,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkShaderModule shaderModule = (VkShaderModule)(uintptr_t)CombineVulkanHandle (shaderModuleHigh, shaderModuleLow);
+		VkShaderModule shaderModule = (VkShaderModule)CombineVulkanHandle (shaderModuleHigh, shaderModuleLow);
 		PFN_vkDestroyShaderModule vkDestroyShaderModule = LIME_VK_DEVICE_PROC (vkDestroyShaderModule);
 		if (vkDestroyShaderModule) {
 
@@ -10434,7 +10437,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkShaderModule shaderModule = (VkShaderModule)(uintptr_t)CombineVulkanHandle (shaderModuleHigh, shaderModuleLow);
+		VkShaderModule shaderModule = (VkShaderModule)CombineVulkanHandle (shaderModuleHigh, shaderModuleLow);
 		PFN_vkDestroyShaderModule vkDestroyShaderModule = LIME_VK_DEVICE_PROC (vkDestroyShaderModule);
 		if (vkDestroyShaderModule) {
 
@@ -10486,7 +10489,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)sampler);
+		return CreateVulkanHandleValue ((uint64_t)sampler);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -10532,7 +10535,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)sampler);
+		return HLCreateVulkanHandleValue ((uint64_t)sampler);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -10548,7 +10551,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSampler sampler = (VkSampler)(uintptr_t)CombineVulkanHandle (samplerHigh, samplerLow);
+		VkSampler sampler = (VkSampler)CombineVulkanHandle (samplerHigh, samplerLow);
 		PFN_vkDestroySampler vkDestroySampler = LIME_VK_DEVICE_PROC (vkDestroySampler);
 		if (vkDestroySampler) {
 
@@ -10571,7 +10574,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkSampler sampler = (VkSampler)(uintptr_t)CombineVulkanHandle (samplerHigh, samplerLow);
+		VkSampler sampler = (VkSampler)CombineVulkanHandle (samplerHigh, samplerLow);
 		PFN_vkDestroySampler vkDestroySampler = LIME_VK_DEVICE_PROC (vkDestroySampler);
 		if (vkDestroySampler) {
 
@@ -10631,7 +10634,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)layout);
+		return CreateVulkanHandleValue ((uint64_t)layout);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -10686,7 +10689,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)layout);
+		return HLCreateVulkanHandleValue ((uint64_t)layout);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -10703,7 +10706,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		PFN_vkDestroyDescriptorSetLayout vkDestroyDescriptorSetLayout =
 			LIME_VK_DEVICE_PROC (vkDestroyDescriptorSetLayout);
 		if (vkDestroyDescriptorSetLayout) {
@@ -10727,7 +10730,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		PFN_vkDestroyDescriptorSetLayout vkDestroyDescriptorSetLayout =
 			LIME_VK_DEVICE_PROC (vkDestroyDescriptorSetLayout);
 		if (vkDestroyDescriptorSetLayout) {
@@ -10786,7 +10789,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)pool);
+		return CreateVulkanHandleValue ((uint64_t)pool);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -10839,7 +10842,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)pool);
+		return HLCreateVulkanHandleValue ((uint64_t)pool);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -10861,7 +10864,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorPool pool = (VkDescriptorPool)(uintptr_t)CombineVulkanHandle (poolHigh, poolLow);
+		VkDescriptorPool pool = (VkDescriptorPool)CombineVulkanHandle (poolHigh, poolLow);
 		PFN_vkDestroyDescriptorPool vkDestroyDescriptorPool =
 			LIME_VK_DEVICE_PROC (vkDestroyDescriptorPool);
 		if (vkDestroyDescriptorPool) {
@@ -10885,7 +10888,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorPool pool = (VkDescriptorPool)(uintptr_t)CombineVulkanHandle (poolHigh, poolLow);
+		VkDescriptorPool pool = (VkDescriptorPool)CombineVulkanHandle (poolHigh, poolLow);
 		PFN_vkDestroyDescriptorPool vkDestroyDescriptorPool =
 			LIME_VK_DEVICE_PROC (vkDestroyDescriptorPool);
 		if (vkDestroyDescriptorPool) {
@@ -10908,7 +10911,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorPool pool = (VkDescriptorPool)(uintptr_t)CombineVulkanHandle (poolHigh, poolLow);
+		VkDescriptorPool pool = (VkDescriptorPool)CombineVulkanHandle (poolHigh, poolLow);
 		PFN_vkResetDescriptorPool vkResetDescriptorPool =
 			LIME_VK_DEVICE_PROC (vkResetDescriptorPool);
 		if (!vkResetDescriptorPool || !pool) return false;
@@ -10938,7 +10941,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorPool pool = (VkDescriptorPool)(uintptr_t)CombineVulkanHandle (poolHigh, poolLow);
+		VkDescriptorPool pool = (VkDescriptorPool)CombineVulkanHandle (poolHigh, poolLow);
 		PFN_vkResetDescriptorPool vkResetDescriptorPool =
 			LIME_VK_DEVICE_PROC (vkResetDescriptorPool);
 		if (!vkResetDescriptorPool || !pool) return false;
@@ -10968,8 +10971,8 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorPool pool = (VkDescriptorPool)(uintptr_t)CombineVulkanHandle (poolHigh, poolLow);
-		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorPool pool = (VkDescriptorPool)CombineVulkanHandle (poolHigh, poolLow);
+		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		PFN_vkAllocateDescriptorSets vkAllocateDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkAllocateDescriptorSets);
 		if (!vkAllocateDescriptorSets || !pool || !layout) return alloc_null ();
@@ -10991,7 +10994,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)descriptorSet);
+		return CreateVulkanHandleValue ((uint64_t)descriptorSet);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -11007,8 +11010,8 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorPool pool = (VkDescriptorPool)(uintptr_t)CombineVulkanHandle (poolHigh, poolLow);
-		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorPool pool = (VkDescriptorPool)CombineVulkanHandle (poolHigh, poolLow);
+		VkDescriptorSetLayout layout = (VkDescriptorSetLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		PFN_vkAllocateDescriptorSets vkAllocateDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkAllocateDescriptorSets);
 		if (!vkAllocateDescriptorSets || !pool || !layout) return 0;
@@ -11030,7 +11033,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)descriptorSet);
+		return HLCreateVulkanHandleValue ((uint64_t)descriptorSet);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -11046,15 +11049,15 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		PFN_vkUpdateDescriptorSets vkUpdateDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkUpdateDescriptorSets);
 		if (!vkUpdateDescriptorSets || !descriptorSet) return false;
 
 		VkDescriptorImageInfo imageInfo;
 		memset (&imageInfo, 0, sizeof (imageInfo));
-		imageInfo.sampler = (VkSampler)(uintptr_t)CombineVulkanHandle (samplerHigh, samplerLow);
-		imageInfo.imageView = (VkImageView)(uintptr_t)CombineVulkanHandle (imageViewHigh, imageViewLow);
+		imageInfo.sampler = (VkSampler)CombineVulkanHandle (samplerHigh, samplerLow);
+		imageInfo.imageView = (VkImageView)CombineVulkanHandle (imageViewHigh, imageViewLow);
 		imageInfo.imageLayout = (VkImageLayout)imageLayout;
 
 		VkWriteDescriptorSet write;
@@ -11084,15 +11087,15 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		PFN_vkUpdateDescriptorSets vkUpdateDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkUpdateDescriptorSets);
 		if (!vkUpdateDescriptorSets || !descriptorSet) return false;
 
 		VkDescriptorImageInfo imageInfo;
 		memset (&imageInfo, 0, sizeof (imageInfo));
-		imageInfo.sampler = (VkSampler)(uintptr_t)CombineVulkanHandle (samplerHigh, samplerLow);
-		imageInfo.imageView = (VkImageView)(uintptr_t)CombineVulkanHandle (imageViewHigh, imageViewLow);
+		imageInfo.sampler = (VkSampler)CombineVulkanHandle (samplerHigh, samplerLow);
+		imageInfo.imageView = (VkImageView)CombineVulkanHandle (imageViewHigh, imageViewLow);
 		imageInfo.imageLayout = (VkImageLayout)imageLayout;
 
 		VkWriteDescriptorSet write;
@@ -11140,14 +11143,14 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		PFN_vkUpdateDescriptorSets vkUpdateDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkUpdateDescriptorSets);
 		if (!vkUpdateDescriptorSets || !descriptorSet) return false;
 
 		VkDescriptorBufferInfo bufferInfo;
 		memset (&bufferInfo, 0, sizeof (bufferInfo));
-		bufferInfo.buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		bufferInfo.buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		bufferInfo.offset = (VkDeviceSize)(uint32_t)offset;
 		bufferInfo.range = range > 0 ? (VkDeviceSize)(uint32_t)range : VK_WHOLE_SIZE;
 
@@ -11177,14 +11180,14 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		PFN_vkUpdateDescriptorSets vkUpdateDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkUpdateDescriptorSets);
 		if (!vkUpdateDescriptorSets || !descriptorSet) return false;
 
 		VkDescriptorBufferInfo bufferInfo;
 		memset (&bufferInfo, 0, sizeof (bufferInfo));
-		bufferInfo.buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		bufferInfo.buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		bufferInfo.offset = (VkDeviceSize)(uint32_t)offset;
 		bufferInfo.range = range > 0 ? (VkDeviceSize)(uint32_t)range : VK_WHOLE_SIZE;
 
@@ -11252,7 +11255,7 @@ namespace lime {
 		layouts.reserve ((size_t)packed[0]);
 		for (int i = 0; i < packed[0]; ++i) {
 
-			layouts.push_back ((VkDescriptorSetLayout)(uintptr_t)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
+			layouts.push_back ((VkDescriptorSetLayout)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
 
 		}
 
@@ -11284,7 +11287,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)layout);
+		return CreateVulkanHandleValue ((uint64_t)layout);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -11307,7 +11310,7 @@ namespace lime {
 		layouts.reserve ((size_t)packed[0]);
 		for (int i = 0; i < packed[0]; ++i) {
 
-			layouts.push_back ((VkDescriptorSetLayout)(uintptr_t)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
+			layouts.push_back ((VkDescriptorSetLayout)CombineVulkanHandle (packed[1 + i * 2], packed[2 + i * 2]));
 
 		}
 
@@ -11339,7 +11342,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)layout);
+		return HLCreateVulkanHandleValue ((uint64_t)layout);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -11375,7 +11378,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		PFN_vkDestroyPipelineLayout vkDestroyPipelineLayout =
 			LIME_VK_DEVICE_PROC (vkDestroyPipelineLayout);
 		if (vkDestroyPipelineLayout) {
@@ -11399,7 +11402,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		PFN_vkDestroyPipelineLayout vkDestroyPipelineLayout =
 			LIME_VK_DEVICE_PROC (vkDestroyPipelineLayout);
 		if (vkDestroyPipelineLayout) {
@@ -11454,7 +11457,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return CreateVulkanHandleValue ((uint64_t)(uintptr_t)cache);
+		return CreateVulkanHandleValue ((uint64_t)cache);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -11501,7 +11504,7 @@ namespace lime {
 		}
 
 		lastVKError.clear ();
-		return HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)cache);
+		return HLCreateVulkanHandleValue ((uint64_t)cache);
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -11517,7 +11520,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipelineCache cache = (VkPipelineCache)(uintptr_t)CombineVulkanHandle (cacheHigh, cacheLow);
+		VkPipelineCache cache = (VkPipelineCache)CombineVulkanHandle (cacheHigh, cacheLow);
 		PFN_vkGetPipelineCacheData vkGetPipelineCacheData =
 			LIME_VK_DEVICE_PROC (vkGetPipelineCacheData);
 		if (!vkGetPipelineCacheData || !cache) return false;
@@ -11561,7 +11564,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipelineCache cache = (VkPipelineCache)(uintptr_t)CombineVulkanHandle (cacheHigh, cacheLow);
+		VkPipelineCache cache = (VkPipelineCache)CombineVulkanHandle (cacheHigh, cacheLow);
 		PFN_vkGetPipelineCacheData vkGetPipelineCacheData =
 			LIME_VK_DEVICE_PROC (vkGetPipelineCacheData);
 		if (!vkGetPipelineCacheData || !cache || !bytes) return false;
@@ -11604,7 +11607,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipelineCache cache = (VkPipelineCache)(uintptr_t)CombineVulkanHandle (cacheHigh, cacheLow);
+		VkPipelineCache cache = (VkPipelineCache)CombineVulkanHandle (cacheHigh, cacheLow);
 		PFN_vkDestroyPipelineCache vkDestroyPipelineCache =
 			LIME_VK_DEVICE_PROC (vkDestroyPipelineCache);
 		if (vkDestroyPipelineCache) {
@@ -11628,7 +11631,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipelineCache cache = (VkPipelineCache)(uintptr_t)CombineVulkanHandle (cacheHigh, cacheLow);
+		VkPipelineCache cache = (VkPipelineCache)CombineVulkanHandle (cacheHigh, cacheLow);
 		PFN_vkDestroyPipelineCache vkDestroyPipelineCache =
 			LIME_VK_DEVICE_PROC (vkDestroyPipelineCache);
 		if (vkDestroyPipelineCache) {
@@ -11664,7 +11667,7 @@ namespace lime {
 		}
 
 		int cursor = 0;
-		VkPipelineCache cache = (VkPipelineCache)(uintptr_t)CombineVulkanHandle (state[cursor], state[cursor + 1]);
+		VkPipelineCache cache = (VkPipelineCache)CombineVulkanHandle (state[cursor], state[cursor + 1]);
 		cursor += 2;
 		int topology = state[cursor++];
 		bool primitiveRestart = state[cursor++] != 0;
@@ -11904,12 +11907,12 @@ namespace lime {
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkPipeline pipeline = CreateManagedVulkanGraphicsPipeline (targetWindow, instance, device,
-			(VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow),
-			(VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow),
-			(VkShaderModule)(uintptr_t)CombineVulkanHandle (vertexShaderHigh, vertexShaderLow),
-			(VkShaderModule)(uintptr_t)CombineVulkanHandle (fragmentShaderHigh, fragmentShaderLow),
+			(VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow),
+			(VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow),
+			(VkShaderModule)CombineVulkanHandle (vertexShaderHigh, vertexShaderLow),
+			(VkShaderModule)CombineVulkanHandle (fragmentShaderHigh, fragmentShaderLow),
 			GetVulkanIntVector (state));
-		return pipeline ? CreateVulkanHandleValue ((uint64_t)(uintptr_t)pipeline) : alloc_null ();
+		return pipeline ? CreateVulkanHandleValue ((uint64_t)pipeline) : alloc_null ();
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return alloc_null ();
@@ -11927,12 +11930,12 @@ namespace lime {
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		VkPipeline pipeline = CreateManagedVulkanGraphicsPipeline (targetWindow, instance, device,
-			(VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow),
-			(VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow),
-			(VkShaderModule)(uintptr_t)CombineVulkanHandle (vertexShaderHigh, vertexShaderLow),
-			(VkShaderModule)(uintptr_t)CombineVulkanHandle (fragmentShaderHigh, fragmentShaderLow),
+			(VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow),
+			(VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow),
+			(VkShaderModule)CombineVulkanHandle (vertexShaderHigh, vertexShaderLow),
+			(VkShaderModule)CombineVulkanHandle (fragmentShaderHigh, fragmentShaderLow),
 			GetHLVulkanIntVector (state));
-		return pipeline ? HLCreateVulkanHandleValue ((uint64_t)(uintptr_t)pipeline) : 0;
+		return pipeline ? HLCreateVulkanHandleValue ((uint64_t)pipeline) : 0;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
 		return 0;
@@ -11948,7 +11951,7 @@ namespace lime {
 		Window* targetWindow = (Window*)val_data (window);
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipeline pipeline = (VkPipeline)(uintptr_t)CombineVulkanHandle (pipelineHigh, pipelineLow);
+		VkPipeline pipeline = (VkPipeline)CombineVulkanHandle (pipelineHigh, pipelineLow);
 		PFN_vkDestroyPipeline vkDestroyPipeline = LIME_VK_DEVICE_PROC (vkDestroyPipeline);
 		if (vkDestroyPipeline) {
 
@@ -11971,7 +11974,7 @@ namespace lime {
 		Window* targetWindow = (Window*)window->ptr;
 		VkInstance instance = (VkInstance)(uintptr_t)CombineVulkanHandle (instanceHigh, instanceLow);
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
-		VkPipeline pipeline = (VkPipeline)(uintptr_t)CombineVulkanHandle (pipelineHigh, pipelineLow);
+		VkPipeline pipeline = (VkPipeline)CombineVulkanHandle (pipelineHigh, pipelineLow);
 		PFN_vkDestroyPipeline vkDestroyPipeline = LIME_VK_DEVICE_PROC (vkDestroyPipeline);
 		if (vkDestroyPipeline) {
 
@@ -12007,10 +12010,10 @@ namespace lime {
 		std::vector<int> packed = GetVulkanIntVector (state);
 		if (packed.size () < 7) return false;
 
-		VkSemaphore waitSemaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (packed[0], packed[1]);
+		VkSemaphore waitSemaphore = (VkSemaphore)CombineVulkanHandle (packed[0], packed[1]);
 		VkPipelineStageFlags waitStage = (VkPipelineStageFlags)packed[2];
-		VkSemaphore signalSemaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (packed[3], packed[4]);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (packed[5], packed[6]);
+		VkSemaphore signalSemaphore = (VkSemaphore)CombineVulkanHandle (packed[3], packed[4]);
+		VkFence fence = (VkFence)CombineVulkanHandle (packed[5], packed[6]);
 		PFN_vkQueueSubmit vkQueueSubmit = LIME_VK_DEVICE_PROC (vkQueueSubmit);
 		if (!vkQueueSubmit || !queue || !commandBuffer) return false;
 
@@ -12057,10 +12060,10 @@ namespace lime {
 		std::vector<int> packed = GetHLVulkanIntVector (state);
 		if (packed.size () < 7) return false;
 
-		VkSemaphore waitSemaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (packed[0], packed[1]);
+		VkSemaphore waitSemaphore = (VkSemaphore)CombineVulkanHandle (packed[0], packed[1]);
 		VkPipelineStageFlags waitStage = (VkPipelineStageFlags)packed[2];
-		VkSemaphore signalSemaphore = (VkSemaphore)(uintptr_t)CombineVulkanHandle (packed[3], packed[4]);
-		VkFence fence = (VkFence)(uintptr_t)CombineVulkanHandle (packed[5], packed[6]);
+		VkSemaphore signalSemaphore = (VkSemaphore)CombineVulkanHandle (packed[3], packed[4]);
+		VkFence fence = (VkFence)CombineVulkanHandle (packed[5], packed[6]);
 		PFN_vkQueueSubmit vkQueueSubmit = LIME_VK_DEVICE_PROC (vkQueueSubmit);
 		if (!vkQueueSubmit || !queue || !commandBuffer) return false;
 
@@ -12123,8 +12126,8 @@ namespace lime {
 		VkRenderPassBeginInfo beginInfo;
 		memset (&beginInfo, 0, sizeof (beginInfo));
 		beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-		beginInfo.renderPass = (VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow);
-		beginInfo.framebuffer = (VkFramebuffer)(uintptr_t)CombineVulkanHandle (framebufferHigh, framebufferLow);
+		beginInfo.renderPass = (VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow);
+		beginInfo.framebuffer = (VkFramebuffer)CombineVulkanHandle (framebufferHigh, framebufferLow);
 		beginInfo.renderArea.offset.x = packed[0];
 		beginInfo.renderArea.offset.y = packed[1];
 		beginInfo.renderArea.extent.width = (uint32_t)packed[2];
@@ -12171,8 +12174,8 @@ namespace lime {
 		VkRenderPassBeginInfo beginInfo;
 		memset (&beginInfo, 0, sizeof (beginInfo));
 		beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-		beginInfo.renderPass = (VkRenderPass)(uintptr_t)CombineVulkanHandle (renderPassHigh, renderPassLow);
-		beginInfo.framebuffer = (VkFramebuffer)(uintptr_t)CombineVulkanHandle (framebufferHigh, framebufferLow);
+		beginInfo.renderPass = (VkRenderPass)CombineVulkanHandle (renderPassHigh, renderPassLow);
+		beginInfo.framebuffer = (VkFramebuffer)CombineVulkanHandle (framebufferHigh, framebufferLow);
 		beginInfo.renderArea.offset.x = packed[0];
 		beginInfo.renderArea.offset.y = packed[1];
 		beginInfo.renderArea.extent.width = (uint32_t)packed[2];
@@ -12239,7 +12242,7 @@ namespace lime {
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		PFN_vkCmdBindPipeline vkCmdBindPipeline = LIME_VK_DEVICE_PROC (vkCmdBindPipeline);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipeline pipeline = (VkPipeline)(uintptr_t)CombineVulkanHandle (pipelineHigh, pipelineLow);
+		VkPipeline pipeline = (VkPipeline)CombineVulkanHandle (pipelineHigh, pipelineLow);
 		if (!vkCmdBindPipeline || !commandBuffer || !pipeline) return false;
 		vkCmdBindPipeline (commandBuffer, (VkPipelineBindPoint)bindPoint, pipeline);
 		return true;
@@ -12260,7 +12263,7 @@ namespace lime {
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		PFN_vkCmdBindPipeline vkCmdBindPipeline = LIME_VK_DEVICE_PROC (vkCmdBindPipeline);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipeline pipeline = (VkPipeline)(uintptr_t)CombineVulkanHandle (pipelineHigh, pipelineLow);
+		VkPipeline pipeline = (VkPipeline)CombineVulkanHandle (pipelineHigh, pipelineLow);
 		if (!vkCmdBindPipeline || !commandBuffer || !pipeline) return false;
 		vkCmdBindPipeline (commandBuffer, (VkPipelineBindPoint)bindPoint, pipeline);
 		return true;
@@ -12282,8 +12285,8 @@ namespace lime {
 		PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkCmdBindDescriptorSets);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		if (!vkCmdBindDescriptorSets || !commandBuffer || !layout || !descriptorSet) return false;
 		vkCmdBindDescriptorSets (commandBuffer, (VkPipelineBindPoint)bindPoint, layout, (uint32_t)firstSet, 1, &descriptorSet, 0, 0);
 		return true;
@@ -12306,8 +12309,8 @@ namespace lime {
 		PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkCmdBindDescriptorSets);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		if (!vkCmdBindDescriptorSets || !commandBuffer || !layout || !descriptorSet) return false;
 		vkCmdBindDescriptorSets (commandBuffer, (VkPipelineBindPoint)bindPoint, layout, (uint32_t)firstSet, 1, &descriptorSet, 0, 0);
 		return true;
@@ -12328,8 +12331,8 @@ namespace lime {
 		PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkCmdBindDescriptorSets);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		std::vector<int> packed = GetVulkanIntVector (state);
 		if (!vkCmdBindDescriptorSets || !commandBuffer || !layout || !descriptorSet || packed.size () < 3) return false;
 
@@ -12360,8 +12363,8 @@ namespace lime {
 		PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkCmdBindDescriptorSets);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		std::vector<int> packed = GetHLVulkanIntVector (state);
 		if (!vkCmdBindDescriptorSets || !commandBuffer || !layout || !descriptorSet || packed.size () < 3) return false;
 
@@ -12393,8 +12396,8 @@ namespace lime {
 		PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkCmdBindDescriptorSets);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		uint32_t offset = (uint32_t)dynamicOffset;
 		if (!vkCmdBindDescriptorSets || !commandBuffer || !layout || !descriptorSet) return false;
 		vkCmdBindDescriptorSets (commandBuffer, (VkPipelineBindPoint)bindPoint, layout, (uint32_t)firstSet, 1, &descriptorSet, 1, &offset);
@@ -12418,8 +12421,8 @@ namespace lime {
 		PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets =
 			LIME_VK_DEVICE_PROC (vkCmdBindDescriptorSets);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
-		VkDescriptorSet descriptorSet = (VkDescriptorSet)(uintptr_t)CombineVulkanHandle (setHigh, setLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkDescriptorSet descriptorSet = (VkDescriptorSet)CombineVulkanHandle (setHigh, setLow);
 		uint32_t offset = (uint32_t)dynamicOffset;
 		if (!vkCmdBindDescriptorSets || !commandBuffer || !layout || !descriptorSet) return false;
 		vkCmdBindDescriptorSets (commandBuffer, (VkPipelineBindPoint)bindPoint, layout, (uint32_t)firstSet, 1, &descriptorSet, 1, &offset);
@@ -12451,7 +12454,7 @@ namespace lime {
 		PFN_vkCmdBindVertexBuffers vkCmdBindVertexBuffers =
 			LIME_VK_DEVICE_PROC (vkCmdBindVertexBuffers);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		VkDeviceSize offset = (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!vkCmdBindVertexBuffers || !commandBuffer || !buffer) return false;
 		vkCmdBindVertexBuffers (commandBuffer, (uint32_t)binding, 1, &buffer, &offset);
@@ -12474,7 +12477,7 @@ namespace lime {
 		PFN_vkCmdBindVertexBuffers vkCmdBindVertexBuffers =
 			LIME_VK_DEVICE_PROC (vkCmdBindVertexBuffers);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		VkDeviceSize offset = (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow);
 		if (!vkCmdBindVertexBuffers || !commandBuffer || !buffer) return false;
 		vkCmdBindVertexBuffers (commandBuffer, (uint32_t)binding, 1, &buffer, &offset);
@@ -12497,7 +12500,7 @@ namespace lime {
 		PFN_vkCmdBindIndexBuffer vkCmdBindIndexBuffer =
 			LIME_VK_DEVICE_PROC (vkCmdBindIndexBuffer);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		if (!vkCmdBindIndexBuffer || !commandBuffer || !buffer) return false;
 		vkCmdBindIndexBuffer (commandBuffer, buffer, (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow), (VkIndexType)indexType);
 		return true;
@@ -12519,7 +12522,7 @@ namespace lime {
 		PFN_vkCmdBindIndexBuffer vkCmdBindIndexBuffer =
 			LIME_VK_DEVICE_PROC (vkCmdBindIndexBuffer);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		if (!vkCmdBindIndexBuffer || !commandBuffer || !buffer) return false;
 		vkCmdBindIndexBuffer (commandBuffer, buffer, (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow), (VkIndexType)indexType);
 		return true;
@@ -12732,7 +12735,7 @@ namespace lime {
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		PFN_vkCmdDrawIndirect vkCmdDrawIndirect = LIME_VK_DEVICE_PROC (vkCmdDrawIndirect);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		if (!vkCmdDrawIndirect || !commandBuffer || !buffer) return false;
 		vkCmdDrawIndirect (commandBuffer, buffer, (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow), (uint32_t)drawCount,
 			(uint32_t)stride);
@@ -12754,7 +12757,7 @@ namespace lime {
 		VkDevice device = (VkDevice)(uintptr_t)CombineVulkanHandle (deviceHigh, deviceLow);
 		PFN_vkCmdDrawIndirect vkCmdDrawIndirect = LIME_VK_DEVICE_PROC (vkCmdDrawIndirect);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		if (!vkCmdDrawIndirect || !commandBuffer || !buffer) return false;
 		vkCmdDrawIndirect (commandBuffer, buffer, (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow), (uint32_t)drawCount,
 			(uint32_t)stride);
@@ -12777,7 +12780,7 @@ namespace lime {
 		PFN_vkCmdDrawIndexedIndirect vkCmdDrawIndexedIndirect =
 			LIME_VK_DEVICE_PROC (vkCmdDrawIndexedIndirect);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		if (!vkCmdDrawIndexedIndirect || !commandBuffer || !buffer) return false;
 		vkCmdDrawIndexedIndirect (commandBuffer, buffer, (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow), (uint32_t)drawCount,
 			(uint32_t)stride);
@@ -12801,7 +12804,7 @@ namespace lime {
 		PFN_vkCmdDrawIndexedIndirect vkCmdDrawIndexedIndirect =
 			LIME_VK_DEVICE_PROC (vkCmdDrawIndexedIndirect);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkBuffer buffer = (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow);
+		VkBuffer buffer = (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow);
 		if (!vkCmdDrawIndexedIndirect || !commandBuffer || !buffer) return false;
 		vkCmdDrawIndexedIndirect (commandBuffer, buffer, (VkDeviceSize)CombineVulkanHandle (offsetHigh, offsetLow), (uint32_t)drawCount,
 			(uint32_t)stride);
@@ -12836,8 +12839,8 @@ namespace lime {
 		region.size = (VkDeviceSize)CombineVulkanHandle (packed[0], packed[1]);
 		region.srcOffset = (VkDeviceSize)CombineVulkanHandle (packed[2], packed[3]);
 		region.dstOffset = (VkDeviceSize)CombineVulkanHandle (packed[4], packed[5]);
-		vkCmdCopyBuffer (commandBuffer, (VkBuffer)(uintptr_t)CombineVulkanHandle (sourceHigh, sourceLow),
-			(VkBuffer)(uintptr_t)CombineVulkanHandle (destinationHigh, destinationLow), 1, &region);
+		vkCmdCopyBuffer (commandBuffer, (VkBuffer)CombineVulkanHandle (sourceHigh, sourceLow),
+			(VkBuffer)CombineVulkanHandle (destinationHigh, destinationLow), 1, &region);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -12863,8 +12866,8 @@ namespace lime {
 		region.size = (VkDeviceSize)CombineVulkanHandle (packed[0], packed[1]);
 		region.srcOffset = (VkDeviceSize)CombineVulkanHandle (packed[2], packed[3]);
 		region.dstOffset = (VkDeviceSize)CombineVulkanHandle (packed[4], packed[5]);
-		vkCmdCopyBuffer (commandBuffer, (VkBuffer)(uintptr_t)CombineVulkanHandle (sourceHigh, sourceLow),
-			(VkBuffer)(uintptr_t)CombineVulkanHandle (destinationHigh, destinationLow), 1, &region);
+		vkCmdCopyBuffer (commandBuffer, (VkBuffer)CombineVulkanHandle (sourceHigh, sourceLow),
+			(VkBuffer)CombineVulkanHandle (destinationHigh, destinationLow), 1, &region);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -12901,8 +12904,8 @@ namespace lime {
 		region.imageExtent.width = (uint32_t)packed[0];
 		region.imageExtent.height = (uint32_t)packed[1];
 		region.imageExtent.depth = (uint32_t)packed[2];
-		vkCmdCopyBufferToImage (commandBuffer, (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow),
-			(VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3], 1, &region);
+		vkCmdCopyBufferToImage (commandBuffer, (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow),
+			(VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3], 1, &region);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -12940,8 +12943,8 @@ namespace lime {
 		region.imageExtent.width = (uint32_t)packed[0];
 		region.imageExtent.height = (uint32_t)packed[1];
 		region.imageExtent.depth = (uint32_t)packed[2];
-		vkCmdCopyBufferToImage (commandBuffer, (VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow),
-			(VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3], 1, &region);
+		vkCmdCopyBufferToImage (commandBuffer, (VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow),
+			(VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3], 1, &region);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -12979,8 +12982,8 @@ namespace lime {
 		region.imageExtent.width = (uint32_t)packed[0];
 		region.imageExtent.height = (uint32_t)packed[1];
 		region.imageExtent.depth = (uint32_t)packed[2];
-		vkCmdCopyImageToBuffer (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3],
-			(VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow), 1, &region);
+		vkCmdCopyImageToBuffer (commandBuffer, (VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3],
+			(VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow), 1, &region);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -13018,8 +13021,8 @@ namespace lime {
 		region.imageExtent.width = (uint32_t)packed[0];
 		region.imageExtent.height = (uint32_t)packed[1];
 		region.imageExtent.depth = (uint32_t)packed[2];
-		vkCmdCopyImageToBuffer (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3],
-			(VkBuffer)(uintptr_t)CombineVulkanHandle (bufferHigh, bufferLow), 1, &region);
+		vkCmdCopyImageToBuffer (commandBuffer, (VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[3],
+			(VkBuffer)CombineVulkanHandle (bufferHigh, bufferLow), 1, &region);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -13055,7 +13058,7 @@ namespace lime {
 		barrier.newLayout = (VkImageLayout)packed[1];
 		barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		barrier.image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		barrier.image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		barrier.srcAccessMask = (VkAccessFlags)packed[4];
 		barrier.dstAccessMask = (VkAccessFlags)packed[5];
 		barrier.subresourceRange.aspectMask = (VkImageAspectFlags)packed[6];
@@ -13094,7 +13097,7 @@ namespace lime {
 		barrier.newLayout = (VkImageLayout)packed[1];
 		barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		barrier.image = (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow);
+		barrier.image = (VkImage)CombineVulkanHandle (imageHigh, imageLow);
 		barrier.srcAccessMask = (VkAccessFlags)packed[4];
 		barrier.dstAccessMask = (VkAccessFlags)packed[5];
 		barrier.subresourceRange.aspectMask = (VkImageAspectFlags)packed[6];
@@ -13136,7 +13139,7 @@ namespace lime {
 		range.aspectMask = (VkImageAspectFlags)aspectMask;
 		range.levelCount = 1;
 		range.layerCount = 1;
-		vkCmdClearColorImage (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)layout, &color, 1, &range);
+		vkCmdClearColorImage (commandBuffer, (VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)layout, &color, 1, &range);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -13169,7 +13172,7 @@ namespace lime {
 		range.aspectMask = (VkImageAspectFlags)aspectMask;
 		range.levelCount = 1;
 		range.layerCount = 1;
-		vkCmdClearColorImage (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)layout, &color, 1, &range);
+		vkCmdClearColorImage (commandBuffer, (VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)layout, &color, 1, &range);
 		return true;
 #else
 		lastVKError = "Lime was built without lime-vulkan support";
@@ -13203,7 +13206,7 @@ namespace lime {
 		range.levelCount = (uint32_t)packed[4];
 		range.baseArrayLayer = (uint32_t)packed[5];
 		range.layerCount = (uint32_t)packed[6];
-		vkCmdClearDepthStencilImage (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[0],
+		vkCmdClearDepthStencilImage (commandBuffer, (VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[0],
 			&depthStencil, 1, &range);
 		return true;
 #else
@@ -13238,7 +13241,7 @@ namespace lime {
 		range.levelCount = (uint32_t)packed[4];
 		range.baseArrayLayer = (uint32_t)packed[5];
 		range.layerCount = (uint32_t)packed[6];
-		vkCmdClearDepthStencilImage (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[0],
+		vkCmdClearDepthStencilImage (commandBuffer, (VkImage)CombineVulkanHandle (imageHigh, imageLow), (VkImageLayout)packed[0],
 			&depthStencil, 1, &range);
 		return true;
 #else
@@ -13408,8 +13411,8 @@ namespace lime {
 		blit.dstSubresource.layerCount = (uint32_t)packed[19];
 		blit.srcSubresource.aspectMask = (VkImageAspectFlags)packed[20];
 		blit.dstSubresource.aspectMask = (VkImageAspectFlags)packed[20];
-		vkCmdBlitImage (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (sourceHigh, sourceLow), (VkImageLayout)sourceLayout,
-			(VkImage)(uintptr_t)CombineVulkanHandle (destinationHigh, destinationLow), (VkImageLayout)destinationLayout, 1, &blit,
+		vkCmdBlitImage (commandBuffer, (VkImage)CombineVulkanHandle (sourceHigh, sourceLow), (VkImageLayout)sourceLayout,
+			(VkImage)CombineVulkanHandle (destinationHigh, destinationLow), (VkImageLayout)destinationLayout, 1, &blit,
 			(VkFilter)filter);
 		return true;
 #else
@@ -13457,8 +13460,8 @@ namespace lime {
 		blit.dstSubresource.layerCount = (uint32_t)packed[19];
 		blit.srcSubresource.aspectMask = (VkImageAspectFlags)packed[20];
 		blit.dstSubresource.aspectMask = (VkImageAspectFlags)packed[20];
-		vkCmdBlitImage (commandBuffer, (VkImage)(uintptr_t)CombineVulkanHandle (sourceHigh, sourceLow), (VkImageLayout)sourceLayout,
-			(VkImage)(uintptr_t)CombineVulkanHandle (destinationHigh, destinationLow), (VkImageLayout)destinationLayout, 1, &blit,
+		vkCmdBlitImage (commandBuffer, (VkImage)CombineVulkanHandle (sourceHigh, sourceLow), (VkImageLayout)sourceLayout,
+			(VkImage)CombineVulkanHandle (destinationHigh, destinationLow), (VkImageLayout)destinationLayout, 1, &blit,
 			(VkFilter)filter);
 		return true;
 #else
@@ -13479,7 +13482,7 @@ namespace lime {
 		PFN_vkCmdPushConstants vkCmdPushConstants =
 			LIME_VK_DEVICE_PROC (vkCmdPushConstants);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		std::vector<int> packed = GetVulkanIntVector (state);
 		Bytes data (bytes);
 		if (!vkCmdPushConstants || !commandBuffer || !layout || !data.b || packed.size () < 4) return false;
@@ -13505,7 +13508,7 @@ namespace lime {
 		PFN_vkCmdPushConstants vkCmdPushConstants =
 			LIME_VK_DEVICE_PROC (vkCmdPushConstants);
 		VkCommandBuffer commandBuffer = (VkCommandBuffer)(uintptr_t)CombineVulkanHandle (commandBufferHigh, commandBufferLow);
-		VkPipelineLayout layout = (VkPipelineLayout)(uintptr_t)CombineVulkanHandle (layoutHigh, layoutLow);
+		VkPipelineLayout layout = (VkPipelineLayout)CombineVulkanHandle (layoutHigh, layoutLow);
 		std::vector<int> packed = GetHLVulkanIntVector (state);
 		if (!vkCmdPushConstants || !commandBuffer || !layout || !bytes || !bytes->b || packed.size () < 4) return false;
 		if (packed[2] < 0 || packed[3] < 0 || packed[2] + packed[3] > bytes->length) return false;
