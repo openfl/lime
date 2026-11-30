@@ -194,6 +194,7 @@ class TestMain extends Application
 		runner.addCase(new system.ProcessTest());
 		runner.addCase(new system.TrashTest());
 		runner.addCase(new system.StorageVolumeTest());
+		runner.addCase(new system.SystemOpenTest());
 		runner.addCase(new system.TimerTest());
 		runner.addCase(new system.UserDirectoryTest());
 		runner.addCase(new ui.DragDropTest());
