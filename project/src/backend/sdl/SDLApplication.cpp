@@ -1,3 +1,5 @@
+#include <deque>
+#include <string>
 #include "SDLApplication.h"
 #include "SDLGamepad.h"
 #include "SDLJoystick.h"
@@ -387,6 +389,79 @@ namespace lime
 #endif
 	}
 
+	// A connected display, by name and bounds, read when SDL queues its event, which is matched to
+	// the display's index when the event is handled, where the index was read then, after a display
+	// that disconnected in the same refresh had moved it, so the event was dropped or named another
+	// display (#2550)
+	struct ConnectedDisplay {
+
+		std::string name;
+		SDL_Rect bounds;
+
+	};
+
+	static SDL_mutex* s_connectedDisplaysLock = NULL;
+	static std::deque<ConnectedDisplay> s_connectedDisplays;
+
+	static int DisplayConnectWatch(void *userdata, SDL_Event *event)
+	{
+
+		if (event->type != SDL_DISPLAYEVENT || event->display.event != SDL_DISPLAYEVENT_CONNECTED)
+			return 0;
+
+		ConnectedDisplay display;
+		const char* name = SDL_GetDisplayName(event->display.display);
+		display.name = name ? name : "";
+		SDL_zero(display.bounds);
+		SDL_GetDisplayBounds(event->display.display, &display.bounds);
+
+		SDL_LockMutex(s_connectedDisplaysLock);
+		s_connectedDisplays.push_back(display);
+		SDL_UnlockMutex(s_connectedDisplaysLock);
+		return 0;
+	}
+
+	// The index of the display that connected now, or -1 where it has gone again
+	static int FindConnectedDisplay(int queuedIndex)
+	{
+
+		ConnectedDisplay display;
+		bool read = false;
+
+		SDL_LockMutex(s_connectedDisplaysLock);
+		if (!s_connectedDisplays.empty())
+		{
+			display = s_connectedDisplays.front();
+			s_connectedDisplays.pop_front();
+			read = true;
+		}
+		SDL_UnlockMutex(s_connectedDisplaysLock);
+
+		int count = SDL_GetNumVideoDisplays();
+		if (!read)
+			return (queuedIndex >= 0 && queuedIndex < count) ? queuedIndex : -1;
+
+		int sameName = -1;
+		for (int i = 0; i < count; i++)
+		{
+			const char* name = SDL_GetDisplayName(i);
+			if (display.name != (name ? name : ""))
+				continue;
+
+			SDL_Rect bounds;
+			SDL_zero(bounds);
+			SDL_GetDisplayBounds(i, &bounds);
+			if (bounds.x == display.bounds.x && bounds.y == display.bounds.y && bounds.w == display.bounds.w && bounds.h == display.bounds.h)
+				return i;
+
+			if (sameName < 0)
+				sameName = i;
+		}
+
+		// Moved since, as the displays were arranged again
+		return sameName;
+	}
+
 	SDLApplication::SDLApplication()
 	{
 
@@ -561,6 +636,10 @@ namespace lime
 		modalWatchInstalled = true;
 #endif
 		SDL_AddEventWatch(MinimizeOnFocusLossWatch, NULL);
+
+		if (!s_connectedDisplaysLock)
+			s_connectedDisplaysLock = SDL_CreateMutex();
+		SDL_AddEventWatch(DisplayConnectWatch, NULL);
 
 #ifdef HX_MACOS
 		CFURLRef resourcesURL = CFBundleCopyResourcesDirectoryURL(CFBundleGetMainBundle());
@@ -1697,12 +1776,22 @@ namespace lime
 				break;
 
 			case SDL_DISPLAYEVENT_CONNECTED:
+
+				// The display that connected, found by what it is, as its index may have moved
+				// since SDL queued the event
+				orientationEvent.type = DISPLAY_CONNECT;
+				orientationEvent.orientation = 0;
+				orientationEvent.display = FindConnectedDisplay(event->display.display);
+				if (orientationEvent.display >= 0)
+					OrientationEvent::Dispatch(&orientationEvent);
+
+				break;
+
 			case SDL_DISPLAYEVENT_DISCONNECTED:
 			case SDL_DISPLAYEVENT_MOVED:
 
-				// Displays come and go, and move as they are arranged or the primary
-				// display changes
-				orientationEvent.type = event->display.event == SDL_DISPLAYEVENT_CONNECTED ? DISPLAY_CONNECT : (event->display.event == SDL_DISPLAYEVENT_DISCONNECTED ? DISPLAY_DISCONNECT : DISPLAY_MOVE);
+				// Displays go, and move as they are arranged or the primary display changes
+				orientationEvent.type = event->display.event == SDL_DISPLAYEVENT_DISCONNECTED ? DISPLAY_DISCONNECT : DISPLAY_MOVE;
 				orientationEvent.orientation = 0;
 				orientationEvent.display = event->display.display;
 				OrientationEvent::Dispatch(&orientationEvent);
@@ -2670,6 +2759,11 @@ namespace lime
 		}
 		SDL_AtomicSet(&s_nativeModalLoopDepth, 0);
 #endif
+
+		SDL_DelEventWatch(DisplayConnectWatch, NULL);
+		SDL_LockMutex(s_connectedDisplaysLock);
+		s_connectedDisplays.clear();
+		SDL_UnlockMutex(s_connectedDisplaysLock);
 
 #ifdef LIME_SDL_SOUND
 		// Not under a stream being refilled on another thread
