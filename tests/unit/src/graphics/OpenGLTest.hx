@@ -1140,6 +1140,67 @@ class OpenGLTest extends Test
 		return names;
 	}
 
+	#if (linux && software_gl)
+	// With software-gl, the first window chose between the GPU and llvmpipe with an X11 probe, which said "no GPU"
+	// whenever it couldn't run, as with no DISPLAY on Wayland or KMSDRM, and then set LIBGL_ALWAYS_SOFTWARE for the
+	// process (#2671). Where this window has hardware GL, a copy of the application on Wayland with no DISPLAY isn't
+	// put on the software renderer
+	public function testWithoutAnX11DisplayTheGPUIsNotGivenUpOn():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var renderer:String = main.context.gl.getParameter(main.context.gl.RENDERER);
+		var wayland = Sys.getEnv("WAYLAND_DISPLAY");
+
+		if (renderer == null || ~/llvmpipe|softpipe|swrast|software/i.match(renderer) || wayland == null || wayland == "")
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("This window renders with " + renderer + (wayland == null || wayland == "" ? ", with no Wayland display" : "")
+				+ ", so a copy on Wayland without X11 was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var display = Sys.getEnv("DISPLAY");
+		Sys.putEnv("DISPLAY", "");
+		Sys.putEnv("SDL_VIDEODRIVER", "wayland");
+		Sys.putEnv(SOFTWARE_CHILD, "1");
+		var process = new sys.io.Process(Sys.executablePath(), []);
+		var output = process.stdout.readAll().toString();
+		var code = process.exitCode();
+		process.close();
+		Sys.putEnv(SOFTWARE_CHILD, "");
+		Sys.putEnv("SDL_VIDEODRIVER", "");
+		Sys.putEnv("DISPLAY", display != null ? display : "");
+
+		var said = output.indexOf("software-gl ");
+		var answer = said > -1 ? StringTools.trim(output.substring(said + 12).split("\n")[0]) : "no answer, exit code " + code;
+		Assert.isTrue(answer.indexOf("LIBGL_ALWAYS_SOFTWARE=1") == -1 && answer.indexOf("renderer=") > -1,
+			"with hardware GL here (" + renderer + "), a copy on Wayland with no X11 display gave " + answer);
+	}
+
+	private static inline var SOFTWARE_CHILD = "LIME_TEST_SOFTWARE_GL_PROBE";
+
+	/** Whether this is a copy of the application started on Wayland without an X11 display **/
+	public static function isSoftwareChild():Bool
+	{
+		var value = Sys.getEnv(SOFTWARE_CHILD);
+		return value != null && value != "";
+	}
+
+	/** In the copy: makes an OpenGL window, and says what it renders with and whether software was forced **/
+	public static function runSoftwareChild():Void
+	{
+		var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "OpenGLTest probe", context: {type: OPENGL}});
+		var renderer = (window != null && window.context != null && window.context.gl != null) ? window.context.gl.getParameter(window.context.gl.RENDERER) : null;
+		var stdout = Sys.stdout();
+		stdout.writeString("software-gl LIBGL_ALWAYS_SOFTWARE=" + Sys.getEnv("LIBGL_ALWAYS_SOFTWARE") + (renderer != null ? " renderer=" + renderer : " no context")
+			+ "\n");
+		stdout.flush();
+	}
+	#end
+
 	public function testCollectedTransformFeedbacksAreDeleted():Void
 	{
 		var main = getMainWindow();

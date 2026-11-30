@@ -86,6 +86,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && linux && software_gl && !macro)
+		// OpenGLTest starts a copy of the application on Wayland without an X11 display
+		if (graphics.OpenGLTest.isSoftwareChild())
+		{
+			graphics.OpenGLTest.runSoftwareChild();
+			Sys.exit(0);
+		}
+		#end
+
 		#if (lime_cffi && cpp && windows && !macro)
 		// QuitRequestTest starts a copy of the application to ask it to quit
 		if (app.QuitRequestTest.isChild())
