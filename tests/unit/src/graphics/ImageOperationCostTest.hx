@@ -22,8 +22,10 @@ import utest.Test;
 	A few go through `Image` too, which clips its arguments first. Each is the median of
 	seven runs of 10,000 calls.
 
-	Nothing is asserted about the times, which depend on the machine and what else it runs.
-	Each line starts with "ImageOperationCost", for finding them in a log.
+	The times depend on the machine and what else it runs, so only the one comparison the flat
+	prims were made for is asserted, with room for a busy runner: an `ImageDataUtil` call is no
+	slower than the object prim's. Each line starts with "ImageOperationCost", for finding
+	them in a log.
 **/
 @:access(lime._internal.backend.native.NativeCFFI)
 class ImageOperationCostTest extends Test
@@ -79,15 +81,20 @@ class ImageOperationCostTest extends Test
 		report("setPixels 4x4", 22, 23, -1);
 		report("threshold 4x4", 24, 25, -1);
 		report("unmultiplyAlpha 16x16", 26, 27, -1);
-
-		Assert.pass();
 	}
 
+	// The times were only traced, and the test ended with Assert.pass(), so flat prims slower than the object ones
+	// passed (#2665). Each ImageDataUtil call, through the flat prims, is no slower than the object prim's, with room
+	// for a busy runner. The times are medians of several runs
 	private function report(name:String, util:Int, objectPrim:Int, image:Int):Void
 	{
-		var line = 'ImageOperationCost $name: ImageDataUtil ${format(time(util))} ns, object prim ${format(time(objectPrim))} ns';
+		var utilTime = time(util);
+		var objectTime = time(objectPrim);
+		var line = 'ImageOperationCost $name: ImageDataUtil ${format(utilTime)} ns, object prim ${format(objectTime)} ns';
 		if (image != -1) line += ', Image ${format(time(image))} ns';
 		trace(line);
+
+		Assert.isTrue(utilTime <= objectTime * 1.5 + 100, '$name through ImageDataUtil took ${format(utilTime)} ns a call, where the object prim took ${format(objectTime)} ns');
 	}
 
 	private function time(operation:Int):Float

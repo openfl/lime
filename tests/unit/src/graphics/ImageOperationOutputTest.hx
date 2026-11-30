@@ -739,6 +739,18 @@ class ImageOperationOutputTest extends Test
 			image.merge(source, new Rectangle(2, 2, 6, 5), new Vector2(1, 8), 128, 96, 160, 200);
 			image.copyChannel(source, new Rectangle(0, 0, 7, 5), new Vector2(11, 1), ImageChannel.RED, ImageChannel.BLUE);
 			var read = image.getPixels(new Rectangle(3, 3, 9, 7), ARGB32);
+			var output = checksum(image) + " " + crc(read);
+
+			// The operations above write no nearer the edges than 136 bytes in, so one that ignored the view's
+			// byteOffset and wrote 64 bytes early still missed the guards (#2665). These write at the view's first
+			// and last pixels, so an early write reaches the front guard
+			var corners = [new Rectangle(0, 0, 1, 1), new Rectangle(WIDTH - 1, HEIGHT - 1, 1, 1)];
+			for (corner in corners)
+			{
+				image.fillRect(corner, 0xFF00FF00, ARGB32);
+				image.copyPixels(source, new Rectangle(0, 0, 1, 1), new Vector2(corner.x, corner.y));
+				image.colorTransform(corner, matrix);
+			}
 
 			var guards = 0;
 			for (i in 0...64)
@@ -747,7 +759,7 @@ class ImageOperationOutputTest extends Test
 				if (bytes.get(bytes.length - 1 - i) != 0x5A) guards++;
 			}
 
-			return checksum(image) + " " + crc(read) + (guards == 0 ? "" : " " + guards + " bytes outside the view changed");
+			return output + (guards == 0 ? "" : " " + guards + " bytes outside the view changed");
 		});
 	}
 

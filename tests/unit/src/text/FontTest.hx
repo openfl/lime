@@ -400,6 +400,42 @@ class FontTest extends Test
 		// HashLink gives glyphs as a native array, not an Array, so they are counted by num_glyphs
 		Assert.equals(hinted.num_glyphs, unhinted.num_glyphs);
 		Assert.isTrue(unhinted.num_glyphs > 0);
+
+		// The name and count are the same hinted or not, so a decomposeUnhinted() that gave the hinted outlines passed
+		// (#2682). The autohinter moves the points of curved glyphs, so the two give different points for them
+		var moved = [];
+		for (char in ["O", "S"])
+		{
+			var before = glyphPoints(hinted, char.charCodeAt(0));
+			var after = glyphPoints(unhinted, char.charCodeAt(0));
+			Assert.isTrue(before != null && before.length > 0, "decompose() gave no points for " + char);
+			if (before != after) moved.push(char);
+		}
+		Assert.isTrue(moved.length > 0, "decompose() and decomposeUnhinted() gave the same points for O and S, as both hinted would");
+	}
+
+	/** The points of the glyph for `charCode` in decomposed data, which HashLink gives as native arrays **/
+	private static function glyphPoints(data:lime.text.Font.NativeFontData, charCode:Int):String
+	{
+		#if hl
+		// Read untyped, as the field is declared an Array, which the native array can't be cast to
+		var glyphs:hl.NativeArray<Dynamic> = Reflect.field(data, "glyphs");
+		for (i in 0...glyphs.length)
+		{
+			var glyph:Dynamic = glyphs[i];
+			if (glyph.char_code == charCode)
+			{
+				var points:hl.NativeArray<Int> = glyph.points;
+				return [for (j in 0...points.length) points[j]].join(",");
+			}
+		}
+		#else
+		for (glyph in data.glyphs)
+		{
+			if (glyph.char_code == charCode) return glyph.points.join(",");
+		}
+		#end
+		return null;
 	}
 	#end
 

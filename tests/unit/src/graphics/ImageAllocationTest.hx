@@ -26,10 +26,11 @@ class ImageAllocationTest extends Test
 	}
 
 	#if hl
-	public function testSetPixelAllocatesNoMoreThanSetPixel32():Void
+	public function testSetPixelAllocatesNoMoreThanSetPixel32WithNoAllowance():Void
 	{
-		// setPixel only has to read the alpha it keeps, where setPixel32 reads nothing. Today it reads all four
-		// bytes, and each read through UInt8Array is boxed on HashLink (#2129), so one boxed read a call is allowed.
+		// Written for #2401, which has setPixel read only the alpha it keeps, while each UInt8Array read was boxed, so
+		// one boxed read a call was allowed. #2407 made those reads allocation-free, so the four-byte read of before
+		// passed that bound as well (#2682). With reads free, setPixel allocates no more than setPixel32, none allowed
 		for (format in [RGBA32, BGRA32, ARGB32])
 		{
 			for (premultiplied in [false, true])
@@ -38,7 +39,7 @@ class ImageAllocationTest extends Test
 				var setPixel = pixelAllocations(format, premultiplied, false);
 				var setPixel32 = pixelAllocations(format, premultiplied, true);
 
-				Assert.isTrue(setPixel <= setPixel32 + 256,
+				Assert.isTrue(setPixel <= setPixel32,
 					name + ": 256 calls to setPixel allocated " + setPixel + " times, and as many to setPixel32 " + setPixel32);
 			}
 		}

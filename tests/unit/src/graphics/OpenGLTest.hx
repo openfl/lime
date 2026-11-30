@@ -261,6 +261,52 @@ class OpenGLTest extends Test
 		finishProgramTest(gl, program);
 	}
 
+	// 8.3.2 sized the name buffer with the enum GL_ACTIVE_ATTRIBUTE_MAX_LENGTH itself, 0x8B8A, and the names above
+	// fit in that, so the test passed with #1995 reverted (#2682). A name longer than 35,722 characters, which
+	// desktop GLSL allows, comes back whole only from a buffer sized by the query
+	public function testAnAttributeNameLongerThanTheOldBufferComesBackWhole():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		makeCurrent(main);
+
+		var attribute = "a" + StringTools.lpad("", "x", 36000);
+		var program = gl.createProgram();
+		var compiled = true;
+
+		for (source in [
+			{type: gl.VERTEX_SHADER, text: 'attribute vec4 $attribute; void main () { gl_Position = $attribute; }'},
+			{type: gl.FRAGMENT_SHADER, text: "void main () { gl_FragColor = vec4 (1.0); }"}
+		])
+		{
+			var shader = gl.createShader(source.type);
+			gl.shaderSource(shader, source.text);
+			gl.compileShader(shader);
+			if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) == 0) compiled = false;
+			gl.attachShader(program, shader);
+			gl.deleteShader(shader);
+		}
+
+		gl.linkProgram(program);
+
+		if (!compiled || gl.getProgramParameter(program, gl.LINK_STATUS) == 0)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("This driver refuses a 36,000-character attribute name, so long names were not tested");
+			Assert.pass();
+			finishProgramTest(gl, program);
+			return;
+		}
+
+		var info = gl.getActiveAttrib(program, 0);
+		Assert.notNull(info, "the attribute was not listed");
+		if (info != null) Assert.equals(attribute.length, info.name.length, "the attribute's name came back " + info.name.length + " characters long");
+
+		finishProgramTest(gl, program);
+	}
+
 	// WebGL2RenderContext's srcOffset, srcLength and length count elements of the view, as in WebGL 2.
 	// The views here start partway into their buffers, so a read that runs past a view stays in its buffer.
 
