@@ -204,6 +204,69 @@ class WorkflowTest extends Test
 		return [for (line in lines) if (!StringTools.startsWith(StringTools.trim(line), "#")) line].join("\n");
 	}
 
+	// The Windows runners have no OpenGL context, and the OpenGL tests pass with a trace without one unless
+	// -Dlime_test_require_opengl is given, which only Linux gave, so on Windows they never ran on Neko or HashLink and
+	// a lost context passed (#2630). The windows job runs them under software GL on each target, requiring a context
+	public function testWindowsRunsTheOpenGLTestsWithAContextOnEachTarget():Void
+	{
+		assertOpenGLRunsOn("windows", ["neko", "hl", "windows"]);
+	}
+
+	// The macOS runners give a GL 2.1 context, where the WebGL2, sync, transform feedback and buffer mapping tests
+	// skip, and the software GL step ran OpenGLTest on C++ alone without requiring a context (#2631). The macos job
+	// runs the OpenGL tests under software GL on each target, requiring a context
+	public function testMacOSRunsTheOpenGLTestsWithAContextOnEachTarget():Void
+	{
+		assertOpenGLRunsOn("macos", ["neko", "hl", "mac"]);
+	}
+
+	// Every software-gl step set LIME_SOFTWARE_GL=1, which forces the software renderer from the start, so the
+	// fallback software-gl is for, the probe on Linux and the retry on Windows and macOS, never ran (#2707). Some step
+	// runs the software-gl OpenGL tests without forcing it
+	public function testTheSoftwareGLFallbackRunsUnforcedInSomeJob():Void
+	{
+		var unforced = [];
+
+		for (name in jobs.keys())
+		{
+			var text = jobs.get(name);
+			var jobForces = ~/^    env:[\s\S]*?LIME_SOFTWARE_GL/m.match(text) && text.indexOf("LIME_SOFTWARE_GL") < text.indexOf("steps:");
+
+			for (step in steps(text))
+			{
+				if (step.indexOf("-Dsoftware-gl") > -1 && step.indexOf("OpenGLTest") > -1 && step.indexOf("LIME_SOFTWARE_GL") == -1 && !jobForces)
+				{
+					unforced.push(name + ": " + stepName(step));
+				}
+			}
+		}
+
+		Assert.isTrue(unforced.length > 0, "every step that runs the software-gl OpenGL tests sets LIME_SOFTWARE_GL, so the automatic fallback never runs");
+	}
+
+	/** The job runs the OpenGL tests with -Dsoftware-gl and -Dlime_test_require_opengl on each of `targets` **/
+	private function assertOpenGLRunsOn(name:String, targets:Array<String>, ?pos:haxe.PosInfos):Void
+	{
+		var text = job(name);
+
+		for (target in targets)
+		{
+			var command = new EReg("lime test " + target + "\\b[^\\n]*", "");
+			var found = false;
+			var position = 0;
+
+			while (command.matchSub(text, position))
+			{
+				var line = command.matched(0);
+				if (line.indexOf("OpenGLTest") > -1 && line.indexOf("-Dsoftware-gl") > -1 && line.indexOf("-Dlime_test_require_opengl") > -1) found = true;
+				var matched = command.matchedPos();
+				position = matched.pos + matched.len;
+			}
+
+			Assert.isTrue(found, "the " + name + " job doesn't run the OpenGL tests on " + target + " with -Dsoftware-gl and -Dlime_test_require_opengl", pos);
+		}
+	}
+
 	private function assertJobRuns(name:String, text:String, what:String, ?pos:haxe.PosInfos):Void
 	{
 		Assert.isTrue(job(name).indexOf(text) > -1, "the " + name + " job doesn't run " + what, pos);
