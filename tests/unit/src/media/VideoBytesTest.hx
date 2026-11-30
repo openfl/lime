@@ -70,6 +70,14 @@ class VideoBytesTest extends Test
 		if (Assets.hasLibrary("memory")) Assets.unloadLibrary("memory");
 	}
 
+	// Finishes on the next tick, so a run of only some of the synchronous tests goes on to the next class (#2714), as
+	// AssetCacheTest.teardownClass explains
+	public function teardownClass(async:Async):Void
+	{
+		async.setTimeout(10000);
+		Timer.delay(function() async.done(), 0);
+	}
+
 	#if !(js && html5)
 	public function testTheVideoIsEmbedded():Void
 	{
