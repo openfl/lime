@@ -346,6 +346,9 @@ class TVOSPlatform extends PlatformTarget
 			}
 		}
 
+		// The privacy manifest gives App Store Connect a reason for each required reason API the application calls
+		context.IOS_PRIVACY_ACCESSED_API_TYPES = IOSHelper.privacyAccessedAPITypes(project, "tvos");
+
 		context.HXML_PATH = System.findTemplate(project.templatePaths, "tvos/PROJ/haxe/Build.hxml");
 		context.PRERENDERED_ICON = project.config.getBool("tvos.prerenderedIcon", false);
 
@@ -396,6 +399,9 @@ class TVOSPlatform extends PlatformTarget
 			|| (project.architectures.indexOf(Architecture.ARM64) > -1 && !project.targetFlags.exists("simulator")));
 		var i386 = (command == "rebuild" || project.targetFlags.exists("simulator"));
 		var x86_64 = (command == "rebuild" || project.targetFlags.exists("simulator"));
+		// The arm64 simulator is a platform of its own, apart from arm64 devices
+		var arm64Simulator = (command == "rebuild" && IOSHelper.buildsArm64Simulator(project.config.getString("cpp.buildLibrary", "hxcpp"), true))
+			|| (project.targetFlags.exists("simulator") && IOSHelper.useArm64Simulator(project, true));
 
 		var commands:Array<Array<String>> = [];
 
@@ -420,6 +426,15 @@ class TVOSPlatform extends PlatformTarget
 			"-Dappletvsim",
 			"-Dsimulator",
 			"-DHXCPP_M64",
+			"-DHXCPP_CPP11",
+			"-DOBJC_ARC",
+			"-DENABLE_BITCODE"
+		]);
+		if (arm64Simulator) commands.push([
+			"-Dtvos",
+			"-Dappletvsim",
+			"-Dsimulator",
+			"-DHXCPP_ARM64",
 			"-DHXCPP_CPP11",
 			"-DOBJC_ARC",
 			"-DENABLE_BITCODE"
@@ -559,6 +574,7 @@ class TVOSPlatform extends PlatformTarget
 			+ project.app.file
 			+ "-Entitlements.plist",
 			context);
+		System.copyFileTemplate(project.templatePaths, "tvos/PROJ/PrivacyInfo.xcprivacy", projectDirectory + "/PrivacyInfo.xcprivacy", context);
 		System.copyFileTemplate(project.templatePaths, "tvos/PROJ/PROJ-Info.plist", projectDirectory + "/" + project.app.file + "-Info.plist", context);
 		System.copyFileTemplate(project.templatePaths, "tvos/PROJ/PROJ-Prefix.pch", projectDirectory + "/" + project.app.file + "-Prefix.pch", context);
 		ProjectHelper.recursiveSmartCopyTemplate(project, "tvos/PROJ.xcodeproj", targetDirectory + "/" + project.app.file + ".xcodeproj", context);
@@ -567,13 +583,16 @@ class TVOSPlatform extends PlatformTarget
 
 		System.mkdir(projectDirectory + "/lib");
 
-		for (archID in 0...3)
+		for (archID in 0...4)
 		{
-			var arch = ["arm64", "i386", "x86_64"][archID];
+			var arch = ["arm64", "i386", "x86_64", "arm64-simulator"][archID];
 
 			if (arch == "arm64" && !context.ARM64) continue;
 
-			var libExt = [".appletvos-64.a", ".appletvsim.a", ".appletvsim-64.a"][archID];
+			// Only where the simulator build is for arm64, as there is no other library to fall back to
+			if (arch == "arm64-simulator" && !(project.targetFlags.exists("simulator") && IOSHelper.useArm64Simulator(project, true))) continue;
+
+			var libExt = [".appletvos-64.a", ".appletvsim.a", ".appletvsim-64.a", ".appletvsim-arm64.a"][archID];
 
 			System.mkdir(projectDirectory + "/lib/" + arch);
 			System.mkdir(projectDirectory + "/lib/" + arch + "-debug");
