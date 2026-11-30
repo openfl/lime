@@ -1,0 +1,260 @@
+package ui;
+
+#if (lime_cffi && !macro && (windows || mac || linux) && !rpi)
+import lime.app.Application;
+import lime.ui.Window;
+#end
+import utest.Assert;
+import utest.Test;
+
+/**
+	What one native window does to the state of the others and of the process: text input and relative mouse mode,
+	which SDL keeps for the process; the OpenGL attributes SDL keeps from one window to the next; the calls made on a
+	window after it closed; and the windows drawn in a frame that one of them closes. The calls that may crash or that
+	leave state for later windows run in a copy of the application.
+**/
+class WindowStateTest extends Test
+{
+	public function new()
+	{
+		super();
+	}
+
+	#if (lime_cffi && !macro && (windows || mac || linux) && !rpi)
+	// Each new window ended its constructor by turning text input off, and SDL's is one for the process, so opening a
+	// window stopped text input in the one being typed into (#2578)
+	public function testOpeningAWindowLeavesTextInputInTheOthers():Void
+	{
+		var typing = create("WindowStateTest typing");
+		if (typing == null) return;
+
+		typing.textInputEnabled = true;
+		Assert.isTrue(typing.textInputEnabled, "text input didn't start");
+
+		var other = create("WindowStateTest other");
+		Assert.isTrue(typing.textInputEnabled, "opening another window stopped text input in the window being typed into");
+
+		// Left open, hidden: these tests can run before the application's own window opens, and closing the last window ends it
+		typing.textInputEnabled = false;
+	}
+
+	// setMouseLock() skipped a value that matched the window's own cache, while SDL's relative mouse mode is one for
+	// the process, so after one window locked the mouse, unlocking it through another did nothing (#2578). It locks
+	// the real pointer, so it runs only where LIME_TEST_MOUSE_LOCK is 1, as on CI's runners
+	public function testUnlockingTheMouseThroughAnotherWindowUnlocksIt():Void
+	{
+		if (Sys.getEnv("LIME_TEST_MOUSE_LOCK") != "1")
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("LIME_TEST_MOUSE_LOCK is not 1, so the pointer was not locked");
+			Assert.pass();
+			return;
+		}
+
+		var locking = create("WindowStateTest locking");
+		var other = create("WindowStateTest unlocking");
+		if (locking == null || other == null) return;
+
+		locking.mouseLock = true;
+		var locked = locking.mouseLock;
+		other.mouseLock = false;
+		var after = locking.mouseLock;
+		locking.mouseLock = false;
+
+		Assert.isTrue(locked, "the mouse didn't lock");
+		Assert.isFalse(after, "the mouse stayed locked after another window unlocked it");
+
+	}
+
+	// cursor, mouseLock, warpMouse() and readPixels() of a software window gave a closed window's null handle to the
+	// bindings, which used it unchecked, so a call on a closed window crashed (#2573). After close() they do nothing.
+	// In a copy of the application
+	public function testCallsOnAClosedWindowDoNothing():Void
+	{
+		var result = inChild("closed-window");
+		Assert.equals("ok", result, "setting the cursor and mouse lock, warping the mouse and reading the pixels of a closed window: " + result);
+	}
+
+	// SDL keeps OpenGL attributes from one window to the next, and a window set only those its flags asked for, so a
+	// window made after one with antialiasing and a stencil buffer got them too (#2586). In a copy of the application,
+	// as the attributes would carry on into the rest of the run
+	public function testAWindowGetsOnlyTheOpenGLAttributesItAsksFor():Void
+	{
+		var result = inChild("gl-attributes");
+		if (result.indexOf("no context") > -1)
+		{
+			trace("No OpenGL window could be made here, so OpenGL attributes were not tested");
+			Assert.pass();
+			return;
+		}
+
+		var values = parse(result);
+		Assert.isTrue(values.exists("first-samples") && values.get("first-samples") > 0,
+			"the window that asked for antialiasing has no samples, so the second one shows nothing: " + result);
+		Assert.equals(0, values.get("second-samples"), "the window made after one with antialiasing, asking for none, has samples: " + result);
+		Assert.equals(0, values.get("second-stencil"), "the window made after one with a stencil buffer, asking for none, has one: " + result);
+	}
+
+	// Rendering went over the application's window list itself, and a window that closed from its onRender left the
+	// list at once, so the window after it moved into its place and wasn't drawn that frame (#2590)
+	public function testAWindowClosedWhileRenderingLeavesTheNextOneDrawn():Void
+	{
+		var closing = create("WindowStateTest closing", true);
+		var next = create("WindowStateTest next", true);
+		if (closing == null || next == null) return;
+
+		if (closing.context == null || next.context == null)
+		{
+			trace("These windows have no render context here, so a window closed while rendering was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var drawn = 0;
+		closing.onRender.add(function(_) closing.close());
+		next.onRender.add(function(_) drawn++);
+
+		var application = Application.current;
+		var backend:Dynamic = @:privateAccess application.__backend;
+		var info:Dynamic = backend.renderEventInfo;
+		var type:Int = info.type;
+		var windows = @:privateAccess application.__windows;
+		var others = windows.copy();
+
+		try
+		{
+			// The frame goes to these two only
+			@:privateAccess application.__windows = [closing, next];
+			info.type = 0;
+			backend.handleRenderEvent();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("rendering threw " + e);
+		}
+
+		info.type = type;
+		others.remove(closing);
+		@:privateAccess application.__windows = others;
+
+		Assert.equals(1, drawn, "the window after one that closed from its onRender was drawn " + drawn + " times that frame");
+	}
+
+	private static inline var CHILD = "LIME_TEST_WINDOW_STATE";
+
+	/** Whether this is a copy of the application started to try a window's state **/
+	public static function isChild():Bool
+	{
+		var mode = Sys.getEnv(CHILD);
+		return mode != null && mode != "";
+	}
+
+	/** In the copy, once the application exists: does what the environment names, and says what it found **/
+	public static function runChild():Void
+	{
+		var said = "";
+
+		switch (Sys.getEnv(CHILD))
+		{
+			case "closed-window":
+				// Open throughout, as closing the last window ends the application
+				var keeper = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "WindowStateTest keeper"});
+
+				for (type in [lime.graphics.RenderContextType.OPENGL, lime.graphics.RenderContextType.CAIRO])
+				{
+					var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "WindowStateTest closed", context: {type: type}});
+					if (window == null) continue;
+					window.close();
+					window.cursor = POINTER;
+					window.cursor = null;
+					window.mouseLock = true;
+					window.mouseLock = false;
+					window.warpMouse(1, 1);
+					window.readPixels();
+				}
+				said = "ok";
+
+			case "gl-attributes":
+				var first = Application.current.createWindow({
+					width: 64,
+					height: 64,
+					hidden: true,
+					title: "WindowStateTest first",
+					context: {type: OPENGL, antialiasing: 4, stencil: true}
+				});
+				var second = Application.current.createWindow({
+					width: 64,
+					height: 64,
+					hidden: true,
+					title: "WindowStateTest second",
+					context: {type: OPENGL, antialiasing: 0, stencil: false}
+				});
+
+				if (first == null || first.context == null || first.context.gl == null || second == null || second.context == null || second.context.gl == null)
+				{
+					said = "no context";
+				}
+				else
+				{
+					said = "first-samples=" + glValue(first, 0x80A9) + " second-samples=" + glValue(second, 0x80A9) + " second-stencil=" + glValue(second, 0x0D57);
+				}
+
+			default:
+		}
+
+		var stdout = Sys.stdout();
+		stdout.writeString("window-state " + said + "\n");
+		stdout.flush();
+	}
+
+	/** An integer GL state of the window, read in its own context: SAMPLES is 0x80A9 and STENCIL_BITS 0x0D57 **/
+	private static function glValue(window:Window, name:Int):Int
+	{
+		@:privateAccess lime._internal.backend.native.NativeCFFI.lime_window_context_make_current(window.__backend.handle);
+		var value:Dynamic = window.context.gl.getParameter(name);
+		return value == null ? -1 : Std.int(value);
+	}
+
+	private static function parse(result:String):Map<String, Int>
+	{
+		var values = new Map<String, Int>();
+		for (pair in result.split(" "))
+		{
+			var parts = pair.split("=");
+			if (parts.length == 2) values.set(parts[0], Std.parseInt(parts[1]));
+		}
+		return values;
+	}
+
+	/** What a copy of the application said for `mode`, or how it ended if it said nothing **/
+	private static function inChild(mode:String):String
+	{
+		Sys.putEnv(CHILD, mode);
+		// Not programPath(): on HashLink that is the bytecode, not the program
+		var process = new sys.io.Process(Sys.executablePath(), []);
+		Sys.putEnv(CHILD, "");
+
+		var output = process.stdout.readAll().toString();
+		var code = process.exitCode();
+		process.close();
+
+		var said = output.indexOf("window-state ");
+		return said > -1 ? StringTools.trim(output.substring(said + 13).split("\n")[0]) : "the copy said nothing, and ended with code " + code;
+	}
+
+	/** A hidden window, or null where none can be made, as on CI's Linux runners without a display **/
+	private static function create(title:String, openGL:Bool = false):Window
+	{
+		var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: title, context: {type: openGL ? OPENGL : CAIRO}});
+
+		if (window == null)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("No window can be made here, so windows were not tested");
+			Assert.pass();
+		}
+
+		return window;
+	}
+	#end
+}

@@ -104,6 +104,15 @@ class TestMain extends Application
 		}
 		#end
 
+		#if (lime_cffi && !macro && (windows || mac || linux) && !rpi)
+		// WindowStateTest tries windows in a copy of the application
+		if (ui.WindowStateTest.isChild())
+		{
+			ui.WindowStateTest.runChild();
+			Sys.exit(0);
+		}
+		#end
+
 		var runner = new Runner();
 
 		// A copy of the application started by TestChild runs only the test it was started for
@@ -237,6 +246,7 @@ class TestMain extends Application
 		runner.addCase(new ui.WindowFullscreenStateTest());
 		runner.addCase(new ui.WindowOrderTest());
 		runner.addCase(new ui.WindowTest());
+		runner.addCase(new ui.WindowStateTest());
 		runner.addCase(new utils.ArrayBufferTest());
 		runner.addCase(new utils.AssetBundleTest());
 		runner.addCase(new utils.AssetCacheTest());
