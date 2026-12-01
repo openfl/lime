@@ -700,6 +700,7 @@ class FrameLoopTest extends Test
 		{
 			var before = mainThreadWaits();
 			var threadsBefore = threadWaits();
+			var timersBefore = runningTimers();
 			var started = Timer.stamp();
 
 			Timer.delay(function()
@@ -708,18 +709,57 @@ class FrameLoopTest extends Test
 				var busiest = busiestThreads(threadsBefore, threadWaits(), Timer.stamp() - started);
 				restorePace();
 				Assert.isTrue(perSecond < 75, "at an idle frame rate of 1 with nothing asked for, the main thread of the " + profile
-					+ " profile waited " + round(perSecond) + " times a second, with timers every " + runningTimers() + " ms; busiest threads "
-					+ busiest);
+					+ " profile waited " + round(perSecond) + " times a second, with timers every " + timersBefore + " ms as it began and "
+					+ runningTimers() + " ms as it ended; " + pendingEvents()
+					+ "; busiest threads " + busiest);
 				async.done();
 			}, 2000);
 		}, 1500);
 	}
 
-	/** The intervals of the timers running, as each one ends the loop's wait when it is due **/
+	/**
+		The intervals of the timers running, as each one ends the loop's wait when it is due, with when each is due
+		next. One that is overdue is run at every turn of the timers until it has caught up.
+	**/
 	private static function runningTimers():String
 	{
 		var timers:Array<Dynamic> = @:privateAccess haxe.Timer.sRunningTimers;
-		return timers == null ? "?" : "[" + [for (timer in timers) Std.string(timer.mTime)].join(", ") + "]";
+		var now:Float = @:privateAccess lime.system.System.__getTimer();
+		return timers == null ? "?" : "[" + [for (timer in timers) timer.mTime + " due in " + round(timer.mFireAt - now) + (timer.mRunning ? "" : " stopped")].join(", ") + "]";
+	}
+
+	/**
+		What the main thread's event loop holds. One that is always due, as any blocking MainLoop event is to
+		Haxe's EventLoop.progress(), or an open WebSocket, has the timers run each frame period.
+	**/
+	private static function pendingEvents():String
+	{
+		var parts = [];
+		var blocking = [];
+		var event:Dynamic = @:privateAccess haxe.MainLoop.pending;
+		while (event != null)
+		{
+			if (event.isBlocking) blocking.push(Std.string(event.nextRun));
+			event = event.next;
+		}
+		parts.push("blocking MainLoop events at [" + blocking.join(", ") + "]");
+		#if (haxe_ver >= 4.2)
+		#if target.threaded
+		var loop = sys.thread.Thread.current().events;
+		var regular = [];
+		var current:Dynamic = @:privateAccess loop.regularEvents;
+		while (current != null)
+		{
+			if (!current.cancelled) regular.push(Std.string(current.interval));
+			current = current.next;
+		}
+		parts.push("repeating events every [" + regular.join(", ") + "] s");
+		parts.push(@:privateAccess loop.promisedEventsCount + " promised");
+		#end
+		#end
+		var webSockets = @:privateAccess lime._internal.backend.native.NativeApplication.__webSocketsActive;
+		parts.push("WebSockets " + (webSockets != null && webSockets() ? "open" : "closed"));
+		return parts.join(", ");
 	}
 
 	/** Each thread's name and voluntary context switches so far, by its id **/
