@@ -84,13 +84,16 @@ class FontGlyphOutputTest extends Test
 
 	public function testRenderingManyGlyphsAtOnceTakesNoLongerThanOneAtATime():Void
 	{
-		// Growing the bytes by exactly each glyph copies everything rendered so far for every glyph
+		// Growing the bytes by exactly each glyph copies everything rendered so far for every glyph. The native
+		// call is timed alone: renderGlyphs() then packs the glyphs into an atlas, starting over each time it
+		// grows, which costs more for many glyphs than for one, and on a busy runner took the whole call past
+		// the bound with the bytes growing as they should
 		var font = Font.fromFile(PATH);
 		Assert.notNull(font);
 		if (font == null) return;
 
 		var glyphs = font.getGlyphs(printable());
-		font.renderGlyphs(glyphs, 300);
+		renderNatively(font, glyphs, 300);
 
 		var together = 1e9;
 		var alone = 1e9;
@@ -98,18 +101,36 @@ class FontGlyphOutputTest extends Test
 		for (round in 0...3)
 		{
 			var start = Timer.stamp();
-			font.renderGlyphs(glyphs, 300);
+			renderNatively(font, glyphs, 300);
 			together = Math.min(together, Timer.stamp() - start);
 
 			start = Timer.stamp();
 			for (glyph in glyphs)
 			{
-				font.renderGlyphs([glyph], 300);
+				renderNatively(font, [glyph], 300);
 			}
 			alone = Math.min(alone, Timer.stamp() - start);
 		}
 
-		Assert.isTrue(together < alone * 1.5, glyphs.length + " glyphs at 300 px took " + ms(together) + " together and " + ms(alone) + " one at a time");
+		// Growing by doubling and the large allocations it makes cost the call for all of them up to half as much
+		// again (15 ms to 10 on C++). Growing by each glyph copied some 400 MB here, five times as long
+		Assert.isTrue(together < alone * 3, glyphs.length + " glyphs at 300 px took " + ms(together) + " together and " + ms(alone) + " one at a time");
+	}
+
+	/** What renderGlyphs() asks of the native code, and no more **/
+	@:access(lime.text.Font)
+	private static function renderNatively(font:Font, glyphs:Array<Glyph>, size:Int):Void
+	{
+		font.__setSize(size, 96);
+		#if hl
+		var list = new hl.NativeArray<Int>(glyphs.length);
+		for (i in 0...glyphs.length) list[i] = glyphs[i];
+		#else
+		// A fresh Array<Int>, as renderGlyphs() makes: on C++ the binding can't read what getGlyphs() gave
+		var list:Array<Int> = [for (glyph in glyphs) glyph];
+		#end
+		// Null for a glyph with no pixels, as a space
+		@:privateAccess lime._internal.backend.native.NativeCFFI.lime_font_render_glyphs(font.src, list, haxe.io.Bytes.alloc(0));
 	}
 
 	public function testDecomposeGivesEveryKerningPairOfTheKernTableAndNoOthers():Void
