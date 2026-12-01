@@ -1,0 +1,732 @@
+package system;
+
+import lime.app.Application;
+import lime.graphics.Image;
+import lime.ui.MouseCursor;
+import utest.Assert;
+import utest.Async;
+import utest.Test;
+
+/**
+	What the native features keep of the system after they are made and let go of many times: handles (open files on
+	Linux), threads, memory and, on Windows, USER and GDI objects, which windows, cursors, icons and menus take and
+	which run out at 10,000 a process, after which no window can be made. An application that opens a dialog window,
+	plays a video or a streamed sound, or loads a URL each time the user asks does each many times in a session.
+
+	Each test does a thing a few times first, as the first use starts subsystems that stay (Media Foundation, COM,
+	the WebView engine, OpenAL), then does it many times, and then twice as many, sampling the process before and
+	after each once the application has updated and collected. What the second kept beyond the first is what each
+	time keeps, which a constant the system keeps for each run of work doesn't change. Each time is done from an
+	update, as an application would, so what is let go of at the next update is. A count that grows with every time
+	is a leak. Windows and Linux, where the process's resources can be read; elsewhere each test says so and passes.
+**/
+#if (lime_cffi && !macro)
+@:access(lime._internal.backend.native.NativeApplication)
+@:access(lime._internal.backend.native.NativeCFFI)
+#end
+class ResourceLeakTest extends Test
+{
+	#if (lime_cffi && sys && target.threaded && !macro && (windows || linux))
+	private static inline var TONE = "assets/tone.ogg";
+	private static inline var VIDEO = "assets/video.mp4";
+	private static inline var FONT = "assets/mono.ttf";
+
+	public function new()
+	{
+		super();
+	}
+
+	public function setupClass(async:Async):Void
+	{
+		// A test that needs the application's window waits for it, as the run starts before it is made
+		async.setTimeout(10000);
+		var timer = new haxe.Timer(20);
+		timer.run = function()
+		{
+			if (Application.current != null && Application.current.window != null)
+			{
+				timer.stop();
+				async.done();
+			}
+		};
+	}
+
+	public function teardownClass(async:Async):Void
+	{
+		// A class whose setupClass is async needs an async teardownClass, or a narrowed run never moves on (#2714)
+		async.setTimeout(10000);
+		haxe.Timer.delay(function() async.done(), 0);
+	}
+
+	// A window that is opened and closed again, as a dialog or a tool window is, gives back its handles and its USER
+	// and GDI objects. On Windows each kept a registry key of the Monitor device class open for each monitor, so an
+	// application that opens a window every few seconds holds thousands of keys after a day
+	public function testWindowsOpenedAndClosedKeepNothing(async:Async):Void
+	{
+		measure(async, [
+			{
+				what: "opening and closing a window",
+				warmup: 3,
+				count: 20,
+				action: function(i)
+				{
+					var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "ResourceLeakTest"});
+					window.close();
+				}
+			}
+		]);
+	}
+
+	// Setting a custom cursor makes an SDL cursor, an HCURSOR on Windows, and setting another, or a system cursor,
+	// should free the one before. An application that animates its cursor sets one every few frames
+	public function testCustomCursorsSetAgainAndAgainKeepNothing(async:Async):Void
+	{
+		var window = Application.current.window;
+		var images = [for (i in 0...4) new Image(null, 0, 0, 32, 32, 0xFF000000 | (i * 0x3F3F3F))];
+
+		measure(async, [
+			{
+				what: "setting a custom cursor",
+				warmup: 4,
+				count: 200,
+				action: function(i) window.setCustomCursor(images[i % images.length], 0, 0)
+			}
+		], function() window.cursor = MouseCursor.DEFAULT);
+	}
+
+	// Each system cursor shown makes an SDL cursor too, and the one shown before should go
+	public function testSystemCursorsSetAgainAndAgainKeepNothing(async:Async):Void
+	{
+		var window = Application.current.window;
+		var cursors = [MouseCursor.ARROW, MouseCursor.CROSSHAIR, MouseCursor.MOVE, MouseCursor.POINTER, MouseCursor.TEXT, MouseCursor.WAIT];
+
+		measure(async, [
+			{
+				what: "setting a system cursor",
+				warmup: 6,
+				count: 300,
+				action: function(i) window.cursor = cursors[i % cursors.length]
+			}
+		], function() window.cursor = MouseCursor.DEFAULT);
+	}
+
+	// A window's icon is an HICON on Windows, and setting another should free the one it replaces, as an application
+	// that shows a count or a state in its icon sets it often. Each was kept, one USER and three GDI objects a time,
+	// so after about 2,500 icons the process could make no more windows, cursors or icons
+	public function testWindowIconsSetAgainAndAgainKeepNothing(async:Async):Void
+	{
+		var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "ResourceLeakTest icon"});
+		var images = [for (i in 0...4) new Image(null, 0, 0, 32, 32, 0xFF0000FF | (i * 0x3F3F3F00))];
+
+		measure(async, [
+			{
+				what: "setting a window's icon",
+				warmup: 4,
+				count: 100,
+				action: function(i) window.setIcon(images[i % images.length])
+			}
+		], function() window.close());
+	}
+
+	// A window's menu bar is an HMENU on Windows, made from the Menu each time it is set, and setting another, or
+	// none, should destroy it. Applications rebuild their menu bar as their state changes
+	public function testMenuBarsSetAgainAndAgainKeepNothing(async:Async):Void
+	{
+		if (!lime.ui.Menu.isSupported)
+		{
+			trace("Menus are not supported here, so what they keep was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var window = Application.current.createWindow({width: 200, height: 100, hidden: true, title: "ResourceLeakTest menu"});
+
+		measure(async, [
+			{
+				what: "setting a window's menu bar",
+				warmup: 3,
+				count: 60,
+				action: function(i)
+				{
+					var menu = new lime.ui.Menu();
+					var file = new lime.ui.Menu();
+					file.add(new lime.ui.MenuItem("Open " + i));
+					file.addSeparator();
+					file.add(new lime.ui.MenuItem("Quit"));
+					menu.addSubmenu("File", file);
+					menu.add(new lime.ui.MenuItem("Help"));
+					window.menu = menu;
+					window.menu = null;
+				}
+			}
+		], function() window.close());
+	}
+
+	// A tray icon that is closed takes its icon out of the tray and frees the HICON it showed
+	public function testTrayIconsMadeAndClosedKeepNothing(async:Async):Void
+	{
+		if (!lime.ui.TrayIcon.isSupported)
+		{
+			trace("Tray icons are not supported here, so what they keep was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var image = new Image(null, 0, 0, 16, 16, 0xFF00FF00);
+
+		measure(async, [
+			{
+				what: "making and closing a tray icon",
+				warmup: 2,
+				count: 30,
+				action: function(i)
+				{
+					var tray = new lime.ui.TrayIcon(image, "ResourceLeakTest");
+					tray.icon = image;
+					tray.tooltip = "ResourceLeakTest " + i;
+					tray.close();
+				}
+			}
+		]);
+	}
+
+	// A video that is opened, played and let go of ends its decoding and sound threads and closes its reader, as an
+	// application that plays a clip between levels does each time
+	public function testVideosOpenedAndDisposedKeepNothing(async:Async):Void
+	{
+		if (!lime.media.VideoSource.isSupported || !canDecode())
+		{
+			trace("Videos can't be decoded here, so what they keep was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var frame = new lime.media.VideoFrame();
+
+		measure(async, [
+			{
+				what: "opening, playing and disposing of a video",
+				warmup: 4,
+				count: 15,
+				megabytes: 48,
+				settle: 2,
+				action: function(i)
+				{
+					var video = new lime.media.VideoSource(VIDEO);
+					video.play();
+					var end = haxe.Timer.stamp() + 0.5;
+					while (!video.readFrame(frame) && haxe.Timer.stamp() < end)
+					{
+						Sys.sleep(0.005);
+					}
+					video.dispose();
+				}
+			}
+		]);
+	}
+
+	// A decoder that is opened and closed again ends its thread and closes its file
+	public function testVideoDecodersOpenedAndClosedKeepNothing(async:Async):Void
+	{
+		if (!canDecode())
+		{
+			trace("Videos can't be decoded here, so what decoders keep was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var frame = new lime.media.VideoFrame();
+
+		measure(async, [
+			{
+				what: "opening, reading and closing a video decoder",
+				warmup: 4,
+				count: 20,
+				megabytes: 48,
+				settle: 2,
+				action: function(i)
+				{
+					var decoder = lime.media.VideoDecoder.fromFile(VIDEO);
+					if (decoder == null) return;
+					var end = haxe.Timer.stamp() + 0.5;
+					while (!decoder.readFrame(frame) && haxe.Timer.stamp() < end)
+					{
+						Sys.sleep(0.005);
+					}
+					decoder.close();
+				}
+			}
+		]);
+	}
+
+	// A streamed sound that is played and let go of closes its file and decoder, and the thread that refills streams
+	// is not one more for each, as OpenFL streams music and long sounds and an application plays them again and again
+	public function testStreamedSoundsPlayedAndDisposedKeepNothing(async:Async):Void
+	{
+		measure(async, [
+			{
+				what: "streaming, playing and disposing of a sound",
+				warmup: 3,
+				count: 40,
+				megabytes: 24,
+				action: function(i)
+				{
+					var buffer = lime.media.AudioBuffer.fromFileStream(TONE);
+					if (buffer == null) return;
+					var source = new lime.media.AudioSource(buffer);
+					source.play();
+					source.dispose();
+					buffer.dispose();
+				}
+			}
+		]);
+	}
+
+	// A decoded sound that is played and let go of deletes its OpenAL source and buffer
+	public function testSoundsPlayedAndDisposedKeepNothing(async:Async):Void
+	{
+		measure(async, [
+			{
+				what: "decoding, playing and disposing of a sound",
+				warmup: 3,
+				count: 60,
+				megabytes: 24,
+				action: function(i)
+				{
+					var buffer = lime.media.AudioBuffer.fromFile(TONE);
+					if (buffer == null) return;
+					var source = new lime.media.AudioSource(buffer);
+					source.play();
+					source.dispose();
+					buffer.dispose();
+				}
+			}
+		]);
+	}
+
+	// On HashLink the native watcher is never made: hl_file_watcher_create gives null, its body commented out since
+	// 2018, and addDirectory() then reads through the null handle and ends the process. Checked without calling it
+	public function testAFileWatcherHasANativeWatcherToWatchWith():Void
+	{
+		var watcher = new lime.system.FileWatcher();
+		Assert.notNull(@:privateAccess watcher.handle, "a FileWatcher has no native watcher, so addDirectory() would end the process");
+	}
+
+	// A file watcher that stops watching every folder and is let go of ends its thread and closes the folders it had
+	// open, as one an editor makes for each project it opens. It has no dispose(), so being let go of is all there is.
+	// Not on HashLink, where watching ends the process
+	#if !hl
+	public function testFileWatchersLetGoOfKeepNothing(async:Async):Void
+	{
+		var folder = haxe.io.Path.join([temporaryFolder(), "lime-leak-watch"]);
+		sys.FileSystem.createDirectory(folder);
+
+		measure(async, [
+			{
+				what: "watching a folder and stopping",
+				warmup: 2,
+				count: 20,
+				action: function(i)
+				{
+					var watcher = new lime.system.FileWatcher();
+					watcher.addDirectory(folder, false);
+					watcher.removeDirectory(folder);
+				}
+			}
+		], function() sys.FileSystem.deleteDirectory(folder));
+	}
+	#end
+
+	// A local socket connection that both ends close gives back its pipe or socket
+	public function testLocalConnectionsClosedKeepNothing(async:Async):Void
+	{
+		if (!lime.net.LocalSocket.isSupported)
+		{
+			trace("Local sockets are not supported here, so what they keep was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var update = function() lime._internal.backend.native.NativeCFFI.lime_local_socket_update();
+
+		measure(async, [
+			{
+				what: "connecting and closing a local socket",
+				warmup: 2,
+				count: 30,
+				action: function(i)
+				{
+					var name = "lime-leak-" + Std.random(1000000) + "-" + i;
+					var server = new lime.net.LocalServer();
+					var taken:lime.net.LocalSocket = null;
+					server.onConnect.add(function(socket) taken = socket);
+					if (!server.listen(name)) return;
+
+					var client = new lime.net.LocalSocket();
+					client.connect(name, 3000);
+					client.send(haxe.io.Bytes.ofString("hello"));
+					pump(function() return taken != null && client.connected, 3, update);
+
+					client.close();
+					if (taken != null) taken.close();
+					server.close();
+					pump(function() return false, 0.02, update);
+				}
+			}
+		]);
+	}
+
+	// A WebSocket that connects and closes gives back its socket, and the server's side of it is let go of too
+	#if (haxe_ver >= 4.0)
+	public function testWebSocketsConnectedAndClosedKeepNothing(async:Async):Void
+	{
+		var server = new lime.net.WebSocketServer();
+		var taken:Array<lime.net.WebSocket> = [];
+		server.onConnect.add(function(socket) taken.push(socket));
+		if (!server.listen(0, "127.0.0.1"))
+		{
+			Assert.fail("the WebSocket server could not listen");
+			async.done();
+			return;
+		}
+
+		var update = function()
+		{
+			var update = lime._internal.backend.native.NativeApplication.__updateWebSockets;
+			if (update != null) update();
+		};
+
+		measure(async, [
+			{
+				what: "connecting and closing a WebSocket",
+				warmup: 2,
+				count: 20,
+				action: function(i)
+				{
+					var client = new lime.net.WebSocket();
+					var connected = false;
+					var closed = false;
+					client.onConnect.add(function() connected = true);
+					client.onClose.add(function(_, _) closed = true);
+					client.connect("ws://127.0.0.1:" + server.localPort + "/");
+					pump(function() return connected && taken.length > 0, 5, update);
+					client.close();
+					pump(function() return closed, 5, update);
+					for (socket in taken) socket.close();
+					taken = [];
+					pump(function() return false, 0.05, update);
+				}
+			}
+		], function() server.close());
+	}
+	#end
+
+	// A thread pool whose jobs are done and that is cancelled ends its threads, and is let go of once the application
+	// has updated, as an application that makes one for each task does
+	public function testThreadPoolsCancelledKeepNothing(async:Async):Void
+	{
+		measure(async, [
+			{
+				what: "running two jobs on a thread pool and cancelling it",
+				warmup: 2,
+				count: 20,
+				settle: 2.5,
+				action: function(i)
+				{
+					var pool = new lime.system.ThreadPool(0, 2, lime.system.WorkOutput.ThreadMode.MULTI_THREADED);
+					var done = 0;
+					pool.onComplete.add(function(_)
+					{
+						if (++done == 2) pool.cancel();
+					});
+					for (j in 0...2)
+					{
+						pool.run(function(state:Dynamic, output:lime.system.WorkOutput) output.sendComplete(state), j);
+					}
+				}
+			}
+		]);
+	}
+
+	// Fonts loaded from a file and drawn are freed with their FreeType face when collected, as text renderers that
+	// load a font for each size or style do
+	public function testFontsLoadedAndRenderedKeepNothing(async:Async):Void
+	{
+		measure(async, [
+			{
+				what: "loading a font and rendering a glyph",
+				warmup: 3,
+				count: 200,
+				megabytes: 16,
+				action: function(i)
+				{
+					var font = lime.text.Font.fromFile(FONT);
+					if (font == null) return;
+					var glyph = font.getGlyph("A");
+					font.renderGlyphWithLoadFlags(glyph, 24 + (i % 8), 96 + (i % 2) * 48);
+					font.renderGlyph(glyph, 16);
+				}
+			}
+		]);
+	}
+
+	// Listing what the system has asks it each time, and gives nothing back to keep
+	public function testListingTheSystemsDevicesKeepsNothing(async:Async):Void
+	{
+		measure(async, [
+			{what: "listing the network interfaces", warmup: 3, count: 200, action: function(i) lime.net.NetworkInterface.getInterfaces()},
+			{what: "listing the storage volumes", warmup: 3, count: 100, action: function(i) lime.system.StorageVolume.getVolumes()},
+			{
+				what: "listing the displays",
+				warmup: 3,
+				count: 200,
+				action: function(i)
+				{
+					for (j in 0...lime.system.System.numDisplays)
+					{
+						var display = lime.system.System.getDisplay(j);
+						if (display != null) display.supportedModes;
+					}
+				}
+			},
+			{what: "listing the audio inputs", warmup: 3, count: 50, action: function(i) lime.media.AudioInput.devices},
+			{what: "listing the cameras", warmup: 2, count: 20, action: function(i) lime.media.CameraInput.devices},
+			{
+				what: "reading the free space and whether a path is hidden or a link",
+				warmup: 3,
+				count: 300,
+				action: function(i)
+				{
+					lime.system.System.getFreeSpace(temporaryFolder());
+					lime.system.System.isHidden(temporaryFolder());
+					lime.system.System.isSymbolicLink(temporaryFolder());
+				}
+			},
+			{what: "reading the preferred locales", warmup: 3, count: 200, action: function(i) lime.system.Locale.preferredLocales}
+		]);
+	}
+
+	// Reading the clipboard opens it and locks its data, which should both be given back. Its text is put back after
+	public function testReadingTheClipboardKeepsNothing(async:Async):Void
+	{
+		var text = lime.system.Clipboard.text;
+		var image = new Image(null, 0, 0, 64, 64, 0xFF336699);
+
+		measure(async, [
+			{
+				what: "reading the clipboard's text and formats",
+				warmup: 3,
+				count: 200,
+				action: function(i)
+				{
+					lime.system.Clipboard.text;
+					lime.system.Clipboard.hasFormat(lime.system.ClipboardFormat.HTML);
+					lime.system.Clipboard.getData(lime.system.ClipboardFormat.FILE_LIST);
+				}
+			},
+			{
+				what: "setting and reading an image on the clipboard",
+				warmup: 2,
+				count: 30,
+				megabytes: 32,
+				action: function(i)
+				{
+					lime.system.Clipboard.setData(lime.system.ClipboardFormat.IMAGE, image);
+					lime.system.Clipboard.getData(lime.system.ClipboardFormat.IMAGE);
+				}
+			}
+		], function()
+		{
+			if (text != null) lime.system.Clipboard.text = text;
+		});
+	}
+
+	// Reading a window's pixels makes an image each time, which is freed with it
+	public function testReadingAWindowsPixelsKeepsNothing(async:Async):Void
+	{
+		var window = Application.current.window;
+
+		measure(async, [
+			{
+				what: "reading the window's pixels",
+				warmup: 3,
+				count: 60,
+				megabytes: 32,
+				action: function(i) window.readPixels()
+			}
+		]);
+	}
+
+	// Helpers
+
+	/**
+		For each measurement, does `action` `warmup` times, then `count` times, then twice `count` times, taking a
+		sample before and after each, then the next. What is kept each time is what the second kept beyond the first,
+		as the system can keep a few things for each run of work that don't grow with it, such as the Windows thread
+		pool's wait packets each time Media Foundation's work queues wake. The actions are done from the application's
+		updates, a few each, and each sample is taken `settle` seconds after the last, a quarter of a second by
+		default, so what is let go of on an update has been. Handles and USER and GDI objects may grow by a quarter of
+		`count` more, as the system keeps some for reuse, and threads by two. Where `megabytes` is given, private
+		memory may grow by that many more. Then `cleanUp`, and the test is done.
+	**/
+	private static function measure(async:Async, measurements:Array<Measurement>, cleanUp:Void->Void = null):Void
+	{
+		async.setTimeout(120000);
+
+		var finish = function()
+		{
+			if (cleanUp != null) cleanUp();
+			async.done();
+		};
+
+		if (!ProcessResources.supported)
+		{
+			trace("The process's resources can't be read here, so what " + measurements[0].what + " keeps was not measured");
+			Assert.pass();
+			finish();
+			return;
+		}
+
+		var index = 0;
+		function next():Void
+		{
+			if (index >= measurements.length)
+			{
+				finish();
+				return;
+			}
+
+			var m = measurements[index++];
+			var settle = m.settle != null ? m.settle : 0.25;
+			repeat(m.action, 0, m.warmup, settle, function()
+			{
+				var first = ProcessResources.sample();
+				repeat(m.action, m.warmup, m.count, settle, function()
+				{
+					var before = ProcessResources.sample();
+					repeat(m.action, m.warmup + m.count, m.count * 2, settle, function()
+					{
+						var after = ProcessResources.sample();
+						var message = m.what + " kept something each time: " + (m.count * 2) + " times, " + after.since(before) + ", where "
+							+ m.count + " times kept " + before.since(first);
+						var slack = Std.int(m.count / 4) + 4;
+
+						// What the second kept beyond the first
+						Assert.isTrue((after.handles - before.handles) - (before.handles - first.handles) <= slack, message);
+						Assert.isTrue((after.threads - before.threads) - (before.threads - first.threads) <= 2, message);
+						Assert.isTrue((after.userObjects - before.userObjects) - (before.userObjects - first.userObjects) <= slack, message);
+						Assert.isTrue((after.gdiObjects - before.gdiObjects) - (before.gdiObjects - first.gdiObjects) <= slack, message);
+						if (m.megabytes != null)
+						{
+							Assert.isTrue((after.privateBytes - before.privateBytes) - (before.privateBytes - first.privateBytes) <= m.megabytes * 1048576,
+								message);
+						}
+
+						next();
+					});
+				});
+			});
+		}
+
+		next();
+	}
+
+	/** Calls `action` `count` times from the application's updates, then `done` `settle` seconds after the last **/
+	private static function repeat(action:Int->Void, first:Int, count:Int, settle:Float, done:Void->Void):Void
+	{
+		var application = Application.current;
+		var perUpdate = Std.int(Math.max(1, Math.ceil(count / 40)));
+		var i = 0;
+
+		function finished():Void
+		{
+			var end = haxe.Timer.stamp() + settle;
+			function wait(_:Int):Void
+			{
+				if (haxe.Timer.stamp() < end) return;
+				application.onUpdate.remove(wait);
+				done();
+			}
+			application.onUpdate.add(wait);
+		}
+
+		if (count <= 0)
+		{
+			finished();
+			return;
+		}
+
+		function step(_:Int):Void
+		{
+			for (j in 0...perUpdate)
+			{
+				if (i >= count) break;
+				action(first + i);
+				i++;
+			}
+
+			if (i >= count)
+			{
+				application.onUpdate.remove(step);
+				finished();
+			}
+		}
+		application.onUpdate.add(step);
+	}
+
+	private static function canDecode():Bool
+	{
+		var decoder = lime.media.VideoDecoder.fromFile(VIDEO);
+		if (decoder == null) return false;
+		decoder.close();
+		return true;
+	}
+
+	private static function pump(done:Void->Bool, seconds:Float, update:Void->Void):Bool
+	{
+		var end = haxe.Timer.stamp() + seconds;
+		while (!done())
+		{
+			if (haxe.Timer.stamp() >= end) return false;
+			update();
+			Sys.sleep(0.001);
+		}
+		return true;
+	}
+
+	private static function temporaryFolder():String
+	{
+		var folder = Sys.getEnv("TEMP");
+		if (folder == null || folder == "") folder = Sys.getEnv("TMPDIR");
+		if (folder == null || folder == "") folder = "/tmp";
+		return folder;
+	}
+	#else
+	public function new()
+	{
+		super();
+	}
+
+	public function testWhatIsKeptIsMeasuredOnlyOnWindowsAndLinux():Void
+	{
+		Assert.pass();
+	}
+	#end
+}
+
+#if (lime_cffi && sys && target.threaded && !macro && (windows || linux))
+private typedef Measurement =
+{
+	var what:String;
+	var warmup:Int;
+	var count:Int;
+	var action:Int->Void;
+	@:optional var megabytes:Null<Float>;
+	@:optional var settle:Null<Float>;
+}
+#end

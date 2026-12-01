@@ -277,6 +277,7 @@ class TestMain extends Application
 		runner.addCase(new system.LocaleTest());
 		runner.addCase(new system.NativeBytesThreadTest());
 		runner.addCase(new system.ProcessTest());
+		runner.addCase(new system.ResourceLeakTest());
 		runner.addCase(new system.TrashTest());
 		runner.addCase(new system.StorageVolumeTest());
 		runner.addCase(new system.NativeStringTest());
