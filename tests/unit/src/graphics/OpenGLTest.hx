@@ -31,6 +31,12 @@ class OpenGLTest extends Test
 	#if (lime_cffi && !macro && lime_opengl && (windows || mac || linux) && !rpi)
 	private static inline var BUFFER_MAP_POINTER = 0x88BD;
 	private static inline var MAP_WRITE_BIT = 0x0002;
+	private static inline var VERTEX_ATTRIB_BINDING = 0x82D4;
+	private static inline var VERTEX_ATTRIB_RELATIVE_OFFSET = 0x82D5;
+	private static inline var VERTEX_BINDING_DIVISOR = 0x82D6;
+	private static inline var VERTEX_BINDING_OFFSET = 0x82D7;
+	private static inline var VERTEX_BINDING_STRIDE = 0x82D8;
+	private static inline var DOUBLE = 0x140A;
 
 	public function testAMappedBufferGivesItsPointer():Void
 	{
@@ -104,6 +110,85 @@ class OpenGLTest extends Test
 
 		gl.deleteTexture(source);
 		gl.deleteTexture(destination);
+	}
+
+	public function testAnAttributeTakesTheFormatAndBufferBindingItIsGiven():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		makeCurrent(main);
+
+		// The functions do nothing on macOS, whose OpenGL stops at 4.1
+		var supported = #if mac false #else gl.version >= 4.3
+			|| gl.getSupportedExtensions().indexOf("ARB_vertex_attrib_binding") != -1 #end;
+
+		if (!supported)
+		{
+			#if (lime_test_require_opengl && !angle && (windows || linux))
+			// Each CI job that requires a context there has Mesa's OpenGL 4.5, so a skip means the check above broke
+			Assert.fail("Mesa's OpenGL 4.5 should have ARB_vertex_attrib_binding, but this OpenGL is " + gl.version);
+			return;
+			#end
+
+			// Where the context doesn't have them, they do nothing. Each is given the values the last attribute and
+			// binding have from the start, so where a driver takes them all the same, nothing is changed
+			var last = gl.getInteger(gl.MAX_VERTEX_ATTRIBS) - 1;
+			clearErrors(gl);
+			gl.vertexAttribIFormat(last, 4, gl.INT, 0);
+			gl.vertexAttribLFormat(last, 4, DOUBLE, 0);
+			gl.vertexAttribFormat(last, 4, gl.FLOAT, false, 0);
+			gl.vertexAttribBinding(last, last);
+			gl.bindVertexBuffer(last, null, 0, 16);
+			gl.vertexBindingDivisor(last, 0);
+			#if mac
+			Assert.equals(gl.NO_ERROR, gl.getError(), "a function that does nothing raised an error");
+			#end
+			clearErrors(gl);
+
+			trace("This OpenGL has neither OpenGL 4.3 nor ARB_vertex_attrib_binding, so binding vertex formats was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var vertexArray = gl.createVertexArray();
+		gl.bindVertexArray(vertexArray);
+		var buffer = gl.createBuffer();
+
+		clearErrors(gl);
+		// None of these is the value an attribute or binding has from the start
+		gl.vertexAttribFormat(1, 3, gl.UNSIGNED_BYTE, true, 8);
+		gl.vertexAttribBinding(1, 2);
+		gl.bindVertexBuffer(2, buffer, 16, 24);
+		gl.vertexBindingDivisor(2, 1);
+		gl.vertexAttribIFormat(3, 2, gl.UNSIGNED_SHORT, 4);
+		gl.vertexAttribLFormat(4, 2, DOUBLE, 12);
+		Assert.equals(gl.NO_ERROR, gl.getError());
+
+		Assert.equals(2, gl.getVertexAttribi(1, VERTEX_ATTRIB_BINDING), "the attribute's binding");
+		Assert.equals(8, gl.getVertexAttribi(1, VERTEX_ATTRIB_RELATIVE_OFFSET), "the attribute's relative offset");
+		Assert.equals(3, gl.getVertexAttribi(1, gl.VERTEX_ATTRIB_ARRAY_SIZE), "the attribute's size");
+		Assert.equals(gl.UNSIGNED_BYTE, gl.getVertexAttribi(1, gl.VERTEX_ATTRIB_ARRAY_TYPE), "the attribute's type");
+		Assert.equals(1, gl.getVertexAttribi(1, gl.VERTEX_ATTRIB_ARRAY_NORMALIZED), "the attribute is normalized");
+
+		Assert.equals(1, gl.getVertexAttribi(3, gl.VERTEX_ATTRIB_ARRAY_INTEGER), "an integer attribute");
+		Assert.equals(gl.UNSIGNED_SHORT, gl.getVertexAttribi(3, gl.VERTEX_ATTRIB_ARRAY_TYPE), "the integer attribute's type");
+		Assert.equals(4, gl.getVertexAttribi(3, VERTEX_ATTRIB_RELATIVE_OFFSET), "the integer attribute's relative offset");
+		Assert.equals(DOUBLE, gl.getVertexAttribi(4, gl.VERTEX_ATTRIB_ARRAY_TYPE), "the 64-bit attribute's type");
+		Assert.equals(12, gl.getVertexAttribi(4, VERTEX_ATTRIB_RELATIVE_OFFSET), "the 64-bit attribute's relative offset");
+
+		var value = new lime.utils.Int32Array(1);
+		gl.getIntegeri_v(VERTEX_BINDING_OFFSET, 2, value);
+		Assert.equals(16, value[0], "the binding's offset");
+		gl.getIntegeri_v(VERTEX_BINDING_STRIDE, 2, value);
+		Assert.equals(24, value[0], "the binding's stride");
+		gl.getIntegeri_v(VERTEX_BINDING_DIVISOR, 2, value);
+		Assert.equals(1, value[0], "the binding's divisor");
+
+		gl.bindVertexArray(null);
+		gl.deleteVertexArray(vertexArray);
+		gl.deleteBuffer(buffer);
 	}
 
 	public function testWindowsShareTextures():Void
