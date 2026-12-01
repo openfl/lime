@@ -125,8 +125,11 @@ class NativeSourcesTest extends Test
 		var extension = new GitLibrary("toolstest-stale");
 		extension.commit("include.xml", '<project><ndll name="toolstest-stale" /></project>');
 		// The files each target looks for, for an x86_64 or an arm64 host, and on Windows with Visual
-		// Studio 2015 and later, which the fixture's environment doesn't name, or without
+		// Studio 2015 and later, which the fixture's environment doesn't name, or without. From an arm64
+		// host the Windows target has no default architecture, and looks in the 32-bit folder
 		extension.rebuild([
+			"Windows/libtoolstest-stale.lib",
+			"Windows/libtoolstest-stale-19.lib",
 			"Windows64/libtoolstest-stale.lib",
 			"Windows64/libtoolstest-stale-19.lib",
 			"Linux64/libtoolstest-stale.a",

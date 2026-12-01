@@ -33,6 +33,13 @@ class LaunchArgumentsTest extends Test
 
 		// The application's folder, which a run starts it in
 		runTools(["update", target(), "-dryrun"]);
+
+		// On macOS that is the bundle's Contents/MacOS, which a dry run doesn't make, and the tools run
+		// nothing in a folder that is missing with its parent
+		if (System.hostPlatform == MAC)
+		{
+			System.mkdir(Path.combine(fixture.directory, "Export/macos/bin/LaunchArguments.app/Contents/MacOS"));
+		}
 	}
 
 	public function teardown():Void
