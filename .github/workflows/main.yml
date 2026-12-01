@@ -538,6 +538,7 @@ jobs:
         uses: ./.github/actions/install-haxelib-libraries
         with:
           libraries: |
+            lime-angle 1.1.0
             native-desktop 1.2.2
             native-ipc 1.0.0
             StageWebView 1.1.1
@@ -650,6 +651,18 @@ jobs:
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo macos -arm64 -release -verbose -nocolor
+
+      # Rebuilds Lime's natives from clean with the define, as hxcpp reuses objects
+      # built without it, so it comes after everything that uses the usual ones
+      - name: Run ANGLE tests
+        if: ${{ !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 90
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          lime rebuild macos -clean -release -arm64 -nocolor -verbose -nocffi -Dangle
+          lime test mac -arm64 -release -verbose -nocolor -Dangle -Dlime_test_require_opengl "-DUTEST_PATTERN=OpenGLTest|VideoTextureOpenGLTest"
 
   macos-intel:
     needs: gate
@@ -842,7 +855,7 @@ jobs:
             wsproto 1.1.2
             crossbyte 1.0.1
             lime-mesa 1.0.0
-            lime-angle 1.0.0
+            lime-angle 1.1.0
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
