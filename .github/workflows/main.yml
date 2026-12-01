@@ -1696,11 +1696,11 @@ jobs:
           python3 mobile_run.py ios --device "$device" --timeout 2400
 
       # iOS links MoltenVK's framework from the lime-moltenvk haxelib and embeds it, where SDL finds it, in the
-      # simulator's build and the device's
+      # simulator's build and the device's. Each build compiles the application, about 20 minutes on the runners
       - name: Build Vulkan smoke test app through MoltenVK
         if: ${{ !inputs.tests }}
         working-directory: tests/vulkan-smoke
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           lime build ios -simulator -release -verbose -nocolor -eval
           lime build ios -release -nosign -verbose -nocolor -eval
