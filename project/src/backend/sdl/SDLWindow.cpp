@@ -36,7 +36,7 @@
 #include <SDL_syswm.h>
 
 // Desktop OpenGL can fall back to a software renderer, see LoadSoftwareOpenGL
-#if (defined (HX_WINDOWS) && !defined (HX_WINRT) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)) || defined (HX_MACOS) || (defined (HX_LINUX) && !defined (RASPBERRYPI))
+#if (defined (HX_WINDOWS) && !defined (HX_WINRT) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)) || (defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)) || (defined (HX_LINUX) && !defined (RASPBERRYPI))
 #define SOFTWARE_OPENGL
 #endif
 
@@ -46,7 +46,7 @@ namespace lime {
 
 	static Cursor currentCursor = DEFAULT;
 
-	#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
+	#if defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
 	// Set once ANGLE could not give OpenGL ES 3.0, so later windows ask for 2.0
 	static bool angleES2Only = false;
 	#endif
@@ -869,7 +869,7 @@ namespace lime {
 
 			if (!useVulkan) {
 
-				#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE)
+				#if defined (NATIVE_TOOLKIT_SDL_ANGLE)
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 				#ifdef HX_WINRT
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -877,7 +877,15 @@ namespace lime {
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, angleES2Only ? 2 : 3);
 				#endif
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MINOR_VERSION, 0);
+				#ifdef HX_WINDOWS
 				SDL_SetHint (SDL_HINT_VIDEO_WIN_D3DCOMPILER, "d3dcompiler_47.dll");
+				#endif
+				#ifdef HX_MACOS
+				// SDL opens ANGLE's libraries by name, which doesn't reach the bundle's
+				// Frameworks folder that the tools copy them into. Paths set before stay.
+				SDL_setenv ("SDL_VIDEO_EGL_DRIVER", "@executable_path/../Frameworks/libEGL.dylib", 0);
+				SDL_setenv ("SDL_VIDEO_GL_DRIVER", "@executable_path/../Frameworks/libGLESv2.dylib", 0);
+				#endif
 				#endif
 
 				#if defined (RASPBERRYPI)
@@ -1031,9 +1039,9 @@ namespace lime {
 
 		}
 
-		#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
-		// ANGLE gives OpenGL ES 3.0 only where the GPU's Direct3D feature level is
-		// high enough, and 2.0 on older GPUs
+		#if defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
+		// ANGLE gives OpenGL ES 3.0 only where the GPU's Direct3D feature level, or
+		// its Metal family on macOS, is high enough, and 2.0 on older GPUs
 		if (!sdlWindow && (sdlWindowFlags & SDL_WINDOW_OPENGL) && !angleES2Only) {
 
 			SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "Could not create an OpenGL ES 3.0 window, trying 2.0: %s", SDL_GetError ());

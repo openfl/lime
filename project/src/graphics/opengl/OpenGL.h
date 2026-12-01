@@ -52,6 +52,22 @@
 #include <SDL_opengl_glext.h>
 #define FORCE_NON_PO2
 
+#elif defined (HX_MACOS) && defined (NATIVE_TOOLKIT_SDL_ANGLE)
+
+// ANGLE's own headers, from the lime-angle haxelib, as on Windows. Every
+// function is loaded from the context, so none is declared here.
+#define LIME_GLES
+#define LIME_GLES3_API
+#define NEED_EXTENSIONS
+#define DYNAMIC_OGL
+#define GL_GLES_PROTOTYPES 0
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+// Declares the loaded functions, as windows.h and Apple's headers define it elsewhere
+#ifndef APIENTRY
+#define APIENTRY GL_APIENTRY
+#endif
+
 #elif defined (HX_MACOS)
 
 //#define LIME_GLES3_API
