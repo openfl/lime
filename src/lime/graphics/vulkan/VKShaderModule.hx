@@ -5,13 +5,13 @@ import haxe.Int64;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A Vulkan shader module.
 
 	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKShaderModule
 {
 	public var device(default, null):VKDevice;

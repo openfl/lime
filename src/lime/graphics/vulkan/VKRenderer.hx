@@ -11,8 +11,6 @@ import lime.system.CFFIPointer;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	Lime's managed Vulkan validation renderer.
 
@@ -21,6 +19,8 @@ import lime._internal.backend.native.NativeCFFI;
 
 	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKRenderer
 {
 	public var info(get, never):String;

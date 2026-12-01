@@ -9,8 +9,6 @@ import lime.system.CFFI;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	Entry point for Lime's Vulkan API surface.
 
@@ -25,6 +23,8 @@ import lime._internal.backend.native.NativeCFFI;
 	available. macOS and iOS run it on Metal through MoltenVK, which implements
 	most of Vulkan but not all of it.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VK
 {
 	public static inline var SUCCESS = 0;
