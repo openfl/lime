@@ -174,16 +174,6 @@ class HTML5WindowScaleTest extends Test
 	@:timeout(15000)
 	public function testAnElementOnlyResizeLeavesAFrameOnTheCanvas(async:Async):Void
 	{
-		// Where automation runs the page, as on CI, a window opened this late in the run got no frames, until #2743 is
-		// fixed. It runs in a browser opened by hand
-		if (js.Syntax.code("navigator.webdriver === true"))
-		{
-			trace("Skipped where automation runs the page, as a window there got no frames (#2743)");
-			Assert.pass();
-			async.done();
-			return;
-		}
-
 		setRatio(1);
 		var window = open({context: {type: CANVAS}}, 64, 48);
 		if (window == null)

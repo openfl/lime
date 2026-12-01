@@ -132,75 +132,24 @@ class HTML5FrameRateTest extends Test
 		frame through: 120 fps on a 144 Hz display ran at 144, and 100 fps on 120 Hz at 120 (#2621). The frames
 		are given a steady display's times, which a real page's frames are too uneven to show. Each frame that is
 		due dispatches the application's onUpdate and every window's onRender, the first with a delta of up to a
-		minute, which listeners other tests left see too
+		minute, which listeners other tests left see too. They run from a timer of their own, outside any of the
+		application's frames: a test that ends in an update listener starts the next inside that update
 	**/
-	public function testACapJustBelowTheDisplaysRateIsApplied():Void
+	@:timeout(5000)
+	public function testACapJustBelowTheDisplaysRateIsApplied(async:Async):Void
 	{
-		var backend:Dynamic = @:privateAccess Application.current.__backend;
-		var application:Dynamic = Application.current;
-		var window = Application.current.window;
-		var previousRate = window.frameRate;
-		// What the frames change, put back after them
-		var saved = {
-			nextUpdate: backend.nextUpdate,
-			lastUpdate: backend.lastUpdate,
-			deltaRemainder: backend.deltaRemainder,
-			lastDelivery: backend.lastDelivery,
-			deliveryRequested: backend.deliveryRequested,
-			frameRequested: backend.frameRequested,
-			frameDeltaTime: application.frameDeltaTime
-		};
-		// Each frame asks for the next animation frame, and each of those would start a loop of its own for the
-		// rest of the page's life, so for these the request goes to a stand-in
-		var requestAnimationFrame:Dynamic = js.Syntax.code("window.requestAnimationFrame");
-		js.Syntax.code("window.requestAnimationFrame = function() { return 0; }");
-
-		function restore():Void
+		Timer.delay(function()
 		{
-			js.Syntax.code("window.requestAnimationFrame = {0}", requestAnimationFrame);
-			window.frameRate = previousRate;
-			backend.nextUpdate = saved.nextUpdate;
-			backend.lastUpdate = saved.lastUpdate;
-			backend.deltaRemainder = saved.deltaRemainder;
-			backend.lastDelivery = saved.lastDelivery;
-			backend.deliveryRequested = saved.deliveryRequested;
-			backend.frameRequested = saved.frameRequested;
-			application.frameDeltaTime = saved.frameDeltaTime;
-		}
+			var updates = madeUpFrames();
 
-		var updates = 0;
-		// Later than any real frame, and all in one task, so none comes between them
-		var start:Float = js.Browser.window.performance.now() + 60000;
-
-		try
-		{
-			for (pair in [[120, 144], [100, 120]])
+			for (cap in updates.keys())
 			{
-				var cap = pair[0];
-				var refresh = pair[1];
-				window.frameRate = cap;
-				updates = 0;
-
-				// Two seconds on from the last, so each starts afresh
-				start += 2000;
-				for (i in 0...refresh)
-				{
-					// A frame that updates is the one the next is timed from
-					var time = start + i * 1000 / refresh;
-					backend.handleApplicationEvent(time);
-					if (backend.lastUpdate == time) updates++;
-				}
-
-				Assert.isTrue(updates <= cap + 1, "at " + cap + " fps on a " + refresh + " Hz display there were " + updates + " updates in a second");
+				var refresh = cap == 120 ? 144 : 120;
+				Assert.isTrue(updates.get(cap) <= cap + 1, "at " + cap + " fps on a " + refresh + " Hz display there were " + updates.get(cap) + " updates in a second");
 			}
-		}
-		catch (e:Dynamic)
-		{
-			restore();
-			throw e;
-		}
 
-		restore();
+			async.done();
+		}, 0);
 	}
 
 	/**
@@ -377,7 +326,149 @@ class HTML5FrameRateTest extends Test
 		});
 	}
 
+	/**
+		Made-up frames leave the frame loop as they found it, even run inside one of the application's own
+		frames, as the cap test was when the test before it ended in an update listener. They left
+		`currentUpdate` a minute ahead, which the frame they ran in then made the time of its last update and
+		the next, so no frame came for a minute and the tests after them waited for updates in vain (#2743).
+		This runs them inside a real update and waits for the next, after the class's other tests, so a frame
+		loop any of those left stalled fails here as well.
+	**/
+	// Every other test of the class, so this runs last: utest orders a class's tests by a map, not as they are
+	// written. A test added to the class must be added here too
+	@:depends(testAFrameRateOf0UpdatesOnEveryAnimationFrame, testAFrameRateAtOrAboveTheDisplaysUpdatesOnEveryAnimationFrame,
+		testAFrameRateOfHalfTheDisplaysUpdatesOnEveryOtherAnimationFrame, testACapJustBelowTheDisplaysRateIsApplied,
+		testTheTimesUpdatesAreGivenAddUpToTheTimeThatPassed, testAnIdleFrameRateHoldsFramesUntilOneIsAskedFor,
+		testAFrameAskedForComesOnTheNextAnimationFrameAndOnlyOnce, testAThreadPoolsJobIsHeardOfWhenItEndsWithAnIdleFrameRate)
+	@:timeout(10000)
+	public function testFramesStillComeAfterMadeUpFramesRunInsideARealOne(async:Async):Void
+	{
+		withWindow(function()
+		{
+			var application = Application.current;
+			var inside:Int->Void = null;
+			inside = function(_)
+			{
+				application.onUpdate.remove(inside);
+				madeUpFrames();
+
+				// From a timer, once the real update has finished, so a listener added now can't be called by it
+				Timer.delay(function()
+				{
+					var started = Timer.stamp();
+					var heard = -1.0;
+					var next:Int->Void = null;
+					next = function(_)
+					{
+						application.onUpdate.remove(next);
+						heard = (Timer.stamp() - started) * 1000;
+					};
+					application.onUpdate.add(next);
+					cleanups.push(function() application.onUpdate.remove(next));
+
+					Timer.delay(function()
+					{
+						application.onUpdate.remove(next);
+						Assert.isTrue(heard >= 0, "no update came in the 2 s after made-up frames were run inside a real one");
+						async.done();
+					}, 2000);
+				}, 0);
+			};
+
+			application.onUpdate.add(inside);
+			cleanups.push(function() application.onUpdate.remove(inside));
+		});
+	}
+
 	// Helpers
+
+	/**
+		Runs the application's frames at a steady display's made-up times, a minute ahead of any real frame,
+		for caps of 120 fps on a 144 Hz display and 100 fps on 120 Hz, and gives the updates each cap had in a
+		second. Every field of the frame loop that a frame reads or writes is put back afterwards, as are the
+		window's frame rate and the application's frameDeltaTime, so the loop goes on as if they never ran.
+	**/
+	private static function madeUpFrames():Map<Int, Int>
+	{
+		var backend:Dynamic = @:privateAccess Application.current.__backend;
+		var application:Dynamic = Application.current;
+		var window = Application.current.window;
+		var previousRate = window.frameRate;
+		var saved = {
+			currentUpdate: backend.currentUpdate,
+			nextUpdate: backend.nextUpdate,
+			lastUpdate: backend.lastUpdate,
+			lastAnimationFrame: backend.lastAnimationFrame,
+			displayIntervals: (backend.displayIntervals : Array<Float>).copy(),
+			deltaTime: backend.deltaTime,
+			deltaRemainder: backend.deltaRemainder,
+			framePeriod: backend.framePeriod,
+			idlePeriod: backend.idlePeriod,
+			lastDelivery: backend.lastDelivery,
+			deliveryRequested: backend.deliveryRequested,
+			frameRequested: backend.frameRequested,
+			frameDeltaTime: application.frameDeltaTime
+		};
+		// Each frame asks for the next animation frame, and each of those would start a loop of its own for the
+		// rest of the page's life, so for these the request goes to a stand-in
+		var requestAnimationFrame:Dynamic = js.Syntax.code("window.requestAnimationFrame");
+		js.Syntax.code("window.requestAnimationFrame = function() { return 0; }");
+
+		function restore():Void
+		{
+			js.Syntax.code("window.requestAnimationFrame = {0}", requestAnimationFrame);
+			// The frame rate first, as it sets framePeriod
+			window.frameRate = previousRate;
+			backend.currentUpdate = saved.currentUpdate;
+			backend.nextUpdate = saved.nextUpdate;
+			backend.lastUpdate = saved.lastUpdate;
+			backend.lastAnimationFrame = saved.lastAnimationFrame;
+			backend.displayIntervals = saved.displayIntervals;
+			backend.deltaTime = saved.deltaTime;
+			backend.deltaRemainder = saved.deltaRemainder;
+			backend.framePeriod = saved.framePeriod;
+			backend.idlePeriod = saved.idlePeriod;
+			backend.lastDelivery = saved.lastDelivery;
+			backend.deliveryRequested = saved.deliveryRequested;
+			backend.frameRequested = saved.frameRequested;
+			application.frameDeltaTime = saved.frameDeltaTime;
+		}
+
+		var updates = new Map<Int, Int>();
+		// Later than any real frame, and all in one task, so none comes between them
+		var start:Float = js.Browser.window.performance.now() + 60000;
+
+		try
+		{
+			for (pair in [[120, 144], [100, 120]])
+			{
+				var cap = pair[0];
+				var refresh = pair[1];
+				window.frameRate = cap;
+				var count = 0;
+
+				// Two seconds on from the last, so each starts afresh
+				start += 2000;
+				for (i in 0...refresh)
+				{
+					// A frame that updates is the one the next is timed from
+					var time = start + i * 1000 / refresh;
+					backend.handleApplicationEvent(time);
+					if (backend.lastUpdate == time) count++;
+				}
+
+				updates.set(cap, count);
+			}
+		}
+		catch (e:Dynamic)
+		{
+			restore();
+			throw e;
+		}
+
+		restore();
+		return updates;
+	}
 
 	private static function finishAtOnce(state:Dynamic, output:WorkOutput):Void
 	{
