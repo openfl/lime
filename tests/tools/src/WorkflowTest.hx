@@ -140,10 +140,11 @@ class WorkflowTest extends Test
 	// most of them, so microphone and camera capture, new in 8.4, never run, and the system trust
 	// settings test runs on one macOS job of two (#2638). A test that can't run anywhere in CI may
 	// instead be listed in tests/unit as run by hand, as the issue takes, in a file of its own there.
-	// The two displays of different scales it asks for aren't read from the workflow here
+	// The two displays of different scales it asks for aren't read from the workflow here. SecureStorage on
+	// Linux needs a keyring, which a runner doesn't have until a job starts one
 	public function testGatedTestsRunInSomeJob():Void
 	{
-		for (name in ["LIME_TEST_MICROPHONE", "LIME_TEST_CAMERA"])
+		for (name in ["LIME_TEST_MICROPHONE", "LIME_TEST_CAMERA", "LIME_TEST_SECURE_STORAGE"])
 		{
 			Assert.isTrue(new EReg(name + '(: "?1"?|=1)', "").match(workflow) || listedAsRunByHand(name),
 				"no job sets " + name + ", and tests/unit doesn't list its tests as run by hand");
