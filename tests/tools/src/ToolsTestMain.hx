@@ -38,6 +38,7 @@ class ToolsTestMain
 		runner.addCase(new AndroidIconTest());
 		runner.addCase(new IOSOutputTest());
 		runner.addCase(new TVOSOutputTest());
+		runner.addCase(new AppleRebuildTest());
 		runner.addCase(new XCodeHelperTest());
 		runner.addCase(new WindowsOutputTest());
 		runner.addCase(new WindowsCrossBuildTest());
