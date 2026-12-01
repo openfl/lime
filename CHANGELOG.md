@@ -211,6 +211,7 @@ Changelog
 - Changed Cairo's `fill()`, `fillPreserve()`, `stroke()`, `strokePreserve()`, `paint()`, `paintWithAlpha()`, `mask()` and `maskSurface()` on native targets to let the garbage collector run while they draw, so drawing on another thread no longer holds up every collection until it finishes.
 - Changed Android apps that target API 30 or later to run with heap pointer tagging on, as Android intends, now that a `DataPointer` keeps a tagged address. A project whose own native code can't take tagged addresses can set `android:allowNativeHeapPointerTagging="false"` on `<application />` in `<config:android>`.
 - Updated HashLink to 1.16.
+- Updated ANGLE, which the `angle` define uses on Windows, from a 2015 build to Chrome 158's, with only its Direct3D 11 back end, and it now gives an OpenGL ES 3.0 context, with `gles3` and `webgl2`, where it gave 2.0. The DLLs come from the new `lime-angle` haxelib, for 32-bit and 64-bit Windows, and are copied from the folder for the build's architecture, where Lime carried only 32-bit ones, which a 64-bit application could not load. Shaders compile with the `d3dcompiler_47.dll` that Windows 10 and later have, so it is no longer copied beside the executable. Where ANGLE can't give OpenGL ES 3.0, as on GPUs with an older Direct3D feature level, windows get 2.0.
 - Updated the macOS `webify`, which converts fonts for HTML5, to 0.1.10.0, and `ios-deploy` to 1.12.2, each with an arm64 build alongside x86_64, so neither needs Rosetta on Apple silicon Macs, and removed the unused `fruitstrap`.
 - Fixed an asset embedding regression.
 - Fixed `lime test` on Linux stopping with an xdg-open error instead of opening the browser, after starting the test server or for projects with an `app.url`. xdg-open now runs in the background.
@@ -405,6 +406,8 @@ Changelog
 - Fixed a web view keeping three handles after it was closed on Windows, with StageWebView 1.1.2.
 - Fixed an application with an idle frame rate waking each frame period, for as long as the system took to time out a WebSocket connect that was given up on.
 - Fixed a throw while a native `HTTPRequest` read a local file ending the application, where it fails that request.
+- Fixed `angle` builds drawing with the GPU driver's own OpenGL instead of ANGLE, as SDL turned WGL on for a feature Lime's SDL configuration defined as 0.
+- Fixed `getBufferSubData()` reading nothing on OpenGL ES 3 contexts, as on iOS and with `angle`, which now read the buffer through a mapping, as WebGL 2 does over OpenGL ES.
 
 8.3.2 (05/13/2026)
 ------------------

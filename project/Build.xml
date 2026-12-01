@@ -51,6 +51,7 @@
 	<set name="NATIVE_DESKTOP_PATH" value="${haxelib:native-desktop}" if="LIME_NATIVE_DESKTOP" unless="NATIVE_DESKTOP_PATH" />
 	<set name="NATIVE_IPC_PATH" value="${haxelib:native-ipc}" if="LIME_NATIVE_IPC" unless="NATIVE_IPC_PATH" />
 	<set name="STAGEWEBVIEW_PATH" value="${haxelib:StageWebView}" if="LIME_WEBVIEW" unless="STAGEWEBVIEW_PATH" />
+	<set name="LIME_ANGLE_PATH" value="${haxelib:lime-angle}" if="LIME_SDL_ANGLE" unless="LIME_ANGLE_PATH || winrt" />
 
 	<set name="NATIVE_TOOLKIT_HAVE_CAIRO" value="1" if="LIME_CAIRO" />
 	<set name="NATIVE_TOOLKIT_HAVE_FREETYPE" value="1" if="LIME_FREETYPE" />
@@ -281,6 +282,7 @@
 
 			<compilerflag value="-DLIME_SDL" />
 			<compilerflag value="-DNATIVE_TOOLKIT_SDL_ANGLE" if="NATIVE_TOOLKIT_SDL_ANGLE" />
+			<compilerflag value="-I${LIME_ANGLE_PATH}/include" if="LIME_ANGLE_PATH" />
 			<compilerflag value="-D__IPHONEOS__" if="ios || tvos" />
 			<compilerflag value="-D__APPLETVOS__" if="tvos" />
 			<compilerflag value="-DAPPLETV" if="tvos" />

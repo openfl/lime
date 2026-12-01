@@ -46,6 +46,11 @@ namespace lime {
 
 	static Cursor currentCursor = DEFAULT;
 
+	#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
+	// Set once ANGLE could not give OpenGL ES 3.0, so later windows ask for 2.0
+	static bool angleES2Only = false;
+	#endif
+
 	SDL_Cursor* SDLCursor::arrowCursor = 0;
 	SDL_Cursor* SDLCursor::crosshairCursor = 0;
 	SDL_Cursor* SDLCursor::customCursor = 0;
@@ -815,20 +820,6 @@ namespace lime {
 		if (flags & WINDOW_FLAG_ALWAYS_ON_TOP) sdlWindowFlags |= SDL_WINDOW_ALWAYS_ON_TOP;
 		#endif
 
-		#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
-		OSVERSIONINFOEXW osvi = { sizeof (osvi), 0, 0, 0, 0, {0}, 0, 0 };
-		DWORDLONG const dwlConditionMask = VerSetConditionMask (VerSetConditionMask (VerSetConditionMask (0, VER_MAJORVERSION, VER_GREATER_EQUAL), VER_MINORVERSION, VER_GREATER_EQUAL), VER_SERVICEPACKMAJOR, VER_GREATER_EQUAL);
-		osvi.dwMajorVersion = HIBYTE (_WIN32_WINNT_VISTA);
-		osvi.dwMinorVersion = LOBYTE (_WIN32_WINNT_VISTA);
-		osvi.wServicePackMajor = 0;
-
-		if (VerifyVersionInfoW (&osvi, VER_MAJORVERSION | VER_MINORVERSION | VER_SERVICEPACKMAJOR, dwlConditionMask) == FALSE) {
-
-			flags &= ~WINDOW_FLAG_HARDWARE;
-
-		}
-		#endif
-
 		#if !defined(EMSCRIPTEN) && !defined(LIME_SWITCH)
 		SDL_SetHint (SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "0");
 		SDL_SetHint (SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
@@ -880,7 +871,11 @@ namespace lime {
 
 				#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE)
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+				#ifdef HX_WINRT
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+				#else
+				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, angleES2Only ? 2 : 3);
+				#endif
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MINOR_VERSION, 0);
 				SDL_SetHint (SDL_HINT_VIDEO_WIN_D3DCOMPILER, "d3dcompiler_47.dll");
 				#endif
@@ -1035,6 +1030,21 @@ namespace lime {
 			sdlWindow = CreateSDLWindow (title, windowX, windowY, width, height, sdlWindowFlags);
 
 		}
+
+		#if defined (HX_WINDOWS) && defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
+		// ANGLE gives OpenGL ES 3.0 only where the GPU's Direct3D feature level is
+		// high enough, and 2.0 on older GPUs
+		if (!sdlWindow && (sdlWindowFlags & SDL_WINDOW_OPENGL) && !angleES2Only) {
+
+			SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "Could not create an OpenGL ES 3.0 window, trying 2.0: %s", SDL_GetError ());
+
+			angleES2Only = true;
+			SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+
+			sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+
+		}
+		#endif
 
 		#ifdef SOFTWARE_OPENGL
 		// Where the system's OpenGL cannot make a window at all, the first window
