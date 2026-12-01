@@ -427,7 +427,7 @@ class NativeAudioSource
 					bufferTimeBlocks.push(0);
 				}
 
-				handle = AL.createSource();
+				handle = AL.createSource();
 				handleGeneration = contextGeneration;
 			}
 			else if (parent.buffer.__srcVorbisFile == null && parent.buffer.data == null)
@@ -453,7 +453,7 @@ class NativeAudioSource
 					bufferTimeBlocks.push(0);
 				}
 
-				handle = AL.createSource();
+				handle = AL.createSource();
 				handleGeneration = contextGeneration;
 			}
 			else if (parent.buffer.data == null)
@@ -483,7 +483,7 @@ class NativeAudioSource
 
 			dataLength = parent.buffer.data.length;
 
-			handle = AL.createSource();
+			handle = AL.createSource();
 			handleGeneration = contextGeneration;
 
 			if (handle != null)
@@ -499,7 +499,8 @@ class NativeAudioSource
 				&& AL.isExtensionPresent("AL_SOFT_direct_channels_remix");
 		}
 
-		if (hasDirectChannelsExt)
+		// With every OpenAL source in use there is no handle, which Neko's binding read through (#2537)
+		if (hasDirectChannelsExt && handle != null)
 		{
 			AL.sourcei(handle, AL.DIRECT_CHANNELS_SOFT, AL.REMIX_UNMATCHED_SOFT);
 		}
