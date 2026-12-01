@@ -68,6 +68,48 @@ class VulkanSourceTest extends Test
 		Assert.equals("", found.join(", "), "the native sources test enum values with the preprocessor: " + found.join(", "));
 	}
 
+	// Provisional extensions, such as VK_KHR_portability_subset, are named in vulkan_beta.h, which vulkan.h includes only
+	// with VK_ENABLE_BETA_EXTENSIONS. Lime doesn't set it, so #ifdef on VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME was always
+	// false, and devices that have the extension, as MoltenVK's do, were made without it, which they require, in the
+	// renderer and the managed API alike. The names are read from vulkan_beta.h where SDL's copy of it is checked out
+	public function testNoPreprocessorTestIsOnAProvisionalExtension():Void
+	{
+		var provisional = ["VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME"];
+		var beta = Path.combine(LimeRepo.path(), "project/lib/sdl/src/video/khronos/vulkan/vulkan_beta.h");
+
+		if (FileSystem.exists(beta))
+		{
+			var define = ~/#define\s+(VK_[A-Z0-9_]+_EXTENSION_NAME)\b/;
+			var text = File.getContent(beta);
+			var position = 0;
+
+			while (define.matchSub(text, position))
+			{
+				if (provisional.indexOf(define.matched(1)) == -1) provisional.push(define.matched(1));
+				var matched = define.matchedPos();
+				position = matched.pos + matched.len;
+			}
+		}
+
+		var test = ~/#\s*if(n?def| defined)\s*\(?\s*(VK_[A-Z0-9_]+)/;
+		var found = [];
+
+		for (source in nativeSources())
+		{
+			var text = withoutComments(source.text);
+			var position = 0;
+
+			while (test.matchSub(text, position))
+			{
+				if (provisional.indexOf(test.matched(2)) > -1) found.push(test.matched(2) + " in " + source.name);
+				var matched = test.matchedPos();
+				position = matched.pos + matched.len;
+			}
+		}
+
+		Assert.equals("", found.join(", "), "the native sources test provisional extension names, which are never defined: " + found.join(", "));
+	}
+
 	// VulkanRenderer read LIME_VULKAN_RENDERER_FAULT in every build and faked render failures when it was set, so a
 	// variable left in a shell or a launcher made a released application report Vulkan errors (#2704). It is read
 	// only where a test define is set, as the OpenGL context hook is behind LIME_CONTEXT_RECOVERY_TESTS

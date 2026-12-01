@@ -12,6 +12,12 @@
 namespace lime {
 
 
+	// VK_KHR_portability_subset is provisional, so vulkan.h names it only with VK_ENABLE_BETA_EXTENSIONS, and an
+	// #ifdef on VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME was always false. A device that has it, as MoltenVK's do, must
+	// be made with it enabled
+	static const char* const PORTABILITY_SUBSET_EXTENSION_NAME = "VK_KHR_portability_subset";
+
+
 	static const char* VulkanResultToString (VkResult result) {
 
 		switch (result) {
@@ -830,9 +836,7 @@ namespace lime {
 		deviceExtensions.push_back (VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 		if (portabilitySubsetSupported) {
 
-			#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
-			deviceExtensions.push_back (VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
-			#endif
+			deviceExtensions.push_back (PORTABILITY_SUBSET_EXTENSION_NAME);
 
 		}
 
@@ -1736,13 +1740,11 @@ namespace lime {
 
 				}
 
-				#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
-				if (strcmp (extensions[i].extensionName, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
+				if (strcmp (extensions[i].extensionName, PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
 
 					hasPortabilitySubset = true;
 
 				}
-				#endif
 
 			}
 

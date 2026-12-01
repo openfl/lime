@@ -627,6 +627,12 @@ namespace lime {
 	}
 
 
+	// VK_KHR_portability_subset is provisional, so vulkan.h names it only with VK_ENABLE_BETA_EXTENSIONS, and an
+	// #ifdef on VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME was always false. A device that has it, as MoltenVK's do, must
+	// be made with it enabled
+	static const char* const VULKAN_PORTABILITY_SUBSET_EXTENSION_NAME = "VK_KHR_portability_subset";
+
+
 	static bool CreateManagedVulkanDevice (Window* targetWindow, VkInstance instance, VkPhysicalDevice physicalDevice, uint32_t queueFamilyIndex,
 		const std::vector<std::string>& requestedExtensions, int features, VkDevice* outDevice, VkQueue* outQueue) {
 
@@ -720,10 +726,8 @@ namespace lime {
 
 		}
 
-		#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
 		bool portabilitySubsetSupported = false;
 		bool portabilitySubsetRequested = false;
-		#endif
 
 		for (size_t i = 0; i < requestedExtensions.size (); ++i) {
 
@@ -748,20 +752,17 @@ namespace lime {
 
 			}
 
-			#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
-			if (strcmp (requestedExtensions[i].c_str (), VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
+			if (strcmp (requestedExtensions[i].c_str (), VULKAN_PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
 
 				portabilitySubsetRequested = true;
 
 			}
-			#endif
 
 		}
 
-		#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
 		for (size_t i = 0; i < availableExtensions.size (); ++i) {
 
-			if (strcmp (availableExtensions[i].extensionName, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
+			if (strcmp (availableExtensions[i].extensionName, VULKAN_PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
 
 				portabilitySubsetSupported = true;
 				break;
@@ -772,10 +773,9 @@ namespace lime {
 
 		if (portabilitySubsetSupported && !portabilitySubsetRequested) {
 
-			deviceExtensions.push_back (VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
+			deviceExtensions.push_back (VULKAN_PORTABILITY_SUBSET_EXTENSION_NAME);
 
 		}
-		#endif
 
 		// The features asked for, each of which the device must have, where the
 		// device was made with every one off, so the API's options that need
