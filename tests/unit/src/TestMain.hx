@@ -180,6 +180,7 @@ class TestMain extends Application
 		runner.addCase(new app.ApplicationTest());
 		runner.addCase(new app.EventTest());
 		runner.addCase(new app.FrameLoopTest());
+		runner.addCase(new app.FrameOptionsTest());
 		runner.addCase(new app.FrameSwapCollectorTest());
 		runner.addCase(new app.FutureTest());
 		runner.addCase(new app.HTML5FrameTest());
@@ -288,6 +289,7 @@ class TestMain extends Application
 		runner.addCase(new system.UserDirectoryTest());
 		runner.addCase(new ui.DesktopMisuseTest());
 		runner.addCase(new ui.DragDropTest());
+		runner.addCase(new ui.PlatformFallbackTest());
 		runner.addCase(new ui.FileDialogTest());
 		runner.addCase(new ui.GamepadTest());
 		runner.addCase(new ui.HighDPITest());
