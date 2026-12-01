@@ -37,7 +37,6 @@ public class GameActivity extends SDLActivity {
 	private static AssetManager assetManager;
 	private static List<Extension> extensions;
 	private static DisplayMetrics metrics;
-	private static DisplayCutout displayCutout;
 	private static Vibrator vibrator;
 	private static OrientationEventListener orientationListener;
 	private static HaxeObject deviceOrientationListener;
@@ -73,30 +72,25 @@ public class GameActivity extends SDLActivity {
 
 	}
 
+	// Read for each call, as a cutout's safe insets are the current rotation's, and the activity, which handles
+	// orientation changes itself, isn't made again when the device turns (#2736)
 	public static int[] getDisplaySafeAreaInsets () {
-
-		if (displayCutout == null) {
-
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-
-				WindowInsets windowInsets = ((GameActivity)Extension.mainContext).getWindow().getDecorView().getRootWindowInsets();
-
-				if (windowInsets != null) {
-
-					displayCutout = windowInsets.getDisplayCutout();
-
-				}
-			}
-		}
 
 		int[] result = {0, 0, 0, 0};
 
-		if (displayCutout != null) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
 
-			result[0] = displayCutout.getSafeInsetLeft();
-			result[1] = displayCutout.getSafeInsetTop();
-			result[2] = displayCutout.getSafeInsetRight();
-			result[3] = displayCutout.getSafeInsetBottom();
+			WindowInsets windowInsets = ((GameActivity)Extension.mainContext).getWindow ().getDecorView ().getRootWindowInsets ();
+			DisplayCutout displayCutout = windowInsets != null ? windowInsets.getDisplayCutout () : null;
+
+			if (displayCutout != null) {
+
+				result[0] = displayCutout.getSafeInsetLeft ();
+				result[1] = displayCutout.getSafeInsetTop ();
+				result[2] = displayCutout.getSafeInsetRight ();
+				result[3] = displayCutout.getSafeInsetBottom ();
+
+			}
 
 		}
 
