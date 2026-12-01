@@ -105,6 +105,9 @@ def run_android(args):
     # settings for Android 8 and older, cmd location for 11 and later
     subprocess.run(["adb", "shell", "settings", "put", "secure", "location_mode", "3"])
     subprocess.run(["adb", "shell", "cmd", "location", "set-location-enabled", "true"])
+    # The emulator has a hardware keyboard, with which Android shows no keyboard on the screen, and the tests
+    # check that text input shows one
+    subprocess.run(["adb", "shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1"])
     subprocess.check_call(["adb", "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1"])
 
     def pid():
@@ -154,6 +157,9 @@ def run_ios(args):
         device = iphones[-1]["udid"]
         print("Using the " + iphones[-1]["name"] + " simulator, " + device, flush=True)
 
+    # With the Mac's keyboard connected to it, the simulator shows no keyboard on the screen, and the tests
+    # check that text input shows one
+    subprocess.run(["defaults", "write", "com.apple.iphonesimulator", "ConnectHardwareKeyboard", "-bool", "false"])
     subprocess.run(["xcrun", "simctl", "boot", device])
     subprocess.check_call(["xcrun", "simctl", "bootstatus", device, "-b"])
     print("Installing " + app, flush=True)
