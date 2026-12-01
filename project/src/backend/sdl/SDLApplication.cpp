@@ -62,7 +62,10 @@ namespace lime
 
 	const int analogAxisDeadZone = 1000;
 	std::map<int, std::map<int, int>> gamepadsAxisMap;
-	bool inBackground = false;
+	// The application is in the background, where iOS ends an application that draws. A watch takes it as SDL sends
+	// the event, as SDL asks, where the queue was read only at the next update, from whatever thread sends it (#1337)
+	static SDL_atomic_t s_inBackground;
+	static inline bool InBackground() { return SDL_AtomicGet(&s_inBackground) != 0; }
 
 	static SDL_atomic_t s_waitEventBlocking;
 	// Set during a swap, which a window message can arrive in, apart from the event wait's flag,
@@ -268,6 +271,12 @@ namespace lime
 				event.editExt.text = SDL_strdup(text ? text : "");
 				break;
 
+			case SDL_APP_WILLENTERBACKGROUND:
+			case SDL_APP_DIDENTERBACKGROUND:
+			case SDL_APP_WILLENTERFOREGROUND:
+			case SDL_APP_DIDENTERFOREGROUND:
+				break;
+
 			default:
 				return false;
 		}
@@ -403,6 +412,29 @@ namespace lime
 
 	static SDL_mutex* s_connectedDisplaysLock = NULL;
 	static std::deque<ConnectedDisplay> s_connectedDisplays;
+
+	// SDL asks for the background events to be taken in a watch, which it calls as it sends them, as the queue may
+	// not be read before the application is suspended, and a frame drawn after that ends it on iOS (#1337)
+	static int BackgroundWatch(void *userdata, SDL_Event *event)
+	{
+		if (event->type == SDL_APP_WILLENTERBACKGROUND || event->type == SDL_APP_DIDENTERBACKGROUND)
+		{
+			SDL_AtomicSet(&s_inBackground, 1);
+#if defined(IPHONE) || defined(APPLETV)
+			// What was drawn is finished before the application goes, as Apple asks (QA1766). UIKit sends these on
+			// the main thread, which the context is current on
+			if (SDL_GL_GetCurrentContext())
+			{
+				typedef void (*FinishFunc)(void);
+				FinishFunc finish = (FinishFunc)SDL_GL_GetProcAddress("glFinish");
+				if (finish)
+					finish();
+			}
+#endif
+		}
+
+		return 1;
+	}
 
 	static int DisplayConnectWatch(void *userdata, SDL_Event *event)
 	{
@@ -646,6 +678,7 @@ namespace lime
 		if (!s_connectedDisplaysLock)
 			s_connectedDisplaysLock = SDL_CreateMutex();
 		SDL_AddEventWatch(DisplayConnectWatch, NULL);
+		SDL_AddEventWatch(BackgroundWatch, NULL);
 
 #ifdef HX_MACOS
 		CFURLRef resourcesURL = CFBundleCopyResourcesDirectoryURL(CFBundleGetMainBundle());
@@ -1115,7 +1148,8 @@ namespace lime
 
 		ApplicationEvent::Dispatch(&applicationEvent);
 
-		if (renderFrame)
+		// The update may have seen the application go to the background, which a watch takes as SDL sends it
+		if (renderFrame && !InBackground())
 		{
 			unsigned int flips = s_contextFlips;
 			unsigned int unpacedSwaps = s_unpacedSwaps;
@@ -1501,7 +1535,7 @@ namespace lime
 		SDLApplication *application = currentApplication;
 		if (!application || SDL_ThreadID() != application->mainThreadID)
 			return true;
-		if (!application->active || inBackground || SDL_AtomicGet(&s_swapInProgress) != 0)
+		if (!application->active || InBackground() || SDL_AtomicGet(&s_swapInProgress) != 0)
 			return true;
 		if (application->modalExceptionPending || application->modalNativeException || !application->modalCallbacks[3])
 			return true;
@@ -1549,7 +1583,7 @@ namespace lime
 		const Uint8 windowEvent = event->window.event;
 		if (windowEvent != SDL_WINDOWEVENT_EXPOSED && windowEvent != SDL_WINDOWEVENT_SIZE_CHANGED && windowEvent != SDL_WINDOWEVENT_RESIZED && windowEvent != SDL_WINDOWEVENT_MOVED)
 			return 0;
-		if (!application->active || inBackground)
+		if (!application->active || InBackground())
 			return 0;
 		if (SDL_AtomicGet(&s_waitEventBlocking) == 0 && SDL_AtomicGet(&s_nativeModalLoopDepth) == 0)
 			return 0;
@@ -1584,7 +1618,7 @@ namespace lime
 		application->modalFramePending = false;
 
 		// Otherwise the frame loop draws it, as it handles the window event
-		if (!application->active || inBackground)
+		if (!application->active || InBackground())
 			return;
 		if (SDL_AtomicGet(&s_waitEventBlocking) == 0 && SDL_AtomicGet(&s_nativeModalLoopDepth) == 0)
 			return;
@@ -1647,7 +1681,7 @@ namespace lime
 	void SDLApplication::PumpOneFrameFromWatch(SDL_Event *watchEvent)
 	{
 
-		if (!active || inBackground)
+		if (!active || InBackground())
 			return;
 
 		bool isResizeEvent = false;
@@ -1705,7 +1739,6 @@ namespace lime
 #endif
 	}
 
-#if !defined(ANDROID) && !defined(IPHONE) && !defined(EMSCRIPTEN)
 	static bool IsWindowOpen(const std::vector<SDLWindow*> &windows, Uint32 windowID)
 	{
 
@@ -1717,7 +1750,28 @@ namespace lime
 
 		return false;
 	}
-#endif
+
+	// The application's own events, as going to the background, are each window's, where they were sent to the window
+	// the last window event was for, which was none before one had come. Each is looked up again before it hears it,
+	// as a listener may close one
+	void SDLApplication::DispatchToEachWindow(int type)
+	{
+		std::vector<Uint32> windowIDs;
+
+		for (std::vector<SDLWindow*>::const_iterator iter = windows.begin (); iter != windows.end (); ++iter)
+		{
+			if (*iter && (*iter)->sdlWindow) windowIDs.push_back (SDL_GetWindowID ((*iter)->sdlWindow));
+		}
+
+		for (std::vector<Uint32>::const_iterator id = windowIDs.begin (); id != windowIDs.end (); ++id)
+		{
+			if (!IsWindowOpen (windows, *id)) continue;
+
+			windowEvent.type = (WindowEventType)type;
+			windowEvent.windowID = *id;
+			WindowEvent::Dispatch(&windowEvent);
+		}
+	}
 
 	void SDLApplication::HandleEvent(SDL_Event *event)
 	{
@@ -1764,10 +1818,9 @@ namespace lime
 
 		case SDL_APP_WILLENTERBACKGROUND:
 
-			inBackground = true;
+			SDL_AtomicSet(&s_inBackground, 1);
 
-			windowEvent.type = WINDOW_DEACTIVATE;
-			WindowEvent::Dispatch(&windowEvent);
+			DispatchToEachWindow(WINDOW_DEACTIVATE);
 			break;
 
 		case SDL_APP_WILLENTERFOREGROUND:
@@ -1779,10 +1832,9 @@ namespace lime
 			lastUpdate = GetCurrentTimeMs();
 			MakeFrameDue(lastUpdate);
 			deltaRemainder = 0.0;
-			windowEvent.type = WINDOW_ACTIVATE;
-			WindowEvent::Dispatch(&windowEvent);
+			DispatchToEachWindow(WINDOW_ACTIVATE);
 
-			inBackground = false;
+			SDL_AtomicSet(&s_inBackground, 0);
 			break;
 
 		case SDL_CLIPBOARDUPDATE:
@@ -2826,6 +2878,7 @@ namespace lime
 #endif
 
 		SDL_DelEventWatch(DisplayConnectWatch, NULL);
+		SDL_DelEventWatch(BackgroundWatch, NULL);
 		SDL_LockMutex(s_connectedDisplaysLock);
 		s_connectedDisplays.clear();
 		SDL_UnlockMutex(s_connectedDisplaysLock);
@@ -2978,7 +3031,7 @@ namespace lime
 		// A turn of the loop: wait until there is something to do, collect the system's events
 		// once, handle every one of them, then run a frame if one is due. A loop with a frame
 		// due, as an uncapped one always has, doesn't wait.
-		if (active && (inBackground || !firstTime))
+		if (active && (InBackground() || !firstTime))
 		{
 			waited = WaitEvent(&event);
 
@@ -3065,7 +3118,7 @@ namespace lime
 		double frameSlack = 0.0;
 #endif
 
-		if (!inBackground && dispatchedFrames == framesBeforeEvents && (frameForced || IsFrameDue(currentUpdate + frameSlack)))
+		if (!InBackground() && dispatchedFrames == framesBeforeEvents && (frameForced || IsFrameDue(currentUpdate + frameSlack)))
 		{
 
 			DispatchFrame(currentUpdate);
@@ -3073,7 +3126,7 @@ namespace lime
 #if defined(IPHONE) || defined(EMSCRIPTEN)
 		// SDL or the browser calls for an update at each refresh of the display, and no wait runs
 		// the timers between frames, so an update without a frame runs those that are due
-		else if (!inBackground && IsTimerDue(currentUpdate))
+		else if (!InBackground() && IsTimerDue(currentUpdate))
 		{
 			int top = 0;
 			gc_set_top_of_stack(&top, false);
@@ -3109,7 +3162,7 @@ namespace lime
 	int SDLApplication::WaitEvent(SDL_Event *event)
 	{
 
-		if (inBackground)
+		if (InBackground())
 		{
 			System::GCEnterBlocking();
 			SDL_AtomicSet(&s_waitEventBlocking, 1);

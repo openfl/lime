@@ -84,6 +84,7 @@ namespace lime {
 			void DispatchFrame (double now, bool renderFrame = true);
 			void DispatchIdle (double remaining);
 			void DispatchTimers ();
+			void DispatchToEachWindow (int type);
 			double GetCurrentTimeMs () const;
 			double GetDisplayRefreshRate () const;
 			Uint32 GetSleepGuardMs () const;
