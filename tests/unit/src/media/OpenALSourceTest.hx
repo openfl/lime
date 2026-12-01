@@ -207,14 +207,20 @@ class OpenALSourceTest extends Test
 
 		var source = AL.createSource();
 
-		AL.source3i(source, AL.POSITION, 10, -20, 30);
-		AL.source3i(source, AL.VELOCITY, -4, 5, 6);
 		AL.sourceiv(source, AL.DIRECTION, [7, 8, -9]);
-
-		OpenALSandbox.ints([10, -20, 30], AL.getSourceiv(source, AL.POSITION, 3), "position");
-		OpenALSandbox.ints([-4, 5, 6], AL.getSourceiv(source, AL.VELOCITY, 3), "velocity");
 		OpenALSandbox.ints([7, 8, -9], AL.getSourceiv(source, AL.DIRECTION, 3), "direction");
-		OpenALSandbox.floats([10.0, -20.0, 30.0], AL.getSourcefv(source, AL.POSITION, 3), "position");
+
+		// MojoAL takes and gives whole numbers for a source's direction alone
+		if (OpenALSandbox.supports("whole-number source positions and velocities"))
+		{
+			AL.source3i(source, AL.POSITION, 10, -20, 30);
+			AL.source3i(source, AL.VELOCITY, -4, 5, 6);
+
+			OpenALSandbox.ints([10, -20, 30], AL.getSourceiv(source, AL.POSITION, 3), "position");
+			OpenALSandbox.ints([-4, 5, 6], AL.getSourceiv(source, AL.VELOCITY, 3), "velocity");
+			OpenALSandbox.floats([10.0, -20.0, 30.0], AL.getSourcefv(source, AL.POSITION, 3), "position");
+		}
+
 		OpenALSandbox.error(AL.NO_ERROR);
 
 		AL.deleteSource(source);
@@ -226,13 +232,18 @@ class OpenALSourceTest extends Test
 
 		var source = AL.createSource();
 
-		AL.source3i(source, AL.POSITION, 10, -20, 30);
-		AL.source3i(source, AL.VELOCITY, -4, 5, 6);
 		AL.source3i(source, AL.DIRECTION, 7, 8, -9);
-
-		OpenALSandbox.ints([10, -20, 30], AL.getSource3i(source, AL.POSITION), "position");
-		OpenALSandbox.ints([-4, 5, 6], AL.getSource3i(source, AL.VELOCITY), "velocity");
 		OpenALSandbox.ints([7, 8, -9], AL.getSource3i(source, AL.DIRECTION), "direction");
+
+		if (OpenALSandbox.supports("whole-number source positions and velocities"))
+		{
+			AL.source3i(source, AL.POSITION, 10, -20, 30);
+			AL.source3i(source, AL.VELOCITY, -4, 5, 6);
+
+			OpenALSandbox.ints([10, -20, 30], AL.getSource3i(source, AL.POSITION), "position");
+			OpenALSandbox.ints([-4, 5, 6], AL.getSource3i(source, AL.VELOCITY), "velocity");
+		}
+
 		OpenALSandbox.error(AL.NO_ERROR);
 
 		AL.deleteSource(source);
@@ -279,6 +290,9 @@ class OpenALSourceTest extends Test
 	public function testValuesOutOfRangeAreRefused():Void
 	{
 		if (!hasContext()) return;
+
+		// MojoAL takes any value
+		if (!OpenALSandbox.isOpenALSoft("refusal of a source's values out of range")) return;
 
 		var source = AL.createSource();
 
@@ -562,6 +576,9 @@ class OpenALSourceTest extends Test
 	{
 		if (!hasContext()) return;
 
+		// MojoAL plays the sources listed before the one that isn't a source
+		if (!OpenALSandbox.isOpenALSoft("array calls that act on no source where one listed isn't a source")) return;
+
 		var buffer = OpenALSandbox.silence(1000);
 		var source = AL.createSource();
 		var deleted = AL.createSource();
@@ -642,7 +659,7 @@ class OpenALSourceTest extends Test
 		Assert.isTrue(samples < OpenALSandbox.SAMPLE_RATE);
 
 		// The same place in each unit: the buffer is 16-bit mono, so two bytes a sample
-		Assert.equals(samples * 2, integer(source, AL.BYTE_OFFSET));
+		if (OpenALSandbox.isOpenALSoft(OpenALSandbox.SIZES)) Assert.equals(samples * 2, integer(source, AL.BYTE_OFFSET));
 		Assert.floatEquals(samples / OpenALSandbox.SAMPLE_RATE, AL.getSourcef(source, AL.SEC_OFFSET), 0.0001);
 		// The float offset also counts the part of a sample played, which the integer one drops
 		var exact = AL.getSourcef(source, AL.SAMPLE_OFFSET);
@@ -672,20 +689,32 @@ class OpenALSourceTest extends Test
 
 		AL.sourcei(source, AL.SAMPLE_OFFSET, 11025);
 		Assert.equals(11025, integer(source, AL.SAMPLE_OFFSET));
-		Assert.equals(22050, integer(source, AL.BYTE_OFFSET));
 		Assert.floatEquals(0.5, AL.getSourcef(source, AL.SEC_OFFSET), 0.0001);
+		var expected = 11025;
 
-		AL.sourcei(source, AL.BYTE_OFFSET, 4410);
-		Assert.equals(2205, integer(source, AL.SAMPLE_OFFSET));
+		if (OpenALSandbox.isOpenALSoft(OpenALSandbox.SIZES))
+		{
+			Assert.equals(22050, integer(source, AL.BYTE_OFFSET));
 
-		AL.sourcef(source, AL.SEC_OFFSET, 0.25);
-		Assert.equals(5512, integer(source, AL.SAMPLE_OFFSET));
+			AL.sourcei(source, AL.BYTE_OFFSET, 4410);
+			Assert.equals(2205, integer(source, AL.SAMPLE_OFFSET));
+			expected = 2205;
+		}
+
+		// MojoAL sets a time in whole seconds
+		if (OpenALSandbox.isOpenALSoft("offsets set in parts of a second"))
+		{
+			AL.sourcef(source, AL.SEC_OFFSET, 0.25);
+			Assert.equals(5512, integer(source, AL.SAMPLE_OFFSET));
+			expected = 5512;
+		}
+
 		OpenALSandbox.error(AL.NO_ERROR);
 
 		// The buffer holds 22050 samples
 		AL.sourcei(source, AL.SAMPLE_OFFSET, 22051);
 		OpenALSandbox.error(AL.INVALID_VALUE, "an offset past the end");
-		Assert.equals(5512, integer(source, AL.SAMPLE_OFFSET));
+		Assert.equals(expected, integer(source, AL.SAMPLE_OFFSET));
 
 		AL.deleteSource(source);
 		AL.deleteBuffer(buffer);
@@ -700,7 +729,8 @@ class OpenALSourceTest extends Test
 
 		AL.sourcei(source, AL.BUFFER, buffer);
 		Assert.equals(AL.STATIC, integer(source, AL.SOURCE_TYPE));
-		Assert.equals(1, integer(source, AL.BUFFERS_QUEUED));
+		// MojoAL counts only the buffers in a queue
+		if (OpenALSandbox.isOpenALSoft("count of a static source's buffer as queued")) Assert.equals(1, integer(source, AL.BUFFERS_QUEUED));
 
 		// The handle the application made comes back, not another for the same buffer
 		var attached:ALBuffer = AL.getSourcei(source, AL.BUFFER);
@@ -850,7 +880,7 @@ class OpenALSourceTest extends Test
 		AL.sourceQueueBuffer(source, other);
 		OpenALSandbox.error(AL.INVALID_OPERATION);
 		Assert.equals(AL.STATIC, integer(source, AL.SOURCE_TYPE));
-		Assert.equals(1, integer(source, AL.BUFFERS_QUEUED));
+		if (OpenALSandbox.isOpenALSoft("count of a static source's buffer as queued")) Assert.equals(1, integer(source, AL.BUFFERS_QUEUED));
 
 		AL.deleteSource(source);
 		AL.deleteBuffers([buffer, other]);
@@ -869,7 +899,7 @@ class OpenALSourceTest extends Test
 		AL.sourceQueueBuffer(source, mono);
 		OpenALSandbox.error(AL.NO_ERROR);
 		AL.sourceQueueBuffer(source, stereo);
-		OpenALSandbox.error(AL.INVALID_OPERATION);
+		OpenALSandbox.refused(AL.INVALID_OPERATION, "a buffer of another format");
 		Assert.equals(1, integer(source, AL.BUFFERS_QUEUED));
 
 		AL.deleteSource(source);
@@ -901,6 +931,8 @@ class OpenALSourceTest extends Test
 			{format: AL.FORMAT_STEREO16, bits: 16, channels: 2, frequency: 44100, size: 1200}
 		];
 
+		var sizes = OpenALSandbox.isOpenALSoft(OpenALSandbox.SIZES);
+
 		// A value of its own for each property, so none can be read in place of another
 		for (expected in formats)
 		{
@@ -912,12 +944,12 @@ class OpenALSourceTest extends Test
 			Assert.equals(expected.bits, AL.getBufferi(buffer, AL.BITS));
 			Assert.equals(expected.channels, AL.getBufferi(buffer, AL.CHANNELS));
 			Assert.equals(expected.frequency, AL.getBufferi(buffer, AL.FREQUENCY));
-			Assert.equals(expected.size, AL.getBufferi(buffer, AL.SIZE));
+			if (sizes) Assert.equals(expected.size, AL.getBufferi(buffer, AL.SIZE));
 
 			OpenALSandbox.ints([expected.bits], AL.getBufferiv(buffer, AL.BITS));
 			OpenALSandbox.ints([expected.channels], AL.getBufferiv(buffer, AL.CHANNELS));
 			OpenALSandbox.ints([expected.frequency], AL.getBufferiv(buffer, AL.FREQUENCY));
-			OpenALSandbox.ints([expected.size], AL.getBufferiv(buffer, AL.SIZE));
+			if (sizes) OpenALSandbox.ints([expected.size], AL.getBufferiv(buffer, AL.SIZE));
 			OpenALSandbox.error(AL.NO_ERROR);
 
 			AL.deleteBuffer(buffer);
@@ -928,15 +960,16 @@ class OpenALSourceTest extends Test
 	{
 		if (!hasContext()) return;
 
+		var sizes = OpenALSandbox.isOpenALSoft(OpenALSandbox.SIZES);
 		var buffer = AL.createBuffer();
 		var data = new UInt8Array(4096);
 
 		AL.bufferData(buffer, AL.FORMAT_MONO16, data, 1000, OpenALSandbox.SAMPLE_RATE);
-		Assert.equals(1000, AL.getBufferi(buffer, AL.SIZE));
+		if (sizes) Assert.equals(1000, AL.getBufferi(buffer, AL.SIZE));
 
 		// Filling it again replaces what it held
 		AL.bufferData(buffer, AL.FORMAT_MONO8, data, 4096, 8000);
-		Assert.equals(4096, AL.getBufferi(buffer, AL.SIZE));
+		if (sizes) Assert.equals(4096, AL.getBufferi(buffer, AL.SIZE));
 		Assert.equals(8, AL.getBufferi(buffer, AL.BITS));
 		OpenALSandbox.error(AL.NO_ERROR);
 
@@ -951,7 +984,14 @@ class OpenALSourceTest extends Test
 		var data = new UInt8Array(64);
 
 		AL.bufferData(buffer, UNKNOWN, data, data.length, OpenALSandbox.SAMPLE_RATE);
-		OpenALSandbox.error(AL.INVALID_ENUM, "an unknown format");
+		OpenALSandbox.refused(AL.INVALID_ENUM, "an unknown format");
+
+		// MojoAL takes part of a sample, and any frequency
+		if (!OpenALSandbox.isOpenALSoft("refusal of part of a sample and of a negative frequency"))
+		{
+			AL.deleteBuffer(buffer);
+			return;
+		}
 
 		// Three bytes is a sample and a half
 		AL.bufferData(buffer, AL.FORMAT_MONO16, data, 3, OpenALSandbox.SAMPLE_RATE);
@@ -968,6 +1008,7 @@ class OpenALSourceTest extends Test
 	{
 		if (!hasContext()) return;
 
+		var sizes = OpenALSandbox.isOpenALSoft(OpenALSandbox.SIZES);
 		var source = AL.createSource();
 		var buffer = OpenALSandbox.silence(50);
 		var data = new UInt8Array(64);
@@ -975,7 +1016,7 @@ class OpenALSourceTest extends Test
 
 		AL.bufferData(buffer, AL.FORMAT_MONO16, data, data.length, OpenALSandbox.SAMPLE_RATE);
 		OpenALSandbox.error(AL.INVALID_OPERATION, "refilling");
-		Assert.equals(2204, AL.getBufferi(buffer, AL.SIZE));
+		if (sizes) Assert.equals(2204, AL.getBufferi(buffer, AL.SIZE));
 
 		AL.deleteBuffer(buffer);
 		OpenALSandbox.error(AL.INVALID_OPERATION, "deleting");
@@ -984,7 +1025,7 @@ class OpenALSourceTest extends Test
 		// Once the source lets go of it, both work
 		AL.sourcei(source, AL.BUFFER, null);
 		AL.bufferData(buffer, AL.FORMAT_MONO16, data, data.length, OpenALSandbox.SAMPLE_RATE);
-		Assert.equals(64, AL.getBufferi(buffer, AL.SIZE));
+		if (sizes) Assert.equals(64, AL.getBufferi(buffer, AL.SIZE));
 		AL.deleteBuffer(buffer);
 		OpenALSandbox.error(AL.NO_ERROR);
 		Assert.isFalse(AL.isBuffer(buffer));
@@ -1009,9 +1050,12 @@ class OpenALSourceTest extends Test
 			AL.bufferData(buffers[i], AL.FORMAT_MONO16, data, data.length, OpenALSandbox.SAMPLE_RATE);
 		}
 
-		for (i in 0...buffers.length)
+		if (OpenALSandbox.isOpenALSoft(OpenALSandbox.SIZES))
 		{
-			Assert.equals((i + 1) * 100, AL.getBufferi(buffers[i], AL.SIZE));
+			for (i in 0...buffers.length)
+			{
+				Assert.equals((i + 1) * 100, AL.getBufferi(buffers[i], AL.SIZE));
+			}
 		}
 
 		AL.deleteBuffers(buffers);

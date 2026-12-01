@@ -472,7 +472,16 @@ class AudioSourceTest extends Test
 		disposeSourcesOf(buffer);
 
 		Assert.isNull(thrown, "making sources until OpenAL had none left: " + thrown);
+
+		// OpenAL Soft makes 256 sources, and MojoAL as many as it is asked for
+		#if lime_openalsoft
 		Assert.isTrue(withoutHandle > 0 || thrown != null, "300 sources were all given an OpenAL source, so none was made without one");
+		#else
+		if (withoutHandle == 0 && thrown == null)
+		{
+			trace("This OpenAL gave each of 300 sources one of its own, so a source made without one was not tested");
+		}
+		#end
 
 		var after = new AudioSource(buffer);
 		Assert.notNull(handleOf(after), "a source made once the others were disposed got no OpenAL source");
