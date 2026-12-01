@@ -120,6 +120,15 @@
 			<dependency path="${haxelib:lime-angle}/ndll/Windows64/libGLESv2.dll" />
 		</section>
 
+		<!-- On macOS, ANGLE runs OpenGL ES on Metal, and its libraries go in the bundle's Frameworks folder -->
+		<section if="mac angle" unless="static_link">
+			<haxelib name="lime-angle" />
+			<dependency path="${haxelib:lime-angle}/ndll/Mac64/libEGL.dylib" />
+			<dependency path="${haxelib:lime-angle}/ndll/Mac64/libGLESv2.dylib" />
+			<dependency path="${haxelib:lime-angle}/ndll/MacArm64/libEGL.dylib" />
+			<dependency path="${haxelib:lime-angle}/ndll/MacArm64/libGLESv2.dylib" />
+		</section>
+
 		<!-- Mesa sits in a folder of its own, as beside the executable Windows would use it even with a GPU -->
 		<section if="windows software-gl" unless="angle || winrt">
 			<haxelib name="lime-mesa" />

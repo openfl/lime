@@ -17,7 +17,7 @@
 #undef DEFINE_EXTENSION
 #endif
 
-#ifdef HX_LINUX
+#if defined (HX_LINUX) || (defined (HX_MACOS) && defined (NATIVE_TOOLKIT_SDL_ANGLE))
 #include <dlfcn.h>
 #endif
 
@@ -336,7 +336,7 @@ namespace lime {
 					#if defined(LIME_GLES3_API) || !defined(LIME_GLES)
 					case TYPE_VERTEX_ARRAY_OBJECT:
 					
-						#if defined(HX_MACOS)
+						#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 						if (glIsVertexArrayAPPLE && glIsVertexArrayAPPLE (id)) {
 							if (glDeleteVertexArraysAPPLE)
 								glDeleteVertexArraysAPPLE (1, &id);
@@ -620,7 +620,7 @@ namespace lime {
 	void lime_gl_bind_vertex_array (int vertexArray) {
 
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glBindVertexArrayAPPLE) {
 			glBindVertexArrayAPPLE (vertexArray);
 		}
@@ -637,7 +637,7 @@ namespace lime {
 	HL_PRIM void HL_NAME(hl_gl_bind_vertex_array) (int vertexArray) {
 
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glBindVertexArrayAPPLE) {
 			glBindVertexArrayAPPLE (vertexArray);
 		}
@@ -1331,7 +1331,7 @@ namespace lime {
 
 		GLuint id = 0;
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glGenVertexArraysAPPLE) {
 			glGenVertexArraysAPPLE (1, &id);
 		}
@@ -1350,7 +1350,7 @@ namespace lime {
 
 		GLuint id = 0;
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glGenVertexArraysAPPLE) {
 			glGenVertexArraysAPPLE (1, &id);
 		}
@@ -1561,7 +1561,7 @@ namespace lime {
 	void lime_gl_delete_vertex_array (int vertexArray) {
 
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glDeleteVertexArraysAPPLE) {
 			glDeleteVertexArraysAPPLE (1, (GLuint*)&vertexArray);
 		}
@@ -1578,7 +1578,7 @@ namespace lime {
 	HL_PRIM void HL_NAME(hl_gl_delete_vertex_array) (int vertexArray) {
 
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glDeleteVertexArraysAPPLE) {
 			glDeleteVertexArraysAPPLE (1, (GLuint*)&vertexArray);
 		}
@@ -4103,7 +4103,7 @@ namespace lime {
 	bool lime_gl_is_vertex_array (int handle) {
 
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glIsVertexArrayAPPLE) {
 			return glIsVertexArrayAPPLE (handle);
 		}
@@ -4124,7 +4124,7 @@ namespace lime {
 	HL_PRIM bool HL_NAME(hl_gl_is_vertex_array) (int handle) {
 
 		#if defined (LIME_GLES3_API) || !defined (LIME_GLES)
-		#if defined (HX_MACOS)
+		#if defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)
 		if (glIsVertexArrayAPPLE) {
 			return glIsVertexArrayAPPLE (handle);
 		}
@@ -5848,6 +5848,10 @@ namespace lime {
 
 			#ifdef HX_WINRT
 			return true;
+			#elif defined (HX_MACOS)
+			// The libEGL that SDL opened, see SDLWindow
+			const char* eglPath = SDL_getenv ("SDL_VIDEO_EGL_DRIVER");
+			OpenGLBindings::eglHandle = dlopen (eglPath ? eglPath : "libEGL.dylib", RTLD_NOW);
 			#else
 			OpenGLBindings::eglHandle = LoadLibraryW (L"libegl.dll");
 

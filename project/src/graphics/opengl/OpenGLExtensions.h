@@ -46,10 +46,17 @@
       *(void **)&lime::func = (void *)SDL_GL_GetProcAddress(#func);\
    }
 
+   #ifdef HX_WINDOWS
    #define EGL_EXT(func,ret,args) \
    {\
       *(void **)&lime::func = (void *)GetProcAddress((HMODULE)lime::OpenGLBindings::eglHandle, #func);\
    }
+   #else
+   #define EGL_EXT(func,ret,args) \
+   {\
+      *(void **)&lime::func = (void *)dlsym(lime::OpenGLBindings::eglHandle, #func);\
+   }
+   #endif
 #elif LIME_SDL
    #define OGL_EXT(func,ret,args) \
    {\
