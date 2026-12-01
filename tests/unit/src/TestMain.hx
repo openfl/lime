@@ -27,10 +27,14 @@ class TestMain extends Application
 		super();
 
 		#if ios
-		// The tests open assets/ by relative path, as the other targets run from the folder that holds it. On
-		// iOS that is the app's bundle, which the process doesn't start in, so every file read gave null and
-		// the first test that didn't check for it ended the run
-		Sys.setCwd(lime.system.System.applicationDirectory);
+		// The tests open assets/ by relative path, as the other targets run from the folder that holds it, and write
+		// files beside it. An iOS app's bundle can't be written to, and holds each asset under its own assets/
+		// folder, as assets/assets/, so the tests run from the app's own storage, with the assets copied out to
+		// assets/ there, where from the bundle every file read gave null and the first unchecked one ended the run
+		var storage = lime.system.System.applicationStorageDirectory;
+		sys.FileSystem.createDirectory(storage);
+		Sys.setCwd(storage);
+		copyFolder(haxe.io.Path.join([lime.system.System.applicationDirectory, "assets", "assets"]), "assets");
 		#elseif android
 		// On Android the assets are in the package, which isn't a folder, and the process starts in /, where nothing
 		// can be written. The tests run from the app's own storage, with the assets copied out to assets/ there,
@@ -448,6 +452,23 @@ class TestMain extends Application
 			Sys.stdout().flush();
 			Sys.exit(1);
 			return 1;
+		}
+	}
+	#end
+
+	#if ios
+	/** Copies every file under `from` to `to`, replacing what an earlier install copied **/
+	private static function copyFolder(from:String, to:String):Void
+	{
+		if (!sys.FileSystem.exists(from) || !sys.FileSystem.isDirectory(from)) return;
+		sys.FileSystem.createDirectory(to);
+
+		for (name in sys.FileSystem.readDirectory(from))
+		{
+			var source = haxe.io.Path.join([from, name]);
+			var target = haxe.io.Path.join([to, name]);
+			if (sys.FileSystem.isDirectory(source)) copyFolder(source, target);
+			else sys.io.File.copy(source, target);
 		}
 	}
 	#end
