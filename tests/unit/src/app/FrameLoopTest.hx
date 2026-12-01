@@ -1544,6 +1544,8 @@ class FrameLoopTest extends Test
 			return;
 		}
 
+		// Each delivery comes before the idle frame, within 150 ms. How quickly most come, the median, is checked by
+		// soak.py with lime_strict_timing: on ARM64 Linux CI half came at once and half a refresh later, a median of 17 ms
 		delivery(async, "a file added to a watched directory", function(heard:Void->Void)
 		{
 			watcher.onAdd.add(function(_) heard());
@@ -1565,7 +1567,7 @@ class FrameLoopTest extends Test
 				sys.FileSystem.deleteDirectory(directory);
 			}
 			catch (error:Dynamic) {}
-		});
+		}, null, 150, #if lime_strict_timing MEDIAN_WITHIN #else Math.POSITIVE_INFINITY #end);
 	}
 	#end
 

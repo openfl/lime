@@ -31,7 +31,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_PATTERN = r"media\.(AudioSourceTest|VideoSourceTest|OpenALTest)"
+DEFAULT_PATTERN = r"media\.(AudioSourceTest|VideoSourceTest|OpenALTest)|app\.FrameLoopTest\.testAChangeAFileWatcherSaw"
 
 
 def find_executable(target):
@@ -50,7 +50,8 @@ def find_executable(target):
 
 
 def build(target, pattern, extra):
-    command = ["lime", "build", target, "-release", "-nocolor", "-DUTEST_PATTERN=" + pattern] + extra
+    # lime_strict_timing turns on the checks of how quickly things come, which a CI run leaves out
+    command = ["lime", "build", target, "-release", "-nocolor", "-DUTEST_PATTERN=" + pattern, "-Dlime_strict_timing"] + extra
     print("Building: " + " ".join(command), flush=True)
 
     if sys.platform == "win32":
