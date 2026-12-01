@@ -36,7 +36,8 @@ class HTML5BytesTest extends Test
 		Assets.loadLibrary("default").onComplete(function(_) async.done()).onError(function(_) async.done());
 	}
 
-	@:timeout(10000)
+	// Its load may take 4 s and its wait for the application 5 s more, after the fixture loads
+	@:timeout(15000)
 	public function testAnImageFromBytesHasThePixelsOfOneLoadedFromBytes(async:Async):Void
 	{
 		fixture("assets/image-palette.png", function(bytes)
