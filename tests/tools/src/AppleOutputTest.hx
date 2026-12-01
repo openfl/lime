@@ -1,3 +1,5 @@
+import hxp.System;
+import sys.FileSystem;
 import utest.Assert;
 import utest.Test;
 
@@ -11,7 +13,10 @@ class AppleOutputTest extends Test
 {
 	private static inline var TITLE = 'Tom & Jerry <"Space"> */ C:\\Games';
 
+	private static inline var FRAMEWORKS = "bin/MyApplication.app/Contents/Frameworks/";
+
 	private var fixture:Fixture;
+	private var linked:Bool;
 	private var output:PlatformFixture;
 
 	public function new()
@@ -23,11 +28,14 @@ class AppleOutputTest extends Test
 	{
 		fixture = new Fixture();
 		fixture.write("Main.hx", "class Main {}");
+		linked = false;
 		output = new PlatformFixture(fixture);
 	}
 
 	public function teardown():Void
 	{
+		// The fixture's own removal follows links, and can't remove one to a folder
+		if (linked) Sys.command("rm", ["-rf", fixture.directory]);
 		fixture.dispose();
 	}
 
@@ -171,6 +179,184 @@ class AppleOutputTest extends Test
 		// A library that isn't there is left out, as it is on Linux
 		Assert.isFalse(output.exists("bin/MyApplication.app/Contents/Frameworks/libMissing.dylib"));
 		return output.exists("bin/MyApplication.app/Contents/Frameworks/libExample.dylib") ? output.read("bin/MyApplication.app/Contents/Frameworks/libExample.dylib") : null;
+	}
+
+	// A framework is copied into the bundle's Frameworks folder as the folder it is, with what it holds, as a .dylib
+	// dependency is copied there, where macOS builds left a .framework dependency out, so a macOS application had no
+	// way to bundle one (#1693). A framework holds each architecture it is built for, so it is taken from any folder,
+	// as on iOS. One that isn't there, and a system framework given by name, put nothing there
+	public function testMacFrameworkDependenciesGoInFrameworksWithTheirContents():Void
+	{
+		fixture.target = MAC;
+		fixture.write("Frameworks/Example.framework/Example", "universal");
+		fixture.write("Frameworks/Example.framework/Resources/Info.plist", "<plist />");
+
+		output.update('<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<dependency path="Frameworks/Example.framework" />
+			<dependency path="Frameworks/Missing.framework" />
+			<dependency name="Metal.framework" />
+		</project>');
+
+		Assert.isTrue(output.exists(FRAMEWORKS + "Example.framework") && FileSystem.isDirectory(output.path(FRAMEWORKS + "Example.framework")),
+			"Example.framework isn't a folder in the bundle's Frameworks folder");
+		Assert.equals("universal", bundled("Example.framework/Example"));
+		Assert.equals("<plist />", bundled("Example.framework/Resources/Info.plist"));
+		Assert.isFalse(output.exists(FRAMEWORKS + "Missing.framework"));
+		Assert.isFalse(output.exists(FRAMEWORKS + "Metal.framework"));
+	}
+
+	// A framework given for each architecture, in the Mac64 and MacArm64 folders, is taken from the folder for the
+	// build's architecture, as a .dylib is, and the other's files don't join it (#1693)
+	public function testMacFrameworkDependenciesFromTheIntelFolderGoInFrameworks():Void
+	{
+		Assert.equals("x86_64", frameworksFramework(lime.tools.Architecture.X64, "Mac64", "MacArm64"));
+	}
+
+	public function testMacFrameworkDependenciesFromTheAppleSiliconFolderGoInFrameworks():Void
+	{
+		Assert.equals("arm64", frameworksFramework(lime.tools.Architecture.ARM64, "MacArm64", "Mac64"));
+	}
+
+	// A macOS framework keeps its files in Versions/A, and Versions/Current and the framework's own top-level names
+	// are links into it. They are copied as links, where a copy that follows them holds the framework's files more
+	// than once, which codesign doesn't take as a framework (#1693). Windows makes no links without an
+	// administrator, so this runs on macOS and Linux
+	public function testAMacFrameworkKeepsItsLinks():Void
+	{
+		if (System.hostPlatform == WINDOWS)
+		{
+			Assert.pass("Links aren't made on Windows");
+			return;
+		}
+
+		fixture.target = MAC;
+		if (!writeVersionedFramework("Versioned")) return;
+
+		var withFramework = '<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<dependency path="Frameworks/Versioned.framework" />
+		</project>';
+
+		// Every build after the first updates over the copy the one before made
+		output.update(withFramework);
+		output.update(withFramework);
+
+		Assert.isFalse(output.exists(FRAMEWORKS + "Versioned.framework/Versioned.framework"), "the second update copied the framework into the first one's copy");
+		Assert.equals("binary", bundled("Versioned.framework/Versions/A/Versioned"));
+		Assert.isNull(readLink("Versioned.framework/Versions/A"), "Versions/A is a link");
+		Assert.equals("A", readLink("Versioned.framework/Versions/Current"));
+		Assert.equals("Versions/Current/Versioned", readLink("Versioned.framework/Versioned"));
+		Assert.equals("Versions/Current/Resources", readLink("Versioned.framework/Resources"));
+	}
+
+	// A framework copied into the bundle is one of the files the tools keep track of, as a .dylib is, so a later
+	// update leaves it, and it goes once the project no longer gives it, rather than staying in every build after
+	// (#1693). The whole of it goes: removed file by file, its folders would stay, and on macOS and Linux its links,
+	// to folders and, once what they lead to was gone, to nothing, a shell codesign may refuse. Where the host makes
+	// links, the framework has them, as macOS lays one out
+	public function testAMacFrameworkTheProjectNoLongerGivesLeavesTheBundle():Void
+	{
+		fixture.target = MAC;
+
+		if (System.hostPlatform == WINDOWS)
+		{
+			fixture.write("Frameworks/Example.framework/Example", "binary");
+			fixture.write("Frameworks/Example.framework/Resources/Info.plist", "<plist />");
+		}
+		else if (!writeVersionedFramework("Example"))
+		{
+			return;
+		}
+
+		var withFramework = '<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<dependency path="Frameworks/Example.framework" />
+		</project>';
+
+		output.update(withFramework);
+		output.update(withFramework);
+		Assert.equals("binary", bundled("Example.framework/Example"), "the framework isn't in the bundle after a second update");
+
+		output.update('<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+		</project>');
+		Assert.isFalse(output.exists(FRAMEWORKS + "Example.framework/Example"), "the framework's binary stayed in the bundle");
+		Assert.isFalse(output.exists(FRAMEWORKS + "Example.framework"), "the framework's folder stayed in the bundle");
+	}
+
+	/**
+		Writes a framework in the fixture's Frameworks folder as macOS lays one out, with its files in `Versions/A`, and
+		`Versions/Current` and its own top-level names links into it. False where a link couldn't be made
+	**/
+	private function writeVersionedFramework(name:String):Bool
+	{
+		fixture.write("Frameworks/" + name + ".framework/Versions/A/" + name, "binary");
+		fixture.write("Frameworks/" + name + ".framework/Versions/A/Resources/Info.plist", "<plist />");
+		linked = true;
+
+		for (link in [
+			["A", "Versions/Current"],
+			["Versions/Current/" + name, name],
+			["Versions/Current/Resources", "Resources"]
+		])
+		{
+			var path = fixture.directory + "/Frameworks/" + name + ".framework/" + link[1];
+			if (Sys.command("ln", ["-s", link[0], path]) != 0)
+			{
+				Assert.fail("The fixture's link " + link[1] + " wasn't made");
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+		The binary of the framework that the bundle's Frameworks folder holds for one given in the `folder` and
+		`otherFolder` folders, built for `architecture`, which is `folder`'s
+	**/
+	private function frameworksFramework(architecture:lime.tools.Architecture, folder:String, otherFolder:String):String
+	{
+		fixture.target = MAC;
+
+		for (name in [folder, otherFolder])
+		{
+			fixture.write("ndll/" + name + "/Example.framework/Example", name == "Mac64" ? "x86_64" : "arm64");
+			fixture.write("ndll/" + name + "/Example.framework/Resources/" + name + ".txt", name);
+		}
+
+		// The other architecture's framework is given last, so one copied after the build's own would be the one left
+		output.update('<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<dependency path="ndll/' + folder + '/Example.framework" />
+			<dependency path="ndll/' + otherFolder + '/Example.framework" />
+		</project>', function(project) project.architectures = [architecture]);
+
+		Assert.equals(folder, bundled("Example.framework/Resources/" + folder + ".txt"));
+		Assert.isFalse(output.exists(FRAMEWORKS + "Example.framework/Resources/" + otherFolder + ".txt"), "the " + otherFolder + " framework's files were copied too");
+		return bundled("Example.framework/Example");
+	}
+
+	/** What a file in the bundle's Frameworks folder holds, or null where it isn't there **/
+	private function bundled(file:String):String
+	{
+		return output.exists(FRAMEWORKS + file) ? output.read(FRAMEWORKS + file) : null;
+	}
+
+	/** Where a link in the bundle's Frameworks folder points, or null where it isn't a link **/
+	private function readLink(file:String):String
+	{
+		var process = new sys.io.Process("readlink", [output.path(FRAMEWORKS + file)]);
+		var target = StringTools.trim(process.stdout.readAll().toString());
+		var code = process.exitCode();
+		process.close();
+		return code == 0 ? target : null;
 	}
 
 	private function parsePlist(file:String):Map<String, Dynamic>
