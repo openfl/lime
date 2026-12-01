@@ -182,7 +182,7 @@ Changelog
 - Changed `Matrix4.createPerspective()` to take the vertical field of view in degrees, as its documentation said. A caller that passed radians gets a different projection, and has to pass degrees.
 - Changed `BackgroundWorker` to deliver every message that has arrived each frame, where it delivered one a frame, so a worker that sends often no longer falls behind. A listener that counted on one message a frame has to allow for several.
 - Changed the first `deltaTime` after a mobile application returns to the foreground to leave out the time spent in the background, which made the first update after a long pause leap ahead.
-- Changed a `Promise` completed or failed on a worker thread to deliver its result later, on the main thread, where it called its listeners at once on the worker. Listeners that touch the display or other main thread state are safe there now; one that expected to run on the worker, before `complete()` returned, no longer does.
+- Changed a `Promise` completed or failed on a worker thread to call its listeners later, on the main thread, where it called them at once on the worker. Its outcome is settled at once, by the first call on any thread, so `isComplete`, `value` and `result()` see it. Listeners that touch the display or other main thread state are safe there now; one that expected to run on the worker, before `complete()` returned, no longer does.
 - Changed an exception thrown in a `Future.then()` callback to become the chained future's error, where it escaped from the callback. Handle it with `onError()` on the future `then()` returns.
 - Changed the synchronous `Assets` getters to throw, through `Log.error`, for an asset that exists but fails to decode, where they gave null with no error. Libraries made from asset bundles, as OpenFL 9.5 makes, decode an asset when it is first asked for, so that is where a bad asset now throws.
 - Changed Windows C++ builds to give the executable its icon through `ApplicationMain.rc`, with no `bin/icon.ico` written beside it. A project with its own `ApplicationMain.rc` template, as one made from 8.3's, needs an `ICON` line, and the tools warn when it has none.
@@ -294,7 +294,7 @@ Changelog
 - Fixed a crash when OpenGL objects are made or deleted while another thread collects.
 - Fixed `Bytes.decompress()` on native targets accepting truncated ZLIB, GZIP and DEFLATE data and reading only the first member of a GZIP file, and LZMA ending the process for empty or short data and failing on streams of unknown size.
 - Fixed the HTML5 LZMA library failing with "Cannot set properties of undefined (setting 'LZMA_WORKER')" when the application's script runs as a JavaScript module.
-- Fixed `GZip.compress()` and `decompress()` on Flash, and empty streams and concatenated GZIP members on Flash and AIR.
+- Fixed `GZip.compress()` and `decompress()` on Flash, and empty streams, concatenated GZIP members and data after the last member on Flash and AIR.
 - Fixed `Bytes` made in native code having a trailing zero on Neko, and `Bytes.fromFile()` giving null for an empty file.
 - Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4.
 - Fixed `HTTPRequest.timeout` being ignored on native targets, so a server that never answered, or stopped partway, was waited on for good. It is how long a request may go without receiving or sending data, as OpenFL's `URLRequest.idleTimeout`, which sets it, so a download or upload still under way carries on past it.
@@ -381,6 +381,15 @@ Changelog
 - Fixed `Window.readPixels()` on OpenGL windows reading whichever context and framebuffer were current, and `onRenderContextRestored` giving the null context the loss left, after which the window never rendered again.
 - Fixed `Window.cursor`, `mouseLock`, `warpMouse()` and `readPixels()` after `close()`, a cursor or mouse lock set on one window being skipped after another changed it, as SDL keeps one for the process, a new window turning off text input in the others, OpenGL attributes carrying over from earlier windows, a window closed from `onRender` making the next one miss its frame, a collected window being deleted from the collector's thread, and timers made on another thread being lost.
 - Fixed the macOS safe area insets of a display index past the screens raising `NSRangeException`, as after a display was unplugged.
+- Fixed `Clipboard.setData()` with data of the wrong type for its format throwing, and every later `setData()` throwing until `clear()`. It returns `false` and keeps nothing, as `DragData.setData()` does.
+- Fixed `FileWatcher` never being freed, with its thread, and `addDirectory()` ending the process on HashLink. A watcher that watches no folder can be collected, and the new `dispose()` stops one.
+- Fixed `Window.setIcon()` keeping an icon, one USER and three GDI objects, each time it was called on Windows, until no window, cursor or icon could be made. The icon it replaces is destroyed, and the last is destroyed with its window.
+- Fixed `VideoDecoder.readAudio()` with a range outside its buffer marking the decoder in error and ending the video's sound. It returns 0 and leaves the decoder as it was.
+- Fixed `AudioSource.playTogether(null)` throwing. It does nothing, as `playTogether([])` does.
+- Fixed a 16-bit FLAC decoding a step off on ARM, and a sound decoding to slightly different samples on different processors, as SDL's sample converters round on x86 and cut on ARM. Lime makes the samples SDL_sound decodes 16-bit itself.
+- Fixed a web view's message waiting, with an idle frame rate, for whatever woke the application next on Linux and macOS. It is heard within a frame period, and on Linux the loop gives GTK time every 16 ms while a web view is open.
+- Fixed an application with an idle frame rate waking each frame period, for as long as the system took to time out a WebSocket connect that was given up on.
+- Fixed a throw while a native `HTTPRequest` read a local file ending the application, where it fails that request.
 
 8.3.2 (05/13/2026)
 ------------------
