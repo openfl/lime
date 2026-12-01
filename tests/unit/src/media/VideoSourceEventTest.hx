@@ -179,7 +179,7 @@ class VideoSourceEventTest extends Test
 				// failed passed (#2689). Where a decoder is known to be there it fails, and elsewhere it skips only
 				// where the video can't be opened at all
 				var video = new VideoSource();
-				var opens = video.open(PATH);
+				var opens = #if (js && html5) VideoSupport.decoderExpected() && #end video.open(PATH);
 				video.dispose();
 
 				if (opens || VideoSupport.decoderExpected())
@@ -450,7 +450,8 @@ class VideoSourceEventTest extends Test
 	**/
 	private static function openVideo(video:VideoSource, async:Async):Bool
 	{
-		if (VideoSource.isSupported && video.open(PATH)) return true;
+		// A browser's open() takes any file, as it only sets the element's source
+		if (VideoSource.isSupported #if (js && html5) && VideoSupport.decoderExpected() #end && video.open(PATH)) return true;
 
 		// utest takes a warning as a failure, so the test passes, saying why
 		trace("Cannot decode H.264 and AAC here, so video events were not tested");

@@ -7,8 +7,8 @@ package media;
 class VideoSupport
 {
 	/**
-		Whether this system decodes H.264 and AAC: Media Foundation and AVFoundation always do, and GStreamer does
-		with its libav plugin, gstreamer1.0-libav, which CI installs
+		Whether this system decodes H.264 and AAC: Media Foundation and AVFoundation always do, GStreamer does
+		with its libav plugin, gstreamer1.0-libav, which CI installs, and a browser does where it says it can
 	**/
 	public static function decoderExpected():Bool
 	{
@@ -31,6 +31,11 @@ class VideoSupport
 			if (sys.FileSystem.exists(directory + "/libgstlibav.so")) return true;
 		}
 		return false;
+		#elseif (js && html5)
+		// open() only sets the element's source, so a browser without H.264 is found here: the Chromium that
+		// Playwright runs on Linux is built without it
+		var element:js.html.VideoElement = cast js.Browser.document.createElement("video");
+		return element.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"') != "";
 		#else
 		return false;
 		#end
