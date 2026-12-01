@@ -2,6 +2,12 @@
 
 	<files id="native-toolkit-cairo">
 
+		<!-- Cairo's and pixman's own headers change their structures between versions, and a source file that
+		     didn't change was taken from the compile cache, built against the old ones. Each version header
+		     changes with its version, so a new Cairo or pixman builds every Cairo file again -->
+		<depend name="${NATIVE_TOOLKIT_PATH}/cairo/src/cairo-version.h" />
+		<depend name="${NATIVE_TOOLKIT_PATH}/custom/pixman/pixman/pixman-version.h" />
+
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/src/" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/default/" unless="windows || mac || linux" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/linux/" if="linux" />
