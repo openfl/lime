@@ -309,9 +309,12 @@ class HTML5FrameRateTest extends Test
 						pool.onComplete.add(function(_) heard = (Timer.stamp() - started) * 1000);
 						pool.run(finishAtOnce, {});
 
+						// Waiting out the idle frame, it would be heard some 2 s after the update it started in, after
+						// this looks. A busy headless page has taken over 500 ms to hear it; 500 is held only in a
+						// browser build made by hand with lime_strict_timing
 						Timer.delay(function()
 						{
-							Assert.isTrue(heard >= 0 && heard < 500, "a " + name + " job that ended at once was heard of "
+							Assert.isTrue(heard >= 0 && heard < StrictTiming.atMost(500, 1000), "a " + name + " job that ended at once was heard of "
 								+ (heard < 0 ? "not at all in 1.5 s" : round(heard) + " ms later") + ", with an idle frame rate of 0.5");
 							next();
 						}, 1500);
