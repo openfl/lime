@@ -36,6 +36,7 @@ import utest.Test;
 	Vorbis streams tone.ogg's audio page repeated. They're sent in pieces with pauses, and the sizes a download
 	opens at and keeps ahead of its decoder are set lower, so a few seconds of sound stream.
 **/
+@:access(lime._internal.backend.native.NativeAudioDownload)
 @:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime.media.AudioBuffer)
 @:access(media.AudioBufferDecodeTest)
@@ -176,6 +177,88 @@ class AudioStreamDownloadTest extends Test
 		playsWhole(vorbis(22050 * 10), "/sound.ogg", 1024, 0.25, 4, 25, async);
 	}
 	#end
+
+	/**
+		A stream played before any of it can be decoded starts, and completes once, when its data arrives. Lime started
+		the source with nothing queued: OpenAL Soft stops such a source at once, and Lime starts it again once there is
+		data, where MojoAL leaves it playing nothing, so the stream never played or completed (#2750). The test gives
+		the download its data itself, so nothing depends on a server's pace.
+	**/
+	@:timeout(30000)
+	public function testAStreamPlayedBeforeItHasDataStartsAndCompletesOnceItArrives(async:Async):Void
+	{
+		if (!hasOutput())
+		{
+			async.done();
+			return;
+		}
+
+		// What a download opens at arrives first, less than the margin a source keeps ahead of its decoder, so the
+		// source has nothing it can decode when it plays. The sound, 5 s, is more than Lime's three stream buffers
+		// hold, so all of it is queued only as OpenAL plays the buffers and gives them back.
+		var body = tone(5);
+		var opened = NativeAudioDownload.START_BYTES;
+		var download = new NativeAudioDownload("/sound.wav");
+		download.append(body.sub(0, opened));
+
+		var info:Dynamic = NativeCFFI.lime_sdl_sound_download_get_info(download.handle, download.ext);
+
+		if (info == null)
+		{
+			Assert.fail("the stream did not open on its first " + opened + " bytes");
+			download.cancel();
+			async.done();
+			return;
+		}
+
+		// The buffer NativeAudioDownload.load() gives once that much has arrived
+		var buffer = new AudioBuffer();
+		buffer.bitsPerSample = info.bitsPerSample;
+		buffer.channels = info.channels;
+		buffer.sampleRate = info.sampleRate;
+		buffer.__srcSDLSoundCanSeek = false;
+		buffer.__srcSDLSoundDuration = 0;
+		buffer.__srcSDLSoundDownload = download;
+
+		var source = new AudioSource(buffer);
+		var completions = 0;
+		source.onComplete.add(function() completions++);
+		watched = source;
+		source.play();
+
+		Timer.delay(function()
+		{
+			mutex.acquire();
+			var early = queued.length;
+			mutex.release();
+
+			Assert.equals(0, completions, "the source completed before its data arrived");
+			// What the test starts from, rather than what it tests
+			Assert.equals(0, early, "the source queued " + early + " bytes before the rest arrived, so the test no longer starts with "
+				+ "nothing it can decode: check NativeAudioDownload.DECODE_MARGIN against what arrived first");
+
+			download.append(body.sub(opened, body.length - opened));
+			download.finish();
+
+			waitFor(function() return completions > 0, 15, function(completed)
+			{
+				Timer.delay(function()
+				{
+					mutex.acquire();
+					var played = queued.getBytes();
+					queued = new BytesBuffer();
+					mutex.release();
+
+					Assert.isTrue(completed, "a stream played before its data arrived never completed");
+					Assert.equals(1, completions, "a stream played before its data arrived completed " + completions + " times");
+					assertSame("a stream played before its data arrived", played, decode(body));
+					source.dispose();
+					buffer.dispose();
+					async.done();
+				}, 200);
+			});
+		}, 500);
+	}
 
 	@:timeout(20000)
 	public function testASourceMadeOnceAllHasArrivedSeeksAnywhere(async:Async):Void
