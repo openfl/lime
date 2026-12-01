@@ -165,7 +165,7 @@ class DesktopMisuseTest extends Test
 	// setData() takes Dynamic, so code that passes one path for FILE_LIST, or text for IMAGE, compiles. It should
 	// refuse that and leave the clipboard working. setData() kept the item before encoding it, and encoding read it
 	// as the type its format names, so it threw, and every later setData(), of any format, wrote the bad item again
-	// with its own and threw too, until clear()
+	// with its own and threw too, until clear() (#2728)
 	public function testClipboardDataOfTheWrongTypeIsRefusedAndLeavesTheClipboardWorking():Void
 	{
 		inChild("testClipboardDataOfTheWrongTypeIsRefusedAndLeavesTheClipboardWorking", function()

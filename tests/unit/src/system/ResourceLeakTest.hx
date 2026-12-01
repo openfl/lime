@@ -112,7 +112,7 @@ class ResourceLeakTest extends Test
 
 	// A window's icon is an HICON on Windows, and setting another should free the one it replaces, as an application
 	// that shows a count or a state in its icon sets it often. Each was kept, one USER and three GDI objects a time,
-	// so after about 2,500 icons the process could make no more windows, cursors or icons
+	// so after about 2,500 icons the process could make no more windows, cursors or icons (#2730)
 	public function testWindowIconsSetAgainAndAgainKeepNothing(async:Async):Void
 	{
 		var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "ResourceLeakTest icon"});
@@ -354,7 +354,7 @@ class ResourceLeakTest extends Test
 	}
 
 	// On HashLink the native watcher is never made: hl_file_watcher_create gives null, its body commented out since
-	// 2018, and addDirectory() then reads through the null handle and ends the process. Checked without calling it
+	// 2018, and addDirectory() then reads through the null handle and ends the process. Checked without calling it (#2729)
 	public function testAFileWatcherHasANativeWatcherToWatchWith():Void
 	{
 		var watcher = new lime.system.FileWatcher();
@@ -363,7 +363,7 @@ class ResourceLeakTest extends Test
 
 	// A file watcher that stops watching every folder and is let go of ends its thread and closes the folders it had
 	// open, as one an editor makes for each project it opens. It has no dispose(), so being let go of is all there is.
-	// Not on HashLink, where watching ends the process
+	// Not on HashLink, where watching ends the process (#2729)
 	#if !hl
 	public function testFileWatchersLetGoOfKeepNothing(async:Async):Void
 	{

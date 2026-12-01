@@ -66,7 +66,7 @@ class MediaMisuseTest extends Test
 
 	// A length past the end of the buffer is the caller's mistake, which readAudio() reports with 0 like the other
 	// misuse. Native code takes it as a decoding error, and readAudio() then marks the audio complete and the decoder
-	// in error, so every later read of the video's sound gives nothing
+	// in error, so every later read of the video's sound gives nothing (#2731)
 	public function testAReadOfAudioThatDoesNotFitItsBufferLeavesTheSoundToRead():Void
 	{
 		var decoder = lime.media.VideoDecoder.fromFile(VIDEO);
@@ -156,7 +156,8 @@ class MediaMisuseTest extends Test
 		});
 	}
 
-	// playTogether() with nothing, with null, with the same source twice and with a disposed source starts what it can
+	// playTogether() with nothing, with null, with the same source twice and with a disposed source starts what it can,
+	// and null throws nothing (#2732)
 	public function testPlayingTogetherWhatCannotPlayStartsTheRest():Void
 	{
 		inChild("testPlayingTogetherWhatCannotPlayStartsTheRest", function()

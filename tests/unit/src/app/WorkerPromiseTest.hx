@@ -83,7 +83,7 @@ class WorkerPromiseTest extends Test
 
 	// `result()` blocks for at most its time for the outcome. A worker's outcome now waits for the main thread's loop,
 	// which doesn't turn while the main thread blocks in result(), and ready() waits only while a Future's own
-	// threaded work is running, so it gave null at once, with the worker about to complete. In 8.3 the worker set it
+	// threaded work is running, so it gave null at once, with the worker about to complete. In 8.3 the worker set it (#2727)
 	@:timeout(10000)
 	public function testResultWaitsForAPromiseAWorkerCompletes():Void
 	{
@@ -106,7 +106,7 @@ class WorkerPromiseTest extends Test
 
 	// The same once the worker has finished: the promise was completed before result() was called, and still it gave
 	// null, as the outcome was waiting for the main thread's loop. Code that waits for a worker's promise by polling
-	// isComplete on the main thread waits for good
+	// isComplete on the main thread waits for good (#2727)
 	@:timeout(10000)
 	public function testResultGivesAPromiseAWorkerHasCompleted():Void
 	{
@@ -123,7 +123,7 @@ class WorkerPromiseTest extends Test
 	}
 
 	// Only the first call to complete() or error() settles a promise, its documentation says. A worker's call now
-	// waits for the main thread's loop, so a call the main thread made after it, before the loop turned, came first
+	// waits for the main thread's loop, so a call the main thread made after it, before the loop turned, came first (#2727)
 	@:timeout(5000)
 	public function testTheFirstOfAWorkersAndTheMainThreadsCompletionsSettlesThePromise(async:Async):Void
 	{
