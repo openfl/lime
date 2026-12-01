@@ -34,15 +34,23 @@ def newest(pattern):
     return max(found, key=os.path.getmtime)
 
 
-def follow(command, timeout, ended=None):
-    """Prints what command writes, line by line, and returns utest's results line, or None"""
+def follow(command, timeout, stall, ended=None, stacks=None):
+    """Prints what command writes, line by line, and returns utest's results line, or None.
+
+    A run in which no test starts for `stall` seconds is stuck: TestMain names each test as it starts, and
+    a test that blocks the main thread never reaches utest's own timeout. `stacks` then prints the
+    application's threads, so the log shows where, and the run ends there rather than at `timeout`."""
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    result = {"line": None}
+    result = {"line": None, "test": None, "started": time.time()}
 
     def read():
         for line in process.stdout:
             sys.stdout.write(line)
             sys.stdout.flush()
+            index = line.find("Running ")
+            if index > -1:
+                result["test"] = line[index + 8:].strip()
+                result["started"] = time.time()
             index = line.find("results:")
             if index > -1:
                 result["line"] = line[index:].strip()
@@ -56,6 +64,14 @@ def follow(command, timeout, ended=None):
         if ended is not None and ended():
             # Whatever the application wrote before it ended is still to come
             reader.join(10)
+            break
+        if time.time() - result["started"] > stall:
+            print("No test has started for " + str(int(stall)) + " s, so the run is stuck in " + str(result["test"]), flush=True)
+            if stacks is not None:
+                try:
+                    stacks()
+                except Exception as error:
+                    print("The application's threads could not be printed: " + str(error), flush=True)
             break
         reader.join(1)
 
@@ -72,13 +88,20 @@ def run_android(args):
     subprocess.check_call(["adb", "logcat", "-c"])
     subprocess.check_call(["adb", "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1"])
 
-    def ended():
+    def pid():
         state = subprocess.run(["adb", "shell", "pidof", PACKAGE], capture_output=True, text=True)
-        return state.returncode != 0 or state.stdout.strip() == ""
+        return state.stdout.strip() if state.returncode == 0 else ""
+
+    def ended():
+        return pid() == ""
+
+    def stacks():
+        # Every thread's native and Java stack, as a tombstone would have
+        subprocess.run(["adb", "shell", "debuggerd", "-b", pid()])
 
     # The process takes a moment to start, and pidof finds nothing before it has
     time.sleep(5)
-    return follow(["adb", "logcat", "-v", "brief"], args.timeout, ended)
+    return follow(["adb", "logcat", "-v", "brief"], args.timeout, args.stall, ended, stacks)
 
 
 def run_ios(args):
@@ -97,14 +120,23 @@ def run_ios(args):
     subprocess.check_call(["xcrun", "simctl", "bootstatus", device, "-b"])
     print("Installing " + app, flush=True)
     subprocess.check_call(["xcrun", "simctl", "install", device, app])
+    def stacks():
+        # A simulator's application is a process of the Mac's own, which sample reads
+        executable = os.path.splitext(os.path.basename(app))[0]
+        found = subprocess.run(["pgrep", "-n", "-f", app + "/" + executable], capture_output=True, text=True).stdout.strip()
+        if found:
+            subprocess.run(["sample", found, "3"])
+
     # --console-pty gives the application's output, and returns when it ends
-    return follow(["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", device, PACKAGE], args.timeout)
+    return follow(["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", device, PACKAGE], args.timeout,
+        args.stall, None, stacks)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=["android", "ios"])
     parser.add_argument("--timeout", type=float, default=2400, help="seconds to wait for the results")
+    parser.add_argument("--stall", type=float, default=300, help="seconds without a test starting after which the run is stuck")
     parser.add_argument("--device", help="the iOS simulator to run on, by UDID")
     args = parser.parse_args()
 
