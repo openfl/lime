@@ -128,6 +128,32 @@ class AndroidSourceTest extends Test
 		}
 	}
 
+	// A Java exception from a static method is cleared and thrown to Haxe, but one from a member method was left pending,
+	// so the next JNI call aborted where CheckJNI runs, as it does for a debuggable application, and misbehaved where it
+	// doesn't. And a static call pushes a local frame that it popped only on its way out without an exception, so a call
+	// that threw, or whose arguments couldn't be passed, left a frame and its references on the SDL thread, which never
+	// returns to Java to free them (#2737)
+	public function testAJavaExceptionFromAMemberCallIsClearedAndEveryLocalFrameIsPopped():Void
+	{
+		var source = code("project/src/system/JNI.cpp");
+		var member = bodyOf(source, "value CallMember (");
+		var call = bodyOf(source, "value CallStatic (");
+		Assert.isTrue(member != null && call != null, "JNI.cpp has no CallMember or CallStatic");
+		if (member == null || call == null) return;
+
+		Assert.isTrue(~/CheckException\s*\(|ExceptionCheck\s*\(|ExceptionOccurred\s*\(/.match(member),
+			"CallMember never checks for a Java exception, which is left pending for the next JNI call");
+
+		var badArguments = bodyOf(call, "if (!HaxeToJNIArgs");
+		Assert.isTrue(badArguments == null || badArguments.indexOf("PopLocalFrame") > -1,
+			"CallStatic returns for arguments it can't pass without popping the local frame it pushed");
+
+		var lastThrow = call.lastIndexOf("CheckException (env)");
+		var lastPop = call.lastIndexOf("PopLocalFrame");
+		Assert.isFalse(lastThrow > -1 && lastThrow < lastPop,
+			"CallStatic throws a Java exception to Haxe before it pops its local frame, which is then never popped");
+	}
+
 	/** `path`, from the repository's root, without its comments, as DesktopSourceTest reads code **/
 	private static function code(path:String):String
 	{
