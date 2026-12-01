@@ -340,6 +340,7 @@ class TestMain extends Application
 		runner.addCase(new ui.GamepadTest());
 		runner.addCase(new ui.HighDPITest());
 		runner.addCase(new ui.HTML5KeyEventTest());
+		runner.addCase(new ui.HTML5TouchEventTest());
 		runner.addCase(new ui.HTML5WindowScaleTest());
 		runner.addCase(new ui.InputEventTest());
 		runner.addCase(new ui.KeyCodeTest());
