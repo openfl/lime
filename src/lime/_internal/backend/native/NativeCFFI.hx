@@ -120,6 +120,20 @@ class NativeCFFI
 
 	@:cffi private static function lime_sdl_sound_stream_clear(stream:CFFIPointer):Void;
 
+	@:cffi private static function lime_sdl_sound_download_create():CFFIPointer;
+
+	@:cffi private static function lime_sdl_sound_download_append(handle:CFFIPointer, data:Dynamic, offset:Int, length:Int):Void;
+
+	@:cffi private static function lime_sdl_sound_download_complete(handle:CFFIPointer):Void;
+
+	@:cffi private static function lime_sdl_sound_download_get_length(handle:CFFIPointer):Int;
+
+	@:cffi private static function lime_sdl_sound_download_get_info(handle:CFFIPointer, ext:String):Dynamic;
+
+	@:cffi private static function lime_sdl_sound_stream_from_download(handle:CFFIPointer, ext:String):CFFIPointer;
+
+	@:cffi private static function lime_sdl_sound_stream_bytes_ahead(stream:CFFIPointer):Int;
+
 	@:cffi private static function lime_bytes_from_data_pointer(data:Float, length:Int, bytes:Dynamic):Dynamic;
 
 	@:cffi private static function lime_bytes_get_data_pointer(data:Dynamic):Float;
@@ -1138,6 +1152,20 @@ class NativeCFFI
 		false));
 	private static var lime_sdl_sound_stream_clear = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_sdl_sound_stream_clear", "ov",
 		false));
+	private static var lime_sdl_sound_download_create = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_sdl_sound_download_create",
+		"o", false));
+	private static var lime_sdl_sound_download_append = new cpp.Callable<cpp.Object->cpp.Object->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_append", "ooiiv", false));
+	private static var lime_sdl_sound_download_complete = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_complete", "ov", false));
+	private static var lime_sdl_sound_download_get_length = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_get_length", "oi", false));
+	private static var lime_sdl_sound_download_get_info = new cpp.Callable<cpp.Object->String->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_get_info", "oso", false));
+	private static var lime_sdl_sound_stream_from_download = new cpp.Callable<cpp.Object->String->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_stream_from_download", "oso", false));
+	private static var lime_sdl_sound_stream_bytes_ahead = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_stream_bytes_ahead", "oi", false));
 	private static var lime_bytes_from_data_pointer = new cpp.Callable<Float->Int->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_bytes_from_data_pointer", "dioo", false));
 	private static var lime_bytes_get_data_pointer = new cpp.Callable<cpp.Object->Float>(cpp.Prime._loadPrime("lime", "lime_bytes_get_data_pointer", "od",
@@ -1915,6 +1943,13 @@ class NativeCFFI
 	private static var lime_sdl_sound_stream_rewind = CFFI.load("lime", "lime_sdl_sound_stream_rewind", 1);
 	private static var lime_sdl_sound_stream_seek = CFFI.load("lime", "lime_sdl_sound_stream_seek", 2);
 	private static var lime_sdl_sound_stream_clear = CFFI.load("lime", "lime_sdl_sound_stream_clear", 1);
+	private static var lime_sdl_sound_download_create = CFFI.load("lime", "lime_sdl_sound_download_create", 0);
+	private static var lime_sdl_sound_download_append = CFFI.load("lime", "lime_sdl_sound_download_append", 4);
+	private static var lime_sdl_sound_download_complete = CFFI.load("lime", "lime_sdl_sound_download_complete", 1);
+	private static var lime_sdl_sound_download_get_length = CFFI.load("lime", "lime_sdl_sound_download_get_length", 1);
+	private static var lime_sdl_sound_download_get_info = CFFI.load("lime", "lime_sdl_sound_download_get_info", 2);
+	private static var lime_sdl_sound_stream_from_download = CFFI.load("lime", "lime_sdl_sound_stream_from_download", 2);
+	private static var lime_sdl_sound_stream_bytes_ahead = CFFI.load("lime", "lime_sdl_sound_stream_bytes_ahead", 1);
 	private static var lime_bytes_from_data_pointer = CFFI.load("lime", "lime_bytes_from_data_pointer", 3);
 	private static var lime_bytes_get_data_pointer = CFFI.load("lime", "lime_bytes_get_data_pointer", 1);
 	private static var lime_bytes_get_data_pointer_offset = CFFI.load("lime", "lime_bytes_get_data_pointer_offset", 2);
@@ -2455,6 +2490,37 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_sdl_sound_stream_clear") private static function lime_sdl_sound_stream_clear(stream:CFFIPointer):Void {}
+
+	@:hlNative("lime", "hl_sdl_sound_download_create") private static function lime_sdl_sound_download_create():CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_download_append") private static function lime_sdl_sound_download_append(handle:CFFIPointer, data:Bytes, offset:Int,
+		length:Int):Void {}
+
+	@:hlNative("lime", "hl_sdl_sound_download_complete") private static function lime_sdl_sound_download_complete(handle:CFFIPointer):Void {}
+
+	@:hlNative("lime", "hl_sdl_sound_download_get_length") private static function lime_sdl_sound_download_get_length(handle:CFFIPointer):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_download_get_info") private static function lime_sdl_sound_download_get_info(handle:CFFIPointer, ext:String):Dynamic
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_stream_from_download") private static function lime_sdl_sound_stream_from_download(handle:CFFIPointer,
+			ext:String):CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_stream_bytes_ahead") private static function lime_sdl_sound_stream_bytes_ahead(stream:CFFIPointer):Int
+	{
+		return 0;
+	}
 
 	@:hlNative("lime", "hl_bytes_from_data_pointer") private static function lime_bytes_from_data_pointer(data:Float, length:Int, bytes:Bytes):Bytes
 	{

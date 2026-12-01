@@ -53,6 +53,7 @@ namespace lime {
 		hl_vstring* __srcVorbisPath;
 		vdynamic* __srcVorbisFile;
 		double __srcVorbisDuration;
+		vdynamic* __srcSDLSoundDownload;
 
 		AudioBuffer (value audioBuffer);
 		~AudioBuffer ();

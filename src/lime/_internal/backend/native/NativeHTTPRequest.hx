@@ -49,6 +49,9 @@ class NativeHTTPRequest
 	private static inline var MAX_REDIRECTS = 30;
 
 	private var buffer:BytesBuffer = new BytesBuffer();
+	// Given each part of the response as it arrives, on the transfer's thread, as a sound that streams while it downloads
+	// reads it. The part is the transfer's own, so it is copied before this returns.
+	@:noCompletion private var __onData:Bytes->Void;
 	private var bytes:Bytes;
 	private var bytesLoaded:Int;
 	private var bytesTotal:Int;
@@ -686,6 +689,7 @@ class NativeHTTPRequest
 		if (curl != this.curl) return 0;
 
 		buffer.addBytes(output, 0, output.length);
+		if (__onData != null) __onData(output);
 
 		return output.length;
 	}

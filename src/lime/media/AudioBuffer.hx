@@ -96,6 +96,9 @@ class AudioBuffer
 	// A Vorbis stream's length in milliseconds, kept as its file is closed once the buffer is made. HashLink gives
 	// native code this object as a struct, so a field is added last here, in AudioBuffer.h and in _TAUDIOBUFFER.
 	@:noCompletion private var __srcVorbisDuration:Float = 0;
+	// A URL streaming as it downloads, until all of it has arrived and it streams __srcSDLSoundBytes. Last for the same
+	// reason as __srcVorbisDuration.
+	@:noCompletion private var __srcSDLSoundDownload:Dynamic;
 	// The readers of the streamed buffers readSamples read last. HashLink passes AudioBuffer's fields
 	// to native code, so a reader is kept here rather than in fields of its own.
 	@:noCompletion private static var __readers:Array<AudioBufferReader> = [];
@@ -122,6 +125,14 @@ class AudioBuffer
 	public function dispose():Void
 	{
 		__isDisposed = true;
+
+		#if (lime_cffi && !macro && lime_sdl_sound)
+		if (__srcSDLSoundDownload != null)
+		{
+			(__srcSDLSoundDownload : lime._internal.backend.native.NativeAudioDownload).cancel();
+			__srcSDLSoundDownload = null;
+		}
+		#end
 
 		#if (js && html5 && lime_howlerjs)
 		__srcHowl.unload();
@@ -574,11 +585,15 @@ class AudioBuffer
 	/**
 		Asynchronously loads a streamed `AudioBuffer` from a file or URL.
 
-		On native targets, a URL is downloaded whole before the future completes,
-		and the sound is then decoded as it plays, so it saves memory but not
-		the wait. A local file starts at once. On HTML5, the sound plays through
-		an audio element, which can start before the file has finished
-		downloading, as `fromFileStream()` says.
+		On native targets with SDL_sound, a URL's sound is given once enough of
+		it has arrived to open, and sources play it while the rest downloads,
+		waiting for more where they catch up with the download. Until all of it
+		has arrived, its `duration` is 0 and sources seek no further than they
+		have reached; once it has, both are as for a sound streamed from bytes.
+		Disposing the buffer stops the download. Without SDL_sound, a URL is
+		downloaded whole first. A local file starts at once. On HTML5, the sound
+		plays through an audio element, which can start before the file has
+		finished downloading, as `fromFileStream()` says.
 
 		@param path The file path or URL to the audio data.
 		@return A `Future` that resolves to the loaded `AudioBuffer`.
@@ -597,6 +612,10 @@ class AudioBuffer
 
 		if (__isRemotePath(path))
 		{
+			#if (lime_cffi && !macro && lime_sdl_sound)
+			// Played as it downloads, from once enough has arrived
+			return lime._internal.backend.native.NativeAudioDownload.load(path);
+			#else
 			var promise = new Promise<AudioBuffer>();
 			var request = new HTTPRequest<Bytes>();
 
@@ -615,6 +634,7 @@ class AudioBuffer
 			}).onError(promise.error);
 
 			return promise.future;
+			#end
 		}
 
 		var audioBuffer = fromFileStream(path);

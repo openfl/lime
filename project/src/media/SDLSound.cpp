@@ -677,6 +677,19 @@ namespace lime {
 	}
 
 
+	static bool ReopenDownloadStream (SDLSoundStream* stream);
+
+
+	// The frame SDL_sound's MP3, FLAC and Ogg Vorbis decoders seek to for a time in milliseconds, worked out as they
+	// work it out
+	static Uint64 SeekFrame (Uint32 rate, Uint32 ms) {
+
+		const float framesPerMs = ((float)rate) / 1000.0f;
+		return (Uint64)(framesPerMs * ((float)ms));
+
+	}
+
+
 	int SDLSound::ReadStream (SDLSoundStream* stream, unsigned char* buffer, int length) {
 
 		SDLSoundCall call;
@@ -713,26 +726,59 @@ namespace lime {
 		// frame: SDL_sound's 24-bit WAV reads stop at a count of samples, which can split a frame between two reads
 		if ((int)pending.size () < frameSize) {
 
-			Uint32 frames = (Uint32)((wanted - (int)pending.size ()) / frameSize);
-			if (frames == 0) frames = 1;
-			Uint32 decodeBufferSize = frames * (Uint32)(channels * sampleSize);
+			bool sized = false;
+			Uint32 decoded = 0;
+			bool decodedAny = false;
+			int decodes = 0;
+			int reopens = 0;
 
-			// SDL_sound decodes into the sample's own buffer, and only the copy out
-			// writes Haxe memory, so the collector can run while it decodes
-			System::GCEnterBlocking ();
-			bool sized = (decodeBufferSize == sample->buffer_size || Sound_SetBufferSize (sample, decodeBufferSize));
-			Uint32 decoded = sized ? Sound_Decode (sample) : 0;
-			Uint32 count = decoded / (Uint32)sampleSize;
+			// A stream of a download fills all that is asked, as a short read is taken for the end of the sound. Its
+			// decoder may end where the download had reached when it opened, as stb_vorbis does, short of what was
+			// asked, so it is opened again over what has arrived since and goes on from where it was.
+			while (true) {
 
-			if (count > 0) {
+				sample = stream->sample;
+				Uint32 frames = (Uint32)((wanted - (int)pending.size ()) / frameSize);
+				if (frames == 0) frames = 1;
+				Uint32 decodeBufferSize = frames * (Uint32)(channels * sampleSize);
 
-				size_t at = pending.size ();
-				pending.resize (at + count * (OUTPUT_BITS_PER_SAMPLE / 8));
-				ConvertToS16 ((const Uint8*)sample->buffer, count, sample->actual.format, &pending[at]);
+				// SDL_sound decodes into the sample's own buffer, and only the copy out
+				// writes Haxe memory, so the collector can run while it decodes
+				System::GCEnterBlocking ();
+				sized = (decodeBufferSize == sample->buffer_size || Sound_SetBufferSize (sample, decodeBufferSize));
+				decoded = sized ? Sound_Decode (sample) : 0;
+				Uint32 count = decoded / (Uint32)sampleSize;
+
+				if (count > 0) {
+
+					size_t at = pending.size ();
+					pending.resize (at + count * (OUTPUT_BITS_PER_SAMPLE / 8));
+					ConvertToS16 ((const Uint8*)sample->buffer, count, sample->actual.format, &pending[at]);
+					stream->decodedSamples += count;
+
+				}
+
+				System::GCExitBlocking ();
+				decodes++;
+
+				if (decoded > 0) {
+
+					decodedAny = true;
+					if (!stream->reader || (int)pending.size () >= wanted || decodes >= 64) break;
+
+				} else if (!sized || !(sample->flags & SOUND_SAMPLEFLAG_EOF) || (sample->flags & SOUND_SAMPLEFLAG_ERROR) || reopens >= 3 || !ReopenDownloadStream (stream)) {
+
+					break;
+
+				} else {
+
+					reopens++;
+
+				}
 
 			}
 
-			System::GCExitBlocking ();
+			sample = stream->sample;
 
 			if (!sized) {
 
@@ -748,7 +794,7 @@ namespace lime {
 
 			}
 
-			if (decoded == 0 && !(sample->flags & SOUND_SAMPLEFLAG_EOF)) {
+			if (decoded == 0 && !decodedAny && !(sample->flags & SOUND_SAMPLEFLAG_EOF)) {
 
 				printf ("SDL_sound stream error: decode stopped before EOF\n");
 				return -1;
@@ -788,6 +834,7 @@ namespace lime {
 		System::GCEnterBlocking ();
 		bool rewound = (Sound_Rewind (stream->sample) != 0);
 		stream->pending.clear ();
+		stream->decodedSamples = 0;
 		System::GCExitBlocking ();
 
 		return rewound;
@@ -810,6 +857,7 @@ namespace lime {
 		System::GCEnterBlocking ();
 		bool sought = (Sound_Seek (stream->sample, (Uint32)ms) != 0);
 		stream->pending.clear ();
+		stream->decodedSamples = SeekFrame (stream->sample->actual.rate, (Uint32)ms) * stream->sample->actual.channels;
 		System::GCExitBlocking ();
 
 		return sought;
@@ -836,6 +884,376 @@ namespace lime {
 		}
 
 		delete stream;
+
+	}
+
+
+	// An SDL_RWops over the bytes of a download that have arrived. It reads, seeks and measures only those, so a
+	// decoder never waits: the stream holds it back until enough has arrived ahead of it instead (GetStreamBytesAhead).
+	static SDLSoundDownloadReader* GetDownloadReader (SDL_RWops* rw) {
+
+		return (SDLSoundDownloadReader*)rw->hidden.unknown.data1;
+
+	}
+
+
+	static Sint64 SDLCALL DownloadSize (SDL_RWops* rw) {
+
+		SDLSoundDownloadReader* reader = GetDownloadReader (rw);
+		std::lock_guard<std::mutex> lock (reader->download->mutex);
+		return (Sint64)reader->download->data.size ();
+
+	}
+
+
+	static Sint64 SDLCALL DownloadSeek (SDL_RWops* rw, Sint64 offset, int whence) {
+
+		SDLSoundDownloadReader* reader = GetDownloadReader (rw);
+		std::lock_guard<std::mutex> lock (reader->download->mutex);
+		Sint64 size = (Sint64)reader->download->data.size ();
+		Sint64 position;
+
+		switch (whence) {
+
+			case RW_SEEK_SET: position = offset; break;
+			case RW_SEEK_CUR: position = reader->position + offset; break;
+
+			case RW_SEEK_END:
+
+				// A decoder that measures the stream from its end would take what has arrived for all of it: dr_mp3
+				// reads no further than the end it finds when it opens, where it looks for tags
+				if (!reader->download->complete) return SDL_SetError ("The end of the download has not arrived");
+				position = size + offset;
+				break;
+
+			default: return SDL_SetError ("Unknown seek");
+
+		}
+
+		if (position < 0 || position > size) {
+
+			return SDL_SetError ("Seek outside the downloaded bytes");
+
+		}
+
+		reader->position = position;
+		return position;
+
+	}
+
+
+	static size_t SDLCALL DownloadRead (SDL_RWops* rw, void* ptr, size_t size, size_t maxnum) {
+
+		SDLSoundDownloadReader* reader = GetDownloadReader (rw);
+		std::lock_guard<std::mutex> lock (reader->download->mutex);
+
+		Sint64 available = (Sint64)reader->download->data.size () - reader->position;
+		if (size == 0 || available <= 0) return 0;
+
+		size_t count = (size_t)(available / (Sint64)size);
+		if (count > maxnum) count = maxnum;
+
+		if (count > 0) {
+
+			memcpy (ptr, &reader->download->data[(size_t)reader->position], count * size);
+			reader->position += (Sint64)(count * size);
+
+		}
+
+		return count;
+
+	}
+
+
+	static size_t SDLCALL DownloadWrite (SDL_RWops* rw, const void* ptr, size_t size, size_t num) {
+
+		SDL_SetError ("A download is read only");
+		return 0;
+
+	}
+
+
+	static int SDLCALL DownloadClose (SDL_RWops* rw) {
+
+		if (rw) {
+
+			delete GetDownloadReader (rw);
+			SDL_FreeRW (rw);
+
+		}
+
+		return 0;
+
+	}
+
+
+	// A sample of the bytes of a download that have arrived, and the reader its SDL_RWops reads them with
+	static Sound_Sample* CreateDownloadSample (const std::shared_ptr<SDLSoundDownload>& download, const char* ext, SDLSoundDownloadReader** readerOut) {
+
+		Uint8 header[20];
+		Uint32 length;
+
+		{
+			std::lock_guard<std::mutex> lock (download->mutex);
+			length = (Uint32)(download->data.size () < sizeof (header) ? download->data.size () : sizeof (header));
+			if (length > 0) memcpy (header, &download->data[0], length);
+		}
+
+		const char* format = GuessExtension (header, length);
+
+		SDL_RWops* rw = SDL_AllocRW ();
+
+		if (!rw) {
+
+			printf ("SDL_sound: %s\n", SDL_GetError ());
+			return NULL;
+
+		}
+
+		SDLSoundDownloadReader* reader = new SDLSoundDownloadReader ();
+		reader->download = download;
+		rw->size = DownloadSize;
+		rw->seek = DownloadSeek;
+		rw->read = DownloadRead;
+		rw->write = DownloadWrite;
+		rw->close = DownloadClose;
+		rw->type = SDL_RWOPS_UNKNOWN;
+		rw->hidden.unknown.data1 = reader;
+
+		// No conversion: the samples are made 16-bit here
+		Sound_AudioInfo want = {};
+
+		// Reading the header, and for an MP3 every frame that has arrived to count them, touches no Haxe memory
+		System::GCEnterBlocking ();
+		Sound_Sample* sample = Sound_NewSample (rw, format ? format : ext, &want, SDL_SOUND_BUFFER_SIZE);
+		System::GCExitBlocking ();
+
+		// Sound_NewSample closed the SDL_RWops, and its reader, where it failed
+		if (!sample) {
+
+			return NULL;
+
+		}
+
+		if (format && !DecoderHandles (sample->decoder, format)) {
+
+			Sound_FreeSample (sample);
+			return NULL;
+
+		}
+
+		if (readerOut) *readerOut = reader;
+		return sample;
+
+	}
+
+
+	static Sint64 GetArrived (const std::shared_ptr<SDLSoundDownload>& download) {
+
+		std::lock_guard<std::mutex> lock (download->mutex);
+		return (Sint64)download->data.size ();
+
+	}
+
+
+	// Takes a sample opened at the start of a sound to a frame: seeks to the last whole millisecond whose frame is
+	// that one or before it, then decodes the frames in between
+	static bool SkipToFrame (Sound_Sample* sample, Uint64 frame) {
+
+		Uint32 rate = sample->actual.rate;
+		int frameBytes = sample->actual.channels * SourceSampleSize (sample);
+		if (rate == 0 || frameBytes <= 0) return false;
+
+		Uint32 ms = (Uint32)(frame * 1000 / rate);
+		Uint64 landed = SeekFrame (rate, ms);
+
+		while (ms > 0 && landed > frame) {
+
+			ms--;
+			landed = SeekFrame (rate, ms);
+
+		}
+
+		if (landed > frame) return false;
+		if (ms > 0 && !Sound_Seek (sample, ms)) return false;
+
+		Uint64 skip = frame - landed;
+
+		while (skip > 0) {
+
+			Uint64 frames = (skip < 4096) ? skip : 4096;
+			if (!Sound_SetBufferSize (sample, (Uint32)(frames * frameBytes))) return false;
+
+			Uint64 decoded = Sound_Decode (sample) / frameBytes;
+			if (decoded == 0 || decoded > skip) return false;
+			skip -= decoded;
+
+		}
+
+		return true;
+
+	}
+
+
+	static bool ReopenDownloadStream (SDLSoundStream* stream) {
+
+		// stb_vorbis gives no more than the last page it finds when it opens. The other decoders read on: dr_mp3 finds
+		// no end while the download has none, and a WAV or FLAC says its length. An MP3 opened again would decode from
+		// its start to seek.
+		if (!stream->reader || !DecoderHandles (stream->sample->decoder, "OGG")) return false;
+
+		std::shared_ptr<SDLSoundDownload> download = stream->reader->download;
+		Sint64 arrived = GetArrived (download);
+
+		// Nothing has arrived since it opened, so it ends where the sound does
+		if (arrived <= stream->openedLength) return false;
+
+		Sound_Sample* previous = stream->sample;
+		int channels = previous->actual.channels;
+		if (channels <= 0) return false;
+
+		SDLSoundDownloadReader* reader = NULL;
+		Sound_Sample* sample = CreateDownloadSample (download, stream->ext.empty () ? NULL : stream->ext.c_str (), &reader);
+		if (!sample) return false;
+
+		const Sound_AudioInfo& was = previous->actual;
+		const Sound_AudioInfo& is = sample->actual;
+
+		if (is.channels != was.channels || is.rate != was.rate || is.format != was.format || !PrepareSample (sample)) {
+
+			Sound_FreeSample (sample);
+			return false;
+
+		}
+
+		// The decoders that do this seek to an exact frame, as SDL_sound's MP3, FLAC and Ogg Vorbis decoders do
+		System::GCEnterBlocking ();
+		bool skipped = SkipToFrame (sample, stream->decodedSamples / (Uint64)channels);
+		System::GCExitBlocking ();
+
+		if (!skipped) {
+
+			Sound_FreeSample (sample);
+			return false;
+
+		}
+
+		// Closing the previous sample closes its reader
+		Sound_FreeSample (previous);
+		stream->sample = sample;
+		stream->reader = reader;
+		stream->openedLength = arrived;
+		return true;
+
+	}
+
+
+	void SDLSound::AppendDownload (const std::shared_ptr<SDLSoundDownload>& download, const unsigned char* data, int length) {
+
+		if (!download || !data || length <= 0) return;
+
+		std::lock_guard<std::mutex> lock (download->mutex);
+		if (download->complete) return;
+		download->data.insert (download->data.end (), data, data + length);
+
+	}
+
+
+	void SDLSound::CompleteDownload (const std::shared_ptr<SDLSoundDownload>& download) {
+
+		if (!download) return;
+
+		std::lock_guard<std::mutex> lock (download->mutex);
+		download->complete = true;
+
+	}
+
+
+	int SDLSound::GetDownloadLength (const std::shared_ptr<SDLSoundDownload>& download) {
+
+		if (!download) return 0;
+
+		std::lock_guard<std::mutex> lock (download->mutex);
+		return download->data.size () > 0x7FFFFFFF ? 0x7FFFFFFF : (int)download->data.size ();
+
+	}
+
+
+	bool SDLSound::GetDownloadStreamInfo (const std::shared_ptr<SDLSoundDownload>& download, const char* ext, SDLSoundStreamInfo* streamInfo) {
+
+		SDLSoundCall call;
+		if (!call.entered || !download || !streamInfo) return false;
+
+		Sound_Sample* sample = CreateDownloadSample (download, ext, NULL);
+		if (!sample) return false;
+
+		bool result = PrepareSample (sample, streamInfo);
+		Sound_FreeSample (sample);
+
+		bool complete;
+
+		{
+			std::lock_guard<std::mutex> lock (download->mutex);
+			complete = download->complete;
+		}
+
+		// Measured from what had arrived, the length is the whole sound's only once nothing more will come, and a
+		// stream can seek only in what has arrived
+		if (!complete) {
+
+			streamInfo->duration = 0;
+			streamInfo->canSeek = false;
+
+		}
+
+		return result;
+
+	}
+
+
+	SDLSoundStream* SDLSound::OpenDownloadStream (const std::shared_ptr<SDLSoundDownload>& download, const char* ext) {
+
+		SDLSoundCall call;
+		if (!call.entered || !download) return NULL;
+
+		// Measured before it opens, so no more than its decoder saw
+		Sint64 arrived = GetArrived (download);
+
+		SDLSoundDownloadReader* reader = NULL;
+		Sound_Sample* sample = CreateDownloadSample (download, ext, &reader);
+		if (!sample) return NULL;
+
+		if (!PrepareSample (sample)) {
+
+			Sound_FreeSample (sample);
+			return NULL;
+
+		}
+
+		SDLSoundStream* stream = new SDLSoundStream ();
+		stream->sample = sample;
+		stream->generation = call.generation;
+		stream->reader = reader;
+		if (ext) stream->ext = ext;
+		stream->openedLength = arrived;
+		return stream;
+
+	}
+
+
+	int SDLSound::GetStreamBytesAhead (SDLSoundStream* stream) {
+
+		// After Quit, Sound_Quit has freed the sample, and its SDL_RWops the reader with it
+		SDLSoundCall call;
+		if (!call.entered || !stream || !stream->reader || !stream->sample || stream->generation != call.generation) return -1;
+
+		SDLSoundDownloadReader* reader = stream->reader;
+		std::lock_guard<std::mutex> lock (reader->download->mutex);
+		if (reader->download->complete) return -1;
+
+		Sint64 ahead = (Sint64)reader->download->data.size () - reader->position;
+		if (ahead < 0) return 0;
+		return ahead > 0x7FFFFFFF ? 0x7FFFFFFF : (int)ahead;
 
 	}
 

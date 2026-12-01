@@ -141,6 +141,13 @@ class NativeAudioSource
 	private var streamExhausted:Bool;
 	private var streamPosition:Float;
 	private var streamTimer:Timer;
+	// Whether the stream reads a download whose rest is still to come, and the furthest time it has decoded, which a
+	// seek can go to while the rest is still to come, as that much has certainly arrived
+	private var sdlSoundDownloading:Bool = false;
+	private var sdlSoundDownloadReached:Float = 0;
+	// Buffers taken off the queue while a download was too short ahead of its decoder to fill them, which the next
+	// refill fills first. Left off the queue, they would never be processed again and the stream would lose them.
+	private var waitingBuffers:Array<ALBuffer> = [];
 	private var timer:Timer;
 	private var vorbisStream:VorbisFile;
 	// The stream time of the first frame of the last buffer read
@@ -382,6 +389,9 @@ class NativeAudioSource
 		queuedBufferLoopCounts = [];
 		queuedStreamLoopCount = 0;
 		ownsVorbisStream = false;
+		sdlSoundDownloading = false;
+		sdlSoundDownloadReached = 0;
+		waitingBuffers = [];
 		clearVorbisStream();
 		clearSDLSoundStream();
 
@@ -732,7 +742,10 @@ class NativeAudioSource
 
 	private function hasSDLSoundStreamSource():Bool
 	{
-		return parent.buffer != null && (parent.buffer.__srcSDLSoundBytes != null || parent.buffer.__srcSDLSoundPath != null);
+		return parent.buffer != null
+			&& (parent.buffer.__srcSDLSoundBytes != null
+				|| parent.buffer.__srcSDLSoundPath != null
+				|| parent.buffer.__srcSDLSoundDownload != null);
 	}
 
 	private function hasVorbisStreamSource():Bool
@@ -745,6 +758,7 @@ class NativeAudioSource
 	{
 		#if (!macro && lime_cffi && lime_sdl_sound)
 		clearSDLSoundStream();
+		sdlSoundDownloading = false;
 
 		if (parent.buffer.__srcSDLSoundBytes != null)
 		{
@@ -754,6 +768,13 @@ class NativeAudioSource
 		else if (parent.buffer.__srcSDLSoundPath != null)
 		{
 			sdlSoundStream = NativeCFFI.lime_sdl_sound_stream_from_file(parent.buffer.__srcSDLSoundPath);
+		}
+		else if (parent.buffer.__srcSDLSoundDownload != null)
+		{
+			var download:NativeAudioDownload = parent.buffer.__srcSDLSoundDownload;
+			sdlSoundStream = NativeCFFI.lime_sdl_sound_stream_from_download(download.handle, download.ext);
+			// A download that has all arrived is read as bytes are
+			sdlSoundDownloading = (sdlSoundStream != null && NativeCFFI.lime_sdl_sound_stream_bytes_ahead(sdlSoundStream) >= 0);
 		}
 
 		if (sdlSoundStream != null)
@@ -810,6 +831,31 @@ class NativeAudioSource
 		if (time < 0)
 		{
 			time = 0;
+		}
+
+		if (sdlSoundDownloading)
+		{
+			// Opened again over all that has arrived, which the decoder measured when it opened, and sought no further
+			// than this source has decoded
+			var reached = Std.int(sdlSoundDownloadReached * 1000);
+			if (!openSDLSoundStream()) return false;
+
+			if (sdlSoundDownloading)
+			{
+				if (time > reached) time = reached;
+				if (time <= 0) return true;
+
+				if (NativeCFFI.lime_sdl_sound_stream_seek(sdlSoundStream, time))
+				{
+					streamExhausted = false;
+					streamPosition = time / 1000;
+					return true;
+				}
+
+				return false;
+			}
+
+			// All of it arrived as it opened, so it seeks as bytes do
 		}
 
 		if (sdlSoundStream == null && !openSDLSoundStream())
@@ -985,6 +1031,7 @@ class NativeAudioSource
 		AL.sourcei(handle, AL.BUFFER, null);
 
 		queuedBufferCount = 0;
+		waitingBuffers = [];
 		queuedBufferLoopCounts = [];
 		queuedStreamLoopCount = 0;
 		#if lime_audio_test_hooks testQueueEmptied = true; #end
@@ -1043,6 +1090,7 @@ class NativeAudioSource
 		handle = null;
 		buffers = null;
 		bufferTimeBlocks = null;
+		waitingBuffers = [];
 		queuedBufferCount = 0;
 		queuedBufferLoopCounts = [];
 		queuedStreamLoopCount = 0;
@@ -1206,9 +1254,30 @@ class NativeAudioSource
 
 		lastReadStartTime = streamPosition;
 		streamPosition += read / streamByteRate;
+		if (streamPosition > sdlSoundDownloadReached) sdlSoundDownloadReached = streamPosition;
 		return read;
 		#else
 		return 0;
+		#end
+	}
+
+	// Whether a download has arrived far enough past where its decoder reads for another buffer to be decoded. A
+	// decoder that reads up to the end of what has arrived takes it as the end of the sound.
+	private function hasDownloadAhead():Bool
+	{
+		#if (!macro && lime_cffi && lime_sdl_sound)
+		var ahead = NativeCFFI.lime_sdl_sound_stream_bytes_ahead(sdlSoundStream);
+
+		if (ahead < 0)
+		{
+			// All of it has arrived, so the stream reads to its end
+			sdlSoundDownloading = false;
+			return true;
+		}
+
+		return ahead >= NativeAudioDownload.DECODE_MARGIN;
+		#else
+		return true;
 		#end
 	}
 
@@ -1288,9 +1357,15 @@ class NativeAudioSource
 			}
 
 			unlockState();
+
+			if (waitingBuffers.length > 0)
+			{
+				buffers = (buffers != null) ? waitingBuffers.concat(buffers) : waitingBuffers;
+				waitingBuffers = [];
+			}
 		}
 
-		if (buffers == null)
+		if (buffers == null || buffers.length == 0)
 		{
 			return;
 		}
@@ -1315,12 +1390,21 @@ class NativeAudioSource
 		// A loop started before the buffer it goes in was read: counted on the buffer that ended the pass, or, when
 		// that was queued by an earlier refill, on the next one (#2533)
 		var pendingLoopCount = 0;
+		var waiting = false;
 
 		// The buffers are filled in order, so those queued are the ones filled
 		while (numBuffers < buffers.length)
 		{
 			var buffer = buffers[numBuffers];
 			var bufferLoopCount = 0;
+
+			// What hasn't arrived yet is waited for, and the source that runs out meanwhile is started again once
+			// buffers are queued (restartStarved), rather than read up to its end, which would end the sound
+			if (useSDLSound && sdlSoundDownloading && !hasDownloadAhead())
+			{
+				waiting = true;
+				break;
+			}
 
 			if (hasKnownStreamLength && position >= dataLength)
 			{
@@ -1434,6 +1518,11 @@ class NativeAudioSource
 			{
 				break;
 			}
+		}
+
+		if (waiting && numBuffers < buffers.length)
+		{
+			waitingBuffers = buffers.slice(numBuffers);
 		}
 
 		lockState();

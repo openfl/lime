@@ -267,6 +267,7 @@ class TestMain extends Application
 		runner.addCase(new media.AudioInputTest());
 		runner.addCase(new media.AudioInputOptionsTest());
 		runner.addCase(new media.AudioSourceTest());
+		runner.addCase(new media.AudioStreamDownloadTest());
 		runner.addCase(new media.AudioStreamQueueTest());
 		runner.addCase(new media.AudioStreamVorbisFileTest());
 		runner.addCase(new media.CameraInputTest());
