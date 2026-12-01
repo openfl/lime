@@ -512,8 +512,13 @@ class CameraInputTest extends Test
 			if (input.readFrame(frame))
 			{
 				if (frames.length > 0) Assert.isTrue(frame.time > frames[frames.length - 1].time, "a frame's time is not after the last one's");
-				// Only a frame newer than the last read is read
-				if (frames.length == 0) Assert.isFalse(input.readFrame(frame), "the same frame was read twice");
+				// Only a frame newer than the last read is read. The camera can deliver its next frame between the two
+				// reads, so a second read may give that one, but not the frame just read
+				if (frames.length == 0)
+				{
+					var firstTime = frame.time;
+					Assert.isTrue(!input.readFrame(frame) || frame.time > firstTime, "the same frame was read twice");
+				}
 
 				var copy = new VideoFrame();
 				copy.data = frame.data;
