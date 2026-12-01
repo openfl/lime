@@ -1156,6 +1156,16 @@ class OpenGLTest extends Test
 			return;
 		}
 
+		// Before anything is collected, so a query that was never made isn't taken for one deleted
+		if (!gl.isQuery(kept))
+		{
+			Assert.fail("a query that was begun and ended is not a query, before anything was collected");
+			gl.deleteQuery(kept);
+			clearErrors(gl);
+			makeCurrent(main);
+			return;
+		}
+
 		makeCurrent(other);
 		var names = makeQueries(gl, 8);
 
@@ -1179,11 +1189,22 @@ class OpenGLTest extends Test
 
 	private static function makeQuery(gl:OpenGLRenderContext):lime.graphics.opengl.GLQuery
 	{
-		// A name becomes a query once it is begun
+		// A name becomes a query once it is begun. ANY_SAMPLES_PASSED is GL 3.3's, which macOS's
+		// legacy 2.1 context, the one Lime asks for there, doesn't have: its begin failed, so the name
+		// never became a query, and the test took that for one deleted. GL 1.5's SAMPLES_PASSED is there
 		var query = gl.createQuery();
 		if (query == null) return null;
 		gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
 		gl.endQuery(gl.ANY_SAMPLES_PASSED);
+
+		if (!gl.isQuery(query))
+		{
+			clearErrors(gl);
+			var SAMPLES_PASSED = 0x8914;
+			gl.beginQuery(SAMPLES_PASSED, query);
+			gl.endQuery(SAMPLES_PASSED);
+		}
+
 		return query;
 	}
 
