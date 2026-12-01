@@ -187,8 +187,10 @@ class AudioBufferLoadTest extends Test
 			Application.current.onUpdate.remove(listener);
 			FileSystem.deleteFile(path);
 
+			// A decode on the main thread stops it for about the whole decode. A collection or a busy runner's other
+			// work held the main thread of CI's Windows runner for 226 ms of a 397 ms decode on a thread of its own
 			if (message != null) Assert.fail(message);
-			else Assert.isTrue(longest < decoding / 2, "the main thread went " + Math.round(longest * 1000) + " ms without an update while a sound that takes "
+			else Assert.isTrue(longest < decoding * 0.75, "the main thread went " + Math.round(longest * 1000) + " ms without an update while a sound that takes "
 				+ Math.round(decoding * 1000) + " ms to decode loaded");
 			async.done();
 		};
