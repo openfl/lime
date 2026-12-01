@@ -287,6 +287,7 @@ class TestMain extends Application
 		runner.addCase(new media.OpenALSourceTest());
 		runner.addCase(new media.OpenALStateTest());
 		runner.addCase(new media.OpenALTest());
+		runner.addCase(new media.ALCCaptureTest());
 		runner.addCase(new media.VideoBytesTest());
 		runner.addCase(new media.VideoConversionTest());
 		runner.addCase(new media.VideoDecoderTest());
