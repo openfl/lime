@@ -3404,8 +3404,17 @@ namespace lime {
 
 			if (index < 0) {
 
-				// Frames that cannot be converted here are decoded into memory
+				// Frames that cannot be converted here are decoded into memory, from this one: the reader goes
+				// back to it, where this sample, released above, was lost, and a first frame that couldn't be a
+				// texture, as with no GPU, was never shown. Frames already returned are skipped
 				texturesFailed = true;
+
+				PROPVARIANT position;
+				PropVariantInit (&position);
+				position.vt = VT_I8;
+				position.hVal.QuadPart = timestamp;
+				if (SUCCEEDED (videoReader->SetCurrentPosition (TIME_FORMAT_100NS, position))) skipUntil = lastFrameTime;
+
 				return VIDEO_DECODE_OK;
 
 			}
