@@ -31,6 +31,7 @@ class OpenGLTest extends Test
 	#if (lime_cffi && !macro && lime_opengl && (windows || mac || linux) && !rpi)
 	private static inline var BUFFER_MAP_POINTER = 0x88BD;
 	private static inline var MAP_WRITE_BIT = 0x0002;
+	private static inline var POINT_SIZE = 0x0B11;
 	private static inline var VERTEX_ATTRIB_BINDING = 0x82D4;
 	private static inline var VERTEX_ATTRIB_RELATIVE_OFFSET = 0x82D5;
 	private static inline var VERTEX_BINDING_DIVISOR = 0x82D6;
@@ -189,6 +190,38 @@ class OpenGLTest extends Test
 		gl.bindVertexArray(null);
 		gl.deleteVertexArray(vertexArray);
 		gl.deleteBuffer(buffer);
+	}
+
+	public function testPointSizeSetsTheSizeOfPointsOnDesktopOpenGL():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		makeCurrent(main);
+
+		if (main.context.type != OPENGL)
+		{
+			// It does nothing there, where POINT_SIZE can't be read back
+			clearErrors(gl);
+			gl.pointSize(4);
+			Assert.equals(gl.NO_ERROR, gl.getError(), "pointSize did something on " + main.context.type);
+
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("The context is " + main.context.type + ", whose shaders size points themselves, so pointSize was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var before = gl.getFloat(POINT_SIZE);
+
+		clearErrors(gl);
+		gl.pointSize(4);
+		Assert.equals(gl.NO_ERROR, gl.getError());
+		Assert.equals(4.0, gl.getFloat(POINT_SIZE));
+
+		gl.pointSize(before);
+		Assert.equals(before, gl.getFloat(POINT_SIZE));
 	}
 
 	public function testWindowsShareTextures():Void
