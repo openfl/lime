@@ -279,6 +279,36 @@ class DesktopSourceTest extends Test
 			"ContextLock gives a software window's pixels as a plain number, which rounds an address Android has tagged, where Cairo reads them as a DataPointer");
 	}
 
+	// On iOS and tvOS a new window is checked for OpenGL ES 3 by making a context for it, which was never deleted. UIKit
+	// gives each context a view of its own with renderbuffers the size of the screen, which stayed for the life of the
+	// application, and the window's own context, made while the check's was current, shared with it. The check's
+	// context is deleted, or kept as the window's own (#2734)
+	public function testTheIOSOpenGLES3CheckLeavesNoContextBehind():Void
+	{
+		var source = code(read("project/src/backend/sdl/SDLWindow.cpp"));
+		var check:String = null;
+		var section = ~/#if\s+defined\s*\(\s*IPHONE\s*\)\s*\|\|\s*defined\s*\(\s*APPLETV\s*\)([\s\S]*?)#endif/;
+		var rest = source;
+
+		while (section.match(rest))
+		{
+			if (section.matched(1).indexOf("SDL_GL_CreateContext") > -1)
+			{
+				check = section.matched(1);
+				break;
+			}
+
+			rest = section.matchedRight();
+		}
+
+		Assert.notNull(check, "SDLWindow.cpp makes no OpenGL context for iOS and tvOS in a section of their own");
+		if (check == null) return;
+
+		var kept = ~/(^|[^A-Za-z0-9_])context\s*=\s*SDL_GL_CreateContext\s*\(/.match(check);
+		Assert.isTrue(kept || check.indexOf("SDL_GL_DeleteContext") > -1,
+			"the iOS and tvOS OpenGL ES 3 check makes a context that nothing deletes or keeps, with its view and renderbuffers");
+	}
+
 	private static function read(path:String):String
 	{
 		return File.getContent(Path.combine(LimeRepo.path(), path));
