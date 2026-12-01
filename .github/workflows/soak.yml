@@ -64,7 +64,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.0
+            libhxcpp 6.0.4
 
       - name: Set up libhxcpp
         shell: bash
