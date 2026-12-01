@@ -35,7 +35,6 @@ HXCPP_FLAGS_x86_64 = -D simulator -D HXCPP_M64
 HXCPP_FLAGS_arm64 = -D HXCPP_ARM64
 
 # The libraries of an architecture, which arm64 on the simulator, a platform of its own, keeps apart
-LIBDIR_i386 = i386
 LIBDIR_x86_64 = x86_64
 LIBDIR_arm64 = arm64
 

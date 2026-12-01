@@ -237,8 +237,6 @@ class TVOSPlatform extends PlatformTarget
 
 		context.CURRENT_ARCHS = "( " + valid_archs.join(",") + ") ";
 
-		valid_archs.push("i386");
-
 		context.VALID_ARCHS = valid_archs.join(" ");
 		context.THUMB_SUPPORT = "";
 
@@ -395,9 +393,19 @@ class TVOSPlatform extends PlatformTarget
 
 	public override function rebuild():Void
 	{
+		CPPHelper.rebuild(project, getRebuildCommands());
+	}
+
+	/**
+		The native builds `rebuild()` runs, each for one platform and the one architecture that goes with it: arm64
+		for appletvos, and x86_64 for appletvsim, whose toolchain compiles x86_64, or arm64 only where the hxcpp makes
+		arm64 tvOS simulator libraries. There was a build for an i386 simulator, which never existed, that named no
+		architecture, so hxcpp took the host's, arm64 on an Apple silicon Mac, and compiled arm64 code as x86_64 (#2749).
+	**/
+	public function getRebuildCommands():Array<Array<String>>
+	{
 		var arm64 = (command == "rebuild"
 			|| (project.architectures.indexOf(Architecture.ARM64) > -1 && !project.targetFlags.exists("simulator")));
-		var i386 = (command == "rebuild" || project.targetFlags.exists("simulator"));
 		var x86_64 = (command == "rebuild" || project.targetFlags.exists("simulator"));
 		// The arm64 simulator is a platform of its own, apart from arm64 devices
 		var arm64Simulator = (command == "rebuild" && IOSHelper.buildsArm64Simulator(project.config.getString("cpp.buildLibrary", "hxcpp"), true))
@@ -410,14 +418,6 @@ class TVOSPlatform extends PlatformTarget
 			"-Dappletvos",
 			"-DHXCPP_CPP11",
 			"-DHXCPP_ARM64",
-			"-DOBJC_ARC",
-			"-DENABLE_BITCODE"
-		]);
-		if (i386) commands.push([
-			"-Dtvos",
-			"-Dappletvsim",
-			"-Dsimulator",
-			"-DHXCPP_CPP11",
 			"-DOBJC_ARC",
 			"-DENABLE_BITCODE"
 		]);
@@ -440,7 +440,7 @@ class TVOSPlatform extends PlatformTarget
 			"-DENABLE_BITCODE"
 		]);
 
-		CPPHelper.rebuild(project, commands);
+		return commands;
 	}
 
 	public override function run():Void
@@ -583,16 +583,16 @@ class TVOSPlatform extends PlatformTarget
 
 		System.mkdir(projectDirectory + "/lib");
 
-		for (archID in 0...4)
+		for (archID in 0...3)
 		{
-			var arch = ["arm64", "i386", "x86_64", "arm64-simulator"][archID];
+			var arch = ["arm64", "x86_64", "arm64-simulator"][archID];
 
 			if (arch == "arm64" && !context.ARM64) continue;
 
 			// Only where the simulator build is for arm64, as there is no other library to fall back to
 			if (arch == "arm64-simulator" && !(project.targetFlags.exists("simulator") && IOSHelper.useArm64Simulator(project, true))) continue;
 
-			var libExt = [".appletvos-64.a", ".appletvsim.a", ".appletvsim-64.a", ".appletvsim-arm64.a"][archID];
+			var libExt = [".appletvos-64.a", ".appletvsim-64.a", ".appletvsim-arm64.a"][archID];
 
 			System.mkdir(projectDirectory + "/lib/" + arch);
 			System.mkdir(projectDirectory + "/lib/" + arch + "-debug");

@@ -540,6 +540,16 @@ class IOSPlatform extends PlatformTarget
 
 	public override function rebuild():Void
 	{
+		CPPHelper.rebuild(project, getRebuildCommands());
+	}
+
+	/**
+		The native builds `rebuild()` runs, each for one platform and the one architecture that goes with it: an ARM
+		one for a device, and x86_64, or arm64 where the hxcpp makes arm64 simulator libraries, for the simulator
+		(#2749).
+	**/
+	public function getRebuildCommands():Array<Array<String>>
+	{
 		var armv6 = (project.architectures.indexOf(Architecture.ARMV6) > -1 && !project.targetFlags.exists("simulator"));
 		var armv7 = (project.architectures.indexOf(Architecture.ARMV7) > -1 && !project.targetFlags.exists("simulator"));
 		var armv7s = (project.architectures.indexOf(Architecture.ARMV7S) > -1 && !project.targetFlags.exists("simulator"));
@@ -579,7 +589,7 @@ class IOSPlatform extends PlatformTarget
 			command.push("-DIPHONE_VER=" + iphoneVer);
 		}
 
-		CPPHelper.rebuild(project, commands);
+		return commands;
 	}
 
 	public override function run():Void

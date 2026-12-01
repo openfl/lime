@@ -333,11 +333,6 @@
 					"\"$(SRCROOT)/::APP_FILE::/lib/armv7-debug\"",
 					"\"$(SRCROOT)/::APP_FILE::/lib/armv7\"",
 				);
-				"LIBRARY_SEARCH_PATHS[arch=i386]" = (
-					"$(inherited)",
-					"\"$(SRCROOT)/::APP_FILE::/lib/i386-debug\"",
-					"\"$(SRCROOT)/::APP_FILE::/lib/i386\"",
-				);
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = (
 					"$(inherited)",
 					"\"$(SRCROOT)/::APP_FILE::/lib/x86_64-debug\"",
@@ -387,10 +382,6 @@
 				"LIBRARY_SEARCH_PATHS[arch=armv7]" = (
 					"$(inherited)",
 					"\"$(SRCROOT)/::APP_FILE::/lib/armv7\"",
-				);
-				"LIBRARY_SEARCH_PATHS[arch=i386]" = (
-					"$(inherited)",
-					"\"$(SRCROOT)/::APP_FILE::/lib/i386\"",
 				);
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = (
 					"$(inherited)",
