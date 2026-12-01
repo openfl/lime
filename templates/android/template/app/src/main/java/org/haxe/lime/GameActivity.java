@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +21,8 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.OrientationEventListener;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.Manifest;
@@ -49,6 +52,16 @@ public class GameActivity extends SDLActivity {
 	private static final String LIME_PERMISSION_PREFERENCES = "org.haxe.lime.permissions";
 
 	public Handler handler;
+
+	// The keyboard on the screen, as native code was last told of it
+	private boolean screenKeyboardShown;
+	private final Rect screenKeyboardArea = new Rect ();
+	private boolean screenKeyboardUnlinked;
+
+
+	// Lime's native code takes the keyboard as an event for the application's loop, from this thread, with
+	// the area it covers in the pixels of SDL's surface
+	private static native void onNativeScreenKeyboard (boolean shown, int x, int y, int width, int height);
 
 	public static void setDeviceOrientationListener (HaxeObject object) {
 
@@ -338,6 +351,124 @@ public class GameActivity extends SDLActivity {
 
 		}
 		::end::
+
+		watchScreenKeyboard ();
+
+	}
+
+
+	// Android lays the window out again as the keyboard is shown or hidden, where it resizes or pans the
+	// window for it, and from API 30 dispatches the window's insets, which hold the keyboard's, as they
+	// change, which is all it does where the application is drawn edge to edge
+	private void watchScreenKeyboard () {
+
+		if (mLayout == null) return;
+
+		getWindow ().getDecorView ().getViewTreeObserver ().addOnGlobalLayoutListener (new ViewTreeObserver.OnGlobalLayoutListener () {
+
+			@Override public void onGlobalLayout () {
+
+				updateScreenKeyboard ();
+
+			}
+
+		});
+
+		if (Build.VERSION.SDK_INT >= 30) {
+
+			View watcher = new View (this);
+			watcher.setOnApplyWindowInsetsListener (new View.OnApplyWindowInsetsListener () {
+
+				@Override public WindowInsets onApplyWindowInsets (View view, WindowInsets insets) {
+
+					updateScreenKeyboard ();
+					return insets;
+
+				}
+
+			});
+			mLayout.addView (watcher, new ViewGroup.LayoutParams (0, 0));
+
+		}
+
+	}
+
+
+	private void updateScreenKeyboard () {
+
+		if (mSurface == null || screenKeyboardUnlinked) return;
+
+		View decor = getWindow ().getDecorView ();
+		boolean shown = false;
+		int top = 0;
+		int height = 0;
+
+		if (Build.VERSION.SDK_INT >= 30) {
+
+			WindowInsets insets = decor.getRootWindowInsets ();
+
+			if (insets != null && insets.isVisible (WindowInsets.Type.ime ())) {
+
+				shown = true;
+				height = insets.getInsets (WindowInsets.Type.ime ()).bottom;
+				top = decor.getHeight () - height;
+
+			}
+
+		} else {
+
+			// The keyboard pans or resizes the window, which shows the part of the screen above it
+			Rect visible = new Rect ();
+			decor.getWindowVisibleDisplayFrame (visible);
+			int[] origin = new int[2];
+			decor.getLocationOnScreen (origin);
+
+			// The navigation bar can be below that too
+			int bars = 0;
+
+			if (Build.VERSION.SDK_INT >= 23) {
+
+				WindowInsets insets = decor.getRootWindowInsets ();
+				if (insets != null) bars = insets.getStableInsetBottom ();
+
+			}
+
+			int covered = origin[1] + decor.getHeight () - bars - visible.bottom;
+
+			// A bar of the system's takes less, and a keyboard far more
+			if (covered > decor.getHeight () / 6) {
+
+				shown = true;
+				height = covered;
+				top = visible.bottom - origin[1];
+
+			}
+
+		}
+
+		// SDL's window is its surface, which the window's insets and a panned window move
+		int[] surface = new int[2];
+		mSurface.getLocationInWindow (surface);
+		int x = shown ? -surface[0] : 0;
+		int y = shown ? top - surface[1] : 0;
+		int width = shown ? decor.getWidth () : 0;
+
+		if (shown == screenKeyboardShown && screenKeyboardArea.left == x && screenKeyboardArea.top == y && screenKeyboardArea.width () == width && screenKeyboardArea.height () == height) return;
+
+		screenKeyboardShown = shown;
+		screenKeyboardArea.set (x, y, x + width, y + height);
+
+		try {
+
+			onNativeScreenKeyboard (shown, x, y, width, height);
+
+		} catch (UnsatisfiedLinkError e) {
+
+			// Native code from before the screen keyboard, as an extension's own copy of Lime's might be
+			Log.w ("GameActivity", "The screen keyboard can't be reported: " + e);
+			screenKeyboardUnlinked = true;
+
+		}
 
 	}
 

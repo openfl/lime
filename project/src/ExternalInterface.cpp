@@ -6837,6 +6837,20 @@ namespace lime {
 	}
 
 
+	bool lime_window_supports_screen_keyboard () {
+
+		return SupportsScreenKeyboard ();
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_window_supports_screen_keyboard) () {
+
+		return SupportsScreenKeyboard ();
+
+	}
+
+
 	double lime_window_get_context (value window) {
 
 		Window* targetWindow = (Window*)val_data (window);
@@ -16182,6 +16196,7 @@ namespace lime {
 	DEFINE_PRIME3 (lime_window_order_relative);
 	DEFINE_PRIME1 (lime_window_order_to_back);
 	DEFINE_PRIME2 (lime_window_start_move_resize);
+	DEFINE_PRIME0 (lime_window_supports_screen_keyboard);
 	DEFINE_PRIME1 (lime_window_get_context);
 	DEFINE_PRIME1 (lime_window_get_context_type);
 	DEFINE_PRIME3 (lime_window_create_vulkan_surface);
@@ -16601,6 +16616,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_BOOL, hl_window_order_relative, _TCFFIPOINTER _TCFFIPOINTER _BOOL);
 	DEFINE_HL_PRIM (_BOOL, hl_window_order_to_back, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_BOOL, hl_window_start_move_resize, _TCFFIPOINTER _I32);
+	DEFINE_HL_PRIM (_BOOL, hl_window_supports_screen_keyboard, _NO_ARG);
 	DEFINE_HL_PRIM (_F64, hl_window_get_context, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_BYTES, hl_window_get_context_type, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_BYTES, hl_window_get_creation_error, _NO_ARG);

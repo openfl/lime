@@ -4,6 +4,7 @@
 #include "SDLGamepad.h"
 #include "SDLJoystick.h"
 #include "SDLMenu.h"
+#include "SDLScreenKeyboard.h"
 #include "SDLSensor.h"
 #include "SDLTrayIcon.h"
 #include <algorithm>
@@ -277,6 +278,13 @@ namespace lime
 			case SDL_APP_WILLENTERFOREGROUND:
 			case SDL_APP_DIDENTERFOREGROUND:
 				break;
+
+			case SDL_USEREVENT:
+				// Lime's own events, whose types SDL gives out as the application starts, by name. The screen
+				// keyboard's: a the window, b whether it is shown, x and y its position, z its width and c its height
+				if (text && SDL_strcmp(text, "screenKeyboard") == 0)
+					return SDLScreenKeyboard::Push((Uint32)a, b != 0, (int)x, (int)y, (int)z, c);
+				return false;
 
 			default:
 				return false;
@@ -669,6 +677,7 @@ namespace lime
 		SDL_EventState(SDL_DROPBEGIN, SDL_ENABLE);
 		SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 		SDLJoystick::Init();
+		SDLScreenKeyboard::Init();
 		SDLSensor::Init();
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 		SDL_AtomicSet(&s_nativeModalLoopDepth, 0);
@@ -2109,6 +2118,13 @@ namespace lime
 			if (localSocketEventType != 0 && event->type == localSocketEventType)
 			{
 				LocalSocket::Update();
+				break;
+			}
+
+			// Pushed by Android's and iOS's code as the keyboard on the screen is shown or hidden
+			if (SDLScreenKeyboard::ProcessEvent(event, &windowEvent))
+			{
+				WindowEvent::Dispatch(&windowEvent);
 				break;
 			}
 

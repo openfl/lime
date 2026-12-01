@@ -43,6 +43,8 @@ class Window
 	**/
 	public static var supportsMenu(get, never):Bool;
 
+	public static var supportsScreenKeyboard(get, never):Bool;
+
 	public var application(default, null):Application;
 	/**
 		Preferred appearance of the window decorations. Defaults to `SYSTEM`.
@@ -332,6 +334,8 @@ class Window
 	public var onResize(default, null) = new Event<Int->Int->Void>();
 
 	public var onRestore(default, null) = new Event<Void->Void>();
+	public var onScreenKeyboardHide(default, null) = new Event<Void->Void>();
+	public var onScreenKeyboardShow(default, null) = new Event<Void->Void>();
 	public var onShow(default, null) = new Event<Void->Void>();
 	public var onTextEdit(default, null) = new Event<String->Int->Int->Void>();
 	public var onTextInput(default, null) = new Event<String->Void>();
@@ -358,6 +362,8 @@ class Window
 		display it is on.
 	**/
 	public var scale(get, null):Float;
+	public var screenKeyboardRect(get, never):Rectangle;
+	public var screenKeyboardShown(get, never):Bool;
 	#if (!lime_doc_gen || flash || openfl)
 	public var stage(default, null):Stage;
 	#end
@@ -398,6 +404,8 @@ class Window
 	@:noCompletion private var __minimized:Bool;
 	@:noCompletion private var __resizable:Bool;
 	@:noCompletion private var __scale:Float;
+	@:noCompletion private var __screenKeyboardRect:Rectangle = new Rectangle();
+	@:noCompletion private var __screenKeyboardShown:Bool = false;
 	@:noCompletion private var __title:String;
 	@:noCompletion private var __alwaysOnTop:Bool;
 	@:noCompletion private var __width:Int;
@@ -440,6 +448,8 @@ class Window
 
 				"resizable": {get: p.get_resizable, set: p.set_resizable},
 				"scale": {get: p.get_scale},
+				"screenKeyboardRect": {get: p.get_screenKeyboardRect},
+				"screenKeyboardShown": {get: p.get_screenKeyboardShown},
 
 				"textInputEnabled": {get: p.get_textInputEnabled, set: p.set_textInputEnabled},
 				"title": {get: p.get_title, set: p.set_title},
@@ -3110,6 +3120,17 @@ class Window
 		#end
 	}
 
+	@:noCompletion private static function get_supportsScreenKeyboard():Bool
+	{
+		#if (lime_cffi && !macro)
+		return lime._internal.backend.native.NativeWindow.supportsScreenKeyboard();
+		#elseif (js && html5)
+		return lime._internal.backend.html5.HTML5Window.supportsScreenKeyboard();
+		#else
+		return false;
+		#end
+	}
+
 	@:noCompletion private function set_menu(value:Menu):Menu
 	{
 		if (value != __menu)
@@ -3240,6 +3261,37 @@ class Window
 	@:noCompletion private inline function get_scale():Float
 	{
 		return __scale;
+	}
+
+	@:noCompletion private function get_screenKeyboardRect():Rectangle
+	{
+		return __screenKeyboardRect.clone();
+	}
+
+	@:noCompletion private inline function get_screenKeyboardShown():Bool
+	{
+		return __screenKeyboardShown;
+	}
+
+	// The keyboard on the screen, as the backend reports it, dispatched where it changed
+	@:noCompletion private function __setScreenKeyboard(shown:Bool, x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var rect = __screenKeyboardRect;
+
+		if (shown)
+		{
+			if (__screenKeyboardShown && rect.x == x && rect.y == y && rect.width == width && rect.height == height) return;
+
+			__screenKeyboardShown = true;
+			rect.setTo(x, y, width, height);
+			onScreenKeyboardShow.dispatch();
+		}
+		else if (__screenKeyboardShown)
+		{
+			__screenKeyboardShown = false;
+			rect.setEmpty();
+			onScreenKeyboardHide.dispatch();
+		}
 	}
 
 	@:noCompletion private inline function get_textInputEnabled():Bool

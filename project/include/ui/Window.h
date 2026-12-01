@@ -128,6 +128,7 @@ namespace lime {
 	void QueueWindowDeletion (Window* window);
 	void DeleteQueuedWindows ();
 	const char* GetWindowCreationError ();
+	bool SupportsScreenKeyboard ();
 	void AlertWindow (const char* message, const char* title);
 	void SetWindowAppearance (Window* window, int appearance);
 	int GetWindowAppearance (Window* window);

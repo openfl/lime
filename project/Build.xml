@@ -292,6 +292,8 @@
 			<file name="src/backend/sdl/SDLApplication.cpp" />
 			<file name="src/backend/sdl/SDLGamepad.cpp" />
 			<file name="src/backend/sdl/SDLJoystick.cpp" />
+			<file name="src/backend/sdl/SDLScreenKeyboard.cpp" />
+			<file name="src/backend/sdl/SDLScreenKeyboardUIKit.mm" if="ios" unless="tvos" />
 			<file name="src/backend/sdl/SDLSensor.cpp" />
 			<file name="src/backend/sdl/SDLKeyCode.cpp" />
 			<compilerflag value="-DLIME_NATIVE_DESKTOP" if="LIME_NATIVE_DESKTOP" />

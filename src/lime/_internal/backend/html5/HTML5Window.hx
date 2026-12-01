@@ -111,6 +111,11 @@ class HTML5Window
 	private var textInputEnabled:Bool;
 	private var textInputRect:Rectangle;
 	private var unusedTouchesPool = new List<Touch>();
+	// The browser's VirtualKeyboard API, where it has it, and whether it has reported the keyboard on the
+	// screen, after which the visual viewport isn't read for it
+	private var virtualKeyboard:Dynamic;
+	private var virtualKeyboardReported:Bool = false;
+	private var visualViewport:Dynamic;
 
 	private var __focusPending:Bool;
 
@@ -312,6 +317,21 @@ class HTML5Window
 			Browser.window.addEventListener("gamepaddisconnected", handleGamepadEvent, true);
 		}
 
+		// The keyboard on the screen, from the browser's VirtualKeyboard API where it has it, and from the
+		// visual viewport, which the keyboard cuts short, where it doesn't or doesn't report through it
+		virtualKeyboard = (Browser.navigator : Dynamic).virtualKeyboard;
+		if (virtualKeyboard != null)
+		{
+			virtualKeyboard.addEventListener("geometrychange", handleVirtualKeyboardEvent);
+		}
+
+		visualViewport = (Browser.window : Dynamic).visualViewport;
+		if (visualViewport != null)
+		{
+			visualViewport.addEventListener("resize", handleVisualViewportEvent);
+			visualViewport.addEventListener("scroll", handleVisualViewportEvent);
+		}
+
 		createContext();
 
 		if (parent.context.type == WEBGL)
@@ -352,6 +372,19 @@ class HTML5Window
 		// A closed window has nothing to scale, and hears no more of the display
 		unwatchDevicePixelRatio();
 		#end
+
+		if (virtualKeyboard != null)
+		{
+			virtualKeyboard.removeEventListener("geometrychange", handleVirtualKeyboardEvent);
+			virtualKeyboard = null;
+		}
+
+		if (visualViewport != null)
+		{
+			visualViewport.removeEventListener("resize", handleVisualViewportEvent);
+			visualViewport.removeEventListener("scroll", handleVisualViewportEvent);
+			visualViewport = null;
+		}
 
 		var element = parent.element;
 
@@ -827,6 +860,20 @@ class HTML5Window
 		}
 	}
 
+	public static function supportsScreenKeyboard():Bool
+	{
+		// Phones and tablets, whose pointer is a finger, type on a keyboard on the screen
+		return (Browser.window : Dynamic).matchMedia != null && Browser.window.matchMedia("(pointer: coarse)").matches;
+	}
+
+	// The keyboard on the screen, in the page's client coordinates
+	private function setScreenKeyboard(x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var topLeft = getWindowPosition(x, y);
+		var bottomRight = getWindowPosition(x + width, y + height);
+		parent.__setScreenKeyboard(true, topLeft[0], topLeft[1], bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1]);
+	}
+
 	private function getWindowPosition(clientX:Float, clientY:Float):Array<Float>
 	{
 		if (parent.element == null) return [clientX, clientY];
@@ -1251,6 +1298,43 @@ class HTML5Window
 			}
 
 			if (event.cancelable) event.preventDefault();
+		}
+	}
+
+	private function handleVirtualKeyboardEvent(event:js.html.Event):Void
+	{
+		if (virtualKeyboard == null) return;
+
+		var rect:Dynamic = virtualKeyboard.boundingRect;
+
+		if (rect != null && rect.width > 0 && rect.height > 0)
+		{
+			virtualKeyboardReported = true;
+			setScreenKeyboard(rect.x, rect.y, rect.width, rect.height);
+		}
+		else
+		{
+			parent.__setScreenKeyboard(false, 0, 0, 0, 0);
+		}
+	}
+
+	private function handleVisualViewportEvent(event:js.html.Event):Void
+	{
+		// A keyboard that overlays the page leaves the visual viewport as it is
+		if (visualViewport == null || virtualKeyboardReported || (virtualKeyboard != null && virtualKeyboard.overlaysContent == true)) return;
+
+		var bottom:Float = visualViewport.offsetTop + visualViewport.height;
+		var covered = Browser.window.innerHeight - bottom;
+
+		// A pinch that zooms in cuts it short too, so it is the keyboard only while text input is on and the
+		// page is at its own scale
+		if (textInputEnabled && covered >= 1 && Math.abs(visualViewport.scale - 1) < 0.01)
+		{
+			setScreenKeyboard(0, bottom, Browser.window.innerWidth, covered);
+		}
+		else
+		{
+			parent.__setScreenKeyboard(false, 0, 0, 0, 0);
 		}
 	}
 

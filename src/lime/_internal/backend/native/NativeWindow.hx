@@ -1000,6 +1000,15 @@ class NativeWindow
 		return mouseLock;
 	}
 
+	public static function supportsScreenKeyboard():Bool
+	{
+		#if (!macro && lime_cffi)
+		return NativeCFFI.lime_window_supports_screen_keyboard();
+		#else
+		return false;
+		#end
+	}
+
 	public function setTextInputEnabled(value:Bool):Bool
 	{
 		if (handle != null)

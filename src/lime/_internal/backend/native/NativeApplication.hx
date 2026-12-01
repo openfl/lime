@@ -1242,6 +1242,11 @@ class NativeApplication
 					window.onShow.dispatch();
 				case WINDOW_HIDE:
 					window.onHide.dispatch();
+
+				case WINDOW_SCREEN_KEYBOARD_SHOW:
+					window.__setScreenKeyboard(true, windowEventInfo.x, windowEventInfo.y, windowEventInfo.width, windowEventInfo.height);
+				case WINDOW_SCREEN_KEYBOARD_HIDE:
+					window.__setScreenKeyboard(false, 0, 0, 0, 0);
 			}
 		}
 	}
@@ -1900,6 +1905,8 @@ class NativeApplication
 	var WINDOW_RESTORE = 12;
 	var WINDOW_SHOW = 13;
 	var WINDOW_HIDE = 14;
+	var WINDOW_SCREEN_KEYBOARD_SHOW = 15;
+	var WINDOW_SCREEN_KEYBOARD_HIDE = 16;
 }
 
 @:keep /*private*/ class OrientationEventInfo
