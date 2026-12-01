@@ -1669,6 +1669,31 @@ class NativeAudioSource
 
 	private function timer_onRun():Void
 	{
+		completeOnceStopped(Timer.stamp());
+	}
+
+	// The completion timer keeps to the clock, which is ahead of what the output has played by its latency, so a
+	// sound that OpenAL still plays to the end of its data is waited for, where stopping it cut off its last
+	// milliseconds and completed it early (#838). A stream waits too, on this timer, which keeps the stream timer from
+	// completing it meanwhile; a stream that loops has no completion timer. A source whose length ends before its data
+	// does, as an audio sprite's, plays on past that length in OpenAL, so it is stopped on the clock as before, as is a
+	// loop, and one that doesn't stop within a second, as one held on a lost output.
+	private function completeOnceStopped(waitStart:Float):Void
+	{
+		if (loops <= 0
+			&& handle != null
+			&& playsToTheEndOfItsData()
+			&& Timer.stamp() - waitStart < 1
+			&& AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.PLAYING)
+		{
+			var remaining = Std.int((getLength() - getCurrentTime()) / getPitch());
+
+			if (timer != null) timer.stop();
+			timer = new Timer(remaining > 5 ? remaining : 5);
+			timer.run = completeOnceStopped.bind(waitStart);
+			return;
+		}
+
 		if (loops > 0)
 		{
 			playing = false;
@@ -1914,12 +1939,31 @@ class NativeAudioSource
 			return length;
 		}
 
+		return getDataLength();
+	}
+
+	// The time from the offset to the end of the sound's data, or 0 or less where a stream's isn't known
+	private function getDataLength():Int
+	{
 		if (stream && streamSDLSound && parent.buffer.__srcSDLSoundDuration > 0)
 		{
 			return parent.buffer.__srcSDLSoundDuration - parent.offset;
 		}
 
 		return Std.int(samples / parent.buffer.sampleRate * 1000) - parent.offset;
+	}
+
+	// Whether the source ends where its data does, so OpenAL stops it, rather than at a length set shorter, where it
+	// plays on in OpenAL. A length on a stream whose end isn't known is taken as shorter
+	private function playsToTheEndOfItsData():Bool
+	{
+		if (length == null)
+		{
+			return true;
+		}
+
+		var end = getDataLength();
+		return end > 0 && length >= end;
 	}
 
 	public function setLength(value:Int):Int
