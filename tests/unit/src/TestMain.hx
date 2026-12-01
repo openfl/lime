@@ -31,6 +31,33 @@ class TestMain extends Application
 		// iOS that is the app's bundle, which the process doesn't start in, so every file read gave null and
 		// the first test that didn't check for it ended the run
 		Sys.setCwd(lime.system.System.applicationDirectory);
+		#elseif android
+		// On Android the assets are in the package, which isn't a folder, and the process starts in /, where nothing
+		// can be written. The tests run from the app's own storage, with the assets copied out to assets/ there,
+		// as the files the other targets run beside. The tests start before the preloader registers the asset
+		// library, so its manifest says what there is. SDL reads a relative path from the app's storage before
+		// the package, so what an earlier install copied out is deleted first, or it would be read again
+		var storage = lime.system.System.applicationStorageDirectory;
+		sys.FileSystem.createDirectory(storage);
+		Sys.setCwd(storage);
+		// Nor is there a /tmp, which the tests fall back on where the system names no temporary folder
+		var temporary = haxe.io.Path.join([storage, "tmp"]);
+		sys.FileSystem.createDirectory(temporary);
+		Sys.putEnv("TMPDIR", temporary);
+		var manifest = lime.utils.AssetManifest.fromFile("manifest/default.json", "manifest");
+		if (manifest != null)
+		{
+			for (asset in manifest.assets)
+			{
+				var id:String = asset.id;
+				if (id == null || !StringTools.startsWith(id, "assets/")) continue;
+				if (sys.FileSystem.exists(id)) sys.FileSystem.deleteFile(id);
+				var bytes = lime.utils.Bytes.fromFile(id);
+				if (bytes == null) continue;
+				sys.FileSystem.createDirectory(haxe.io.Path.directory(id));
+				sys.io.File.saveBytes(id, bytes);
+			}
+		}
 		#end
 
 		#if cpp
@@ -46,6 +73,16 @@ class TestMain extends Application
 				stdout.flush();
 			};
 		}
+		#end
+
+		#if android
+		// Android's log keeps about 4 KB of a message, and utest's report is one trace, so the failures after the
+		// first few were lost, from the log CI reads and from what mobile_run.py prints. Each line is a message
+		haxe.Log.trace = function(v:Dynamic, ?infos:haxe.PosInfos)
+		{
+			for (line in haxe.Log.formatOutput(v, infos).split("\n"))
+				Sys.println(line);
+		};
 		#end
 
 		#if (lime_cffi && sys && !macro)

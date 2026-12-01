@@ -766,7 +766,13 @@ class VideoBytesTest extends Test
 
 	private static function readVideo():Bytes
 	{
+		#if android
+		// The assets are in the package, which isn't a folder to read files from: the read threw, from inside a
+		// timer in one test, where it ended the application's main function and left the run without a report
+		return lime.utils.Assets.getBytes(PATH);
+		#else
 		return sys.io.File.getBytes(@:privateAccess VideoDecoder.__resolvePath(PATH));
+		#end
 	}
 
 	private static function temporaryFiles():Array<String>
