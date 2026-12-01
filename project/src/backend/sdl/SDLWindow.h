@@ -99,6 +99,7 @@ namespace lime {
 		private:
 
 			void CreateOpenGLContext ();
+			void DestroyWindowIcon ();
 
 			int activeSwapInterval;
 			SDL_GLContext context;
@@ -108,6 +109,7 @@ namespace lime {
 			int requestedVSyncMode;
 			bool transparent;
 			bool useVulkan;
+			void* windowIcon;
 
 	};
 

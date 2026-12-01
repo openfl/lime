@@ -394,6 +394,57 @@ namespace lime {
 
 	}
 
+	// An icon as SDL 2 makes one for SDL_SetWindowIcon, which never destroys the icon it
+	// replaces, and couldn't, so each kept a USER and three GDI objects until none could be
+	// made. The window keeps this one, and destroys it as it is replaced or closed (#2730)
+	static HICON CreateWindowIcon (SDL_Surface* surface) {
+
+		SDL_Surface* icon = SDL_ConvertSurfaceFormat (surface, SDL_PIXELFORMAT_ARGB8888, 0);
+		if (!icon) return NULL;
+
+		int rowLength = icon->w * 4;
+		int maskLength = ((icon->w + 31) / 32) * 4 * icon->h;
+		int iconLength = sizeof (BITMAPINFOHEADER) + rowLength * icon->h + maskLength;
+		BYTE* iconData = (BYTE*)SDL_calloc (1, iconLength);
+
+		if (!iconData) {
+
+			SDL_FreeSurface (icon);
+			return NULL;
+
+		}
+
+		BITMAPINFOHEADER* header = (BITMAPINFOHEADER*)iconData;
+		header->biSize = sizeof (BITMAPINFOHEADER);
+		header->biWidth = icon->w;
+		header->biHeight = icon->h * 2;
+		header->biPlanes = 1;
+		header->biBitCount = 32;
+		header->biCompression = BI_RGB;
+		header->biSizeImage = rowLength * icon->h;
+
+		// The rows go bottom up, and the mask, which the alpha takes the place of, is all set
+		BYTE* data = iconData + sizeof (BITMAPINFOHEADER);
+
+		for (int y = icon->h - 1; y >= 0; y--) {
+
+			memcpy (data, (Uint8*)icon->pixels + y * icon->pitch, rowLength);
+			data += rowLength;
+
+		}
+
+		memset (data, 0xFF, maskLength);
+
+		// Not CreateIconFromResource, as SDL calls, which makes a shared icon that DestroyIcon leaves.
+		// At its own size, where SDL scaled it to the system's
+		HICON result = ::CreateIconFromResourceEx (iconData, iconLength, TRUE, 0x00030000, 0, 0, LR_DEFAULTCOLOR);
+
+		SDL_free (iconData);
+		SDL_FreeSurface (icon);
+		return result;
+
+	}
+
 	static void SetExecutableIcon (SDL_Window* sdlWindow) {
 
 		HINSTANCE handle = ::GetModuleHandle (nullptr);
@@ -678,6 +729,7 @@ namespace lime {
 
 		activeSwapInterval = 0;
 		requestedVSyncMode = (flags & WINDOW_FLAG_VSYNC) ? 1 : 0;
+		windowIcon = 0;
 		sdlTexture = 0;
 		sdlRenderer = 0;
 		context = 0;
@@ -1253,6 +1305,8 @@ namespace lime {
 
 		}
 
+		DestroyWindowIcon ();
+
 	}
 
 
@@ -1307,7 +1361,24 @@ namespace lime {
 			SDL_DestroyWindow (sdlWindow);
 			sdlWindow = 0;
 
+			DestroyWindowIcon ();
+
 		}
+
+	}
+
+
+	// The icon setIcon() gave the window, once the window that used it is gone
+	void SDLWindow::DestroyWindowIcon () {
+
+		#if defined (HX_WINDOWS) && !defined (HX_WINRT)
+		if (windowIcon) {
+
+			::DestroyIcon ((HICON)windowIcon);
+			windowIcon = 0;
+
+		}
+		#endif
 
 	}
 
@@ -2416,7 +2487,30 @@ namespace lime {
 
 		if (surface) {
 
+			#if defined (HX_WINDOWS) && !defined (HX_WINRT)
+			SDL_SysWMinfo wminfo;
+			SDL_VERSION (&wminfo.version);
+
+			if (SDL_GetWindowWMInfo (sdlWindow, &wminfo) == 1) {
+
+				HICON icon = CreateWindowIcon (surface);
+
+				if (icon) {
+
+					HWND hwnd = wminfo.info.win.window;
+					::SendMessage (hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon);
+					::SendMessage (hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
+
+					if (windowIcon) ::DestroyIcon ((HICON)windowIcon);
+					windowIcon = icon;
+
+				}
+
+			}
+			#else
 			SDL_SetWindowIcon (sdlWindow, surface);
+			#endif
+
 			SDL_FreeSurface (surface);
 
 		}
