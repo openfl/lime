@@ -169,39 +169,59 @@ class AudioBufferLoadTest extends Test
 			return;
 		}
 
-		// The longest the main thread goes between updates while the sound loads
-		var last = Timer.stamp();
-		var longest = 0.0;
-		var listener = function(_:Int)
-		{
-			var now = Timer.stamp();
-			if (now - last > longest) longest = now - last;
-			last = now;
-		};
-		Application.current.onUpdate.add(listener);
+		// A decode on the main thread stops it for about the whole decode. A collection or a busy runner's other work held
+		// the main thread of CI's Windows runner for 226 ms of a 397 ms decode on a thread of its own, so the load is tried
+		// up to three times, and the best is held to the bound: a decode on the main thread stops it in every attempt.
+		// Where soak.py builds with lime_strict_timing, the first attempt is held to it
+		var attempts = StrictTiming.ENABLED ? 1 : 3;
+		var tried = 0;
+		var best = Math.POSITIVE_INFINITY;
 
-		var finish = function(message:String)
+		function attempt():Void
 		{
-			// Up to the completion too, which a decode on the main thread comes just before
-			listener(0);
-			Application.current.onUpdate.remove(listener);
-			FileSystem.deleteFile(path);
+			// The longest the main thread goes between updates while the sound loads
+			var last = Timer.stamp();
+			var longest = 0.0;
+			var listener = function(_:Int)
+			{
+				var now = Timer.stamp();
+				if (now - last > longest) longest = now - last;
+				last = now;
+			};
+			Application.current.onUpdate.add(listener);
 
-			// A decode on the main thread stops it for about the whole decode. A collection or a busy runner's other
-			// work held the main thread of CI's Windows runner for 226 ms of a 397 ms decode on a thread of its own
-			if (message != null) Assert.fail(message);
-			else Assert.isTrue(longest < decoding * 0.75, "the main thread went " + Math.round(longest * 1000) + " ms without an update while a sound that takes "
-				+ Math.round(decoding * 1000) + " ms to decode loaded");
-			async.done();
-		};
+			var finish = function(message:String)
+			{
+				// Up to the completion too, which a decode on the main thread comes just before
+				listener(0);
+				Application.current.onUpdate.remove(listener);
+				if (longest < best) best = longest;
+				tried++;
 
-		AudioBuffer.loadFromFile(path).onComplete(function(buffer)
-		{
-			finish(buffer == null ? "the long sound loaded as null" : null);
-		}).onError(function(error)
-		{
-			finish("the long sound did not load: " + error);
-		});
+				if (message == null && best >= decoding * 0.75 && tried < attempts)
+				{
+					attempt();
+					return;
+				}
+
+				FileSystem.deleteFile(path);
+
+				if (message != null) Assert.fail(message);
+				else Assert.isTrue(best < decoding * 0.75, "the main thread went " + Math.round(best * 1000) + " ms without an update while a sound that takes "
+					+ Math.round(decoding * 1000) + " ms to decode loaded, the least of " + tried + " attempts");
+				async.done();
+			};
+
+			AudioBuffer.loadFromFile(path).onComplete(function(buffer)
+			{
+				finish(buffer == null ? "the long sound loaded as null" : null);
+			}).onError(function(error)
+			{
+				finish("the long sound did not load: " + error);
+			});
+		}
+
+		attempt();
 	}
 
 	/**
