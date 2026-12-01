@@ -141,8 +141,58 @@ def run_ios(args):
             subprocess.run(["sample", found, "3"])
 
     # --console-pty gives the application's output, and returns when it ends
-    return follow(["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", device, PACKAGE], args.timeout,
+    launched = time.time()
+    line = follow(["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", device, PACKAGE], args.timeout,
         args.stall, None, stacks)
+
+    if line is None:
+        print_crash_report(launched)
+
+    return line
+
+
+def print_crash_report(since, folder=None):
+    """Prints the newest crash report a simulator's TestMain left on the Mac since `since`, the crashing thread
+    first. A native crash ends the run with no exception and no report of its own (#2745)."""
+    folder = folder or os.path.expanduser("~/Library/Logs/DiagnosticReports")
+
+    def reports():
+        return [path for path in glob.glob(os.path.join(folder, "TestMain*")) if os.path.getmtime(path) >= since - 1]
+
+    found = reports()
+    if not found:
+        # The report is written a few seconds after the crash
+        time.sleep(15)
+        found = reports()
+    if not found:
+        print("TestMain left no crash report in " + folder, flush=True)
+        return
+
+    path = max(found, key=os.path.getmtime)
+    print("Crash report " + path, flush=True)
+    text = open(path, encoding="utf-8", errors="replace").read()
+
+    try:
+        # An .ips report is a line of JSON about it, then the report as JSON
+        report = json.loads(text.split("\n", 1)[1])
+        images = report.get("usedImages", [])
+        exception = report.get("exception", {})
+        print("Exception " + str(exception.get("type")) + ", " + str(exception.get("signal")) + ", " + str(exception.get("subtype", "")), flush=True)
+        threads = report.get("threads", [])
+        crashed = report.get("faultingThread", 0)
+
+        for index in [crashed] + [i for i in range(len(threads)) if i != crashed]:
+            thread = threads[index]
+            frames = thread.get("frames", [])
+            print("Thread " + str(index) + (", which crashed" if index == crashed else "") + ": " + str(thread.get("name", thread.get("queue", ""))), flush=True)
+            for number, frame in enumerate(frames[:60] if index == crashed else frames[:12]):
+                image = frame.get("imageIndex", -1)
+                name = images[image].get("name", "?") if 0 <= image < len(images) else "?"
+                symbol = frame.get("symbol", hex(frame.get("imageOffset", 0)))
+                print("  %2d %s %s" % (number, name, symbol), flush=True)
+    except Exception as error:
+        print("The report isn't JSON (" + str(error) + "), so it follows as it is", flush=True)
+        print(text[:20000], flush=True)
 
 
 def main():
