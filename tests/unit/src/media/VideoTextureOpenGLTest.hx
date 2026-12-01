@@ -288,7 +288,9 @@ class VideoTextureOpenGLTest extends Test
 
 	#if sys
 	// Reading texture frames with no OpenGL context current crashed the application on Windows, where it should give
-	// no frame (#2715). It runs in a copy of the application, before it makes a window or a context
+	// no frame (#2715). It runs in a copy of the application, before it makes a window or a context, so not on Android
+	// or iOS, where an application can't start a process of itself
+	#if !mobile
 	public function testReadingTextureFramesWithoutAContextDoesNotCrash():Void
 	{
 		if (!VideoDecoder.isSupported)
@@ -300,6 +302,7 @@ class VideoTextureOpenGLTest extends Test
 		var result = @:privateAccess AudioBufferDecodeTest.runChildProcess(CHILD_WITHOUT_CONTEXT, "1", "texture ");
 		Assert.isFalse(StringTools.startsWith(result, "no answer"), "reading texture frames with no OpenGL context ended the application: " + result);
 	}
+	#end
 
 	private static inline var CHILD_WITHOUT_CONTEXT = "LIME_TEST_TEXTURE_WITHOUT_CONTEXT";
 

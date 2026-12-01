@@ -250,8 +250,9 @@ class AudioBufferDecodeTest extends Test
 	// Each is decoded in a copy of the application, so one that crashes or hangs fails its test alone.
 	//
 	// Not on HashLink on Windows: a copy started from the tests has no console window there, and HashLink then
-	// reports a fatal error in a modal dialog, which waits on the desktop for someone to close it.
-	#if !(hl && windows)
+	// reports a fatal error in a modal dialog, which waits on the desktop for someone to close it. Not on Android or
+	// iOS, where an application can't start a process of itself.
+	#if !((hl && windows) || mobile)
 	public function testAnEmptySoundFailsToDecode():Void
 	{
 		// Empty bytes reach the copy as a null pointer where hxcpp gives one, which is the case that fails today.
@@ -415,8 +416,11 @@ class AudioBufferDecodeTest extends Test
 	// open, which on Windows also stops it being deleted, while the fallback decoder hid it by succeeding (#2546)
 	public function testDecodingAFileBeforeSDLSoundStartsLeavesItClosed():Void
 	{
+		// Where a copy of the application can be started, to decode before it starts SDL_sound
+		#if !mobile
 		var result = runChildProcess(CHILD_BEFORE_APPLICATION, "file");
 		Assert.equals("400, deleted", result, "a WAV decoded by path before the application started SDL_sound gave " + result);
+		#end
 
 		// The same here, where SDL_sound is started, which leaves the file to be deleted
 		var path = "AudioBufferDecodeTest-after.wav";

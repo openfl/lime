@@ -48,8 +48,9 @@ class AudioManagerTest extends Test
 
 	// With no output at startup, init() made no context, and recovery starts from the current context's device, so it
 	// never started, and audio stayed off until the application was restarted, though an output came later (#2552).
-	// A copy of the application is started where OpenAL Soft has no backend that can open, and must go on looking
-	#if lime_openalsoft
+	// A copy of the application is started where OpenAL Soft has no backend that can open, and must go on looking.
+	// Not on Android or iOS, where an application can't start a process of itself
+	#if (lime_openalsoft && !mobile)
 	public function testWithNoOutputAtStartupAudioKeepsLookingForOne():Void
 	{
 		var result = runChild();

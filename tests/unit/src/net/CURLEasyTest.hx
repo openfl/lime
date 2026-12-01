@@ -851,8 +851,9 @@ class CURLEasyTest extends Test
 	}
 
 	// A crashing HashLink program on Windows shows a dialog and waits for it to be closed, so on a run there each of
-	// these would leave a dialog on the screen of whoever runs it. They run on HashLink elsewhere, and on C++ and Neko
-	#if !(hl && windows)
+	// these would leave a dialog on the screen of whoever runs it. They run on HashLink elsewhere, and on C++ and Neko,
+	// but not on Android or iOS, where an application can't start a process of itself
+	#if !((hl && windows) || mobile)
 	// The header lines are handed over after the transfer, from a list the loop went on walking after cleanup() from the
 	// header function had freed it, with the header function itself, a use after free and a double free (#2592). It
 	// can crash, so it runs in a copy of the application

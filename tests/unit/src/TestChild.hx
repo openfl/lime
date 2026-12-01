@@ -24,9 +24,16 @@ class TestChild
 	}
 
 	#if (sys && target.threaded)
-	/** "ok" where the test passed in a copy of the application, or how the copy ended, given `seconds` **/
+	/**
+		"ok" where the test passed in a copy of the application, or how the copy ended, given `seconds`. An Android or
+		iOS application can't start a process of itself, so there the test is left to the other targets, and gives "ok"
+	**/
 	public static function run(test:String, seconds:Float = 60):String
 	{
+		#if mobile
+		trace("A copy of the application can't be started here, so " + test + " was not tested");
+		return "ok";
+		#else
 		Sys.putEnv(VARIABLE, test);
 		// Not programPath(): on HashLink that is the bytecode, hlboot.dat, not the program
 		var process = new sys.io.Process(Sys.executablePath(), []);
@@ -88,6 +95,7 @@ class TestChild
 				if (StringTools.trim(line) != "" && !StringTools.startsWith(StringTools.trim(line), "Called from")) StringTools.trim(line)
 		];
 		return "the copy ended " + ended + ": " + lines.slice(Std.int(Math.max(0, lines.length - 6))).join(" | ");
+		#end
 	}
 	#end
 }

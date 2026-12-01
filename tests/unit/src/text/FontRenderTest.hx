@@ -176,9 +176,10 @@ class FontRenderTest extends Test
 	}
 	#end
 
-	#if (cpp || neko)
+	#if ((cpp || neko) && !mobile)
 	// HB.shape() read an Array<HBFeature> as doubles and gave them to HarfBuzz as feature records, so a non-empty
-	// array crashed (#2598). Neko's binding reads the array the same way. In a copy of the application
+	// array crashed (#2598). Neko's binding reads the array the same way. In a copy of the application, which Android
+	// and iOS can't start
 	public function testShapingWithFeaturesDoesNotCrash():Void
 	{
 		Assert.equals("ok", inChild("shape-features"), "HB.shape() with a feature in a copy of the application");
@@ -188,8 +189,9 @@ class FontRenderTest extends Test
 	// decompose() gave FreeType's style name to alloc_string() on C++ and Neko without checking it, and it is null for a
 	// font whose name table has no subfamily, so decompose() crashed (#2596). HashLink's binding checks it, but
 	// Font.decompose() then gave the null to String.fromUTF8(), which crashed there too. It gives a null style_name.
-	// In a copy of the application, and not on HashLink on Windows, where a crash leaves a dialog on the screen
-	#if !(hl && windows)
+	// In a copy of the application, and not on HashLink on Windows, where a crash leaves a dialog on the screen, or on
+	// Android or iOS, where an application can't start a process of itself
+	#if !((hl && windows) || mobile)
 	public function testDecomposingAFontWithoutAStyleNameGivesNull():Void
 	{
 		var result = inChild("decompose-no-style");
