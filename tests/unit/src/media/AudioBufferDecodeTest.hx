@@ -226,7 +226,9 @@ class AudioBufferDecodeTest extends Test
 					for (i in 0...count * channels)
 					{
 						var expected = Std.int(Math.sin(i * 2 * Math.PI * 440 / 44100) * 0x3FFFFF) >> 8;
-						var value = data[i * 2] | (data[i * 2 + 1] << 8);
+						// An Int, as UInt8Array gives UInts, and a UInt one below the expected sample, as arm64's
+						// conversion gives, wrapped round to some four billion
+						var value:Int = data[i * 2] | (data[i * 2 + 1] << 8);
 						if (value >= 0x8000) value -= 0x10000;
 
 						if (Math.abs(value - expected) > 1)
