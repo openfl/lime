@@ -1730,6 +1730,41 @@ varying vec4 vColor; void main () { gl_FragColor = vColor; }");
 	}
 	#end
 
+	#if (android && !gles2)
+	// Android asks for OpenGL ES 3.0, and 2.0 only where the GPU has no 3.0 or the application is built with gles2,
+	// where SDL asked for 2.0 and a driver could give it, without the 3.0 calls (#1038, #1039). The emulator, as
+	// nearly every Android GPU since 2013, has 3.0
+	public function testAndroidGivesOpenGLES3WhereTheGPUHasIt():Void
+	{
+		if (Application.current.window == null) createWindow();
+		var main = Application.current.window;
+
+		if (main == null || main.context == null || main.context.gl == null)
+		{
+			Assert.fail("Android gave no OpenGL ES context");
+			return;
+		}
+
+		var gl = main.context.gl;
+		makeCurrent(main);
+		var version:String = gl.getString(gl.VERSION);
+		Assert.equals(lime.graphics.RenderContextType.OPENGLES, gl.type);
+
+		// A device's GPU may have no 3.0, where 2.0 is what Lime falls back to, but the emulator always has it
+		var model = lime.system.System.deviceModel;
+		var emulator = model != null && (model.indexOf("SDK built for") > -1 || StringTools.startsWith(model, "sdk_gphone"));
+		if (gl.version < 3 && !emulator)
+		{
+			trace("This GPU gave " + version + ", so whether Android asks for OpenGL ES 3.0 was not tested");
+			Assert.pass();
+			return;
+		}
+
+		Assert.isTrue(gl.version >= 3, "Android gave " + version + ", on " + gl.getString(gl.RENDERER));
+		Assert.notNull(main.context.gles3, "Android's context has no GLES3 context, with " + version);
+	}
+	#end
+
 	#if angle
 	public function testAngleGivesOpenGLES3():Void
 	{
