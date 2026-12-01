@@ -157,6 +157,15 @@ class ApplicationTest extends Test
 	// window manager.
 	private function countMinimisedUpdates(options:lime.app.FrameOptions, done:Int->Void):Void
 	{
+		#if android
+		// Minimising the window goes to the home screen, which pauses the activity, and SDL holds the main loop
+		// until it is resumed, so there are no frames to count and nothing left running to bring it back
+		trace("On Android a minimised application gets no frames until it comes back, so the background frame rate was not tested");
+		Assert.pass();
+		done(-1);
+		return;
+		#end
+
 		var application = Application.current;
 		var backend = @:privateAccess application.__backend;
 		var windows = [for (window in application.windows) if (!window.hidden && !window.minimized) window];
