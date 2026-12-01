@@ -25,6 +25,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGE = "org.openfl.lime.tests"
+# Where the emulator and the simulator are put, which GeolocationTest waits for: latitude, longitude and altitude
+LOCATION = (51.5007, -0.1246, 12.0)
 
 
 def newest(pattern):
@@ -99,6 +101,10 @@ def run_android(args):
     # A full run's log is more than the default buffer holds, so the start of the report was lost
     subprocess.run(["adb", "logcat", "-G", "16M"])
     subprocess.check_call(["adb", "logcat", "-c"])
+    # The location is switched on, as an emulator may start with it off, which leaves the GPS without a provider:
+    # settings for Android 8 and older, cmd location for 11 and later
+    subprocess.run(["adb", "shell", "settings", "put", "secure", "location_mode", "3"])
+    subprocess.run(["adb", "shell", "cmd", "location", "set-location-enabled", "true"])
     subprocess.check_call(["adb", "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1"])
 
     def pid():
@@ -112,9 +118,28 @@ def run_android(args):
         # Every thread's native and Java stack, as a tombstone would have
         subprocess.run(["adb", "shell", "debuggerd", "-b", pid()])
 
-    # The process takes a moment to start, and pidof finds nothing before it has
-    time.sleep(5)
-    return follow(["adb", "logcat", "-v", "brief"], args.timeout, args.stall, ended, stacks)
+    # The emulator's GPS reports a fix when the console gives it one, so it is given LOCATION every two seconds
+    # while the tests run. The console takes the longitude first
+    done = threading.Event()
+
+    def locate():
+        latitude, longitude, altitude = LOCATION
+        reported = False
+        while not done.is_set():
+            fixed = subprocess.run(["adb", "emu", "geo", "fix", str(longitude), str(latitude), str(altitude)], capture_output=True, text=True)
+            if fixed.returncode != 0 and not reported:
+                print("The emulator's location could not be given: " + (fixed.stdout + fixed.stderr).strip(), flush=True)
+                reported = True
+            done.wait(2)
+
+    threading.Thread(target=locate, daemon=True).start()
+
+    try:
+        # The process takes a moment to start, and pidof finds nothing before it has
+        time.sleep(5)
+        return follow(["adb", "logcat", "-v", "brief"], args.timeout, args.stall, ended, stacks)
+    finally:
+        done.set()
 
 
 def run_ios(args):
@@ -133,6 +158,16 @@ def run_ios(args):
     subprocess.check_call(["xcrun", "simctl", "bootstatus", device, "-b"])
     print("Installing " + app, flush=True)
     subprocess.check_call(["xcrun", "simctl", "install", device, app])
+    # GeolocationTest reads the simulator's location, which the user would otherwise be asked for
+    latitude, longitude, altitude = LOCATION
+    subprocess.run(["xcrun", "simctl", "privacy", device, "grant", "location", PACKAGE])
+    subprocess.run(["xcrun", "simctl", "location", device, "set", str(latitude) + "," + str(longitude)])
+    # A location set once is given once, so a stop that left the updates running would go unseen. The simulator walks
+    # to a point 5 m north and back, slowly enough to last the run, which gives a fix every second
+    here = str(latitude) + "," + str(longitude)
+    north = str(latitude + 0.00005) + "," + str(longitude)
+    subprocess.run(["xcrun", "simctl", "location", device, "start", "--speed=0.01", "--interval=1", here, north, here, north, here, north])
+
     executable = os.path.splitext(os.path.basename(app))[0]
 
     def process():

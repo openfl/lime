@@ -7,7 +7,8 @@ import utest.Test;
 	What `lime update mac` and `lime update ios` write into Info.plist for the
 	`<config:mac>` and `<config:ios>` usage descriptions, which macOS and iOS
 	show when an application first opens the camera or microphone, and without
-	which they end the application.
+	which they end the application, or first reads the location, which they
+	give no application without one.
 **/
 class AppleOutputTest extends Test
 {
@@ -113,6 +114,61 @@ class AppleOutputTest extends Test
 		var plist = Plist.parse(output.read("MyApplication/MyApplication-Info.plist"));
 		Assert.equals("Scans the code & the <label>", plist.get("NSCameraUsageDescription"));
 		Assert.equals("Hears \"you\" & me", plist.get("NSMicrophoneUsageDescription"));
+	}
+
+	// iOS asks for the location only with NSLocationWhenInUseUsageDescription, and gives an application without it none
+	public function testIOSLocationDescriptionReachesInfoPlist():Void
+	{
+		fixture.target = IOS;
+		output.update(locationProject("ios", "Finds players near you &amp; the &lt;arena&gt;"));
+
+		var plist = Plist.parse(output.read("MyApplication/MyApplication-Info.plist"));
+		Assert.equals("Finds players near you & the <arena>", plist.get("NSLocationWhenInUseUsageDescription"));
+		Assert.isFalse(plist.exists("NSCameraUsageDescription"));
+	}
+
+	// macOS 10.15 and later read NSLocationWhenInUseUsageDescription, and earlier versions NSLocationUsageDescription
+	public function testMacLocationDescriptionReachesInfoPlist():Void
+	{
+		fixture.target = MAC;
+		output.update(locationProject("mac", "Finds players near you &amp; the &lt;arena&gt;"));
+
+		var plist = Plist.parse(output.read("bin/MyApplication.app/Contents/Info.plist"));
+		Assert.equals("Finds players near you & the <arena>", plist.get("NSLocationWhenInUseUsageDescription"));
+		Assert.equals("Finds players near you & the <arena>", plist.get("NSLocationUsageDescription"));
+	}
+
+	public function testIOSInfoPlistHasNoLocationDescriptionUnlessGiven():Void
+	{
+		fixture.target = IOS;
+		output.update(project("ios"));
+
+		var plist = Plist.parse(output.read("MyApplication/MyApplication-Info.plist"));
+		Assert.isFalse(plist.exists("NSLocationWhenInUseUsageDescription"));
+	}
+
+	public function testMacInfoPlistHasNoLocationDescriptionUnlessGiven():Void
+	{
+		fixture.target = MAC;
+		output.update(project("mac"));
+
+		var plist = Plist.parse(output.read("bin/MyApplication.app/Contents/Info.plist"));
+		Assert.isFalse(plist.exists("NSLocationWhenInUseUsageDescription"));
+		Assert.isFalse(plist.exists("NSLocationUsageDescription"));
+	}
+
+	// App Store Connect asks an application that links CoreLocation's authorization calls to say why it reads the
+	// location, so Lime finds CoreLocation as it runs, and an iOS application links it only when it reads the location
+	public function testIOSLinksCoreLocationOnlyForTheLocation():Void
+	{
+		fixture.target = IOS;
+		output.update(project("ios"));
+		Assert.equals(-1, output.read("MyApplication.xcodeproj/project.pbxproj").indexOf("CoreLocation.framework"),
+			"an application that doesn't read the location links CoreLocation");
+
+		output.update(locationProject("ios", "Finds players near you"));
+		Assert.isTrue(output.read("MyApplication.xcodeproj/project.pbxproj").indexOf("CoreLocation.framework in Frameworks") > -1,
+			"an application that reads the location doesn't link CoreLocation");
 	}
 
 	// The title went into the Apple templates as it was, so "&" or "<" made Info.plist invalid XML, and
@@ -434,6 +490,15 @@ class AppleOutputTest extends Test
 			<app main="Main" file="MyApplication" />
 			<config:' + platform + ' camera-usage-description="Scans the code &amp; the &lt;label&gt;"'
 			+ ' microphone-usage-description="Hears &quot;you&quot; &amp; me" />
+		</project>';
+	}
+
+	private static function locationProject(platform:String, description:String):String
+	{
+		return '<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<config:' + platform + ' location-usage-description="' + description + '" />
 		</project>';
 	}
 

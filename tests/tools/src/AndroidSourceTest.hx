@@ -154,6 +154,53 @@ class AndroidSourceTest extends Test
 			"CallStatic throws a Java exception to Haxe before it pops its local frame, which is then never popped");
 	}
 
+	// Android 12 and later ignore a request for ACCESS_FINE_LOCATION on its own: it is asked for with
+	// ACCESS_COARSE_LOCATION, in one dialog, where the user can choose an approximate location. GameActivity asked for
+	// one permission at a time, so Geolocation names both, separated by a comma, which is asked for as one request, and
+	// a dialog dismissed without an answer refuses each of them
+	public function testSeveralPermissionsAreAskedForInOneDialog():Void
+	{
+		var source = code("templates/android/template/app/src/main/java/org/haxe/lime/GameActivity.java");
+		var request = bodyOf(source, "public static void requestPermission");
+		var handler = bodyOf(source, "public void onRequestPermissionsResult");
+		var block = handler != null ? bodyOf(handler, "if (requestCode == LIME_PERMISSION_REQUEST)") : null;
+		Assert.isTrue(request != null && block != null, "GameActivity.java has no requestPermission or LIME_PERMISSION_REQUEST result handler");
+		if (request == null || block == null) return;
+
+		Assert.isTrue(~/requestPermissions\s*\(\s*\w+\s*\.\s*split\s*\(\s*","\s*\)/.match(request),
+			"requestPermission asks for what it is given as one permission, where Geolocation names two separated by a comma");
+
+		var empty = bodyOf(block, "if (permissions.length == 0");
+		Assert.isTrue(empty != null && ~/split\s*\(\s*","\s*\)/.match(empty) && ~/putBoolean\s*\(/.match(empty),
+			"a dismissed dialog for several permissions is recorded as the refusal of one permission with a comma in its name");
+
+		var queued = block.indexOf("queuedPermissions.remove");
+		Assert.isTrue(queued > -1 && ~/requestPermissions\s*\(\s*pendingPermission\s*\.\s*split\s*\(\s*","\s*\)/.match(block.substr(queued)),
+			"a request that waited for another asks for what it was given as one permission");
+	}
+
+	// Before Android 11, LocationListener's onStatusChanged, onProviderEnabled and onProviderDisabled have no default,
+	// so a listener that leaves one out, as the SDK Lime compiles with lets it, ends the application when Android calls
+	// it. getVerticalAccuracyMeters came in Android 8, and Lime's applications start at Android 5
+	public function testTheLocationListenerAnswersEveryCallOlderAndroidMakes():Void
+	{
+		var source = code("templates/android/template/app/src/main/java/org/haxe/lime/Geolocation.java");
+
+		for (method in ["onLocationChanged", "onStatusChanged", "onProviderEnabled", "onProviderDisabled"])
+		{
+			Assert.isTrue(new EReg("public\\s+void\\s+" + method + "\\s*\\(", "").match(source), "Geolocation's listener has no " + method);
+		}
+
+		var vertical = source.indexOf("getVerticalAccuracyMeters");
+		Assert.isTrue(vertical > -1, "Geolocation gives no vertical accuracy");
+		if (vertical > -1)
+		{
+			var line = source.substring(source.lastIndexOf("\n", vertical), vertical);
+			Assert.isTrue(~/SDK_INT\s*>=\s*(26|Build\s*\.\s*VERSION_CODES\s*\.\s*O)\b/.match(line),
+				"getVerticalAccuracyMeters is called without checking for Android 8: " + StringTools.trim(line));
+		}
+	}
+
 	/** `path`, from the repository's root, without its comments, as DesktopSourceTest reads code **/
 	private static function code(path:String):String
 	{

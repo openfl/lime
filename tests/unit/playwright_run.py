@@ -40,7 +40,10 @@ def main():
         # A browser refuses to play a video with sound until the user has used the page, and nobody does here, as
         # the desktop jobs give the tests an audio device to play to
         browser = playwright.chromium.launch(headless=True, args=["--autoplay-policy=no-user-gesture-required"])
-        page = browser.new_page()
+        # GeolocationTest reads the browser's own location, which a page is given only once it is allowed, and expects
+        # mobile_run.py's LOCATION
+        context = browser.new_context(permissions=["geolocation"], geolocation={"latitude": 51.5007, "longitude": -0.1246, "accuracy": 5})
+        page = context.new_page()
         page.on("console", on_console)
         page.on("pageerror", lambda error: print("Page error: " + str(error), flush=True))
 

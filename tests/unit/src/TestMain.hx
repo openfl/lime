@@ -320,6 +320,7 @@ class TestMain extends Application
 		runner.addCase(new system.FileSystemInfoTest());
 		runner.addCase(new system.FinalizerTest());
 		runner.addCase(new system.FullPathTest());
+		runner.addCase(new system.GeolocationTest());
 		runner.addCase(new system.HTML5ThreadPoolTest());
 		runner.addCase(new system.JNITest());
 		runner.addCase(new system.LocaleTest());
