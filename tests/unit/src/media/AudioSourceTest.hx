@@ -147,6 +147,116 @@ class AudioSourceTest extends Test
 		source.dispose();
 	}
 
+	// A source whose length ends before its sound does, as part of a sound or an audio sprite plays, stops and
+	// completes at that length on the clock, as OpenAL would play on to the end of the sound. Waiting for OpenAL to
+	// stop it, as a sound that plays to its end is waited for (#838), played it on past its length for up to a second
+	@:timeout(10000)
+	public function testASourceWithALengthStopsAndCompletesAtItsLength(async:utest.Async):Void
+	{
+		completesAtItsLength(async, "a 2 s sound with a length of 500 ms", function(buffer) return new AudioSource(buffer, 0, 500), null);
+	}
+
+	@:timeout(10000)
+	public function testASourceWithAnOffsetAndALengthStopsAndCompletesAtItsLength(async:utest.Async):Void
+	{
+		completesAtItsLength(async, "a 2 s sound played from 500 ms for 500 ms", function(buffer) return new AudioSource(buffer, 500, 500), null);
+	}
+
+	@:timeout(10000)
+	public function testALengthSetWhileASourcePlaysStopsAndCompletesItThere(async:utest.Async):Void
+	{
+		completesAtItsLength(async, "a 2 s sound given a length of 500 ms as it played", function(buffer) return new AudioSource(buffer),
+			function(source)
+			{
+				source.length = 500;
+			});
+	}
+
+	// A sound with no length completes once OpenAL has played all of it and stopped it, not on the clock, which keeps
+	// ahead of what the output has played and cut off its last milliseconds (#838)
+	@:timeout(10000)
+	public function testASoundWithNoLengthCompletesOnceOpenALHasStoppedIt(async:utest.Async):Void
+	{
+		if (!hasOutput("sounds played to their end"))
+		{
+			async.done();
+			return;
+		}
+
+		// 500 ms
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(11025))));
+		var completedAt = -1.0;
+		var playingAt = false;
+		var started = Timer.stamp();
+		source.onComplete.add(function()
+		{
+			if (completedAt >= 0) return;
+			completedAt = (Timer.stamp() - started) * 1000;
+			playingAt = stateOf(source) == AL.PLAYING;
+		});
+		source.play();
+
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			if (completedAt < 0 && Timer.stamp() - started < 4) return;
+			timer.stop();
+			source.dispose();
+
+			Assert.isTrue(completedAt >= 0, "a 500 ms sound never completed");
+			if (completedAt >= 0)
+			{
+				Assert.isFalse(playingAt, "a 500 ms sound completed while OpenAL still played it, after " + Math.round(completedAt) + " ms");
+				Assert.isTrue(completedAt >= StrictTiming.atLeast(490, 450), "a 500 ms sound completed after " + Math.round(completedAt) + " ms");
+			}
+			async.done();
+		};
+	}
+
+	/**
+		Plays a 2 s sound through the source `make` gives, `change` made to it 100 ms in, and checks that it completes
+		about 500 ms after it started, stopped by Lime rather than still playing
+	**/
+	private static function completesAtItsLength(async:utest.Async, what:String, make:AudioBuffer->AudioSource, change:AudioSource->Void):Void
+	{
+		if (!hasOutput("sources that end before their sound"))
+		{
+			async.done();
+			return;
+		}
+
+		var source = make(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2))));
+		var completedAt = -1.0;
+		var playingAt = false;
+		var started = Timer.stamp();
+		source.onComplete.add(function()
+		{
+			if (completedAt >= 0) return;
+			completedAt = (Timer.stamp() - started) * 1000;
+			playingAt = stateOf(source) == AL.PLAYING;
+		});
+		source.play();
+		if (change != null) Timer.delay(function() change(source), 100);
+
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			if (completedAt < 0 && Timer.stamp() - started < 4) return;
+			timer.stop();
+			source.dispose();
+
+			Assert.isTrue(completedAt >= 0, what + " never completed");
+			if (completedAt >= 0)
+			{
+				var at = Math.round(completedAt);
+				Assert.isTrue(completedAt >= StrictTiming.atLeast(480, 400), what + " completed after " + at + " ms");
+				Assert.isTrue(completedAt <= StrictTiming.atMost(650, 800), what + " completed after " + at + " ms, playing on past its length");
+				Assert.isFalse(playingAt, what + " was still playing as it completed, after " + at + " ms");
+			}
+			async.done();
+		};
+	}
+
 	public function testPlayTogetherStartsTheSourcesInTheSameMixerUpdate():Void
 	{
 		if (ALC.getCurrentContext() == null)
@@ -473,6 +583,74 @@ class AudioSourceTest extends Test
 		#elseif hl
 		hl.Gc.major();
 		#end
+	}
+
+	// The completion timer keeps to the clock, which is ahead of what the output has played, and stopped a sound
+	// OpenAL still played when it ran, cutting off its end and completing it early (#838)
+	@:timeout(5000)
+	public function testASoundStillPlayingWhenItsTimerRunsCompletesOnceOpenALHasStoppedIt(async:utest.Async):Void
+	{
+		if (!hasOutput("completions"))
+		{
+			async.done();
+			return;
+		}
+
+		// Half a second long
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050))));
+		source.play();
+		assertCompletesOnceOpenALHasStopped(source, "sound", async);
+	}
+
+	// Music is usually streamed, and a stream of known length that doesn't loop completes on the same timer (#838)
+	@:timeout(5000)
+	public function testAStreamStillPlayingWhenItsTimerRunsCompletesOnceOpenALHasStoppedIt(async:utest.Async):Void
+	{
+		// Half a second long
+		var source = playStream(0);
+		if (source == null)
+		{
+			async.done();
+			return;
+		}
+
+		Assert.notNull(timerOf(source), "the stream has no completion timer");
+		assertCompletesOnceOpenALHasStopped(source, "stream", async);
+	}
+
+	/**
+		Runs the completion timer of `source`, half a second long and just played, as the timer runs when the
+		clock is ahead of the output, and again while OpenAL still plays it, then waits for it to complete
+	**/
+	private static function assertCompletesOnceOpenALHasStopped(source:AudioSource, what:String, async:utest.Async):Void
+	{
+		var completed = false;
+		source.onComplete.add(function() completed = true);
+
+		@:privateAccess source.__backend.timer_onRun();
+		Assert.isFalse(completed, 'the $what completed while OpenAL still played it');
+		Assert.equals(AL.PLAYING, stateOf(source), 'OpenAL plays the $what on');
+
+		var started = Timer.stamp();
+		var ranAgain = false;
+		var poll = new Timer(10);
+		poll.run = function()
+		{
+			// A fifth of a second in, about 0.3 s of it is left by the clock, so OpenAL surely plays it still
+			if (!ranAgain && !completed && Timer.stamp() - started >= 0.2 && stateOf(source) == AL.PLAYING)
+			{
+				ranAgain = true;
+				@:privateAccess source.__backend.timer_onRun();
+				Assert.isFalse(completed, 'the $what completed when its timer ran again while OpenAL still played it');
+			}
+
+			if (!completed && Timer.stamp() - started < 3) return;
+
+			poll.stop();
+			Assert.isTrue(completed, 'the $what never completed');
+			source.dispose();
+			async.done();
+		};
 	}
 
 	private static function hasOutput(what:String):Bool
