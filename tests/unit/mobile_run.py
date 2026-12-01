@@ -52,8 +52,17 @@ def follow(command, timeout, stall, ended=None, stacks=None):
                 result["test"] = line[index + 8:].strip()
                 result["started"] = time.time()
             index = line.find("results:")
-            if index > -1:
+            if index > -1 and result["line"] is None:
+                # The report of each failure comes after this line, so the reading goes on a few seconds more
                 result["line"] = line[index:].strip()
+                result["reported"] = time.time()
+                continue
+            if result["line"] is not None and time.time() - result["reported"] > 5:
+                return
+            # SDL says so as the application's main function returns, as an uncaught exception makes it do, which
+            # on Android leaves the process running with nothing to report
+            if "Finished main function" in line:
+                print("The application's main function ended before the run's report, in " + str(result["test"]), flush=True)
                 return
 
     reader = threading.Thread(target=read, daemon=True)
@@ -61,11 +70,13 @@ def follow(command, timeout, stall, ended=None, stacks=None):
     began = time.time()
 
     while reader.is_alive() and time.time() - began < timeout:
+        if result["line"] is not None and time.time() - result["reported"] > 10:
+            break
         if ended is not None and ended():
             # Whatever the application wrote before it ended is still to come
             reader.join(10)
             break
-        if time.time() - result["started"] > stall:
+        if result["line"] is None and time.time() - result["started"] > stall:
             print("No test has started for " + str(int(stall)) + " s, so the run is stuck in " + str(result["test"]), flush=True)
             if stacks is not None:
                 try:
@@ -85,6 +96,8 @@ def run_android(args):
     apk = newest("bin/android/**/outputs/apk/**/*.apk")
     print("Installing " + apk, flush=True)
     subprocess.check_call(["adb", "install", "-r", "-g", apk])
+    # A full run's log is more than the default buffer holds, so the start of the report was lost
+    subprocess.run(["adb", "logcat", "-G", "16M"])
     subprocess.check_call(["adb", "logcat", "-c"])
     subprocess.check_call(["adb", "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1"])
 
