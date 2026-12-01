@@ -369,6 +369,90 @@ class AudioSourceTest extends Test
 		after.dispose();
 	}
 
+	// Since only playing sources are listed for recovery (#2537), one that isn't playing when a lost output is
+	// recovered on a new context keeps the OpenAL source of the old one, whose id the new context gives to a source of
+	// its own. Its play() and gain and pitch make it a new one, but setting its time rewound, and setting its position
+	// moved, whichever source of the new context has that id, so a sound playing there stopped
+	public function testASourceNotPlayingWhenTheOutputIsRecoveredLeavesTheNewContextsSourcesAlone():Void
+	{
+		if (!hasOutput("sources not playing through a recovery")) return;
+
+		var buffer = AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2)));
+		// Several, as a source recovered with the context can already have one's id
+		var idle = [for (i in 0...4) new AudioSource(buffer)];
+		var stale = [for (source in idle) handleOf(source)];
+
+		var canReopen = @:privateAccess AudioManager.outputDeviceCanReopen;
+		@:privateAccess AudioManager.outputDeviceCanReopen = false;
+
+		try
+		{
+			@:privateAccess AudioManager.recoverOutputDevice();
+		}
+		catch (e:Dynamic)
+		{
+			@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+			for (source in idle) source.dispose();
+			Assert.fail("recovering the output on a new context threw " + Std.string(e));
+			return;
+		}
+
+		@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+
+		// An idle source whose old id no source of the new context has yet, and the new source that is given it, as
+		// sources the application makes or plays next are
+		var index = -1;
+		for (i in 0...stale.length)
+		{
+			if (stale[i] != null && !AL.isSource(stale[i]))
+			{
+				index = i;
+				break;
+			}
+		}
+
+		var made = [];
+		var other:AudioSource = null;
+
+		if (index > -1)
+		{
+			while (other == null && made.length < 300)
+			{
+				var source = new AudioSource(buffer, 0, null, 10);
+				if (handleOf(source) == null) break;
+				made.push(source);
+				if (AL.isSource(stale[index])) other = source;
+			}
+		}
+
+		if (other == null)
+		{
+			for (source in made) source.dispose();
+			for (source in idle) source.dispose();
+			disposeSourcesOf(buffer);
+			trace("No source of the new context was given an idle source's old id, so the idle sources were not tested");
+			Assert.pass();
+			return;
+		}
+
+		other.play();
+		var playingBefore = stateOf(other);
+
+		idle[index].currentTime = 0;
+		var stateAfterTime = stateOf(other);
+
+		idle[index].position = new Vector4(5, 0, 0);
+		var position = AL.getSource3f(handleOf(other), AL.POSITION);
+
+		for (source in made) source.dispose();
+		for (source in idle) source.dispose();
+		disposeSourcesOf(buffer);
+
+		Assert.equals(AL.PLAYING, playingBefore, "the other source didn't start playing");
+		Assert.equals(AL.PLAYING, stateAfterTime, "setting the time of a source that wasn't playing through the recovery stopped another one");
+		Assert.equals(0.0, position[0], "setting the position of a source that wasn't playing through the recovery moved another one");
+	}
+
 	/** Disposes of the sources still listed for device recovery that play `buffer`, which a failed test can leave **/
 	private static function disposeSourcesOf(buffer:AudioBuffer):Void
 	{

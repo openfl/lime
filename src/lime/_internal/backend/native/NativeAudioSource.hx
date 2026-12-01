@@ -321,6 +321,14 @@ class NativeAudioSource
 		stopFeeding();
 		activeSources.remove(this);
 
+		// An OpenAL source and buffers of a context made again since are gone with it, and their ids are the new
+		// context's, so nothing is asked of them
+		if (handle != null && handleGeneration != contextGeneration)
+		{
+			handle = null;
+			buffers = null;
+		}
+
 		if (handle != null)
 		{
 			stop();
@@ -669,6 +677,7 @@ class NativeAudioSource
 
 	public function pause():Void
 	{
+		recoverStaleHandle();
 		lockState();
 		var wasPlaying = playing;
 		playing = false;
@@ -1114,7 +1123,8 @@ class NativeAudioSource
 	}
 
 	// A source that wasn't playing when the OpenAL context was made again after a lost output still has an
-	// OpenAL source of the old context, so it makes one in the new, set as it was
+	// OpenAL source of the old context, so it makes one in the new, set as it was. Each method that passes the handle
+	// to OpenAL calls this first, before it locks, as the new context gives the old id to a source of its own
 	private function recoverStaleHandle():Void
 	{
 		if (handle == null || handleGeneration == contextGeneration || parent.buffer == null) return;
@@ -1588,6 +1598,7 @@ class NativeAudioSource
 	// Get & Set Methods
 	public function getCurrentTime():Int
 	{
+		recoverStaleHandle();
 		lockState();
 		var time = __getCurrentTime();
 		unlockState();
@@ -1644,6 +1655,7 @@ class NativeAudioSource
 
 	public function setCurrentTime(value:Int):Int
 	{
+		recoverStaleHandle();
 		lockAll();
 
 		try
@@ -1915,6 +1927,7 @@ class NativeAudioSource
 
 	public function setPosition(value:Vector4):Vector4
 	{
+		recoverStaleHandle();
 		position.x = value.x;
 		position.y = value.y;
 		position.z = value.z;
