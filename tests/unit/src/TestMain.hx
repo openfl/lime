@@ -230,6 +230,7 @@ class TestMain extends Application
 		runner.addCase(new math.Vector2Test());
 		runner.addCase(new math.Vector4Test());
 		runner.addCase(new media.AudioBufferTest());
+		runner.addCase(new media.AudioBufferFormatTest());
 		runner.addCase(new media.AudioManagerTest());
 		runner.addCase(new media.AudioBufferLoadTest());
 		runner.addCase(new media.AudioBufferStreamLoadTest());
