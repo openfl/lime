@@ -4956,7 +4956,7 @@ namespace lime {
 	double lime_jni_getenv () {
 
 		#ifdef ANDROID
-		return (uintptr_t)JNI::GetEnv ();
+		return DataPointerFromAddress ((uintptr_t)JNI::GetEnv ());
 		#else
 		return 0;
 		#endif
@@ -4967,7 +4967,7 @@ namespace lime {
 	HL_PRIM double HL_NAME(hl_jni_getenv) () {
 
 		#ifdef ANDROID
-		return (uintptr_t)JNI::GetEnv ();
+		return DataPointerFromAddress ((uintptr_t)JNI::GetEnv ());
 		#else
 		return 0;
 		#endif

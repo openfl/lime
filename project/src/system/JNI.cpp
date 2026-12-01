@@ -1,5 +1,6 @@
 #include <system/CFFI.h>
 #include <system/JNI.h>
+#include <utils/DataPointer.h>
 #include <utils/Object.h>
 #include <jni.h>
 #include <pthread.h>
@@ -1974,8 +1975,10 @@ namespace lime {
 
 	double lime_jni_get_env () {
 
+		// A DataPointer, as ART allocates the JNIEnv on the heap, whose addresses Android tags in their top byte
+		// on 64-bit devices from Android 11, which a plain number would round
 		JNIEnv *env = (JNIEnv*)JNI::GetEnv ();
-		return (uintptr_t)env;
+		return DataPointerFromAddress ((uintptr_t)env);
 
 	}
 
