@@ -2886,8 +2886,11 @@ namespace lime {
 		}
 
 		video.codec = CreateVideoDecoder (hardware, surface);
+		// The new codec starts clean, as a restarted audio codec does: the read that failed the
+		// last one left inputError set, and Read gave up on it before the new codec was tried
 		video.ended = false;
 		video.inputEnded = false;
+		video.inputError = false;
 		videoSurface = surface && video.codec;
 
 		if (!video.codec) return false;
