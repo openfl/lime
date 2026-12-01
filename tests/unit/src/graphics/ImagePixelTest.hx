@@ -597,6 +597,105 @@ class ImagePixelTest extends Test
 	}
 	#end
 
+	public function testAnImageIsNotReadFrequentlyUntilItIsSaidToBe():Void
+	{
+		Assert.isFalse(fromRows([[0xFF223344]]).willReadFrequently);
+	}
+
+	#if (js && html5)
+	public function testACanvasMadeForAnImageReadFrequentlyAsksForThat():Void
+	{
+		var image = fromRows([[0xFF223344, 0xFF667788]]);
+		image.willReadFrequently = true;
+		lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image);
+
+		Assert.isTrue(image.willReadFrequently);
+		assertCanvasReadsFrequently(image, true);
+	}
+
+	public function testSayingACanvasImageIsReadFrequentlyMakesItsCanvasAgainWithTheSamePixels():Void
+	{
+		// Opaque, as a canvas keeps colors premultiplied and could not give a translucent one back exactly
+		var image = fromRows([[0xFF223344, 0xFF667788]]);
+		// The canvas holds the only copy of the pixels, so each read below reads the canvas made again
+		lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image, true);
+		Assert.isNull(@:privateAccess image.buffer.data, "the canvas holds the only copy");
+		var canvas = @:privateAccess image.buffer.__srcCanvas;
+		var rect = new Rectangle(0, 0, 2, 1);
+
+		image.willReadFrequently = true;
+		Assert.notEquals(canvas, @:privateAccess image.buffer.__srcCanvas, "a new canvas");
+		assertCanvasReadsFrequently(image, true);
+		assertBytes([0xFF, 0x22, 0x33, 0x44, 0xFF, 0x66, 0x77, 0x88], bytesOf(image.getPixels(rect, ARGB32, BIG_ENDIAN)), "read frequently");
+
+		// Reading the pixels left a copy of them, which goes again
+		lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image, true);
+		Assert.isNull(@:privateAccess image.buffer.data, "the canvas holds the only copy again");
+
+		image.willReadFrequently = false;
+		assertCanvasReadsFrequently(image, false);
+		assertBytes([0xFF, 0x22, 0x33, 0x44, 0xFF, 0x66, 0x77, 0x88], bytesOf(image.getPixels(rect, ARGB32, BIG_ENDIAN)), "not read frequently");
+	}
+
+	public function testACloneOfACanvasImageReadFrequentlyHasACanvasThatIsReadFrequentlyToo():Void
+	{
+		var image = fromRows([[0xFF223344, 0xFF667788]]);
+		// With the canvas the only copy, the clone is a canvas, made without the option until the clone asks for it again
+		lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image, true);
+		image.willReadFrequently = true;
+
+		var clone = image.clone();
+		Assert.isTrue(clone.willReadFrequently);
+		Assert.notNull(@:privateAccess clone.buffer.__srcCanvas, "the clone has a canvas of its own");
+		assertCanvasReadsFrequently(clone, true);
+		assertBytes([0xFF, 0x22, 0x33, 0x44, 0xFF, 0x66, 0x77, 0x88], bytesOf(clone.getPixels(new Rectangle(0, 0, 2, 1), ARGB32, BIG_ENDIAN)),
+			"the clone's pixels");
+	}
+
+	public function testACloneOfAnImageReadFrequentlyIsReadFrequentlyToo():Void
+	{
+		var image = fromRows([[0xFF223344, 0xFF667788]]);
+		lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image);
+		image.willReadFrequently = true;
+
+		var clone = image.clone();
+		Assert.isTrue(clone.willReadFrequently);
+
+		// A clone of an image that keeps its data makes its canvas when it needs one, with the option then
+		lime._internal.graphics.ImageCanvasUtil.convertToCanvas(clone);
+		assertCanvasReadsFrequently(clone, true);
+	}
+
+	private static function assertCanvasReadsFrequently(image:Image, expected:Bool):Void
+	{
+		var context:Dynamic = @:privateAccess image.buffer.__srcContext;
+		var attributes:Dynamic = context.getContextAttributes != null ? context.getContextAttributes() : null;
+		var given:Dynamic = attributes != null ? Reflect.field(attributes, "willReadFrequently") : null;
+
+		// Browsers before the option give no attribute for it, so there is nothing to check there
+		if (given == null)
+		{
+			trace("This browser doesn't report willReadFrequently, so the canvas option was not checked");
+			Assert.pass();
+			return;
+		}
+
+		// Chromium typed the option as an enum of "true", "false" and "undefined" until early 2025, so the Chromium
+		// 130 that CI's Playwright runs gives it back as a string. A Bool passed to it becomes "true" or "false"
+		Assert.equals(Std.string(expected), Std.string(given),
+			"the canvas's willReadFrequently, given as " + Std.string(given) + " (" + js.Syntax.typeof(given) + ")");
+	}
+	#else
+	public function testAnImageWhosePixelsAreInMemoryAlreadyIsNeverReadFrequently():Void
+	{
+		var image = fromRows([[0xFF223344]]);
+		image.willReadFrequently = true;
+
+		Assert.isFalse(image.willReadFrequently);
+		Assert.equals(0xFF223344, image.getPixel32(0, 0, ARGB32));
+	}
+	#end
+
 	public function testAnImageWithAnOffsetReadsItsOwnPartOfTheBuffer():Void
 	{
 		var whole = numbered(4, 4);

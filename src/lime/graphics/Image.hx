@@ -176,6 +176,21 @@ class Image
 	public var width:Int;
 
 	/**
+		Whether this image's pixels will be read often, as `getPixel()`,
+		`getPixels()` and `copyPixels()` from it read them.
+
+		On HTML5 its canvas then keeps its pixels in memory rather than on the
+		GPU, as the canvas option of the same name asks, so reading them is much
+		faster and drawing the canvas slower. A canvas takes the option only as
+		it is made, so setting this on an image that has one makes it again,
+		with the same pixels.
+
+		Other targets keep an image's pixels in memory already, so this is
+		always `false` there.
+	**/
+	public var willReadFrequently(get, set):Bool;
+
+	/**
 		A convenience property, unused internally, which may be helpful for different renderer
 		implementations
 	**/
@@ -186,6 +201,11 @@ class Image
 		implementations
 	**/
 	public var y:Float;
+
+	// Only on HTML5, as HashLink gives native code this object as a struct, which a field on every target would change
+	#if (js && html5)
+	@:noCompletion private var __willReadFrequently:Bool = false;
+	#end
 
 	#if commonjs
 	private static function __init__()
@@ -199,7 +219,8 @@ class Image
 				"premultiplied": {get: p.get_premultiplied, set: p.set_premultiplied},
 				"rect": {get: p.get_rect},
 				"src": {get: p.get_src, set: p.set_src},
-				"transparent": {get: p.get_transparent, set: p.set_transparent}
+				"transparent": {get: p.get_transparent, set: p.set_transparent},
+				"willReadFrequently": {get: p.get_willReadFrequently, set: p.set_willReadFrequently}
 			});
 	}
 	#end
@@ -306,6 +327,10 @@ class Image
 
 			var image = new Image(buffer.clone(), offsetX, offsetY, width, height, null, type);
 			image.version = version;
+			#if (js && html5)
+			// The cloned canvas is made without the option
+			image.willReadFrequently = __willReadFrequently;
+			#end
 			return image;
 		}
 		else
@@ -2084,5 +2109,29 @@ class Image
 		// TODO, modify data to set transparency
 		if (buffer == null) return false;
 		return buffer.transparent = value;
+	}
+
+	@:noCompletion private function get_willReadFrequently():Bool
+	{
+		#if (js && html5)
+		return __willReadFrequently;
+		#else
+		return false;
+		#end
+	}
+
+	@:noCompletion private function set_willReadFrequently(value:Bool):Bool
+	{
+		#if (js && html5)
+		if (value != __willReadFrequently)
+		{
+			__willReadFrequently = value;
+			ImageCanvasUtil.remakeCanvas(this);
+		}
+
+		return value;
+		#else
+		return false;
+		#end
 	}
 }
