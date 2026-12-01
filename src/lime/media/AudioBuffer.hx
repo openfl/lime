@@ -93,6 +93,9 @@ class AudioBuffer
 	@:noCompletion private var __srcVorbisBytes:#if lime_vorbis Bytes #else Dynamic #end;
 	@:noCompletion private var __srcVorbisPath:String;
 	@:noCompletion private var __srcVorbisFile:#if lime_vorbis VorbisFile #else Dynamic #end;
+	// A Vorbis stream's length in milliseconds, kept as its file is closed once the buffer is made. HashLink gives
+	// native code this object as a struct, so a field is added last here, in AudioBuffer.h and in _TAUDIOBUFFER.
+	@:noCompletion private var __srcVorbisDuration:Float = 0;
 	// The readers of the streamed buffers readSamples read last. HashLink passes AudioBuffer's fields
 	// to native code, so a reader is kept here rather than in fields of its own.
 	@:noCompletion private static var __readers:Array<AudioBufferReader> = [];
@@ -130,6 +133,7 @@ class AudioBuffer
 		__srcSDLSoundDuration = 0;
 		__srcSDLSoundPath = null;
 		__srcVorbisBytes = null;
+		__srcVorbisDuration = 0;
 		__srcVorbisPath = null;
 
 		#if (lime_cffi && !macro)
@@ -998,6 +1002,7 @@ class AudioBuffer
 		audioBuffer.bitsPerSample = 16;
 		audioBuffer.__srcVorbisBytes = bytes;
 		audioBuffer.__srcVorbisPath = path;
+		audioBuffer.__srcVorbisDuration = __getVorbisDuration(vorbisFile, info.rate);
 
 		vorbisFile.clear();
 		return audioBuffer;
@@ -1067,23 +1072,9 @@ class AudioBuffer
 		if (__srcSound != null) return __srcSound.length;
 		#else
 		if (__srcSDLSoundDuration > 0) return __srcSDLSoundDuration;
+		if (__srcVorbisDuration > 0) return __srcVorbisDuration;
 		#if lime_vorbis
 		if (__srcVorbisFile != null) return __getVorbisDuration(__srcVorbisFile, sampleRate);
-
-		// A Vorbis stream's file is closed once the buffer is made, and is opened again for its length, which reads
-		// only its headers and last page. Keeping the length would add a field, which on HashLink is a field of the
-		// object the native code is given, and would change its layout.
-		if (__srcVorbisPath != null || __srcVorbisBytes != null)
-		{
-			var vorbisFile = __srcVorbisPath != null ? VorbisFile.fromFile(__srcVorbisPath) : VorbisFile.fromBytes(__srcVorbisBytes);
-
-			if (vorbisFile != null)
-			{
-				var duration = __getVorbisDuration(vorbisFile, sampleRate);
-				vorbisFile.clear();
-				return duration;
-			}
-		}
 		#end
 		#end
 
