@@ -7314,7 +7314,7 @@ class NativeCFFI
 
 	@:cffi private static function lime_gl_vertex_attrib_pointer(indx:Int, size:Int, type:Int, normalized:Bool, stride:Int, offset:DataPointer):Void;
 
-	@:cffi private static function lime_gl_bind_vertex_buffer(bindingindex:Int, buffer:Int, offset:DataPointerm, stride:Int):Void;
+	@:cffi private static function lime_gl_bind_vertex_buffer(bindingindex:Int, buffer:Int, offset:DataPointer, stride:Int):Void;
 
 	@:cffi private static function lime_gl_vertex_attrib_format(attribindex:Int, size:Int, type:Int, normalized:Bool, relativeoffset:Int):Void;
 

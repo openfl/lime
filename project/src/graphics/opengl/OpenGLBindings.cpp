@@ -6027,9 +6027,12 @@ namespace lime {
 	}
 
 
+	// ARB_vertex_attrib_binding is in desktop OpenGL 4.3 and OpenGL ES 3.1. Mobile builds use the OpenGL ES 3.0
+	// headers, which don't declare it, and macOS's OpenGL stops at 4.1, so it is on Windows and Linux desktop OpenGL
+	// only, and does nothing where a context doesn't have it
 	void lime_gl_bind_vertex_buffer (int bindingindex, int buffer, double offset, int stride)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glBindVertexBuffer) {
 			glBindVertexBuffer (bindingindex, buffer, (GLintptr)(uintptr_t)offset, stride);
 		}
@@ -6039,7 +6042,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_bind_vertex_buffer) (int bindingindex, int buffer, double offset, int stride)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glBindVertexBuffer) {
 			glBindVertexBuffer (bindingindex, buffer, (GLintptr)(uintptr_t)offset, stride);
 		}
@@ -6049,7 +6052,7 @@ namespace lime {
 
 	void lime_gl_vertex_attrib_format (int attribindex, int size, int type, bool normalized, int relativeoffset)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribFormat) {
 			glVertexAttribFormat (attribindex, size, type, normalized, relativeoffset);
 		}
@@ -6059,7 +6062,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attrib_format) (int attribindex, int size, int type, bool normalized, int relativeoffset)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribFormat) {
 			glVertexAttribFormat (attribindex, size, type, normalized, relativeoffset);
 		}
@@ -6069,7 +6072,7 @@ namespace lime {
 
 	void lime_gl_vertex_attrib_iformat (int attribindex, int size, int type, int relativeoffset)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribIFormat) {
 			glVertexAttribIFormat (attribindex, size, type, relativeoffset);
 		}
@@ -6079,7 +6082,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attrib_iformat) (int attribindex, int size, int type, int relativeoffset)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribIFormat) {
 			glVertexAttribIFormat (attribindex, size, type, relativeoffset);
 		}
@@ -6089,7 +6092,7 @@ namespace lime {
 
 	void lime_gl_vertex_attrib_lformat (int attribindex, int size, int type, int relativeoffset)
 	{
-		#if !defined (LIME_GLES) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribLFormat) {
 			glVertexAttribLFormat (attribindex, size, type, relativeoffset);
 		}
@@ -6099,7 +6102,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attrib_lformat) (int attribindex, int size, int type, int relativeoffset)
 	{
-		#if !defined (LIME_GLES) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribLFormat) {
 			glVertexAttribLFormat (attribindex, size, type, relativeoffset);
 		}
@@ -6109,7 +6112,7 @@ namespace lime {
 
 	void lime_gl_vertex_attrib_binding (int attribindex, int bindingindex)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribBinding) {
 			glVertexAttribBinding (attribindex, bindingindex);
 		}
@@ -6119,7 +6122,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_attrib_binding) (int attribindex, int bindingindex)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexAttribBinding) {
 			glVertexAttribBinding (attribindex, bindingindex);
 		}
@@ -6129,7 +6132,7 @@ namespace lime {
 
 	void lime_gl_vertex_binding_divisor (int bindingindex, int divisor)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexBindingDivisor) {
 			glVertexBindingDivisor (bindingindex, divisor);
 		}
@@ -6139,7 +6142,7 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_gl_vertex_binding_divisor) (int bindingindex, int divisor)
 	{
-		#if (defined (LIME_GLES3_API) || !defined (LIME_GLES)) && !defined (HX_MACOS) && !defined (IPHONE) && !defined (APPLETV)
+		#if !defined (LIME_GLES) && !defined (HX_MACOS)
 		if (glVertexBindingDivisor) {
 			glVertexBindingDivisor (bindingindex, divisor);
 		}
