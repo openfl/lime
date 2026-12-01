@@ -76,6 +76,19 @@ class AndroidSourceTest extends Test
 			"SDLActivity sets the cutout mode to SHORT_EDGES with each window style change, over the project's display-cutout");
 	}
 
+	// openFile gave the file to the app that opens it as a file:// URI, which Android refuses for an application that
+	// targets SDK 24 or higher, with a FileUriExposedException, and Lime's default target is 36. The exception was caught
+	// and logged, so System.openFile() opened nothing on Android (#2735)
+	public function testOpenFileDoesNotHandAFileURIToAnotherApp():Void
+	{
+		var source = code("templates/android/template/app/src/main/java/org/haxe/lime/GameActivity.java");
+		var open = bodyOf(source, "public static void openFile");
+		Assert.notNull(open, "GameActivity.java has no openFile");
+		if (open == null) return;
+
+		Assert.isFalse(~/Uri\s*\.\s*fromFile\s*\(/.match(open), "openFile hands another app a file:// URI, which Android refuses from SDK 24");
+	}
+
 	// JNI.getEnv() gave the JNIEnv pointer as a plain number. ART allocates it on the heap, whose addresses carry a tag
 	// in their top byte on 64-bit Android from Android 11, which #2495 stopped turning off for Lime's applications, and a
 	// double can't hold such an address, so it was rounded. #2495 gives such addresses as DataPointers, which keep them
