@@ -81,16 +81,25 @@ class GZip
 	#if flash
 	// Reads the gzip members one after another, giving null for anything that isn't one or whose CRC-32 or size
 	// doesn't match what it inflates to (RFC 1952). Flash doesn't say where a member's deflate stream ends, so
-	// each place it could, the end of the data or another member's header, is tried against the trailer.
+	// each place it could, the end of the data or another member's header, is tried against the trailer. After a
+	// member, what doesn't start another is left alone, as gzip -d leaves it, so where neither of those places
+	// holds the trailer it is looked for from the end of the data back, as far as TRAILING_SEARCH.
+	private static inline var TRAILING_SEARCH = 65536;
+
 	private static function __flashDecompress(bytes:Bytes):Bytes
 	{
 		var output = new haxe.io.BytesBuffer();
 		var position = 0;
+		var members = 0;
 
 		do
 		{
 			var start = __flashMemberStart(bytes, position);
-			if (start < 0) return null;
+			if (start < 0)
+			{
+				if (members > 0) break;
+				return null;
+			}
 
 			var next = -1;
 			var trailer = start;
@@ -114,8 +123,29 @@ class GZip
 				trailer++;
 			}
 
+			if (next < 0)
+			{
+				var last = bytes.length - 8;
+				trailer = last;
+
+				while (trailer >= start && last - trailer <= TRAILING_SEARCH)
+				{
+					var inflated = __flashInflate(bytes, start, trailer);
+
+					if (inflated != null)
+					{
+						output.add(inflated);
+						next = trailer + 8;
+						break;
+					}
+
+					trailer--;
+				}
+			}
+
 			if (next < 0) return null;
 			position = next;
+			members++;
 		}
 		while (position < bytes.length);
 
