@@ -356,7 +356,7 @@ class WorkflowTest extends Test
 
 			for (step in steps(jobs.get(name)))
 			{
-				if (step.indexOf("install-moltenvk") > -1) installed = true;
+				if (~/install-haxelib-libraries/.match(step) && ~/(^|\n)\s*lime-moltenvk\s+\d/.match(step)) installed = true;
 				if (!installed || step.indexOf("tests/vulkan-smoke") == -1 || step.indexOf("uses:") > -1) continue;
 				var command = joinContinuedLines(step);
 				if (~/lime test mac\b/.match(command)) mac.push(name);

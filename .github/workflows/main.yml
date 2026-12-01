@@ -729,6 +729,7 @@ jobs:
             hxp 1.3.1
             utest 1.13.2
             libhxcpp 6.0.0
+            lime-moltenvk 1.0.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -853,14 +854,7 @@ jobs:
           lime test mac -arm64 -release -verbose -nocolor
 
       # macOS runs Vulkan on Metal through MoltenVK, which the vulkan define copies into the bundle's Frameworks
-      # folder from the lime-moltenvk haxelib, laid out here from Khronos's release
-      - name: Install MoltenVK
-        if: ${{ !inputs.tests }}
-        uses: ./.github/actions/install-moltenvk
-        with:
-          version: v1.4.2
-          platform: macos
-
+      # folder from the lime-moltenvk haxelib
       - name: Run Vulkan smoke test app through MoltenVK
         if: ${{ !inputs.tests }}
         working-directory: tests/vulkan-smoke
@@ -1661,6 +1655,7 @@ jobs:
             hxp 1.3.1
             libhxcpp 6.0.0
             utest 1.13.2
+            lime-moltenvk 1.0.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -1700,15 +1695,8 @@ jobs:
           xcrun simctl boot "$device" || true
           python3 mobile_run.py ios --device "$device" --timeout 2400
 
-      # iOS links MoltenVK's framework and embeds it, where SDL finds it, from the lime-moltenvk haxelib, laid out
-      # here from Khronos's release
-      - name: Install MoltenVK
-        if: ${{ !inputs.tests }}
-        uses: ./.github/actions/install-moltenvk
-        with:
-          version: v1.4.2
-          platform: ios
-
+      # iOS links MoltenVK's framework from the lime-moltenvk haxelib and embeds it, where SDL finds it, in the
+      # simulator's build and the device's
       - name: Build Vulkan smoke test app through MoltenVK
         if: ${{ !inputs.tests }}
         working-directory: tests/vulkan-smoke
@@ -1716,7 +1704,8 @@ jobs:
         run: |
           lime build ios -simulator -release -verbose -nocolor -eval
           lime build ios -release -nosign -verbose -nocolor -eval
-          find Export -type d -path "*.app/Frameworks/MoltenVK.framework" | grep -q . || { echo "The application doesn't embed MoltenVK"; exit 1; }
+          embedded=$(find Export -type d -path "*.app/Frameworks/MoltenVK.framework" | wc -l)
+          if [ "$embedded" -lt 2 ]; then echo "Only $embedded of the simulator and device builds embed MoltenVK"; exit 1; fi
 
       # tvOS wasn't built at all (#2644)
       - name: Rebuild Lime (tvOS)
