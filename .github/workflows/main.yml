@@ -1268,8 +1268,11 @@ jobs:
           }
           Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.6/mesa3d-26.2.6-release-msvc.7z -OutFile mesa.7z
           7z x mesa.7z -omesa -y > $null
-          $Env:VK_DRIVER_FILES = (Resolve-Path mesa\x64\lvp_icd.x86_64.json).Path
-          $Env:VK_ICD_FILENAMES = $Env:VK_DRIVER_FILES
+          # The runner runs elevated, where the loader ignores VK_DRIVER_FILES and VK_ICD_FILENAMES, so it found
+          # no driver and the window fell back to OpenGL. The driver is registered as an installed one instead
+          $icd = (Resolve-Path mesa\x64\lvp_icd.x86_64.json).Path
+          New-Item -Path HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Force > $null
+          New-ItemProperty -Path HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd -Value 0 -PropertyType DWord -Force > $null
           lime test windows -release -verbose -nocolor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
