@@ -75,7 +75,7 @@ Building from Source
         haxelib install hxp
         haxelib install native-desktop 1.2.2
         haxelib install native-ipc 1.0.0
-        haxelib install StageWebView 1.1.1
+        haxelib install StageWebView 1.1.2
         haxelib install wsproto 1.1.2
         haxelib install crossbyte 1.0.1
 

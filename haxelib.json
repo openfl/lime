@@ -15,7 +15,7 @@
 	"dependencies": {
 		"native-desktop": "1.2.2",
 		"native-ipc": "1.0.0",
-		"StageWebView": "1.1.1",
+		"StageWebView": "1.1.2",
 		"wsproto": "1.1.2"
 	}
 }

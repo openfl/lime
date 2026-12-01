@@ -388,6 +388,7 @@ Changelog
 - Fixed `AudioSource.playTogether(null)` throwing. It does nothing, as `playTogether([])` does.
 - Fixed a 16-bit FLAC decoding a step off on ARM, and a sound decoding to slightly different samples on different processors, as SDL's sample converters round on x86 and cut on ARM. Lime makes the samples SDL_sound decodes 16-bit itself.
 - Fixed a web view's message waiting, with an idle frame rate, for whatever woke the application next on Linux and macOS. It is heard within a frame period, and on Linux the loop gives GTK time every 16 ms while a web view is open.
+- Fixed a web view keeping three handles after it was closed on Windows, with StageWebView 1.1.2.
 - Fixed an application with an idle frame rate waking each frame period, for as long as the system took to time out a WebSocket connect that was given up on.
 - Fixed a throw while a native `HTTPRequest` read a local file ending the application, where it fails that request.
 
