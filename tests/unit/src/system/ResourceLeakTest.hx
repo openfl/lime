@@ -619,6 +619,32 @@ class ResourceLeakTest extends Test
 	// Helpers
 
 	/**
+		What grew from `from` to `to` beyond what the first `count` kept, from `first` to `before`, and what may grow
+		besides: a quarter of `count` more handles and USER and GDI objects, as the system keeps some for reuse, two
+		more threads, and `megabytes` more private memory where it is given. Where the first `count` let go of more
+		than they kept, as of what earlier tests left, that counts as nothing kept, where it made the next grow.
+	**/
+	private static function grewBeyond(first:ProcessResources, before:ProcessResources, from:ProcessResources, to:ProcessResources,
+			m:Measurement):Array<String>
+	{
+		var slack = Std.int(m.count / 4) + 4;
+		var grew = [];
+
+		function check(name:String, kept:Float, keptFirst:Float, allowed:Float):Void
+		{
+			if (kept - (keptFirst > 0 ? keptFirst : 0) > allowed) grew.push(name);
+		}
+
+		check("handles", to.handles - from.handles, before.handles - first.handles, slack);
+		check("threads", to.threads - from.threads, before.threads - first.threads, 2);
+		check("USER objects", to.userObjects - from.userObjects, before.userObjects - first.userObjects, slack);
+		check("GDI objects", to.gdiObjects - from.gdiObjects, before.gdiObjects - first.gdiObjects, slack);
+		if (m.megabytes != null) check("private memory", to.privateBytes - from.privateBytes, before.privateBytes - first.privateBytes, m.megabytes * 1048576);
+
+		return grew;
+	}
+
+	/**
 		For each measurement, does `action` `warmup` times, then `count` times, then twice `count` times, taking a
 		sample before and after each, then the next. What is kept each time is what the second kept beyond the first,
 		as the system can keep a few things for each run of work that don't grow with it, such as the Windows thread
@@ -626,7 +652,9 @@ class ResourceLeakTest extends Test
 		updates, a few each, and each sample is taken `settle` seconds after the last, a quarter of a second by
 		default, so what is let go of on an update has been. Handles and USER and GDI objects may grow by a quarter of
 		`count` more, as the system keeps some for reuse, and threads by two. Where `megabytes` is given, private
-		memory may grow by that many more. Then `cleanUp`, and the test is done.
+		memory may grow by that many more. What grew past that is measured over twice `count` once more, and fails
+		only if it grows there as well, as a pool the system starts on demand, such as GLib's threads, grows once.
+		Then `cleanUp`, and the test is done.
 	**/
 	private static function measure(async:Async, measurements:Array<Measurement>, cleanUp:Void->Void = null):Void
 	{
@@ -666,22 +694,31 @@ class ResourceLeakTest extends Test
 					repeat(m.action, m.warmup + m.count, m.count * 2, settle, function()
 					{
 						var after = ProcessResources.sample();
-						var message = m.what + " kept something each time: " + (m.count * 2) + " times, " + after.since(before) + ", where "
-							+ m.count + " times kept " + before.since(first);
-						var slack = Std.int(m.count / 4) + 4;
+						var grew = grewBeyond(first, before, before, after, m);
 
-						// What the second kept beyond the first
-						Assert.isTrue((after.handles - before.handles) - (before.handles - first.handles) <= slack, message);
-						Assert.isTrue((after.threads - before.threads) - (before.threads - first.threads) <= 2, message);
-						Assert.isTrue((after.userObjects - before.userObjects) - (before.userObjects - first.userObjects) <= slack, message);
-						Assert.isTrue((after.gdiObjects - before.gdiObjects) - (before.gdiObjects - first.gdiObjects) <= slack, message);
-						if (m.megabytes != null)
+						if (grew.length == 0)
 						{
-							Assert.isTrue((after.privateBytes - before.privateBytes) - (before.privateBytes - first.privateBytes) <= m.megabytes * 1048576,
-								message);
+							Assert.pass();
+							next();
+							return;
 						}
 
-						next();
+						// A pool the system starts as it is needed, or a collection that comes late, grows once, where what keeps
+						// something each time grows again
+						repeat(m.action, m.warmup + m.count * 3, m.count * 2, settle, function()
+						{
+							var again = ProcessResources.sample();
+							var still = grewBeyond(first, before, after, again, m);
+							var message = m.what + " kept something each time: " + (m.count * 2) + " times, " + after.since(before) + ", and "
+								+ (m.count * 2) + " more, " + again.since(after) + ", where " + m.count + " times kept " + before.since(first);
+
+							for (name in grew)
+							{
+								Assert.isFalse(still.indexOf(name) > -1, name + ": " + message);
+							}
+
+							next();
+						});
 					});
 				});
 			});
