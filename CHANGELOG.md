@@ -51,6 +51,7 @@ Changelog
 - Added `System.cacheDirectory`, a folder of the application's own beside the system's other caches, as Adobe AIR's `File.cacheDirectory`, on native targets.
 - Added `System.privateMemory`, the memory of the whole process that belongs to it alone as the system counts it, with what native libraries hold, as Adobe AIR's `System.privateMemory`, on native targets.
 - Added `System.userIdleTime`, the time since the user last gave input, as Adobe AIR's `NativeApplication.timeSinceLastUserInput`. Windows and macOS count input to any application, as Linux under X11 does while `System.allowScreenTimeout` is `true`; elsewhere input to the application counts.
+- Added `SecureStorage`, values kept by key for the application's package name and encrypted by the system, as Adobe AIR's `EncryptedLocalStore`: in the Keychain on macOS and iOS, with DPAPI on Windows, in the Secret Service through libsecret on Linux, and with an AES key in the Android Keystore on Android 6.0 and later. `SecureStorage.isSupported` is `false` where there is no such store, as on HTML5 and on Linux without a keyring.
 - Added `NetworkInterface`, with the network interfaces and their addresses and an `onChange` event, on Windows, macOS, Linux, iOS and Android, and `onChange` on HTML5.
 - Added explicit font rendering flags and DPI-aware glyph rendering with `Font.renderGlyphWithLoadFlags()`, unhinted font decomposition with `Font.decomposeUnhinted()`, and HarfBuzz FT font change notifications.
 - Added `Font.isBold` and `Font.isItalic`.
