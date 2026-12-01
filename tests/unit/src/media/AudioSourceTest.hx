@@ -134,6 +134,15 @@ class AudioSourceTest extends Test
 		Sys.sleep(0.3);
 		Assert.equals(before, source.currentTime, "the sound played on while suspended, once the output was recovered on a new context");
 
+		// Holding sources when the output is lost is a setting of the context, so the new one is given it as the first
+		// was, where it went back to stopping every source when its output was lost
+		var current = ALC.getCurrentContext();
+		if (current != null && AL.isExtensionPresent("AL_SOFTX_hold_on_disconnect")
+			&& ALC.isExtensionPresent(ALC.getContextsDevice(current), "ALC_SOFT_reopen_device"))
+		{
+			Assert.isFalse(AL.isEnabled(0x19AB), "the context the output was recovered on stops its sources when the output is lost");
+		}
+
 		AudioManager.resume();
 		source.dispose();
 	}

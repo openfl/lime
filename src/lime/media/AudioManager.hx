@@ -436,6 +436,16 @@ class AudioManager
 		outputDeviceCanReopen = outputDevice != null && ALC.isExtensionPresent(outputDevice, "ALC_SOFT_reopen_device");
 		outputDeviceHasDisconnectExt = outputDevice != null && ALC.isExtensionPresent(outputDevice, "ALC_EXT_disconnect");
 		outputDeviceName = getCurrentOutputDeviceName();
+
+		// OpenAL Soft stops every source when its output is lost. Held instead, they
+		// carry on from where they were once the device is reopened. The extension
+		// is still in progress, so its name is checked exactly. It is a setting of the
+		// context, so a context made again, as where the device couldn't be reopened,
+		// is given it here too, where it went back to stopping its sources
+		if (outputDeviceCanReopen && outputDeviceHasDisconnectExt && AL.isExtensionPresent("AL_SOFTX_hold_on_disconnect"))
+		{
+			AL.disable(AL_STOP_SOURCES_ON_DISCONNECT_SOFT);
+		}
 		#end
 	}
 
@@ -514,15 +524,6 @@ class AudioManager
 		}
 
 		outputDevicePreferredName = outputDeviceName;
-
-		// OpenAL Soft stops every source when its output is lost. Held instead, they
-		// carry on from where they were once the device is reopened. The extension
-		// is still in progress, so its name is checked exactly.
-		if (outputDeviceCanReopen && AL.isExtensionPresent("AL_SOFTX_hold_on_disconnect"))
-		{
-			AL.disable(AL_STOP_SOURCES_ON_DISCONNECT_SOFT);
-		}
-
 		outputDeviceEvents = startOutputDeviceEvents();
 		// With device events the timer only reads the queued events and the
 		// connection state, so it runs often enough to follow a new default output
