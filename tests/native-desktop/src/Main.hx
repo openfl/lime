@@ -218,14 +218,28 @@ class Main extends Application
 		}
 
 		window.dropTarget = true;
-		if (!window.dropTarget || !untyped __cpp__('IntegrationHasProperty((void*)(intptr_t){0}, (unsigned long){1}, "XdndProxy")', handle.display, handle.window))
-			fail("The window did not become a drop target");
+		if (!window.dropTarget) fail("The window did not become a drop target");
+		if (!hasDropProxy(handle, true)) fail("The window became a drop target, but has no XdndProxy");
 
 		window.dropTarget = false;
-		if (window.dropTarget || untyped __cpp__('IntegrationHasProperty((void*)(intptr_t){0}, (unsigned long){1}, "XdndProxy")', handle.display, handle.window))
-			fail("The window stayed a drop target");
+		if (window.dropTarget) fail("The window stayed a drop target");
+		if (hasDropProxy(handle, false)) fail("The window stopped being a drop target, but kept its XdndProxy");
 
 		Sys.println("ok: drop target registration through native-desktop");
+	}
+
+	// native-desktop changes the property on an X connection of its own, which it flushes but does not wait on, so
+	// the server can answer SDL's connection, which this reads on, before it has made the change. It is given a second
+	function hasDropProxy(handle:lime.ui.WindowHandle, expected:Bool):Bool
+	{
+		var end = haxe.Timer.stamp() + 1;
+		var has:Bool = untyped __cpp__('IntegrationHasProperty((void*)(intptr_t){0}, (unsigned long){1}, "XdndProxy")', handle.display, handle.window);
+		while (has != expected && haxe.Timer.stamp() < end)
+		{
+			Sys.sleep(0.02);
+			has = untyped __cpp__('IntegrationHasProperty((void*)(intptr_t){0}, (unsigned long){1}, "XdndProxy")', handle.display, handle.window);
+		}
+		return has;
 	}
 	#end
 
