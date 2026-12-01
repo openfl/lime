@@ -260,6 +260,25 @@ class DesktopSourceTest extends Test
 			"a swap sets the event wait's flag, and RunPendingModalFrame checks nothing else, so a message during the swap can draw a frame inside the current one");
 	}
 
+	// On 64-bit Android from Android 11 a heap address carries a tag in its top byte, which #2495 stopped turning off
+	// for Lime's applications, and a double can't hold such an address, so #2495 gives one to Haxe as a DataPointer,
+	// with DataPointerFromAddress, and Cairo reads it back with DataPointerToAddress. The pixels a software window's
+	// ContextLock gives NativeWindow for its Cairo surface were still a plain number, rounded by a few kilobytes, which
+	// Cairo then read as an encoded DataPointer, so a window with hardware off was handed a wild address for its pixels
+	// on a 64-bit Android device
+	public function testASoftwareWindowsPixelsAreGivenAsADataPointer():Void
+	{
+		var source = code(read("project/src/backend/sdl/SDLWindow.cpp"));
+		var lock = bodyOf(source, "SDLWindow::ContextLock");
+		Assert.notNull(lock, "SDLWindow.cpp has no ContextLock");
+		if (lock == null) return;
+
+		Assert.isTrue(lock.indexOf("pixels") > -1, "ContextLock gives no pixels");
+		var plain = ~/DataPointerFromAddress\s*\(\s*\(\s*uintptr_t\s*\)\s*pixels\s*\)/g.replace(lock, "");
+		Assert.isFalse(~/\(\s*uintptr_t\s*\)\s*pixels/.match(plain),
+			"ContextLock gives a software window's pixels as a plain number, which rounds an address Android has tagged, where Cairo reads them as a DataPointer");
+	}
+
 	private static function read(path:String):String
 	{
 		return File.getContent(Path.combine(LimeRepo.path(), path));

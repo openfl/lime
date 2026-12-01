@@ -5,6 +5,7 @@
 #include "../../graphics/opengl/OpenGL.h"
 #include "../../graphics/opengl/OpenGLBindings.h"
 #include "../../graphics/opengl/OpenGLShareGroups.h"
+#include <utils/DataPointer.h>
 #include <string.h>
 #include <vector>
 
@@ -1519,7 +1520,9 @@ namespace lime {
 					value result = alloc_empty_object ();
 					alloc_field (result, val_id ("width"), alloc_int (contextWidth));
 					alloc_field (result, val_id ("height"), alloc_int (contextHeight));
-					alloc_field (result, val_id ("pixels"), alloc_float ((uintptr_t)pixels));
+					// As a DataPointer, which Cairo reads them as, where a plain number rounded
+					// an address Android tags in its top byte
+					alloc_field (result, val_id ("pixels"), alloc_float (DataPointerFromAddress ((uintptr_t)pixels)));
 					alloc_field (result, val_id ("pitch"), alloc_int (pitch));
 					return result;
 
@@ -1541,7 +1544,7 @@ namespace lime {
 					vdynamic* result = (vdynamic*)hl_alloc_dynobj();
 					hl_dyn_seti (result, id_width, &hlt_i32, contextWidth);
 					hl_dyn_seti (result, id_height, &hlt_i32, contextHeight);
-					hl_dyn_setd (result, id_pixels, (uintptr_t)pixels);
+					hl_dyn_setd (result, id_pixels, DataPointerFromAddress ((uintptr_t)pixels));
 					hl_dyn_seti (result, id_pitch, &hlt_i32, pitch);
 					return result;
 
