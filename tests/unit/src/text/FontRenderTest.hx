@@ -279,8 +279,7 @@ class FontRenderTest extends Test
 	private static function inChild(mode:String):String
 	{
 		Sys.putEnv(CHILD, mode);
-		// Not programPath(): on HashLink that is the bytecode, not the program
-		var process = new sys.io.Process(Sys.executablePath(), []);
+		var process = ChildProcess.start();
 		Sys.putEnv(CHILD, "");
 
 		// Each stream is read on a thread with a time limit, so a copy that hangs, or stops at a crash dialog, fails

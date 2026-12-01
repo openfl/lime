@@ -145,8 +145,7 @@ class UserDirectoryTest extends Test
 		File.saveBytes(Path.join([configHome, "user-dirs.dirs"]), lines.getBytes());
 
 		Sys.putEnv(CHILD, "1");
-		// Not programPath(): on HashLink that is the bytecode, not the program
-		var process = new sys.io.Process(Sys.executablePath(), []);
+		var process = ChildProcess.start();
 		Sys.putEnv(CHILD, "");
 
 		// Read on a thread with a time limit, so a copy that hangs instead of ending can't hang the run

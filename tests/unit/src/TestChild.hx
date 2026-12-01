@@ -35,8 +35,7 @@ class TestChild
 		return "ok";
 		#else
 		Sys.putEnv(VARIABLE, test);
-		// Not programPath(): on HashLink that is the bytecode, hlboot.dat, not the program
-		var process = new sys.io.Process(Sys.executablePath(), []);
+		var process = ChildProcess.start();
 		Sys.putEnv(VARIABLE, "");
 
 		// Each stream is read on a thread, as only some targets can ask whether a process has ended

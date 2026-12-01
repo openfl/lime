@@ -1389,7 +1389,7 @@ class OpenGLTest extends Test
 		Sys.putEnv("LIBGL_ALWAYS_SOFTWARE", "");
 		Sys.putEnv("LIME_SOFTWARE_GL", "");
 		Sys.putEnv(SOFTWARE_CHILD, "1");
-		var process = new sys.io.Process(Sys.executablePath(), []);
+		var process = ChildProcess.start();
 		for (name in saved.keys()) Sys.putEnv(name, saved.get(name));
 
 		// Read on a thread with a time limit, so a copy that hangs fails the test instead of stopping the run

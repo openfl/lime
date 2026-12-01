@@ -12,6 +12,22 @@ class ChildProcess
 {
 	#if (sys && !macro)
 	/**
+		Starts a copy of the application, with what it reads from the environment as it is now. On HashLink
+		the program is hl, which looks for its bytecode in the working directory unless it is given it, and
+		on macOS Lime has moved the working directory to the bundle's Resources folder by then, so the copy
+		is given its bytecode.
+	**/
+	public static function start():Process
+	{
+		// Not programPath() alone: on HashLink that is the bytecode, hlboot.dat, not the program
+		#if hl
+		var bytecode = Sys.programPath();
+		if (bytecode != null && bytecode != Sys.executablePath()) return new Process(Sys.executablePath(), [bytecode]);
+		#end
+		return new Process(Sys.executablePath(), []);
+	}
+
+	/**
 		Starts a copy with `environment` set, and gives what it wrote and how it ended. A copy still
 		running after `seconds` is killed, so a hang fails its test instead of stopping the run, and
 		`finished` is false.
@@ -23,8 +39,7 @@ class ChildProcess
 			Sys.putEnv(name, environment.get(name));
 		}
 
-		// Not programPath(): on HashLink that is the bytecode, not the program
-		var process = new Process(Sys.executablePath(), []);
+		var process = start();
 
 		// Haxe 4.2 can't unset a variable, and the hooks take "" as unset
 		for (name in environment.keys())

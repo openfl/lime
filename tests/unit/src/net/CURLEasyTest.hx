@@ -964,8 +964,7 @@ class CURLEasyTest extends Test
 	public static function inChild(mode:String):String
 	{
 		Sys.putEnv(CHILD, mode);
-		// Not programPath(), the replacement Haxe suggests: on HashLink that is the bytecode, hlboot.dat, not the program
-		var process = new sys.io.Process(Sys.executablePath(), []);
+		var process = ChildProcess.start();
 		Sys.putEnv(CHILD, "");
 
 		// Read on a thread, as only some targets can ask whether a process has ended without waiting
