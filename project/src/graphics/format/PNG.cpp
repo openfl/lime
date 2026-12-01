@@ -292,7 +292,9 @@ namespace lime {
 		png_write_info (png_ptr, info_ptr);
 
 		bool do_alpha = (color_type == PNG_COLOR_TYPE_RGBA);
-		unsigned char* imageData = imageBuffer->data->buffer->b;
+		// From the view's start in its buffer, where the bytes ahead of a view
+		// partway into its buffer were encoded (#2642)
+		unsigned char* imageData = imageBuffer->data->buffer->b + imageBuffer->data->byteOffset;
 		int stride = imageBuffer->Stride ();
 
 		{

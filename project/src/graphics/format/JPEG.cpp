@@ -488,7 +488,9 @@ namespace lime {
 		jpeg_start_compress (&cinfo, TRUE);
 
 		JSAMPROW row_pointer = &row_buf[0];
-		unsigned char* imageData = imageBuffer->data->buffer->b;
+		// From the view's start in its buffer, where the bytes ahead of a view
+		// partway into its buffer were encoded (#2642)
+		unsigned char* imageData = imageBuffer->data->buffer->b + imageBuffer->data->byteOffset;
 		int stride = imageBuffer->Stride ();
 
 		while (cinfo.next_scanline < cinfo.image_height) {

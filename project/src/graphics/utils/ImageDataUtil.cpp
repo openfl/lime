@@ -1091,8 +1091,10 @@ namespace lime {
 		int imageWidth = image->width;
 		int imageHeight = image->height;
 
-		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b;
-		uint8_t* newData = (uint8_t*)buffer->data->buffer->b;
+		// From each view's start in its buffer, as ImagePixels reads it, where the
+		// image was scaled from the bytes ahead of a view partway into its buffer (#2642)
+		uint8_t* data = (uint8_t*)image->buffer->data->buffer->b + image->buffer->data->byteOffset;
+		uint8_t* newData = (uint8_t*)buffer->data->buffer->b + buffer->data->byteOffset;
 
 		int sourceIndex, sourceIndexX, sourceIndexY, sourceIndexXY, index;
 		int sourceX, sourceY;

@@ -2,6 +2,7 @@ package graphics;
 
 import graphics.ImageFixture.*;
 import lime.graphics.Image;
+import lime.graphics.ImageFileFormat;
 import lime.graphics.PixelFormat;
 import lime.math.ColorMatrix;
 import lime.math.Rectangle;
@@ -450,6 +451,55 @@ class ImageFillTest extends Test
 
 		utest.Assert.same([for (i in 0...16) 0], [for (i in 0...16) whole[i]], "bytes ahead of the view were written");
 		utest.Assert.equals(hex(0xFF436699), hex(image.getPixel32(1, 1, ARGB32)), "the view doesn't hold the filled and transformed color");
+	}
+
+	// The operations that read the view from #2642 on take it through ImagePixels, but the native resize reads the
+	// buffer itself, from its start, and Image.resize() only gives an image its own buffer where it is a window by its
+	// offsets or size, not by its view. So the image was scaled from the bytes ahead of its view
+	public function testResizingAnImageOnAViewIntoALargerBufferScalesItsOwnPixels():Void
+	{
+		var whole = new lime.utils.UInt8Array(16 + 2 * 2 * 4);
+		var view = new lime.utils.UInt8Array(whole.buffer, 16, 2 * 2 * 4);
+		var image = new Image(new lime.graphics.ImageBuffer(view, 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+
+		image.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+		image.resize(4, 4);
+
+		assertPixels([for (i in 0...16) 0xFF336699], image, 0, "resized from a view into a larger buffer");
+	}
+
+	// So do the PNG and JPEG encoders, which Image.encode() hands the whole buffer where the image isn't a window by
+	// its offsets or size, so the file held the bytes ahead of the view
+	public function testEncodingAnImageOnAViewIntoALargerBufferEncodesItsOwnPixels():Void
+	{
+		var whole = new lime.utils.UInt8Array(16 + 2 * 2 * 4);
+		var view = new lime.utils.UInt8Array(whole.buffer, 16, 2 * 2 * 4);
+		var image = new Image(new lime.graphics.ImageBuffer(view, 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+
+		image.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+
+		for (format in [PNG, JPEG])
+		{
+			var name = format == PNG ? "PNG" : "JPEG";
+			var bytes = image.encode(format);
+			utest.Assert.notNull(bytes, "the image didn't encode to " + name);
+			if (bytes == null) continue;
+
+			var decoded = Image.fromBytes(bytes);
+			utest.Assert.notNull(decoded, "the " + name + " didn't decode");
+			if (decoded == null) continue;
+
+			// JPEG is lossy and has no alpha, so its colour is only near the image's, where the bytes ahead of the
+			// view are black
+			var first = decoded.getPixel32(0, 0, ARGB32);
+			var near = true;
+			for (shift in (format == PNG ? [24, 16, 8, 0] : [16, 8, 0]))
+			{
+				var difference = ((first >>> shift) & 0xFF) - ((0xFF336699 >>> shift) & 0xFF);
+				if (difference > (format == PNG ? 0 : 12) || difference < (format == PNG ? 0 : -12)) near = false;
+			}
+			utest.Assert.isTrue(near, "the " + name + "'s first pixel is " + hex(first) + ", not the image's own 0xFF336699");
+		}
 	}
 
 	// colorTransform builds its tables in Haxe with ColorMatrix's get*Table() and natively with GetDataTable, which
