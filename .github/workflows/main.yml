@@ -287,7 +287,7 @@ jobs:
         timeout-minutes: 30
         run: |
           set -o pipefail
-          python -m pip install playwright==1.48.0
+          python -m pip install playwright==1.65.3
           python -m playwright install --with-deps chromium
           lime run html5 -release -nocolor -nolaunch > html5-server.log 2>&1 &
           mkdir -p logs

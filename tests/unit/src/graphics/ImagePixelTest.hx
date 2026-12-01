@@ -680,8 +680,8 @@ class ImagePixelTest extends Test
 			return;
 		}
 
-		// Chromium typed the option as an enum of "true", "false" and "undefined" until early 2025, so the Chromium
-		// 130 that CI's Playwright runs gives it back as a string. A Bool passed to it becomes "true" or "false"
+		// Chromium typed the option as an enum of "true", "false" and "undefined" until early 2025, so an older one, as
+		// Playwright 1.48's Chromium 130, gives it back as a string. A Bool passed to it becomes "true" or "false"
 		Assert.equals(Std.string(expected), Std.string(given),
 			"the canvas's willReadFrequently, given as " + Std.string(given) + " (" + js.Syntax.typeof(given) + ")");
 	}
