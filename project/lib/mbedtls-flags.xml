@@ -3,6 +3,10 @@
 	<depend name="${NATIVE_TOOLKIT_PATH}/custom/mbedtls/lime_mbedtls_config.h" dateOnly="true" />
 	<depend name="${NATIVE_TOOLKIT_PATH}/custom/mbedtls/threading_alt.h" dateOnly="true" />
 	<depend name="${NATIVE_TOOLKIT_PATH}/custom/mbedtls/lime_mbedtls_prefix.h" dateOnly="true" />
+	<!-- mbedTLS's own headers change its structures between versions, and a source file that didn't change was
+	     taken from the compile cache, built against the old ones. The version is in build_info.h, so a new version
+	     builds every file again -->
+	<depend name="${NATIVE_TOOLKIT_PATH}/mbedtls/include/mbedtls/build_info.h" />
 
 	<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/mbedtls/include/" />
 	<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/mbedtls/" />
