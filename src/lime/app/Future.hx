@@ -4,6 +4,15 @@ import lime.system.System;
 import lime.system.ThreadPool;
 import lime.system.WorkOutput;
 import lime.utils.Log;
+#if (lime_threads && !html5)
+#if target.threaded
+import sys.thread.Mutex;
+#elseif cpp
+import cpp.vm.Mutex;
+#else
+import neko.vm.Mutex;
+#end
+#end
 
 /**
 	`Future` is an implementation of Futures and Promises, with the exception that
@@ -66,6 +75,14 @@ import lime.utils.Log;
 	@:noCompletion private var __completeListeners:Array<T->Void>;
 	@:noCompletion private var __errorListeners:Array<Dynamic->Void>;
 	@:noCompletion private var __progressListeners:Array<Int->Int->Void>;
+
+	// Set while an outcome settled on another thread waits for the main thread to call its listeners
+	@:noCompletion private var __listenersPending:Bool = false;
+
+	#if (lime_threads && !html5)
+	// Settles a promise on whichever thread completes or fails it first
+	@:noCompletion private static var __mutex:Mutex = new Mutex();
+	#end
 
 	/**
 		@param work			Optional: a function to compute this future's value.
@@ -164,7 +181,8 @@ import lime.utils.Log;
 	{
 		if (listener != null)
 		{
-			if (isComplete)
+			// A listener added while those added before it wait for the main thread waits with them
+			if (isComplete && !__listenersPending)
 			{
 				listener(value);
 			}
@@ -193,7 +211,7 @@ import lime.utils.Log;
 	{
 		if (listener != null)
 		{
-			if (isError)
+			if (isError && !__listenersPending)
 			{
 				listener(error);
 			}
@@ -237,7 +255,9 @@ import lime.utils.Log;
 		Attempts to block on an asynchronous `Future`, returning when it is completed.
 
 		Only work run with `new Future(work, true)` or `Promise.completeAsync()` can
-		be waited for; for other futures this returns at once.
+		be waited for; for other futures this returns at once. A `Promise` completed
+		or failed on another thread is settled as soon as it is, so a thread of the
+		application's own can be waited for by checking `isComplete` and `isError`.
 		@param	waitTime	(Optional) How long to wait at most, in milliseconds. By
 		default, or when negative, this doesn't wait.
 		@return	This current `Future`
@@ -286,6 +306,13 @@ import lime.utils.Log;
 	{
 		ready(waitTime);
 
+		#if (lime_threads && !html5)
+		// Read under the lock another thread settles it with, so its value is seen with its state
+		__mutex.acquire();
+		var result:Null<T> = isComplete ? value : null;
+		__mutex.release();
+		return result;
+		#else
 		if (isComplete)
 		{
 			return value;
@@ -294,6 +321,7 @@ import lime.utils.Log;
 		{
 			return null;
 		}
+		#end
 	}
 
 	/**

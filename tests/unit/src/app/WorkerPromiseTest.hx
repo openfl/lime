@@ -14,8 +14,9 @@ import sys.thread.Thread;
 
 /**
 	A `Promise` settled on a thread the application made itself, rather than one of a `ThreadPool`, as code that
-	loads or computes on its own threads does. Since 8.4 its outcome is handed to the main thread and its listeners
-	run there, later, where in 8.3 they ran on the worker as it settled it. Nothing ran a promise from such a thread.
+	loads or computes on its own threads does. Since 8.4 its listeners run on the main thread, later, where in 8.3
+	they ran on the worker as it settled it, and its outcome is settled at once on the worker. Nothing ran a promise
+	from such a thread.
 **/
 class WorkerPromiseTest extends Test
 {
@@ -81,11 +82,12 @@ class WorkerPromiseTest extends Test
 		});
 	}
 
-	// `result()` blocks for at most its time for the outcome. A worker's outcome now waits for the main thread's loop,
-	// which doesn't turn while the main thread blocks in result(), and ready() waits only while a Future's own
-	// threaded work is running, so it gave null at once, with the worker about to complete. In 8.3 the worker set it (#2727)
+	// result() waits only for work Lime runs itself, as it says, and returns at once for other futures, as
+	// FutureTest.testWaitingReturnsAtOnceForOtherFutures checks: Lime can't know that a thread of the application's
+	// own is about to complete a promise. Polling isComplete on the main thread waits for one. A worker's outcome
+	// waited for the main thread's loop, which doesn't turn while the main thread polls, so it waited for good (#2727)
 	@:timeout(10000)
-	public function testResultWaitsForAPromiseAWorkerCompletes():Void
+	public function testPollingWaitsForAPromiseAWorkerCompletes():Void
 	{
 		var promise = new Promise<String>();
 		var finished = new Deque<Bool>();
@@ -97,11 +99,15 @@ class WorkerPromiseTest extends Test
 		});
 
 		var start = Timer.stamp();
-		var value = promise.future.result(3000);
+		while (!promise.future.isComplete && Timer.stamp() - start < 3)
+		{
+			Sys.sleep(0.01);
+		}
 		var waited = Timer.stamp() - start;
 		finished.pop(true);
 
-		Assert.equals("done", value, "result(3000) gave " + value + " after " + Math.round(waited * 1000) + " ms, for a promise a worker completed 50 ms in");
+		Assert.isTrue(promise.future.isComplete, "isComplete was still false after " + Math.round(waited * 1000) + " ms, for a promise a worker completed 50 ms in");
+		Assert.equals("done", promise.future.value);
 	}
 
 	// The same once the worker has finished: the promise was completed before result() was called, and still it gave
