@@ -2,10 +2,35 @@ import utest.Runner;
 import utest.ui.Report;
 import lime.app.Application;
 
+#if (ios && cpp)
+// A Haxe exception thrown from a callback the iOS frame loop runs ends the application through std::terminate, which
+// only says it was "of type Dynamic", so what it was is written to the run's log first
+@:cppFileCode('
+#include <exception>
+#include <stdio.h>
+#include <stdlib.h>
+static void LimeTestTerminate () {
+	try {
+		std::exception_ptr current = std::current_exception ();
+		if (current) std::rethrow_exception (current);
+	} catch (Dynamic& error) {
+		printf ("Uncaught exception: %s\\n", error.mPtr ? error->toString ().utf8_str () : "null");
+	} catch (std::exception& error) {
+		printf ("Uncaught exception: %s\\n", error.what ());
+	} catch (...) {}
+	fflush (stdout);
+	abort ();
+}
+')
+#end
 class TestMain extends Application
 {
 	public function new()
 	{
+		#if (ios && cpp)
+		untyped __cpp__('std::set_terminate (LimeTestTerminate)');
+		#end
+
 		#if (lime_cffi && sys && !macro)
 		// AudioBufferDecodeTest decodes a file in a copy of the application before it starts SDL_sound
 		if (media.AudioBufferDecodeTest.isChildBeforeApplication())
