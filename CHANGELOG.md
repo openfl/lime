@@ -88,6 +88,7 @@ Changelog
 - Added `Window.mouseLock` on HTML5, through the browser's pointer lock, with `onMouseMoveRelative` reporting the mouse's movement while it is locked.
 - Added `Window.appearance` and `Window.effectiveAppearance` to prefer light or dark window decorations.
 - Added `Window.onDisplayScaleChange`.
+- Added `Window.screenKeyboardShown`, `Window.screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide`, which report the keyboard that text input shows on the screen and the area of the window it covers, on Android, iOS and HTML5, and `Window.supportsScreenKeyboard`, for OpenFL's soft keyboard events and `Stage.softKeyboardRect`.
 - Added `Display.onConnect`, `Display.onDisconnect`, and `Display.onMove`.
 - Added `WindowAttributes.display`, to open a window centered on a chosen display, which `<window display="1" />` in project.xml now sets, and `WindowAttributes.displayMode`, to open a window in exclusive fullscreen at a display mode.
 - Added `Window.minimizeOnFocusLoss`, to keep a window in exclusive fullscreen while another window has focus.
