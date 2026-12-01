@@ -434,6 +434,28 @@ class AudioSourceTest extends Test
 		Assert.isNull(failed, "making 300 sources, each dropped undisposed: " + failed);
 	}
 
+	// Playing and disposing a source, or a stream, which deletes its OpenAL source and the stream's buffers, leaves no
+	// OpenAL error for the application to read. On MojoAL each delete left INVALID_NAME (#2752)
+	public function testDisposingASourceLeavesNoOpenALError():Void
+	{
+		if (!hasOutput("the errors a disposed source leaves")) return;
+
+		AL.getError();
+
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(2205))));
+		source.play();
+		source.dispose();
+		var error = AL.getError();
+		Assert.equals(AL.NO_ERROR, error, "OpenAL error " + error + " after a source was played and disposed");
+
+		var stream = new AudioSource(AudioBuffer.fromBytesStream(AudioBufferTest.createWAV(AudioBufferTest.tone(22050))));
+		stream.play();
+		Assert.notNull(handleOf(stream), "the stream was given no OpenAL source");
+		stream.dispose();
+		error = AL.getError();
+		Assert.equals(AL.NO_ERROR, error, "OpenAL error " + error + " after a stream was played and disposed");
+	}
+
 	// With every OpenAL source held, AL.createSource() gives null, which went on to AL.sourcei() unchecked, and
 	// HashLink's binding read through it (#2537). A source made then has no OpenAL source, and nothing throws
 	public function testASourceMadeWhenOpenALHasNoneLeftDoesNotThrow():Void

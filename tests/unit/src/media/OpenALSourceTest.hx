@@ -435,6 +435,42 @@ class OpenALSourceTest extends Test
 		OpenALSandbox.error(AL.NO_ERROR);
 	}
 
+	/**
+		Deleting a source or a buffer leaves no error, as the delete itself
+		sets none, and an error the application hasn't read is still there
+		after one. Lime checked each delete took with `alIsSource` or
+		`alIsBuffer`, and MojoAL's set `INVALID_NAME` for the name that was no
+		longer one (#2752)
+	**/
+	public function testDeletingASourceOrABufferLeavesNoError():Void
+	{
+		if (!hasContext()) return;
+
+		var source = AL.createSource();
+		var buffer = OpenALSandbox.silence(50);
+		var sources = AL.genSources(2);
+		var buffers = AL.genBuffers(2);
+		OpenALSandbox.error(AL.NO_ERROR);
+
+		AL.deleteSource(source);
+		OpenALSandbox.error(AL.NO_ERROR, "deleting a source");
+		AL.deleteBuffer(buffer);
+		OpenALSandbox.error(AL.NO_ERROR, "deleting a buffer");
+		AL.deleteSources(sources);
+		OpenALSandbox.error(AL.NO_ERROR, "deleting sources");
+		AL.deleteBuffers(buffers);
+		OpenALSandbox.error(AL.NO_ERROR, "deleting buffers");
+
+		// The application's own error comes through a delete as it was
+		var other = AL.createSource();
+		var otherBuffer = AL.createBuffer();
+		AL.getSourcei(other, UNKNOWN);
+		AL.deleteSource(other);
+		AL.deleteBuffer(otherBuffer);
+		OpenALSandbox.error(AL.INVALID_ENUM, "the application's error, after a delete");
+		OpenALSandbox.error(AL.NO_ERROR);
+	}
+
 	public function testGenSourcesMakesAsManySourcesAsAskedFor():Void
 	{
 		if (!hasContext()) return;
