@@ -419,12 +419,16 @@ class VideoDecoder
 		@param	position	The offset in `buffer` to start writing at
 		@param	length	The most bytes to write
 		@return	The number of bytes written, which is 0 when no audio is ready
-		yet or when `audioComplete` is `true`
+		yet, when `audioComplete` is `true`, or when `position` and `length`
+		don't fit in `buffer`
 	**/
 	public function readAudio(buffer:Bytes, position:Int, length:Int):Int
 	{
 		#if (lime_cffi && !macro)
 		if (__handle == null || audioComplete || buffer == null) return 0;
+
+		// The binding refuses a range that doesn't fit as it does a decoding error, which would end the sound (#2731)
+		if (position < 0 || length < 0 || position > buffer.length || length > buffer.length - position) return 0;
 
 		var result:Int = NativeCFFI.lime_video_decoder_read_audio(__handle, buffer, position, length);
 
