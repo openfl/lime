@@ -469,36 +469,29 @@ class ImageFillTest extends Test
 	}
 
 	// So do the PNG and JPEG encoders, which Image.encode() hands the whole buffer where the image isn't a window by
-	// its offsets or size, so the file held the bytes ahead of the view
+	// its offsets or size, so the file held the bytes ahead of the view. The encoders without Lime's native library,
+	// as on AIR, read the view's buffer from its start. What it encodes to is what the same pixels on a buffer of
+	// their own encode to: HTML5 and Flash have no decoder that gives the pixels back at once
 	public function testEncodingAnImageOnAViewIntoALargerBufferEncodesItsOwnPixels():Void
 	{
 		var whole = new lime.utils.UInt8Array(16 + 2 * 2 * 4);
 		var view = new lime.utils.UInt8Array(whole.buffer, 16, 2 * 2 * 4);
 		var image = new Image(new lime.graphics.ImageBuffer(view, 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
-
 		image.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+
+		var own = new Image(new lime.graphics.ImageBuffer(new lime.utils.UInt8Array(2 * 2 * 4), 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+		own.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
 
 		for (format in [PNG, JPEG])
 		{
 			var name = format == PNG ? "PNG" : "JPEG";
 			var bytes = image.encode(format);
+			var expected = own.encode(format);
 			utest.Assert.notNull(bytes, "the image didn't encode to " + name);
-			if (bytes == null) continue;
+			utest.Assert.notNull(expected, "the same pixels on a buffer of their own didn't encode to " + name);
+			if (bytes == null || expected == null) continue;
 
-			var decoded = Image.fromBytes(bytes);
-			utest.Assert.notNull(decoded, "the " + name + " didn't decode");
-			if (decoded == null) continue;
-
-			// JPEG is lossy and has no alpha, so its colour is only near the image's, where the bytes ahead of the
-			// view are black
-			var first = decoded.getPixel32(0, 0, ARGB32);
-			var near = true;
-			for (shift in (format == PNG ? [24, 16, 8, 0] : [16, 8, 0]))
-			{
-				var difference = ((first >>> shift) & 0xFF) - ((0xFF336699 >>> shift) & 0xFF);
-				if (difference > (format == PNG ? 0 : 12) || difference < (format == PNG ? 0 : -12)) near = false;
-			}
-			utest.Assert.isTrue(near, "the " + name + "'s first pixel is " + hex(first) + ", not the image's own 0xFF336699");
+			utest.Assert.equals(expected.toHex(), bytes.toHex(), "the " + name + " of the image on a view isn't the " + name + " of its pixels");
 		}
 	}
 
