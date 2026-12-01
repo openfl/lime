@@ -43,6 +43,18 @@ class Window
 	**/
 	public static var supportsMenu(get, never):Bool;
 
+	/**
+		Whether the system shows a keyboard on the screen for text input, where
+		turning on `textInputEnabled` shows it: on Android and iOS, and on HTML5
+		in browsers whose pointer is coarse, as on phones and tablets. Desktops
+		have none, as SDL reports, except where SDL finds one, as on a Steam
+		Deck.
+
+		On native targets it can be read once the `Application` is made, which
+		starts SDL's video: in a subclass of `Application`, after `super()` in
+		its constructor. Before then it is `false` on Android and iOS. On HTML5
+		it can be read at any time.
+	**/
 	public static var supportsScreenKeyboard(get, never):Bool;
 
 	public var application(default, null):Application;
@@ -334,7 +346,20 @@ class Window
 	public var onResize(default, null) = new Event<Int->Int->Void>();
 
 	public var onRestore(default, null) = new Event<Void->Void>();
+	/**
+		Dispatched as the keyboard on the screen over the window is hidden, when
+		`screenKeyboardShown` is `false` and `screenKeyboardRect` is empty again.
+	**/
 	public var onScreenKeyboardHide(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched as the keyboard on the screen is shown over the window, and
+		again as the area it covers changes while it is shown, as when the
+		system switches to another keyboard. `screenKeyboardRect` holds the
+		area.
+
+		Dispatched on Android, iOS and HTML5.
+	**/
 	public var onScreenKeyboardShow(default, null) = new Event<Void->Void>();
 	public var onShow(default, null) = new Event<Void->Void>();
 	public var onTextEdit(default, null) = new Event<String->Int->Int->Void>();
@@ -362,11 +387,38 @@ class Window
 		display it is on.
 	**/
 	public var scale(get, null):Float;
+	/**
+		The area of the window the keyboard on the screen covers while it is
+		shown, in window coordinates, or an empty rectangle while it is not.
+
+		It can reach past the edges of the window, as where the system made the
+		window smaller or moved it up to keep it clear of the keyboard. Android
+		gives a keyboard that floats over the window no area, so it is shown
+		with an empty one. A copy is returned, which changing leaves the
+		window's as it was.
+
+		It changes only as `onScreenKeyboardShow`, sent again for a new area
+		while the keyboard is shown, and `onScreenKeyboardHide` are dispatched,
+		so those are where to read it.
+	**/
 	public var screenKeyboardRect(get, never):Rectangle;
+
+	/**
+		Whether the keyboard on the screen is shown over the window.
+
+		On HTML5 it is read from the browser's VirtualKeyboard API, where the
+		browser has it, and otherwise from a visual viewport that is cut short
+		while text input is on.
+	**/
 	public var screenKeyboardShown(get, never):Bool;
 	#if (!lime_doc_gen || flash || openfl)
 	public var stage(default, null):Stage;
 	#end
+	/**
+		Whether the window takes text input, dispatching `onTextInput` and
+		`onTextEdit`. Where `supportsScreenKeyboard` is `true`, turning it on
+		shows the keyboard on the screen, and turning it off hides it.
+	**/
 	public var textInputEnabled(get, set):Bool;
 	public var title(get, set):String;
 	/**
