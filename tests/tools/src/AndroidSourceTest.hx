@@ -76,6 +76,22 @@ class AndroidSourceTest extends Test
 			"SDLActivity sets the cutout mode to SHORT_EDGES with each window style change, over the project's display-cutout");
 	}
 
+	// GameActivity kept the first DisplayCutout it read in a static and gave its insets from then on. The insets are the
+	// rotation's, and the activity isn't made again when the device turns, as it handles orientation changes itself, so
+	// Display.safeArea kept the first orientation's insets: a top inset in landscape, say. The cutout is read for each
+	// call, or forgotten when the configuration or the insets change (#2736)
+	public function testTheSafeAreaIsReadForTheCurrentRotation():Void
+	{
+		var source = code("templates/android/template/app/src/main/java/org/haxe/lime/GameActivity.java");
+		var insets = bodyOf(source, "public static int[] getDisplaySafeAreaInsets");
+		Assert.notNull(insets, "GameActivity.java has no getDisplaySafeAreaInsets");
+		if (insets == null) return;
+
+		var cachedOnce = ~/if\s*\(\s*displayCutout\s*==\s*null\s*\)/.match(insets);
+		var forgotten = ~/displayCutout\s*=\s*null\s*;/.match(source.split(insets).join(""));
+		Assert.isFalse(cachedOnce && !forgotten, "the display cutout is read once and kept, so the safe area keeps the insets of the first rotation");
+	}
+
 	// openFile gave the file to the app that opens it as a file:// URI, which Android refuses for an application that
 	// targets SDK 24 or higher, with a FileUriExposedException, and Lime's default target is 36. The exception was caught
 	// and logged, so System.openFile() opened nothing on Android (#2735)
