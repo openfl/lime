@@ -806,14 +806,7 @@ class HTML5Application
 				if (gamepadsConnected > 0) gamepadsConnected--;
 
 				// Some browsers leave a pad out of getGamepads() once it's gone, so polling wouldn't see it go
-				var id:Int = event.gamepad != null ? event.gamepad.index : -1;
-				var cache = gameDeviceCache.get(id);
-				if (cache != null && cache.connected)
-				{
-					gameDeviceCache.remove(id);
-					Joystick.__disconnect(id);
-					Gamepad.__disconnect(id);
-				}
+				forgetGameDevice(event.gamepad != null ? event.gamepad.index : -1);
 
 			default:
 		}
@@ -831,7 +824,13 @@ class HTML5Application
 			id = i;
 			data = devices[id];
 
-			if (data == null) continue;
+			// A pad that has gone can leave its slot null, as Chrome does, and where the browser has no
+			// gamepaddisconnected event, as headless Chromium, nothing else says it went
+			if (data == null)
+			{
+				forgetGameDevice(id);
+				continue;
+			}
 
 			if (!gameDeviceCache.exists(id))
 			{
@@ -953,15 +952,28 @@ class HTML5Application
 					}
 				}
 			}
-			else if (cache.connected)
+			else
 			{
-				// Forgotten, so a pad that connects again at this index is connected again
-				gameDeviceCache.remove(id);
-
-				Joystick.__disconnect(id);
-				Gamepad.__disconnect(id);
+				forgetGameDevice(id);
 			}
 		}
+
+		// Or the list can end before it
+		for (id in [for (id in gameDeviceCache.keys()) if (id >= devices.length) id])
+		{
+			forgetGameDevice(id);
+		}
+	}
+
+	/** Forgets a pad that has gone, so one that connects at its index after it is connected afresh **/
+	private function forgetGameDevice(id:Int):Void
+	{
+		var cache = gameDeviceCache.get(id);
+		if (cache == null || !cache.connected) return;
+
+		gameDeviceCache.remove(id);
+		Joystick.__disconnect(id);
+		Gamepad.__disconnect(id);
 	}
 }
 
