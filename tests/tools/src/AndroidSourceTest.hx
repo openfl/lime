@@ -76,6 +76,29 @@ class AndroidSourceTest extends Test
 			"SDLActivity sets the cutout mode to SHORT_EDGES with each window style change, over the project's display-cutout");
 	}
 
+	// JNI.getEnv() gave the JNIEnv pointer as a plain number. ART allocates it on the heap, whose addresses carry a tag
+	// in their top byte on 64-bit Android from Android 11, which #2495 stopped turning off for Lime's applications, and a
+	// double can't hold such an address, so it was rounded. #2495 gives such addresses as DataPointers, which keep them
+	// (#2733)
+	public function testTheJNIEnvironmentIsGivenWhole():Void
+	{
+		var bindings = [
+			{file: "project/src/system/JNI.cpp", name: "lime_jni_get_env ("},
+			{file: "project/src/ExternalInterface.cpp", name: "lime_jni_getenv ("},
+			{file: "project/src/ExternalInterface.cpp", name: "HL_NAME(hl_jni_getenv) ("}
+		];
+
+		for (binding in bindings)
+		{
+			var body = bodyOf(code(binding.file), binding.name);
+			Assert.notNull(body, binding.file + " has no " + binding.name);
+			if (body == null) continue;
+
+			var plain = ~/DataPointerFromAddress\s*\(\s*\(\s*uintptr_t\s*\)\s*[^)]*\)/g.replace(body, "");
+			Assert.isFalse(~/return\s*\(\s*uintptr_t\s*\)/.match(plain), binding.name + "...) gives the JNIEnv pointer as a plain number, which rounds an address Android has tagged");
+		}
+	}
+
 	/** `path`, from the repository's root, without its comments, as DesktopSourceTest reads code **/
 	private static function code(path:String):String
 	{
