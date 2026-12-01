@@ -65,6 +65,7 @@ Changelog
 - Added VAO support on macOS.
 - Added `GL.copyImageSubData()` for desktop OpenGL 4.3 and `ARB_copy_image`.
 - Added `GL.bindVertexBuffer()`, `vertexAttribFormat()`, `vertexAttribIFormat()`, `vertexAttribLFormat()`, `vertexAttribBinding()` and `vertexBindingDivisor()` for desktop OpenGL 4.3 and `ARB_vertex_attrib_binding` on Windows and Linux. They do nothing where the context doesn't have them (#2206).
+- Added `GL.pointSize()` for desktop OpenGL, the size of points drawn while `VERTEX_PROGRAM_POINT_SIZE` is disabled (#1211).
 - Added `GL.polygonMode()`, for wireframes on desktop OpenGL, with `GL.supportsPolygonMode` and the `POINT`, `LINE`, `FILL` and `POLYGON_MODE` constants.
 - Added an `endian` argument to `Image.getPixels()`, as `setPixels()` has, so pixels can be read in the order `setPixels()` writes them back.
 - Added GIF decoding to `Image.fromBytes()`, `Image.fromFile()` and image assets on native targets, which decoded only PNG and JPEG there. The first frame is decoded, as Flash's `Loader` shows a GIF, with what it doesn't cover left transparent.

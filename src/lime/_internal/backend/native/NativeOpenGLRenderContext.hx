@@ -2759,6 +2759,13 @@ class NativeOpenGLRenderContext
 		#end
 	}
 
+	public function pointSize(size:Float):Void
+	{
+		#if (lime_cffi && lime_opengl && !macro)
+		if (type == OPENGL) NativeCFFI.lime_gl_point_size(size);
+		#end
+	}
+
 	public function linkProgram(program:GLProgram):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)

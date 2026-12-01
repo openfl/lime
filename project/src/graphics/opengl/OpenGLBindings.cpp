@@ -4304,6 +4304,25 @@ namespace lime {
 	}
 
 
+	// Desktop OpenGL only; OpenGL ES and WebGL take a point's size from gl_PointSize
+	void lime_gl_point_size (float size) {
+
+		#ifndef LIME_GLES
+		if (glPointSize) glPointSize (size);
+		#endif
+
+	}
+
+
+	HL_PRIM void HL_NAME(hl_gl_point_size) (float size) {
+
+		#ifndef LIME_GLES
+		if (glPointSize) glPointSize (size);
+		#endif
+
+	}
+
+
 	void lime_gl_link_program (int program) {
 
 		glLinkProgram (program);
@@ -6436,6 +6455,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_gl_is_vertex_array);
 	DEFINE_PRIME1v (lime_gl_line_width);
 	DEFINE_PRIME2v (lime_gl_polygon_mode);
+	DEFINE_PRIME1v (lime_gl_point_size);
 	DEFINE_PRIME1v (lime_gl_link_program);
 	DEFINE_PRIME4 (lime_gl_map_buffer_range);
 	DEFINE_PRIME1 (lime_gl_object_defer_delete);
@@ -6722,6 +6742,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_BOOL, hl_gl_is_vertex_array, _I32);
 	DEFINE_HL_PRIM (_VOID, hl_gl_line_width, _F32);
 	DEFINE_HL_PRIM (_VOID, hl_gl_polygon_mode, _I32 _I32);
+	DEFINE_HL_PRIM (_VOID, hl_gl_point_size, _F32);
 	DEFINE_HL_PRIM (_VOID, hl_gl_link_program, _I32);
 	DEFINE_HL_PRIM (_F64, hl_gl_map_buffer_range, _I32 _F64 _I32 _I32);
 	DEFINE_HL_PRIM (_BOOL, hl_gl_object_defer_delete, _TGLOBJECT);

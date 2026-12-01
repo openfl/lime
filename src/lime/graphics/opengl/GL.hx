@@ -1875,6 +1875,19 @@ class GL
 		#end
 	}
 
+	/**
+		Sets the size of points drawn while `VERTEX_PROGRAM_POINT_SIZE` is
+		disabled, in desktop OpenGL. Where it is enabled, and in OpenGL ES and
+		WebGL, the vertex shader gives each point's size as `gl_PointSize`, so
+		this does nothing there.
+	**/
+	public static inline function pointSize(size:Float):Void
+	{
+		#if lime_opengl
+		context.pointSize(size);
+		#end
+	}
+
 	public static inline function linkProgram(program:GLProgram):Void
 	{
 		context.linkProgram(program);
