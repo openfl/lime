@@ -120,7 +120,8 @@ class AndroidFontListTest extends Test
 		// Of the files in the list, only the test fonts are there, and the variable one is the first fallback with an H
 		var font = list.findFallback("serif", false, false, null, function(candidate)
 		{
-			var loaded = Font.fromFile(candidate.path, candidate.index);
+			// By its full path, as iOS keeps the assets in a folder of the bundle
+			var loaded = sys.FileSystem.exists(candidate.path) ? Font.fromFile(sys.FileSystem.fullPath(candidate.path), candidate.index) : null;
 			return loaded != null && loaded.getGlyph("H") != 0;
 		});
 

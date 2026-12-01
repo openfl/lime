@@ -21,11 +21,13 @@ class SystemFontTest extends Test
 	public function testAFaceOfACollectionIsLoadedByItsIndex():Void
 	{
 		// The fixture holds one face, so there is no second one to load
-		Assert.notNull(Font.fromFile("assets/mono.ttf", 0));
-		Assert.isNull(Font.fromFile("assets/mono.ttf", 1));
+		// By its full path, as iOS keeps the assets in a folder of the bundle
+		var path = sys.FileSystem.fullPath("assets/mono.ttf");
+		Assert.notNull(Font.fromFile(path, 0));
+		Assert.isNull(Font.fromFile(path, 1));
 	}
 
-	#if (windows || mac || linux || android)
+	#if (windows || mac || ios || linux || android)
 	public function testTheDeviceFontsAreInstalledFonts():Void
 	{
 		for (name in ["_sans", "_serif", "_typewriter"])
@@ -55,7 +57,7 @@ class SystemFontTest extends Test
 		{
 			Assert.isFalse(regular.isBold, regular.name + " regular is bold");
 			Assert.isTrue(bold.isBold, bold.name + " bold is not bold");
-			#if (windows || mac)
+			#if (windows || mac || ios)
 			Assert.isTrue(italic.isItalic, italic.name + " italic is not italic");
 			#else
 			// The family's closest face where it has no italic one, as DejaVu Sans without fonts-dejavu-extra
@@ -102,8 +104,8 @@ class SystemFontTest extends Test
 		}
 		else
 		{
-			#if (windows || mac)
-			Assert.fail("no installed font was found for 日, which Windows and macOS have fonts for");
+			#if (windows || mac || ios)
+			Assert.fail("no installed font was found for 日, which Windows, macOS and iOS have fonts for");
 			#else
 			// Linux and Android may have no font with Japanese characters
 			trace("No installed font has Japanese characters, so falling back on one was not tested");

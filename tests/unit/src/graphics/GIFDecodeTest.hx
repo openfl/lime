@@ -44,7 +44,7 @@ class GIFDecodeTest extends Test
 
 	public function testInterlacedRowsArePutInPlace():Void
 	{
-		var image = Image.fromFile("assets/image-interlaced.gif");
+		var image = Image.fromFile(fixture("image-interlaced.gif"));
 		Assert.notNull(image, "the GIF was not decoded");
 		if (image == null) return;
 
@@ -58,7 +58,7 @@ class GIFDecodeTest extends Test
 
 	public function testAFrameInsideTheScreenLeavesTheRestTransparent():Void
 	{
-		var image = Image.fromFile("assets/image-offset.gif");
+		var image = Image.fromFile(fixture("image-offset.gif"));
 		Assert.notNull(image, "the GIF was not decoded");
 		if (image == null) return;
 
@@ -72,7 +72,7 @@ class GIFDecodeTest extends Test
 
 	public function testOnlyTheFirstFrameIsShown():Void
 	{
-		var image = Image.fromFile("assets/image-frames.gif");
+		var image = Image.fromFile(fixture("image-frames.gif"));
 		Assert.notNull(image, "the GIF was not decoded");
 		if (image != null) Assert.same([GREEN, GREEN], row(image, 1));
 	}
@@ -80,7 +80,7 @@ class GIFDecodeTest extends Test
 	public function testCodesGrowingToTwelveBitsAreDecoded():Void
 	{
 		// 64x64 random colours of a random palette, from Pillow, with the colours Pillow decodes at these points
-		var image = Image.fromFile("assets/image-noise.gif");
+		var image = Image.fromFile(fixture("image-noise.gif"));
 		Assert.notNull(image, "the GIF was not decoded");
 		if (image == null) return;
 
@@ -99,6 +99,13 @@ class GIFDecodeTest extends Test
 
 		Assert.isNull(Image.fromBytes(bytes.sub(0, 12)), "a GIF cut off in its header was decoded");
 		Assert.isNull(Image.fromBytes(Bytes.ofString("GIF89a, but not an image")), "text was decoded as a GIF");
+	}
+
+	// By its full path, as Lime's native code opens files: iOS keeps the assets in a folder of the bundle that a
+	// relative path reaches only from the working directory TestMain sets
+	private static function fixture(name:String):String
+	{
+		return sys.FileSystem.fullPath("assets/" + name);
 	}
 
 	private static function row(image:Image, y:Int):Array<Int>
