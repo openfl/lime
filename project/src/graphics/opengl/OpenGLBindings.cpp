@@ -2412,20 +2412,38 @@ namespace lime {
 	}
 
 
-	void lime_gl_get_buffer_sub_data (int target, double offset, int size, double data) {
+	// OpenGL ES has no glGetBufferSubData, so there the range is read through a
+	// mapping, as WebGL 2 does over OpenGL ES
+	static void GetBufferSubData (int target, double offset, int size, double data) {
 
 		#ifndef LIME_GLES
 		glGetBufferSubData (target, (GLintptr)DataPointerToAddress (offset), size, (void*)DataPointerToAddress (data));
+		#elif defined (LIME_GLES3_API)
+		if (!glMapBufferRange || size <= 0) return;
+
+		void* mapped = glMapBufferRange (target, (GLintptr)DataPointerToAddress (offset), size, GL_MAP_READ_BIT);
+
+		if (mapped) {
+
+			memcpy ((void*)DataPointerToAddress (data), mapped, size);
+			glUnmapBuffer (target);
+
+		}
 		#endif
+
+	}
+
+
+	void lime_gl_get_buffer_sub_data (int target, double offset, int size, double data) {
+
+		GetBufferSubData (target, offset, size, data);
 
 	}
 
 
 	HL_PRIM void HL_NAME(hl_gl_get_buffer_sub_data) (int target, double offset, int size, double data) {
 
-		#ifndef LIME_GLES
-		glGetBufferSubData (target, (GLintptr)DataPointerToAddress (offset), size, (void*)DataPointerToAddress (data));
-		#endif
+		GetBufferSubData (target, offset, size, data);
 
 	}
 
