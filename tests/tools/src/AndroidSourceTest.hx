@@ -59,6 +59,23 @@ class AndroidSourceTest extends Test
 			"a permission request made while another is open gets Android's empty answer at once, which is recorded as a refusal of the permission asked for last");
 	}
 
+	// SDL 2.32.10's SDLActivity sets the window's cutout mode to SHORT_EDGES with every change of window style, which SDL
+	// sends as a fullscreen window is made, so the project's display-cutout, which GameActivity sets as it starts, was
+	// replaced, and keepClearOfSystemBars, which reads the mode to know whether to keep clear of the cutout, stopped
+	// doing so. SDL 2.30.12 in Lime 8.3 had no such line
+	public function testTheProjectsDisplayCutoutModeIsKept():Void
+	{
+		var source = code("templates/android/template/app/src/main/java/org/libsdl/app/SDLActivity.java");
+		var start = source.indexOf("case COMMAND_CHANGE_WINDOW_STYLE:");
+		Assert.isTrue(start > -1, "SDLActivity.java handles no COMMAND_CHANGE_WINDOW_STYLE");
+		if (start < 0) return;
+
+		var end = source.indexOf("case COMMAND_", start + 1);
+		var style = source.substring(start, end > -1 ? end : source.length);
+		Assert.isFalse(~/layoutInDisplayCutoutMode\s*=\s*WindowManager\s*\.\s*LayoutParams\s*\.\s*LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES/.match(style),
+			"SDLActivity sets the cutout mode to SHORT_EDGES with each window style change, over the project's display-cutout");
+	}
+
 	/** `path`, from the repository's root, without its comments, as DesktopSourceTest reads code **/
 	private static function code(path:String):String
 	{
