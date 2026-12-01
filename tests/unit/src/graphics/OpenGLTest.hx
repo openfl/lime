@@ -243,7 +243,11 @@ class OpenGLTest extends Test
 		var uniform = "uTransformationMatrixWithAVeryLongName";
 		var program = createProgram(gl,
 			'attribute vec4 $attribute; attribute vec4 aColor; uniform mat4 $uniform; uniform float uAlpha; varying vec4 vColor; void main () { vColor = aColor * uAlpha; gl_Position = $uniform * $attribute; }',
-			"varying vec4 vColor; void main () { gl_FragColor = vColor; }");
+			// OpenGL ES, as through ANGLE, has no default precision for floats in a fragment shader
+			"#ifdef GL_ES
+precision mediump float;
+#endif
+varying vec4 vColor; void main () { gl_FragColor = vColor; }");
 
 		var attributes = [for (i in 0...(gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES) : Int)) gl.getActiveAttrib(program, i)];
 		var uniforms = [for (i in 0...(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) : Int)) gl.getActiveUniform(program, i)];
@@ -1723,6 +1727,79 @@ class OpenGLTest extends Test
 		gl.deleteProgram(program);
 
 		Assert.same([for (i in 0...16) i % 2 == 1 ? 255 : 0], [for (i in 0...16) pixels[i]], renderer + " did not draw the quad");
+	}
+	#end
+
+	#if angle
+	public function testAngleGivesOpenGLES3():Void
+	{
+		if (Application.current.window == null) createWindow();
+		var main = Application.current.window;
+
+		if (main == null || main.context == null || main.context.gl == null)
+		{
+			Assert.fail("ANGLE gave no OpenGL ES context");
+			return;
+		}
+
+		var gl = main.context.gl;
+		makeCurrent(main);
+		var renderer:String = gl.getString(gl.RENDERER);
+		Assert.isTrue(renderer.indexOf("ANGLE") > -1, renderer + " is not ANGLE");
+		Assert.equals(lime.graphics.RenderContextType.OPENGLES, gl.type);
+		Assert.isTrue(gl.version >= 3, "ANGLE gave OpenGL ES " + gl.version);
+		Assert.notNull(main.context.gles3, "ANGLE's context has no GLES3 context");
+		Assert.notNull(main.context.webgl2, "ANGLE's context has no WebGL 2 context");
+
+		// Two instances of a quad, in GLSL ES 3.00, each placed over half of the
+		// target by an attribute that steps once an instance
+		var program = createProgram(gl,
+			"#version 300 es\nin vec2 position; in float offset; void main () { gl_Position = vec4 (position.x * 0.5 + offset, position.y, 0.0, 1.0); }",
+			"#version 300 es\nprecision mediump float; out vec4 color; void main () { color = vec4 (0.0, 1.0, 0.0, 1.0); }");
+		var texture = createTexture(gl, 0);
+		var framebuffer = gl.createFramebuffer();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+		gl.viewport(0, 0, 2, 2);
+		gl.clearColor(1, 0, 0, 1);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+
+		var vertices = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+		gl.bufferData(gl.ARRAY_BUFFER, 32, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+		var position = gl.getAttribLocation(program, "position");
+		gl.useProgram(program);
+		gl.enableVertexAttribArray(position);
+		gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+		var offsets = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, offsets);
+		gl.bufferData(gl.ARRAY_BUFFER, 8, new Float32Array([-0.5, 0.5]), gl.STATIC_DRAW);
+		var offset = gl.getAttribLocation(program, "offset");
+		gl.enableVertexAttribArray(offset);
+		gl.vertexAttribPointer(offset, 1, gl.FLOAT, false, 0, 0);
+		gl.vertexAttribDivisor(offset, 1);
+
+		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
+		var error = gl.getError();
+
+		var pixels = new UInt8Array(16);
+		gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+
+		gl.vertexAttribDivisor(offset, 0);
+		gl.disableVertexAttribArray(offset);
+		gl.disableVertexAttribArray(position);
+		gl.useProgram(null);
+		gl.bindBuffer(gl.ARRAY_BUFFER, null);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.deleteBuffer(offsets);
+		gl.deleteBuffer(vertices);
+		gl.deleteFramebuffer(framebuffer);
+		gl.deleteTexture(texture);
+		gl.deleteProgram(program);
+
+		Assert.equals(gl.NO_ERROR, error, "drawArraysInstanced set GL error " + error);
+		Assert.same([for (i in 0...16) i % 2 == 1 ? 255 : 0], [for (i in 0...16) pixels[i]], renderer + " did not draw both instances");
 	}
 	#end
 
