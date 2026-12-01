@@ -105,6 +105,24 @@ class TimerTest extends Test
 		Assert.isTrue(Timer.stamp() * 1000 >= wrap, "Timer.stamp stopped at " + Timer.stamp() + " s");
 	}
 
+	// A timer that falls behind while the main thread is busy runs once when it gets the chance, and keeps its time from
+	// then. It made up every run it missed, one at each turn of the timers, so AudioManager's 100 ms cleanup timer ran
+	// 100 times in a row after a 10 s stall, and an application at an idle frame rate stayed awake until it had
+	public function testATimerThatFellBehindDoesNotMakeUpItsMissedRuns():Void
+	{
+		var runs = 0;
+		var repeating = new Timer(50);
+		repeating.run = function() runs++;
+
+		// Twelve periods without a turn of the timers
+		Sys.sleep(0.6);
+		runTimers(0.12);
+		repeating.stop();
+
+		// Once for the time it was held up, and once or twice in the 120 ms after
+		Assert.isTrue(runs >= 1 && runs <= 4, "a 50 ms timer held up for 600 ms ran " + runs + " times in the 120 ms after");
+	}
+
 	private static function runTimers(seconds:Float):Void
 	{
 		// Timers fire as each frame begins, which the tests stand in for here. The

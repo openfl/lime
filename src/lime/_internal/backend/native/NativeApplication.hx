@@ -1234,7 +1234,12 @@ class NativeApplication
 				{
 					if (currentTime >= timer.mFireAt)
 					{
+						// One that fell a whole period behind, as each does while the main thread is busy, runs once
+						// and keeps its time from now, as on the web and in Flash. It ran again at each turn of the
+						// timers until it had made up every run it missed, which kept an application at an idle
+						// frame rate awake for as long, waking 130 times a second after a 10 s stall
 						timer.mFireAt += timer.mTime;
+						if (timer.mFireAt <= currentTime) timer.mFireAt = currentTime + timer.mTime;
 						timer.run();
 					}
 				}
