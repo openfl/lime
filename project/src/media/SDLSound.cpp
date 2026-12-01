@@ -1,5 +1,7 @@
 #include "media/SDLSound.h"
 #include <limits.h>
+#include <math.h>
+#include <string.h>
 #include <system/Mutex.h>
 #include <system/System.h>
 
@@ -118,6 +120,83 @@ namespace lime {
 	}
 
 
+	// SDL_sound gives each decoder's own samples, which are made 16-bit here: SDL's converters, which SDL_sound used,
+	// round on x86 and cut on ARM, so a 16-bit FLAC, which dr_flac gives as 32-bit samples, came back a step off on
+	// ARM, and a sound decoded to different samples on different machines. Integers keep their top 16 bits, and
+	// floats are clamped to -1 and 1, scaled by 32767 and rounded, as SDL's converter for x86 does
+	static const int OUTPUT_BITS_PER_SAMPLE = 16;
+
+
+	static bool IsSourceFormat (SDL_AudioFormat format) {
+
+		switch (format) {
+
+			case AUDIO_U8: case AUDIO_S8:
+			case AUDIO_U16LSB: case AUDIO_U16MSB: case AUDIO_S16LSB: case AUDIO_S16MSB:
+			case AUDIO_S32LSB: case AUDIO_S32MSB: case AUDIO_F32LSB: case AUDIO_F32MSB:
+				return true;
+
+			default:
+				return false;
+
+		}
+
+	}
+
+
+	static int SourceSampleSize (const Sound_Sample* sample) {
+
+		return SDL_AUDIO_BITSIZE (sample->actual.format) / 8;
+
+	}
+
+
+	static Sint16 FloatToS16 (Uint32 bits) {
+
+		float value;
+		memcpy (&value, &bits, sizeof (value));
+
+		if (!(value == value)) return 0;
+		if (value > 1.0f) value = 1.0f;
+		if (value < -1.0f) value = -1.0f;
+		return (Sint16)lrintf (value * 32767.0f);
+
+	}
+
+
+	// Writes count samples of format, from source, to output as 16-bit samples in the machine's order
+	static void ConvertToS16 (const Uint8* source, Uint32 count, SDL_AudioFormat format, Uint8* output) {
+
+		const Uint32 size = SDL_AUDIO_BITSIZE (format) / 8;
+
+		for (Uint32 i = 0; i < count; i++) {
+
+			const Uint8* in = source + i * size;
+			Sint16 value = 0;
+
+			switch (format) {
+
+				case AUDIO_U8: value = (Sint16)(((int)in[0] - 128) * 256); break;
+				case AUDIO_S8: value = (Sint16)((Sint8)in[0] * 256); break;
+				case AUDIO_S16LSB: value = (Sint16)(in[0] | (in[1] << 8)); break;
+				case AUDIO_S16MSB: value = (Sint16)((in[0] << 8) | in[1]); break;
+				case AUDIO_U16LSB: value = (Sint16)((in[0] | (in[1] << 8)) ^ 0x8000); break;
+				case AUDIO_U16MSB: value = (Sint16)(((in[0] << 8) | in[1]) ^ 0x8000); break;
+				case AUDIO_S32LSB: value = (Sint16)(in[2] | (in[3] << 8)); break;
+				case AUDIO_S32MSB: value = (Sint16)((in[0] << 8) | in[1]); break;
+				case AUDIO_F32LSB: value = FloatToS16 ((Uint32)in[0] | ((Uint32)in[1] << 8) | ((Uint32)in[2] << 16) | ((Uint32)in[3] << 24)); break;
+				case AUDIO_F32MSB: value = FloatToS16 (((Uint32)in[0] << 24) | ((Uint32)in[1] << 16) | ((Uint32)in[2] << 8) | (Uint32)in[3]); break;
+				default: break;
+
+			}
+
+			memcpy (output + i * 2, &value, sizeof (value));
+
+		}
+
+	}
+
+
 	// SDL_sound first tries the decoder for a file's extension. Bytes have no extension, so it would try
 	// MIDI, ModPlug and MP3 first, and the MP3 decoder can find frame headers in PCM data, such as the -1
 	// and 0 samples a fade out ends with. Formats that start with a signature are named from it instead.
@@ -217,8 +296,9 @@ namespace lime {
 
 	static Sound_Sample* CreateSample (Resource* resource) {
 
+		// No conversion: the samples are made 16-bit here
 		Sound_AudioInfo want = {};
-		want.format = AUDIO_S16SYS;
+		want.format = 0;
 		want.channels = 0;
 		want.rate = 0;
 
@@ -286,23 +366,15 @@ namespace lime {
 	static bool PrepareSample (Sound_Sample* sample, SDLSoundStreamInfo* streamInfo = NULL) {
 
 		const Sound_AudioInfo& actual = sample->actual;
-		const Sound_AudioInfo& output = sample->desired.format ? sample->desired : sample->actual;
-		int bitsPerSample = SDL_AUDIO_BITSIZE (output.format);
 
-		if (bitsPerSample <= 0) {
+		if (actual.channels < 1 || actual.channels > 2 || actual.rate <= 0 || !IsSourceFormat (actual.format)) {
 
-			bitsPerSample = SDL_AUDIO_BITSIZE (AUDIO_S16SYS);
-
-		}
-
-		if (output.channels < 1 || output.channels > 2 || output.rate <= 0 || bitsPerSample <= 0) {
-
-			printf ("SDL_sound: unsupported stream format (channels=%d, rate=%d, bits=%d)\n", output.channels, output.rate, bitsPerSample);
+			printf ("SDL_sound: unsupported stream format (channels=%d, rate=%d, format=0x%x)\n", actual.channels, actual.rate, actual.format);
 			return false;
 
 		}
 
-		Uint32 decodeBufferSize = AlignBufferSize (SDL_SOUND_BUFFER_SIZE, output.channels * (bitsPerSample / 8));
+		Uint32 decodeBufferSize = AlignBufferSize (SDL_SOUND_BUFFER_SIZE, actual.channels * SourceSampleSize (sample));
 
 		if (decodeBufferSize != sample->buffer_size && !Sound_SetBufferSize (sample, decodeBufferSize)) {
 
@@ -313,11 +385,11 @@ namespace lime {
 
 		if (streamInfo) {
 
-			streamInfo->bitsPerSample = bitsPerSample;
+			streamInfo->bitsPerSample = OUTPUT_BITS_PER_SAMPLE;
 			streamInfo->canSeek = ((sample->flags & SOUND_SAMPLEFLAG_CANSEEK) != 0);
-			streamInfo->channels = output.channels;
+			streamInfo->channels = actual.channels;
 			streamInfo->duration = Sound_GetDuration (sample);
-			streamInfo->sampleRate = output.rate;
+			streamInfo->sampleRate = actual.rate;
 
 		}
 
@@ -463,7 +535,10 @@ namespace lime {
 
 			}
 
-			Uint64 required = (Uint64)total + decoded;
+			// Each sample becomes two bytes
+			Uint32 count = decoded / (Uint32)SourceSampleSize (sample);
+			Uint32 converted = count * (OUTPUT_BITS_PER_SAMPLE / 8);
+			Uint64 required = (Uint64)total + converted;
 
 			if (required > INT_MAX) {
 
@@ -486,7 +561,7 @@ namespace lime {
 
 				if (newCapacity <= 0) {
 
-					newCapacity = (int)decoded;
+					newCapacity = (int)converted;
 
 				}
 
@@ -517,10 +592,14 @@ namespace lime {
 			}
 
 			unsigned char* output = audioBuffer->data->buffer->b;
-			memcpy (output + total, sample->buffer, decoded);
-			total += (int)decoded;
+			ConvertToS16 ((const Uint8*)sample->buffer, count, sample->actual.format, output + total);
+			total += (int)converted;
 
 		}
+
+		// SDL_sound's 24-bit WAV reads stop at a count of samples, which can split a frame between two reads, so only
+		// a file that ends part way through one leaves a part here
+		total -= total % (audioBuffer->channels * (OUTPUT_BITS_PER_SAMPLE / 8));
 
 		if (total != capacity && !audioBuffer->data->TryResize (total)) {
 
@@ -610,63 +689,87 @@ namespace lime {
 		}
 
 		Sound_Sample* sample = stream->sample;
-		const Sound_AudioInfo& output = sample->desired.format ? sample->desired : sample->actual;
-		int bitsPerSample = SDL_AUDIO_BITSIZE (output.format);
+		int channels = sample->actual.channels;
+		int sampleSize = SourceSampleSize (sample);
+		int frameSize = channels * (OUTPUT_BITS_PER_SAMPLE / 8);
 
-		if (bitsPerSample <= 0) {
+		if (frameSize <= 0 || sampleSize <= 0) {
 
-			bitsPerSample = SDL_AUDIO_BITSIZE (AUDIO_S16SYS);
+			return -1;
 
 		}
 
-		int frameSize = output.channels * (bitsPerSample / 8);
-
-		// SDL_sound decodes whole sample frames only (a converting stream refuses a partial one, and that error
-		// ends the sample), so a request too short for one frame reads nothing rather than asking for a partial one
-		if (frameSize > 0 && length < frameSize) {
+		// Only whole frames are given, so a request too short for one reads nothing
+		if (length < frameSize) {
 
 			return 0;
 
 		}
 
-		Uint32 decodeBufferSize = AlignBufferSize ((Uint32)length, frameSize);
+		std::vector<unsigned char>& pending = stream->pending;
+		int wanted = length - (length % frameSize);
 
-		// SDL_sound decodes into the sample's own buffer, and only the copy out
-		// writes Haxe memory, so the collector can run while it decodes
-		System::GCEnterBlocking ();
-		bool sized = (decodeBufferSize == sample->buffer_size || Sound_SetBufferSize (sample, decodeBufferSize));
-		Uint32 decoded = sized ? Sound_Decode (sample) : 0;
-		System::GCExitBlocking ();
+		// What the last read decoded past its last whole frame comes first, and one decode follows where that isn't a
+		// frame: SDL_sound's 24-bit WAV reads stop at a count of samples, which can split a frame between two reads
+		if ((int)pending.size () < frameSize) {
 
-		if (!sized) {
+			Uint32 frames = (Uint32)((wanted - (int)pending.size ()) / frameSize);
+			if (frames == 0) frames = 1;
+			Uint32 decodeBufferSize = frames * (Uint32)(channels * sampleSize);
 
-			printf ("SDL_sound stream error: %s\n", Sound_GetError ());
-			return -1;
+			// SDL_sound decodes into the sample's own buffer, and only the copy out
+			// writes Haxe memory, so the collector can run while it decodes
+			System::GCEnterBlocking ();
+			bool sized = (decodeBufferSize == sample->buffer_size || Sound_SetBufferSize (sample, decodeBufferSize));
+			Uint32 decoded = sized ? Sound_Decode (sample) : 0;
+			Uint32 count = decoded / (Uint32)sampleSize;
 
-		}
+			if (count > 0) {
 
-		if (sample->flags & SOUND_SAMPLEFLAG_ERROR) {
-
-			printf ("SDL_sound stream error: %s\n", Sound_GetError ());
-			return -1;
-
-		}
-
-		if (decoded == 0) {
-
-			if (sample->flags & SOUND_SAMPLEFLAG_EOF) {
-
-				return 0;
+				size_t at = pending.size ();
+				pending.resize (at + count * (OUTPUT_BITS_PER_SAMPLE / 8));
+				ConvertToS16 ((const Uint8*)sample->buffer, count, sample->actual.format, &pending[at]);
 
 			}
 
-			printf ("SDL_sound stream error: decode stopped before EOF\n");
-			return -1;
+			System::GCExitBlocking ();
+
+			if (!sized) {
+
+				printf ("SDL_sound stream error: %s\n", Sound_GetError ());
+				return -1;
+
+			}
+
+			if (sample->flags & SOUND_SAMPLEFLAG_ERROR) {
+
+				printf ("SDL_sound stream error: %s\n", Sound_GetError ());
+				return -1;
+
+			}
+
+			if (decoded == 0 && !(sample->flags & SOUND_SAMPLEFLAG_EOF)) {
+
+				printf ("SDL_sound stream error: decode stopped before EOF\n");
+				return -1;
+
+			}
 
 		}
 
-		memcpy (buffer, sample->buffer, decoded);
-		return (int)decoded;
+		// At the end, a part of a frame is all a file that ends part way through one leaves
+		int given = (int)pending.size ();
+		if (given > wanted) given = wanted;
+		given -= given % frameSize;
+
+		if (given > 0) {
+
+			memcpy (buffer, &pending[0], given);
+			pending.erase (pending.begin (), pending.begin () + given);
+
+		}
+
+		return given;
 
 	}
 
@@ -684,6 +787,7 @@ namespace lime {
 
 		System::GCEnterBlocking ();
 		bool rewound = (Sound_Rewind (stream->sample) != 0);
+		stream->pending.clear ();
 		System::GCExitBlocking ();
 
 		return rewound;
@@ -705,6 +809,7 @@ namespace lime {
 		// An MP3 seek decodes from the start of the sound, so it can take a while
 		System::GCEnterBlocking ();
 		bool sought = (Sound_Seek (stream->sample, (Uint32)ms) != 0);
+		stream->pending.clear ();
 		System::GCExitBlocking ();
 
 		return sought;

@@ -5,6 +5,7 @@
 #include "SDL_sound.h"
 #include <media/AudioBuffer.h>
 #include <utils/Resource.h>
+#include <vector>
 
 
 namespace lime {
@@ -28,6 +29,8 @@ namespace lime {
 		Sound_Sample* sample;
 		// The SDL_sound it was opened in, as each Quit frees every sample
 		int generation;
+		// 16-bit samples decoded past the last whole frame a read gave, which the next read starts with
+		std::vector<unsigned char> pending;
 
 		SDLSoundStream () : sample (NULL), generation (0) {}
 
