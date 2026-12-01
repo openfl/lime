@@ -59,6 +59,17 @@ class AudioBuffer
 	public var data:UInt8Array;
 
 	/**
+		The length of the sound in milliseconds, with its fraction where it is
+		known that exactly, for decoded samples and streams alike.
+
+		It is `0` while the length can't be known: on HTML5 and Flash until the
+		sound has loaded, and for a stream whose decoder can't tell its length,
+		as one that can't seek. SDL_sound gives a stream's length in whole
+		milliseconds.
+	**/
+	public var duration(get, never):Float;
+
+	/**
 		The sample rate of the audio data, in Hz.
 	**/
 	public var sampleRate:Int;
@@ -993,6 +1004,17 @@ class AudioBuffer
 	}
 	#end
 
+	#if lime_vorbis
+	// The length in milliseconds, which only a file that can seek tells
+	@:noCompletion private static function __getVorbisDuration(vorbisFile:VorbisFile, sampleRate:Int):Float
+	{
+		if (vorbisFile == null || sampleRate <= 0 || !vorbisFile.seekable()) return 0;
+
+		var samples = haxe.Int64.toInt(vorbisFile.pcmTotal());
+		return samples > 0 ? samples / sampleRate * 1000 : 0;
+	}
+	#end
+
 	@:noCompletion private static function __isRemotePath(path:String):Bool
 	{
 		return path != null && (path.indexOf("http://") == 0 || path.indexOf("https://") == 0);
@@ -1023,6 +1045,51 @@ class AudioBuffer
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function get_duration():Float
+	{
+		if (data != null && channels > 0 && bitsPerSample > 0 && sampleRate > 0)
+		{
+			return (data.byteLength * 8.0 / (channels * bitsPerSample)) / sampleRate * 1000;
+		}
+
+		#if (js && html5)
+		#if lime_howlerjs
+		if (__srcHowl != null)
+		{
+			// In seconds, with a fraction, which the extern types as Int
+			var seconds:Float = __srcHowl.duration();
+			return seconds * 1000;
+		}
+		#end
+		// NaN before the metadata loads, and infinite for a live stream
+		if (__srcAudio != null && Math.isFinite(__srcAudio.duration)) return __srcAudio.duration * 1000;
+		#elseif flash
+		if (__srcSound != null) return __srcSound.length;
+		#else
+		if (__srcSDLSoundDuration > 0) return __srcSDLSoundDuration;
+		#if lime_vorbis
+		if (__srcVorbisFile != null) return __getVorbisDuration(__srcVorbisFile, sampleRate);
+
+		// A Vorbis stream's file is closed once the buffer is made, and is opened again for its length, which reads
+		// only its headers and last page. Keeping the length would add a field, which on HashLink is a field of the
+		// object the native code is given, and would change its layout.
+		if (__srcVorbisPath != null || __srcVorbisBytes != null)
+		{
+			var vorbisFile = __srcVorbisPath != null ? VorbisFile.fromFile(__srcVorbisPath) : VorbisFile.fromBytes(__srcVorbisBytes);
+
+			if (vorbisFile != null)
+			{
+				var duration = __getVorbisDuration(vorbisFile, sampleRate);
+				vorbisFile.clear();
+				return duration;
+			}
+		}
+		#end
+		#end
+
+		return 0;
+	}
+
 	@:noCompletion private function get_src():Dynamic
 	{
 		#if (js && html5)
