@@ -74,6 +74,8 @@ class Main extends Application
 	private var pacingRenderer:lime.graphics.vulkan.VKRenderer;
 	private var pacingBugRate:Float = 0;
 	private var pacingFrames:Int = 0;
+	private var pacingIntervals:Array<Float> = [];
+	private var pacingLastFrame:Float = -1;
 	private var pacingMeasureStart:Float = -1;
 	private var pacingRefreshRate:Float = 0;
 	private var pacingStart:Float = -1;
@@ -352,8 +354,12 @@ class Main extends Application
 
 	// With vsync on and the frame rate above the refresh rate, each frame waits on the present, as it
 	// does on the swap with OpenGL, and frames come once per refresh. Presents weren't counted as swaps,
-	// so each frame was timed a whole number of milliseconds after the last, 17 ms at 60 Hz. Returns
-	// false while it measures.
+	// so each frame was timed a whole number of milliseconds after the last, 17 ms at 60 Hz. The average
+	// time between frames tells the two apart, over the frames that came within a refresh and a half of the
+	// last: a display that misses a refresh now and then, as the macOS runners' virtual one does, lowers the
+	// rate below the bug's 58.8 at 60 Hz, but the frames it doesn't hold back still come a refresh apart.
+	// Timer.stamp() counts whole milliseconds, so at 60 Hz one frame comes 16 or 17 ms after the last, and
+	// only an average shows the refresh. Returns false while it measures.
 	private function checkPacing():Bool
 	{
 		var now = Timer.stamp();
@@ -391,18 +397,41 @@ class Main extends Application
 		}
 
 		pacingFrames++;
+		if (pacingLastFrame >= 0) pacingIntervals.push(now - pacingLastFrame);
+		pacingLastFrame = now;
 		if (now - pacingMeasureStart < 3) return false;
 
 		var rate = pacingFrames / (now - pacingMeasureStart);
 		window.frameRate = 60;
 
-		if (rate < (pacingRefreshRate + pacingBugRate) / 2)
+		var counted = 0;
+		var total = 0.0;
+		for (interval in pacingIntervals)
 		{
-			fail("With vsync on, " + Math.round(rate * 10) / 10 + " frames a second came at a refresh rate of " + pacingRefreshRate + " Hz");
+			if (interval < 1.5 / pacingRefreshRate)
+			{
+				counted++;
+				total += interval;
+			}
+		}
+
+		if (counted == 0)
+		{
+			fail("With vsync on, no frame came within a refresh and a half of the last at a refresh rate of " + pacingRefreshRate + " Hz");
 			return false;
 		}
 
-		trace("With vsync on, " + Math.round(rate * 10) / 10 + " frames a second came at a refresh rate of " + pacingRefreshRate + " Hz");
+		var average = total / counted;
+		var measured = Math.round(rate * 10) / 10 + " frames a second, " + Math.round(average * 10000) / 10 + " ms apart on average where no refresh was missed ("
+			+ counted + " of " + pacingIntervals.length + "),";
+
+		if (average > (1 / pacingRefreshRate + 1 / pacingBugRate) / 2)
+		{
+			fail("With vsync on, " + measured + " came at a refresh rate of " + pacingRefreshRate + " Hz");
+			return false;
+		}
+
+		trace("With vsync on, " + measured + " came at a refresh rate of " + pacingRefreshRate + " Hz");
 		return true;
 	}
 
