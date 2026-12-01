@@ -177,7 +177,10 @@ class ALC
 	public static function getError(device:ALDevice):Int
 	{
 		#if (lime_cffi && lime_openal && !macro)
-		return NativeCFFI.lime_alc_get_error(device);
+		var error = NativeCFFI.lime_alc_get_error(device);
+		// An error of Lime's own, from a call it refused before OpenAL saw it
+		var held = __takeError(device);
+		return held != NO_ERROR ? held : error;
 		#else
 		return 0;
 		#end
@@ -367,7 +370,12 @@ class ALC
 
 		if (handle != null)
 		{
-			return new ALDevice(handle);
+			var device = new ALDevice(handle);
+			// The size of its frames, which captureSamples checks a buffer against. A format Lime doesn't know isn't
+			// recorded, so every call to read from the device is refused (#2748)
+			var frameSize = __captureFrameSize(format);
+			if (frameSize > 0) __captureDevices = __captureDevices.concat([{device: device, frameSize: frameSize}]);
+			return device;
 		}
 		#end
 
@@ -381,7 +389,15 @@ class ALC
 	public static function captureCloseDevice(device:ALDevice):Bool
 	{
 		#if (lime_cffi && lime_openal && !macro)
-		return NativeCFFI.lime_alc_capture_close_device(device);
+		var closed:Bool = NativeCFFI.lime_alc_capture_close_device(device);
+
+		if (closed)
+		{
+			__captureDevices = [for (capture in __captureDevices) if (capture.device != device) capture];
+			__errors = [for (held in __errors) if (held.device != device) held];
+		}
+
+		return closed;
 		#end
 
 		return false;
@@ -411,16 +427,101 @@ class ALC
 	/**
 		Moves `samples` sample frames that the capture device has recorded into
 		`buffer`, the oldest first. Read `CAPTURE_SAMPLES` with `getIntegerv` to
-		know how many there are: asking for more copies nothing. `buffer` must be
-		large enough for them in the device's format, since its size isn't
-		checked.
+		know how many there are: asking for more copies nothing.
+
+		A call is refused where `buffer` can't hold `samples` frames of the
+		format the device was opened with, or is `null`, or `samples` is
+		negative, and so is any call for a device that `captureOpenDevice` didn't
+		open, whose format Lime doesn't know. A refused call takes nothing from
+		the device and writes nothing, and `getError` then gives
+		`INVALID_VALUE`.
 	**/
 	public static function captureSamples(device:ALDevice, buffer:Bytes, samples:Int):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)
+		// The buffer's frames are counted by division, as a count of frames whose size in bytes wraps in 32 bits
+		// would pass a check by multiplication, and OpenAL wrote past the end of a buffer too short (#2748)
+		var frameSize = __getCaptureFrameSize(device);
+		if (buffer == null || samples < 0 || frameSize == 0 || Std.int(buffer.length / frameSize) < samples)
+		{
+			__setError(device, INVALID_VALUE);
+			return;
+		}
+
 		NativeCFFI.lime_alc_capture_samples(device, buffer, samples);
 		#end
 	}
+
+	#if (lime_cffi && lime_openal && !macro)
+	// The capture devices captureOpenDevice opened, with the size of a frame of each one's format, and the errors of
+	// Lime's own that getError reports for a device. A device is a native handle, which a map can't be keyed on on
+	// Neko, so they are lists compared with ==. Each is replaced rather than changed, so a thread reading one, as a
+	// capture loop does, never sees it resized under it
+	@:noCompletion private static var __captureDevices:Array<{device:ALDevice, frameSize:Int}> = [];
+	@:noCompletion private static var __errors:Array<{device:ALDevice, error:Int}> = [];
+
+	// The size of a frame of each format OpenAL Soft captures in, 0 for one it doesn't: its channels times the size of
+	// a sample, a byte for the 8-bit formats, two for the 16-bit and four for the 32-bit integer and float ones
+	@:noCompletion private static function __captureFrameSize(format:Int):Int
+	{
+		var channels = switch (format)
+		{
+			// MONO8, MONO16, MONO_I32, MONO_FLOAT32
+			case 0x1100, 0x1101, 0x19DB, 0x10010: 1;
+			// STEREO8, STEREO16, STEREO_I32, STEREO_FLOAT32
+			case 0x1102, 0x1103, 0x19DC, 0x10011: 2;
+			// QUAD8, QUAD16, QUAD32, QUAD_I32, QUAD_FLOAT32
+			case 0x1204, 0x1205, 0x1206, 0x19DF, 0x19E0: 4;
+			// 51CHN8, 51CHN16, 51CHN32, 51CHN_I32, 51CHN_FLOAT32
+			case 0x120A, 0x120B, 0x120C, 0x19E1, 0x19E2: 6;
+			// 61CHN8, 61CHN16, 61CHN32, 61CHN_I32, 61CHN_FLOAT32
+			case 0x120D, 0x120E, 0x120F, 0x19E3, 0x19E4: 7;
+			// 71CHN8, 71CHN16, 71CHN32, 71CHN_I32, 71CHN_FLOAT32
+			case 0x1210, 0x1211, 0x1212, 0x19E5, 0x19E6: 8;
+			default: 0;
+		}
+
+		var sampleSize = switch (format)
+		{
+			case 0x1100, 0x1102, 0x1204, 0x120A, 0x120D, 0x1210: 1;
+			case 0x1101, 0x1103, 0x1205, 0x120B, 0x120E, 0x1211: 2;
+			default: 4;
+		}
+
+		return channels * sampleSize;
+	}
+
+	@:noCompletion private static function __getCaptureFrameSize(device:ALDevice):Int
+	{
+		for (capture in __captureDevices)
+		{
+			if (capture.device == device) return capture.frameSize;
+		}
+
+		return 0;
+	}
+
+	@:noCompletion private static function __setError(device:ALDevice, error:Int):Void
+	{
+		__errors = [for (held in __errors) if (held.device != device) held].concat([{device: device, error: error}]);
+	}
+
+	@:noCompletion private static function __takeError(device:ALDevice):Int
+	{
+		var errors = __errors;
+
+		for (held in errors)
+		{
+			if (held.device == device)
+			{
+				__errors = [for (other in errors) if (other.device != device) other];
+				return held.error;
+			}
+		}
+
+		return NO_ERROR;
+	}
+	#end
 
 	// OpenAL Soft takes one event callback for the whole process. Lime keeps it and
 	// queues the events, since they arrive on OpenAL's threads, and AudioManager
