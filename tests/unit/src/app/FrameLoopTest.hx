@@ -1409,7 +1409,7 @@ class FrameLoopTest extends Test
 				workEnded = Timer.stamp();
 				view.evaluateJavaScript("window.chrome.webview.postMessage('now');");
 			}, 300);
-		}, function() view.close(), function() return loaded, 150, HEARD_IN_A_REFRESH);
+		}, function() view.close(), function() return loaded, 150, #if windows HEARD_IN_A_REFRESH #else HEARD_FROM_WEBKIT #end);
 	}
 
 	// Not on HashLink: FileWatcher.addDirectory() ends in an access violation there, on develop
@@ -1468,6 +1468,11 @@ class FrameLoopTest extends Test
 	private static inline var DELIVERIES = 15;
 	private static inline var MEDIAN_WITHIN = 15;
 	private static inline var HEARD_IN_A_REFRESH = 25;
+
+	// WebKit, on Linux and macOS, evaluates the script and posts the message back through its web process, which on
+	// top of the refresh takes from 1 ms to tens of ms: medians of 21 to 24 ms in WSL and 28 to 29 on CI's runners, where
+	// waiting for the idle frame would be up to a second
+	private static inline var HEARD_FROM_WEBKIT = 40;
 
 	/**
 		Sets an idle frame rate of 1 and, as an idle frame ends, calls `start`, which begins work
