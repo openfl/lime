@@ -173,17 +173,20 @@ class DesktopMisuseTest extends Test
 			var text = Clipboard.text;
 			attempt("clear()", function() Clipboard.clear());
 
-			attempt("setData(IMAGE, some text)", function() Clipboard.setData(ClipboardFormat.IMAGE, "not an image"));
+			expect("setData(IMAGE, some text)", false, function() return Clipboard.setData(ClipboardFormat.IMAGE, "not an image"));
 			expect("setData(HTML, some HTML) after it", true, function() return Clipboard.setData(ClipboardFormat.HTML, "<b>after</b>"));
 			expect("the HTML set after it", "<b>after</b>", function() return Clipboard.getData(ClipboardFormat.HTML));
 
 			attempt("clear()", function() Clipboard.clear());
-			attempt("setData(FILE_LIST, one path)", function() Clipboard.setData(ClipboardFormat.FILE_LIST, temporaryFolder()));
+			expect("setData(FILE_LIST, one path)", false, function() return Clipboard.setData(ClipboardFormat.FILE_LIST, temporaryFolder()));
 			expect("setData(URL, a URL) after it", true, function() return Clipboard.setData(ClipboardFormat.URL, "https://example.com/"));
 
 			attempt("clear()", function() Clipboard.clear());
-			attempt("setData(FILE_LIST, [null])", function() Clipboard.setData(ClipboardFormat.FILE_LIST, [null]));
+			expect("setData(FILE_LIST, [null])", false, function() return Clipboard.setData(ClipboardFormat.FILE_LIST, [null]));
 			expect("setData(HTML, some HTML) after it", true, function() return Clipboard.setData(ClipboardFormat.HTML, "<i>after</i>"));
+
+			// A drag out's data is encoded as the clipboard's is
+			expect("DragData.setData(IMAGE, some text)", false, function() return new lime.ui.DragData().setData(ClipboardFormat.IMAGE, "not an image"));
 
 			attempt("clear()", function() Clipboard.clear());
 			attempt("getData() of a format that isn't one", function() Clipboard.getData(cast 99));

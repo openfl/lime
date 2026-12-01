@@ -118,11 +118,12 @@ class DragData
 	/**
 		Puts `data` in `format`, for a drag out with `Window.doDragDrop`.
 		Returns `false` for the data of a drag over a window, which cannot be
-		changed.
+		changed, and for data that isn't of its format's type, as with
+		`Clipboard.setData`.
 	**/
 	public function setData(format:ClipboardFormat, data:Dynamic):Bool
 	{
-		if (__items == null || data == null) return false;
+		if (__items == null || !@:privateAccess Clipboard.__isOfFormat(format, data)) return false;
 		__items.set(format, data);
 		return true;
 	}

@@ -149,11 +149,13 @@ class Clipboard
 	/**
 		Puts `data` on the clipboard in `format`, beside what `setData` set
 		since the last `clear`, which is written again with it. Setting `text`
-		replaces it all. Returns whether the system took it.
+		replaces it all. Returns whether the system took it. Data that isn't of
+		its format's type, an `Image` for `IMAGE` or an `Array<String>` of
+		paths for `FILE_LIST`, is refused with `false`, and nothing is kept.
 	**/
 	public static function setData(format:ClipboardFormat, data:Dynamic):Bool
 	{
-		if (data == null) return false;
+		if (!__isOfFormat(format, data)) return false;
 
 		__items.set(format, data);
 
@@ -214,6 +216,33 @@ class Clipboard
 		}
 
 		return files;
+	}
+
+	// Whether data can be written as format: an Image for IMAGE, an array of paths for FILE_LIST, and anything else as
+	// its text. setData() takes Dynamic, so what doesn't fit compiles, and __encodeItems() would throw on it (#2728)
+	@:noCompletion private static function __isOfFormat(format:ClipboardFormat, data:Dynamic):Bool
+	{
+		if (data == null) return false;
+
+		switch (format)
+		{
+			case FILE_LIST:
+				if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Array)) return false;
+
+				var files:Array<Dynamic> = data;
+				for (file in files)
+				{
+					if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (file, String)) return false;
+				}
+
+				return true;
+
+			case IMAGE:
+				return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Image);
+
+			default:
+				return true;
+		}
 	}
 
 	@:noCompletion private static function __encodeItems(items:Map<Int, Dynamic>):Bytes
