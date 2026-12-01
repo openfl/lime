@@ -1310,6 +1310,7 @@ namespace lime {
 		private:
 
 			void ClearStaging ();
+			void ReleaseHeldSample ();
 			bool CopyToStaging (IMFSample* sample, LONGLONG timestamp, LONGLONG sampleDuration);
 			bool CreateDeviceManager ();
 			bool CreateProcessor (UINT inputWidth, UINT inputHeight);
@@ -1396,6 +1397,10 @@ namespace lime {
 			double pixelAspectRatio;
 			int rotation;
 			LONGLONG skipUntil;
+			// A sample that DecodeVideoTexture read but couldn't make a texture of,
+			// which DecodeVideo decodes first
+			IMFSample* heldSample;
+			LONGLONG heldTimestamp;
 			ID3D11Texture2D* staging[STAGING_TEXTURES];
 			LONGLONG stagingDurations[STAGING_TEXTURES];
 			bool stagingFailed;
@@ -1471,6 +1476,8 @@ namespace lime {
 		processorWidth = 0;
 		rotation = 0;
 		skipUntil = -1;
+		heldSample = NULL;
+		heldTimestamp = 0;
 		stagingFailed = false;
 		stagingHeight = 0;
 		stagingMapped = -1;
@@ -1658,6 +1665,8 @@ namespace lime {
 		network = false;
 		seeking = false;
 
+		// Its buffer can be one of the device's textures
+		ReleaseHeldSample ();
 		ReleaseDeviceManager ();
 
 		audioChannels = 0;
@@ -1694,6 +1703,18 @@ namespace lime {
 		}
 
 		stagingQueue.clear ();
+
+	}
+
+
+	void MFVideoBackend::ReleaseHeldSample () {
+
+		if (heldSample) {
+
+			heldSample->Release ();
+			heldSample = NULL;
+
+		}
 
 	}
 
@@ -2084,8 +2105,19 @@ namespace lime {
 			DWORD flags = 0;
 			LONGLONG timestamp = 0;
 			IMFSample* sample = NULL;
+			HRESULT hr = S_OK;
 
-			HRESULT hr = ReadSample (videoReader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, &videoConnection, &flags, &timestamp, &sample);
+			if (heldSample) {
+
+				sample = heldSample;
+				timestamp = heldTimestamp;
+				heldSample = NULL;
+
+			} else {
+
+				hr = ReadSample (videoReader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, &videoConnection, &flags, &timestamp, &sample);
+
+			}
 
 			if (FAILED (hr) || (flags & MF_SOURCE_READERF_ERROR)) {
 
@@ -2722,6 +2754,7 @@ namespace lime {
 		// the reader opens again as it was, at the time seeked to. The device
 		// stays, as OpenGL can still be showing frames from its textures.
 		videoConnection.reopen = false;
+		ReleaseHeldSample ();
 
 		if (!SetBusy (&videoConnection, true)) {
 
@@ -3007,6 +3040,7 @@ namespace lime {
 		if (!canSeek) return false;
 
 		UnlockVideo ();
+		ReleaseHeldSample ();
 		lastFrameTime = -1;
 		skipUntil = -1;
 		stagingPrimed = false;
@@ -3352,15 +3386,19 @@ namespace lime {
 			if (texture) texture->Release ();
 			if (dxgiBuffer) dxgiBuffer->Release ();
 			if (buffer) buffer->Release ();
-			sample->Release ();
 
 			if (index < 0) {
 
-				// Frames that cannot be converted here are decoded into memory
+				// Frames that cannot be converted here are decoded into memory,
+				// starting with this one, so that none is lost
 				texturesFailed = true;
+				heldSample = sample;
+				heldTimestamp = timestamp;
 				return VIDEO_DECODE_OK;
 
 			}
+
+			sample->Release ();
 
 			outputFrames[index].width = cropWidth;
 			outputFrames[index].height = cropHeight;
@@ -3646,6 +3684,7 @@ namespace lime {
 		// device and the textures shared with OpenGL stay until closing, as the
 		// GL thread can still be showing frames from them.
 		ClearStaging ();
+		ReleaseHeldSample ();
 		ReleaseProcessor ();
 		videoReader->Release ();
 		videoReader = NULL;
