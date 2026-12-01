@@ -559,6 +559,12 @@ class AudioBuffer
 	/**
 		Asynchronously loads a streamed `AudioBuffer` from a file or URL.
 
+		On native targets, a URL is downloaded whole before the future completes,
+		and the sound is then decoded as it plays, so it saves memory but not
+		the wait. A local file starts at once. On HTML5, the sound plays through
+		an audio element, which can start before the file has finished
+		downloading, as `fromFileStream()` says.
+
 		@param path The file path or URL to the audio data.
 		@return A `Future` that resolves to the loaded `AudioBuffer`.
 	**/
