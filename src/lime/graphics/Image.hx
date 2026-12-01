@@ -1642,7 +1642,7 @@ class Image
 	}
 	#end
 
-	@:noCompletion private function __fromBytes(bytes:Bytes, onload:Image->Void = null):Bool
+	@:noCompletion private function __fromBytes(bytes:Bytes, onload:Image->Void = null, onerror:Void->Void = null):Bool
 	{
 		#if (js && html5)
 		var type = "";
@@ -1706,6 +1706,7 @@ class Image
 		image.addEventListener("error", function(event)
 		{
 			js.html.URL.revokeObjectURL(url);
+			if (onerror != null) onerror();
 		}, false);
 		image.src = url;
 		return true;

@@ -383,6 +383,63 @@ class HTML5HTTPRequest
 		return (protocol == null || protocol == "") ? "http:" : protocol;
 	}
 
+	private static inline var IMAGE_NO_ANSWER = "no answer came, as when the network fails or an answer from another origin has no CORS headers";
+	private static inline var IMAGE_UNDECODED = "the browser could not decode it as an image";
+
+	private static function __failImage(promise:Promise<Image>, uri:String, reason:String):Void
+	{
+		promise.error(new _HTTPRequestErrorResponse("Cannot load image " + uri + ": " + reason, null));
+	}
+
+	private static function __statusOf(request:XMLHttpRequest):String
+	{
+		return request.statusText != null && request.statusText != "" ? request.status + " " + request.statusText : Std.string(request.status);
+	}
+
+	/**
+		Why an image element failed to load, as it doesn't say: what the server answers, asked for again and dropped
+		once its status comes, or that no answer came. An image in memory, or one the server gave, the browser
+		couldn't decode
+	**/
+	private static function __whyImageFailed(uri:String, done:String->Void):Void
+	{
+		if (__isInMemoryURI(uri))
+		{
+			done(IMAGE_UNDECODED);
+			return;
+		}
+
+		var request = new XMLHttpRequest();
+		var told = false;
+		var tell = function(reason:String)
+		{
+			if (told) return;
+			told = true;
+			done(reason);
+		};
+
+		request.onreadystatechange = function(_)
+		{
+			// From HEADERS_RECEIVED, the status is known, and the body isn't wanted
+			if (told || request.readyState < 2 || request.status == 0) return;
+			var status:Int = request.status;
+			var answer = __statusOf(request);
+			tell(status >= 200 && status < 400 ? "the server answered " + answer + ", and " + IMAGE_UNDECODED : "the server answered " + answer);
+			request.abort();
+		};
+		request.onerror = function(_) tell(IMAGE_NO_ANSWER);
+
+		try
+		{
+			request.open("GET", uri, true);
+			request.send(null);
+		}
+		catch (e:Dynamic)
+		{
+			tell(IMAGE_NO_ANSWER);
+		}
+	}
+
 	private static function __isInMemoryURI(uri:String):Bool
 	{
 		return StringTools.startsWith(uri, "data:") || StringTools.startsWith(uri, "blob:");
@@ -510,7 +567,8 @@ class HTML5HTTPRequest
 				activeRequests--;
 				processQueue();
 
-				promise.error(new _HTTPRequestErrorResponse(event.detail, null));
+				// An image element doesn't say why, where its error had no detail, and the preloader said null (#2052)
+				__whyImageFailed(uri, function(reason) __failImage(promise, uri, reason));
 			}, false);
 
 			image.src = uri;
@@ -524,16 +582,31 @@ class HTML5HTTPRequest
 				activeRequests--;
 				processQueue();
 
-				var img = new Image();
-				img.__fromBytes(Bytes.ofData(request.response), function(img)
+				// A server's error page is no image. A status of 0 is a file the browser read itself
+				var status:Int = request.status;
+				if (status != 0 && (status < 200 || status >= 400))
 				{
-					promise.complete(img);
-				});
+					__failImage(promise, uri, "the server answered " + __statusOf(request));
+					return;
+				}
+
+				// Data that is no image, or that the browser can't decode, fails the load, where it never ended
+				var img = new Image();
+				if (!img.__fromBytes(Bytes.ofData(request.response), function(img) promise.complete(img),
+					function() __failImage(promise, uri, IMAGE_UNDECODED)))
+				{
+					__failImage(promise, uri, "its data is no PNG, JPEG, GIF or WebP image");
+				}
 			}
 
-			request.onerror = function(event:ErrorEvent)
+			// Its place among the loads under way is given back, where each failed load kept it, so as many failures
+			// as the page runs at once left no load to start again. An XMLHttpRequest's error has no message (#2052)
+			request.onerror = function(_)
 			{
-				promise.error(new _HTTPRequestErrorResponse(event.message, null));
+				activeRequests--;
+				processQueue();
+
+				__failImage(promise, uri, IMAGE_NO_ANSWER);
 			}
 
 			request.onprogress = function(event:ProgressEvent)
