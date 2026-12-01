@@ -155,6 +155,14 @@ class WebSocketTest extends Test
 		Assert.equals(1, errors.length);
 		Assert.equals(WebSocketError.TIMEOUT, errors[0]);
 		Assert.isTrue(Timer.stamp() - started < 3, "took " + (Timer.stamp() - started) + " s");
+
+		#if (lime_cffi && !macro && (cpp || hl || neko))
+		// The connect's thread waits on, given up on, for as long as the system lets it. It holds nothing the
+		// application hears of, so the loop isn't asked to come back for it each frame period, which kept an
+		// application at an idle frame rate awake for minutes
+		var delay:Float = @:privateAccess lime._internal.backend.native.NativeApplication.__webSocketsPollDelay();
+		Assert.isTrue(delay >= 1000, "with only a connect given up on left, the WebSockets are polled in " + delay + " ms");
+		#end
 	}
 
 	public function testANonsenseURLFails():Void

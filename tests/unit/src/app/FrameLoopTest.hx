@@ -757,8 +757,9 @@ class FrameLoopTest extends Test
 		parts.push(@:privateAccess loop.promisedEventsCount + " promised");
 		#end
 		#end
-		var webSockets = @:privateAccess lime._internal.backend.native.NativeApplication.__webSocketsActive;
-		if (webSockets != null && webSockets())
+		var webSockets = @:privateAccess lime._internal.backend.native.NativeApplication.__webSocketsPollDelay;
+		var delay = webSockets != null ? webSockets() : Math.POSITIVE_INFINITY;
+		if (delay != Math.POSITIVE_INFINITY)
 		{
 			var loop:Dynamic = @:privateAccess lime._internal.backend.native.NativeWebSocket.loop;
 			var count = function(name:String)
@@ -766,8 +767,8 @@ class FrameLoopTest extends Test
 				var list:Array<Dynamic> = Reflect.field(loop, name);
 				return list != null ? list.length : -1;
 			};
-			parts.push("WebSockets open: " + count("__connections") + " connections, " + count("__servers") + " servers, " + count("__abandoned")
-				+ " abandoned");
+			parts.push("WebSockets polled in " + delay + " ms: " + count("__connections") + " connections, " + count("__servers") + " servers, "
+				+ count("__abandoned") + " abandoned");
 		}
 		else
 		{

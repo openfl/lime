@@ -97,10 +97,11 @@ class NativeApplication
 	@:noCompletion private static var __updateWebSockets:Void->Void = null;
 
 	/**
-		Whether any WebSocket or server is open. They are polled, so with an idle
-		frame rate the loop comes back for them a frame period on while one is.
+		The milliseconds until the WebSockets are next to be polled: 0 while any
+		WebSocket or server is open, as they are polled each frame, or infinity
+		with none. With an idle frame rate the loop comes back for them then.
 	**/
-	@:noCompletion private static var __webSocketsActive:Void->Bool = null;
+	@:noCompletion private static var __webSocketsPollDelay:Void->Float = null;
 
 	/**
 		Delivers what every WebView reported, once a frame. Set by NativeWebView
@@ -1290,7 +1291,11 @@ class NativeApplication
 		@:privateAccess haxe.EntryPoint.processEvents();
 		#end
 
-		if (__webSocketsActive != null && __webSocketsActive()) next = 0;
+		if (__webSocketsPollDelay != null)
+		{
+			var delay = __webSocketsPollDelay();
+			if (delay < next) next = delay;
+		}
 		if (next != Math.POSITIVE_INFINITY) __requestTimer(next > 0 ? next : 0);
 		#end
 	}
