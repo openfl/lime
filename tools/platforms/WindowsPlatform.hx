@@ -322,10 +322,21 @@ class WindowsPlatform extends PlatformTarget
 		}
 		else
 		{
+			// A library in an ndll folder, as lime-angle has one for each architecture, is copied only from the folder
+			// for the build's architecture
+			var libraryFolder = "Windows" + (is64 ? "64" : "");
+
 			for (dependency in project.dependencies)
 			{
 				if (StringTools.endsWith(dependency.path, ".dll"))
 				{
+					var folder = Path.withoutDirectory(Path.directory(dependency.path));
+
+					if ((folder == "Windows" || folder == "Windows64") && folder != libraryFolder)
+					{
+						continue;
+					}
+
 					var fileName = Path.withoutDirectory(dependency.path);
 					copyIfNewer(dependency.path, applicationDirectory + "/" + fileName);
 				}
