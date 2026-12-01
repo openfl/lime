@@ -56,6 +56,139 @@ class HTML5HTTPRequestTest extends Test
 		});
 	}
 
+	/**
+		An image that isn't there fails its load with a message that names it and the server's status, as the
+		preloader reports it, where the message was null (#2052). An image element, which browsers have `onprogress`
+		on, and XMLHttpRequest, which is used where they don't, are each checked
+	**/
+	@:timeout(10000)
+	public function testAMissingImageFailsWithItsStatus(async:Async):Void
+	{
+		missingImageFails(async, false);
+	}
+
+	@:timeout(10000)
+	public function testAMissingImageFailsWithItsStatusThroughXMLHttpRequest(async:Async):Void
+	{
+		missingImageFails(async, true);
+	}
+
+	/** Data that is no image fails its load as data that won't decode, where through XMLHttpRequest it never ended (#2052) **/
+	@:timeout(10000)
+	public function testDataThatIsNoImageFailsTheLoad(async:Async):Void
+	{
+		noImageFails(async, false);
+	}
+
+	@:timeout(10000)
+	public function testDataThatIsNoImageFailsTheLoadThroughXMLHttpRequest(async:Async):Void
+	{
+		noImageFails(async, true);
+	}
+
+	/**
+		Image loads that fail on the network give back their place among the page's loads under way, where through
+		XMLHttpRequest each kept it, so once as many had failed as the page runs at once, no load started again, and
+		say why (#2052)
+	**/
+	@:timeout(25000)
+	public function testFailedImageLoadsLeaveNoLoadUnderWay(async:Async):Void
+	{
+		failedLoadsLeaveNone(async, false);
+	}
+
+	@:timeout(25000)
+	public function testFailedImageLoadsLeaveNoLoadUnderWayThroughXMLHttpRequest(async:Async):Void
+	{
+		failedLoadsLeaveNone(async, true);
+	}
+
+	private function missingImageFails(async:Async, xmlHttpRequest:Bool):Void
+	{
+		var through = useImagePath(xmlHttpRequest);
+		var path = "assets/there-is-no-such-image.png";
+		lime.graphics.Image.loadFromFile(path).onComplete(function(_)
+		{
+			Assert.fail("an image that is not there loaded" + through);
+			async.done();
+		}).onError(function(error:Dynamic)
+		{
+			var message = Std.string(Reflect.field(error, "error"));
+			Assert.isTrue(message.indexOf(path) > -1 && message.indexOf("404") > -1, "the error was " + message + through);
+			async.done();
+		});
+	}
+
+	private function noImageFails(async:Async, xmlHttpRequest:Bool):Void
+	{
+		var through = useImagePath(xmlHttpRequest);
+		var settled = false;
+		lime.graphics.Image.loadFromFile(TEXT + "?as-image").onComplete(function(image)
+		{
+			settled = true;
+			Assert.fail("text loaded as an image of " + image.width + " by " + image.height + through);
+			async.done();
+		}).onError(function(error:Dynamic)
+		{
+			settled = true;
+			// The file is there, so it failed as data, not as a missing file
+			var message = Std.string(Reflect.field(error, "error"));
+			Assert.isTrue(message.indexOf(TEXT) > -1 && message.indexOf("404") == -1
+				&& (message.indexOf("decode") > -1 || message.indexOf("no PNG") > -1), "the error was " + message + through);
+			async.done();
+		});
+		Timer.delay(function() if (!settled)
+		{
+			settled = true;
+			Assert.fail("the load of data that is no image never ended" + through);
+			async.done();
+		}, 8000);
+	}
+
+	private function failedLoadsLeaveNone(async:Async, xmlHttpRequest:Bool):Void
+	{
+		var through = useImagePath(xmlHttpRequest);
+		whenNoLoadsAreUnderWay(function(active)
+		{
+			var limit:Int = @:privateAccess lime._internal.backend.html5.HTML5HTTPRequest.requestLimit;
+			var pending = 0;
+			var messages = [];
+
+			for (i in 0...limit + 2)
+			{
+				pending++;
+				lime.graphics.Image.loadFromFile("http://lime-test.invalid/image-" + i + ".png").onComplete(function(_) pending--)
+					.onError(function(error:Dynamic)
+					{
+						messages.push(Std.string(Reflect.field(error, "error")));
+						pending--;
+					});
+			}
+
+			waitUntil(function() return pending == 0, function(ended)
+			{
+				Assert.isTrue(ended, "of " + (limit + 2) + " image loads that fail, " + pending + " never ended" + through);
+				Assert.equals(active, @:privateAccess lime._internal.backend.html5.HTML5HTTPRequest.activeRequests,
+					"failed loads still counted as under way" + through);
+				if (messages.length > 0) Assert.isTrue(messages[0].indexOf("lime-test.invalid") > -1, "the error was " + messages[0] + through);
+				async.done();
+			}, 12);
+		});
+	}
+
+	/**
+		Images load through an element where the browser has its `onprogress`, as every current one does, and through
+		XMLHttpRequest where it doesn't: the latter is chosen here for the test, and the browser's own choice comes back
+		after it. Gives what to add to a message to say which
+	**/
+	private function useImagePath(xmlHttpRequest:Bool):String
+	{
+		var saved:Null<Bool> = @:privateAccess lime._internal.backend.html5.HTML5HTTPRequest.supportsImageProgress;
+		cleanups.push(function() @:privateAccess lime._internal.backend.html5.HTML5HTTPRequest.supportsImageProgress = saved);
+		if (xmlHttpRequest) @:privateAccess lime._internal.backend.html5.HTML5HTTPRequest.supportsImageProgress = false;
+		return xmlHttpRequest ? ", through XMLHttpRequest" : "";
+	}
+
 	/** With `enableResponseHeaders`, the answer's headers, each name with its value **/
 	@:timeout(10000)
 	public function testTheResponseHeadersAreReadWhenAskedFor(async:Async):Void
