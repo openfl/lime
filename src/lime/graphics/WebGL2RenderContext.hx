@@ -3784,14 +3784,29 @@ abstract WebGL2RenderContext(Dynamic) from Dynamic to Dynamic
 		this.blitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
 	}
 
+	/**
+		Fills the buffer bound to `target` from a typed array, or, given a size in bytes, makes
+		the buffer that size without copying anything, as in WebGL 2. A buffer made from a size
+		has undefined contents until they are written, where WebGL fills it with zeros.
+	**/
 	#if !lime_webgl
-	public function bufferData(target:Int, srcData:ArrayBufferView, usage:Int, srcOffset:Int = 0, length:Int = 0):Void
+	public function bufferData(target:Int, srcData:GLBufferDataSource, usage:Int, srcOffset:Int = 0, length:Int = 0):Void
 	#else
 	public inline function bufferData(target:Int, srcData:Dynamic, usage:Int, ?srcOffset:Int, ?length:Int):Void
 	#end
 	{
-		var size = __viewBytes(srcData, srcOffset, length);
-		this.bufferData(target, size, __viewPointer(srcData, srcOffset), usage);
+		var view:Dynamic = srcData;
+
+		#if !lime_webgl
+		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (view, Int))
+		{
+			this.bufferData(target, view, 0, usage);
+			return;
+		}
+		#end
+
+		var size = __viewBytes(view, srcOffset, length);
+		this.bufferData(target, size, __viewPointer(view, srcOffset), usage);
 	}
 
 	#if !lime_webgl
