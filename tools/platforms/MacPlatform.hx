@@ -621,6 +621,22 @@ class MacPlatform extends PlatformTarget
 		context.HAS_ICON = IconHelper.createMacIcon(icons, Path.combine(contentDirectory, "icon.icns"));
 
 		copyProjectAssets(targetDirectory, contentDirectory, context);
+
+		// Libraries that the application opens by itself, as Lime opens ANGLE for an angle build, from the folder
+		// for its architecture. They go in the bundle's Frameworks folder, apart from the executable, whose folder
+		// HashLink/C links every library in
+		var libraryFolder = "Mac" + dirSuffix;
+
+		for (dependency in project.dependencies)
+		{
+			if (StringTools.endsWith(dependency.path, ".dylib")
+				&& Path.withoutDirectory(Path.directory(dependency.path)) == libraryFolder
+				&& FileSystem.exists(dependency.path))
+			{
+				System.mkdir(applicationDirectory + "/Contents/Frameworks");
+				copyIfNewer(dependency.path, applicationDirectory + "/Contents/Frameworks/" + Path.withoutDirectory(dependency.path));
+			}
+		}
 	}
 
 	@ignore public override function install():Void {}
