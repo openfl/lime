@@ -49,7 +49,9 @@ class TimerTest extends Test
 		var time = @:privateAccess System.__getTimer() / 1000;
 		var stamp = Timer.stamp();
 
-		Assert.isTrue(stamp >= time && stamp - time < 0.05, "Timer.stamp gave " + stamp + " s with the timer at " + time + " s");
+		// Read one after the other, unless a busy runner stops the test between them. A stamp from another timer, or
+		// one that wrapped with getTimer, would be days out
+		Assert.isTrue(stamp >= time && stamp - time < StrictTiming.atMost(0.05, 1), "Timer.stamp gave " + stamp + " s with the timer at " + time + " s");
 	}
 
 	public function testTimersFire():Void
