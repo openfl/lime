@@ -133,10 +133,15 @@ def run_ios(args):
     subprocess.check_call(["xcrun", "simctl", "bootstatus", device, "-b"])
     print("Installing " + app, flush=True)
     subprocess.check_call(["xcrun", "simctl", "install", device, app])
+    executable = os.path.splitext(os.path.basename(app))[0]
+
+    def process():
+        # A simulator's application is a process of the Mac's own, run from the copy simctl installed, which ends
+        # with the bundle's name and the executable's
+        return subprocess.run(["pgrep", "-n", "-f", "/" + executable + ".app/" + executable], capture_output=True, text=True).stdout.strip()
+
     def stacks():
-        # A simulator's application is a process of the Mac's own, which sample reads
-        executable = os.path.splitext(os.path.basename(app))[0]
-        found = subprocess.run(["pgrep", "-n", "-f", app + "/" + executable], capture_output=True, text=True).stdout.strip()
+        found = process()
         if found:
             subprocess.run(["sample", found, "3"])
 
@@ -146,9 +151,28 @@ def run_ios(args):
         args.stall, None, stacks)
 
     if line is None:
+        # How the application ended, where it gave no report: whether it ended at all, what the system said of it in
+        # the run's last minute, and the crash report a native crash leaves (#2745)
+        found = process()
+        print(("The application is still running, as process " + found) if found else "The application is no longer running",
+            flush=True)
+        print_system_log(device, executable)
         print_crash_report(launched)
 
     return line
+
+
+def print_system_log(device, executable):
+    """Prints what the simulator's log says of the application over the last minute: its own messages, and those of
+    the system about it, as the reason it was ended."""
+    predicate = 'process == "' + executable + '" OR eventMessage CONTAINS "' + PACKAGE + '"'
+    shown = subprocess.run(["xcrun", "simctl", "spawn", device, "log", "show", "--last", "1m", "--style", "compact",
+        "--predicate", predicate], capture_output=True, text=True, errors="replace")
+    lines = (shown.stdout + shown.stderr).splitlines()
+    print("The simulator's log of the application over the last minute, " + str(len(lines)) + " lines"
+        + (", the last 400" if len(lines) > 400 else "") + ":", flush=True)
+    for line in lines[-400:]:
+        print("  " + line, flush=True)
 
 
 def print_crash_report(since, folder=None):
@@ -159,13 +183,15 @@ def print_crash_report(since, folder=None):
     def reports():
         return [path for path in glob.glob(os.path.join(folder, "TestMain*")) if os.path.getmtime(path) >= since - 1]
 
+    # The report is written after the crash, by ReportCrash, which may take most of a minute
     found = reports()
-    if not found:
-        # The report is written a few seconds after the crash
-        time.sleep(15)
+    waited = 0
+    while not found and waited < 60:
+        time.sleep(2)
+        waited += 2
         found = reports()
     if not found:
-        print("TestMain left no crash report in " + folder, flush=True)
+        print("TestMain left no crash report in " + folder + " within " + str(waited) + " s", flush=True)
         return
 
     path = max(found, key=os.path.getmtime)
