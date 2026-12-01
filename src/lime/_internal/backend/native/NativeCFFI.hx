@@ -248,6 +248,14 @@ class NativeCFFI
 
 	@:cffi private static function lime_font_load_file(path:Dynamic):Dynamic;
 
+	@:cffi private static function lime_font_load_file_face(path:String, index:Int):Dynamic;
+
+	@:cffi private static function lime_font_find_system_font(family:String, bold:Bool, italic:Bool):Dynamic;
+
+	@:cffi private static function lime_font_find_system_fallback_font(text:String, family:String, bold:Bool, italic:Bool, language:String):Dynamic;
+
+	@:cffi private static function lime_font_get_system_font_names():Dynamic;
+
 	@:cffi private static function lime_font_outline_decompose(handle:Dynamic, size:Int):Dynamic;
 
 	@:cffi private static function lime_font_outline_decompose_no_hint(handle:Dynamic, size:Int):Dynamic;
@@ -1233,6 +1241,14 @@ class NativeCFFI
 	private static var lime_font_load = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load", "oo", false));
 	private static var lime_font_load_bytes = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load_bytes", "oo", false));
 	private static var lime_font_load_file = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load_file", "oo", false));
+	private static var lime_font_load_file_face = new cpp.Callable<String->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load_file_face", "sio",
+		false));
+	private static var lime_font_find_system_font = new cpp.Callable<String->Bool->Bool->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_font_find_system_font", "sbbo", false));
+	private static var lime_font_find_system_fallback_font = new cpp.Callable<String->String->Bool->Bool->String->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_font_find_system_fallback_font", "ssbbso", false));
+	private static var lime_font_get_system_font_names = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_get_system_font_names",
+		"o", false));
 	private static var lime_font_outline_decompose = new cpp.Callable<cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_outline_decompose",
 		"oio", false));
 	private static var lime_font_outline_decompose_no_hint = new cpp.Callable<cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime",
@@ -1963,6 +1979,10 @@ class NativeCFFI
 	private static var lime_font_load = CFFI.load("lime", "lime_font_load", 1);
 	private static var lime_font_load_bytes = CFFI.load("lime", "lime_font_load_bytes", 1);
 	private static var lime_font_load_file = CFFI.load("lime", "lime_font_load_file", 1);
+	private static var lime_font_load_file_face = CFFI.load("lime", "lime_font_load_file_face", 2);
+	private static var lime_font_find_system_font = CFFI.load("lime", "lime_font_find_system_font", 3);
+	private static var lime_font_find_system_fallback_font = CFFI.load("lime", "lime_font_find_system_fallback_font", 5);
+	private static var lime_font_get_system_font_names = CFFI.load("lime", "lime_font_get_system_font_names", 0);
 	private static var lime_font_outline_decompose = CFFI.load("lime", "lime_font_outline_decompose", 2);
 	private static var lime_font_outline_decompose_no_hint = CFFI.load("lime", "lime_font_outline_decompose_no_hint", 2);
 	private static var lime_font_render_glyph = CFFI.load("lime", "lime_font_render_glyph", 3);
@@ -2723,6 +2743,27 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_font_load_file") private static function lime_font_load_file(path:String):CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_load_file_face") private static function lime_font_load_file_face(path:String, index:Int):CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_find_system_font") private static function lime_font_find_system_font(family:String, bold:Bool, italic:Bool):hl.Bytes
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_find_system_fallback_font") private static function lime_font_find_system_fallback_font(text:String, family:String,
+			bold:Bool, italic:Bool, language:String):hl.Bytes
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_get_system_font_names") private static function lime_font_get_system_font_names():hl.Bytes
 	{
 		return null;
 	}

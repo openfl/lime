@@ -16,6 +16,7 @@
 #endif
 #endif
 #include <app/ApplicationEvent.h>
+#include <graphics/format/GIF.h>
 #include <graphics/format/JPEG.h>
 #include <graphics/format/PNG.h>
 #include <graphics/utils/ImageDataUtil.h>
@@ -41,6 +42,7 @@
 #include <system/Sensor.h>
 #include <system/SensorEvent.h>
 #include <system/System.h>
+#include <text/SystemFonts.h>
 #include <text/Font.h>
 #include <ui/Cursor.h>
 #include <ui/DockIcon.h>
@@ -3543,6 +3545,172 @@ namespace lime {
 	}
 
 
+	// A face of a font file, as a collection such as a .ttc holds several
+	value lime_font_load_file_face (HxString path, int index) {
+
+		#ifdef LIME_FREETYPE
+		Resource resource = Resource (hxs_utf8 (path, nullptr));
+		Font *font = new Font (&resource, index);
+
+		if (font->face) {
+
+			return CFFIPointer (font, gc_font);
+
+		}
+
+		delete font;
+		#endif
+
+		return alloc_null ();
+
+	}
+
+
+	HL_PRIM HL_CFFIPointer* HL_NAME(hl_font_load_file_face) (hl_vstring* path, int index) {
+
+		#ifdef LIME_FREETYPE
+		Resource resource = Resource (path ? hl_to_utf8 ((const uchar*)path->bytes) : NULL);
+		Font *font = new Font (&resource, index);
+
+		if (font->face) {
+
+			return HLCFFIPointer (font, (hl_finalizer)hl_gc_font);
+
+		}
+
+		delete font;
+		#endif
+
+		return 0;
+
+	}
+
+
+	// A face of an installed font, as its index, 0x1F, then its path, or an empty string
+	static std::string FindSystemFont (std::string family, bool bold, bool italic) {
+
+		SystemFontMatch match;
+		System::GCEnterBlocking ();
+		bool found = SystemFonts::Find (family.c_str (), bold, italic, &match);
+		System::GCExitBlocking ();
+
+		if (!found) return std::string ();
+		char index[16];
+		snprintf (index, sizeof (index), "%d", match.index);
+		return std::string (index) + "\x1F" + match.path;
+
+	}
+
+
+	static std::string FindSystemFallbackFont (std::string text, std::string family, bool bold, bool italic, std::string language) {
+
+		SystemFontMatch match;
+		System::GCEnterBlocking ();
+		bool found = SystemFonts::FindFallback (text.c_str (), family.size () > 0 ? family.c_str () : NULL, bold, italic, language.size () > 0 ? language.c_str () : NULL, &match);
+		System::GCExitBlocking ();
+
+		if (!found) return std::string ();
+		char index[16];
+		snprintf (index, sizeof (index), "%d", match.index);
+		return std::string (index) + "\x1F" + match.path;
+
+	}
+
+
+	// The installed families, each followed by a new line
+	static std::string GetSystemFontNames () {
+
+		std::vector<std::string> names;
+		System::GCEnterBlocking ();
+		SystemFonts::GetFamilyNames (&names);
+		System::GCExitBlocking ();
+
+		std::string result;
+
+		for (size_t i = 0; i < names.size (); i++) {
+
+			result += names[i];
+			result += "\n";
+
+		}
+
+		return result;
+
+	}
+
+
+	static std::string ToString (HxString value) {
+
+		const char* text = hxs_utf8 (value, nullptr);
+		return text ? std::string (text) : std::string ();
+
+	}
+
+
+	static std::string ToString (hl_vstring* value) {
+
+		const char* text = value ? (const char*)hl_to_utf8 ((const uchar*)value->bytes) : NULL;
+		return text ? std::string (text) : std::string ();
+
+	}
+
+
+	static vbyte* ToHLBytes (const std::string& value) {
+
+		vbyte* result = hl_alloc_bytes ((int)value.size () + 1);
+		memcpy (result, value.c_str (), value.size () + 1);
+		return result;
+
+	}
+
+
+	value lime_font_find_system_font (HxString family, bool bold, bool italic) {
+
+		std::string result = FindSystemFont (ToString (family), bold, italic);
+		return result.size () > 0 ? alloc_string_len (result.c_str (), (int)result.size ()) : alloc_null ();
+
+	}
+
+
+	HL_PRIM vbyte* HL_NAME(hl_font_find_system_font) (hl_vstring* family, bool bold, bool italic) {
+
+		std::string result = FindSystemFont (ToString (family), bold, italic);
+		return result.size () > 0 ? ToHLBytes (result) : NULL;
+
+	}
+
+
+	value lime_font_find_system_fallback_font (HxString text, HxString family, bool bold, bool italic, HxString language) {
+
+		std::string result = FindSystemFallbackFont (ToString (text), ToString (family), bold, italic, ToString (language));
+		return result.size () > 0 ? alloc_string_len (result.c_str (), (int)result.size ()) : alloc_null ();
+
+	}
+
+
+	HL_PRIM vbyte* HL_NAME(hl_font_find_system_fallback_font) (hl_vstring* text, hl_vstring* family, bool bold, bool italic, hl_vstring* language) {
+
+		std::string result = FindSystemFallbackFont (ToString (text), ToString (family), bold, italic, ToString (language));
+		return result.size () > 0 ? ToHLBytes (result) : NULL;
+
+	}
+
+
+	value lime_font_get_system_font_names () {
+
+		std::string result = GetSystemFontNames ();
+		return alloc_string_len (result.c_str (), (int)result.size ());
+
+	}
+
+
+	HL_PRIM vbyte* HL_NAME(hl_font_get_system_font_names) () {
+
+		return ToHLBytes (GetSystemFontNames ());
+
+	}
+
+
 	value lime_font_load (value data) {
 
 		if (val_is_string (data)) {
@@ -4210,6 +4378,13 @@ namespace lime {
 		}
 		#endif
 
+		// Flash's Loader shows a GIF's first frame
+		if (GIF::Decode (&resource, &imageBuffer)) {
+
+			return imageBuffer.Value (buffer);
+
+		}
+
 		return alloc_null ();
 
 	}
@@ -4234,6 +4409,13 @@ namespace lime {
 
 		}
 		#endif
+
+		// Flash's Loader shows a GIF's first frame
+		if (GIF::Decode (&resource, buffer)) {
+
+			return buffer;
+
+		}
 
 		return 0;
 
@@ -4261,6 +4443,13 @@ namespace lime {
 		}
 		#endif
 
+		// Flash's Loader shows a GIF's first frame
+		if (GIF::Decode (&resource, &imageBuffer)) {
+
+			return imageBuffer.Value (buffer);
+
+		}
+
 		return alloc_null ();
 
 	}
@@ -4285,6 +4474,13 @@ namespace lime {
 
 		}
 		#endif
+
+		// Flash's Loader shows a GIF's first frame
+		if (GIF::Decode (&resource, buffer)) {
+
+			return buffer;
+
+		}
 
 		return 0;
 
@@ -15649,6 +15845,10 @@ namespace lime {
 	DEFINE_PRIME1 (lime_font_load);
 	DEFINE_PRIME1 (lime_font_load_bytes);
 	DEFINE_PRIME1 (lime_font_load_file);
+	DEFINE_PRIME2 (lime_font_load_file_face);
+	DEFINE_PRIME3 (lime_font_find_system_font);
+	DEFINE_PRIME5 (lime_font_find_system_fallback_font);
+	DEFINE_PRIME0 (lime_font_get_system_font_names);
 	DEFINE_PRIME2 (lime_font_outline_decompose);
 	DEFINE_PRIME2 (lime_font_outline_decompose_no_hint);
 	DEFINE_PRIME3 (lime_font_render_glyph);
@@ -16072,6 +16272,10 @@ namespace lime {
 	// DEFINE_PRIME1 (lime_font_load);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_font_load_bytes, _TBYTES);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_font_load_file, _STRING);
+	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_font_load_file_face, _STRING _I32);
+	DEFINE_HL_PRIM (_BYTES, hl_font_find_system_font, _STRING _BOOL _BOOL);
+	DEFINE_HL_PRIM (_BYTES, hl_font_find_system_fallback_font, _STRING _STRING _BOOL _BOOL _STRING);
+	DEFINE_HL_PRIM (_BYTES, hl_font_get_system_font_names, _NO_ARG);
 	DEFINE_HL_PRIM (_DYN, hl_font_outline_decompose, _TCFFIPOINTER _I32);
 	DEFINE_HL_PRIM (_DYN, hl_font_outline_decompose_no_hint, _TCFFIPOINTER _I32);
 	DEFINE_HL_PRIM (_TBYTES, hl_font_render_glyph, _TCFFIPOINTER _I32 _TBYTES);

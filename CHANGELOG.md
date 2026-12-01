@@ -50,6 +50,8 @@ Changelog
 - Added `Font.setVariation()` to set the axes of variable fonts.
 - Added `Font.stemDarkening` and `Font.stemDarkeningParameters` to make text more readable.
 - Added a subpixel offset to `Font.renderGlyphWithLoadFlags()`.
+- Added `Font.fromSystem()`, which loads an installed font by its family name, or Flash's device fonts `_sans`, `_serif` and `_typewriter` as the system's usual font of each kind, `Font.fromSystemFallback()`, which loads the installed font the system falls back on for text a font lacks, such as Chinese or Japanese text, and `Font.getSystemFontNames()`, on native targets. They use DirectWrite on Windows, Core Text on macOS and iOS, fontconfig on Linux, and the font list of Android.
+- Added a `faceIndex` argument to `Font.fromFile()`, for a collection such as a `.ttc` file, which holds several fonts.
 - Added `Cairo.getClipExtents()`, `getFillExtents()` and `getStrokeExtents()`, which give the extents as a `Rectangle`. `clipExtents()`, `fillExtents()` and `strokeExtents()` couldn't give their results and are deprecated.
 - Added project.xml support for Android manifest tags and Gradle plugin entries.
 - Added Android adaptive icons, which launchers on Android 8 and later mask to their own shape: the project's icon on a background color, with `<config:android adaptive-icon-background="#RRGGBB" />`, or layers given with `<icon path="" adaptive="foreground" />`, `background` and `monochrome`.
@@ -58,6 +60,7 @@ Changelog
 - Added `GL.copyImageSubData()` for desktop OpenGL 4.3 and `ARB_copy_image`.
 - Added `GL.polygonMode()`, for wireframes on desktop OpenGL, with `GL.supportsPolygonMode` and the `POINT`, `LINE`, `FILL` and `POLYGON_MODE` constants.
 - Added an `endian` argument to `Image.getPixels()`, as `setPixels()` has, so pixels can be read in the order `setPixels()` writes them back.
+- Added GIF decoding to `Image.fromBytes()`, `Image.fromFile()` and image assets on native targets, which decoded only PNG and JPEG there. The first frame is decoded, as Flash's `Loader` shows a GIF, with what it doesn't cover left transparent.
 - Added support for libhxcpp's incremental collector. With `HXCPP_GC_INCREMENTAL`, native C++ builds use it and advance a collection in the time left before a frame, unless `no-idle-gc` is defined.
 - Windows builds tell hxcpp where the application runs (`HXCPP_PGO_RUN_DIR`), so libhxcpp's profile-guided optimisation (`HXCPP_PGO`) works on the application in its own folder.
 - Added `VideoSource` and `VideoDecoder` for native video playback, with Media Foundation, AVFoundation, MediaCodec, and GStreamer backends.

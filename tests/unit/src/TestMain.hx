@@ -219,6 +219,7 @@ class TestMain extends Application
 		runner.addCase(new app.TimerThreadTest());
 		runner.addCase(new app.WorkerPromiseTest());
 		runner.addCase(new graphics.CairoArgumentTest());
+		runner.addCase(new graphics.GIFDecodeTest());
 		runner.addCase(new graphics.CairoCompositeTest());
 		runner.addCase(new graphics.CairoDrawTest());
 		runner.addCase(new graphics.CairoPathTest());
@@ -371,6 +372,8 @@ class TestMain extends Application
 		runner.addCase(new utils.UInt32ArrayTest());
 		runner.addCase(new utils.DataViewTest());
 		runner.addCase(new system.ThreadPoolTest());
+		runner.addCase(new text.AndroidFontListTest());
+		runner.addCase(new text.SystemFontTest());
 		runner.addCase(new text.FontGlyphOutputTest());
 		runner.addCase(new text.FontTest());
 		runner.addCase(new text.FontRenderTest());
