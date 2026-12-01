@@ -4,9 +4,11 @@ import utest.Assert;
 import utest.Test;
 
 /**
-	What the Android template's Java does where no device runs here: the sources are read, as DesktopSourceTest reads
-	the native ones for platforms the tests can't run on.
+	What the Android template's Java, and the native code only Android runs, do where no device runs here: the sources
+	are read, as DesktopSourceTest reads the native ones for platforms the tests can't run on. Code is read without its
+	comments, as DesktopSourceTest reads it, apart from the first test, which predates that.
 **/
+@:access(DesktopSourceTest)
 class AndroidSourceTest extends Test
 {
 	public function new()
@@ -32,6 +34,35 @@ class AndroidSourceTest extends Test
 			"onRequestPermissionsResult records every permission in the result as asked, without looking at whether it was granted");
 		Assert.isTrue(~/\.remove\s*\(|putBoolean\s*\([^;]*,\s*false\s*\)/.match(block + status),
 			"nothing clears a permission's refusal once it is granted, so one that lapses later reads as refused");
+	}
+
+	// Android answers a permission request made while another is still on screen at once, with empty lists, as a cancel
+	// ("Can request only one set of permissions at a time"), and GameActivity took an empty answer for a refusal of the
+	// permission it had asked for last. So asking for the camera and then the microphone, as a video call does, recorded
+	// the microphone as refused without showing its dialog, and AudioInput.requestPermission() asks only for a
+	// permission whose status is undetermined, so it was never asked for again. A request waits for the one before it to
+	// be answered, or an empty answer isn't taken for a refusal
+	public function testARequestMadeWhileAnotherIsOpenIsNotRecordedAsRefused():Void
+	{
+		var source = code("templates/android/template/app/src/main/java/org/haxe/lime/GameActivity.java");
+		var request = bodyOf(source, "public static void requestPermission");
+		var handler = bodyOf(source, "public void onRequestPermissionsResult");
+		var block = handler != null ? bodyOf(handler, "if (requestCode == LIME_PERMISSION_REQUEST)") : null;
+		Assert.isTrue(request != null && block != null, "GameActivity.java has no requestPermission or LIME_PERMISSION_REQUEST result handler");
+		if (request == null || block == null) return;
+
+		var ask = request.indexOf("requestPermissions");
+		var waits = ask > -1 && ~/pendingPermission\s*!=\s*null|pendingPermission\s*==\s*null|queue|pending\w*\s*\.\s*(add|offer|push)\s*\(/i.match(request.substring(0, ask));
+		var empty = bodyOf(block, "if (permissions.length == 0");
+		var emptyIsRefusal = empty != null && ~/putBoolean\s*\(/.match(empty);
+		Assert.isTrue(waits || !emptyIsRefusal,
+			"a permission request made while another is open gets Android's empty answer at once, which is recorded as a refusal of the permission asked for last");
+	}
+
+	/** `path`, from the repository's root, without its comments, as DesktopSourceTest reads code **/
+	private static function code(path:String):String
+	{
+		return DesktopSourceTest.code(File.getContent(Path.combine(LimeRepo.path(), path)));
 	}
 
 	/** The body of the block whose text starts with `signature`, to its matching brace, or null **/

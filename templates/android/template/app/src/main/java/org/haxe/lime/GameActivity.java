@@ -44,6 +44,8 @@ public class GameActivity extends SDLActivity {
 	private static HaxeObject deviceOrientationListener;
 	private static int deviceOrientation = SDL_ORIENTATION_UNKNOWN;
 	private static String pendingPermission;
+	// Requests made while another was open, asked for in turn as each is answered
+	private static final List<String> queuedPermissions = new ArrayList<String> ();
 
 	private static final int LIME_PERMISSION_REQUEST = 0x4C4D;
 	private static final String LIME_PERMISSION_PREFERENCES = "org.haxe.lime.permissions";
@@ -440,6 +442,15 @@ public class GameActivity extends SDLActivity {
 			pendingPermission = null;
 
 			editor.apply ();
+
+			// The next request made while this one was open
+			if (!queuedPermissions.isEmpty () && Build.VERSION.SDK_INT >= 23) {
+
+				pendingPermission = queuedPermissions.remove (0);
+				requestPermissions (new String[] { pendingPermission }, LIME_PERMISSION_REQUEST);
+
+			}
+
 			return;
 
 		}
@@ -668,6 +679,20 @@ public class GameActivity extends SDLActivity {
 		mSingleton.runOnUiThread (new Runnable () {
 
 			@Override public void run () {
+
+				// Android answers a request made while another is open at once, with empty lists, which was
+				// recorded as a refusal of this one without its dialog being shown: it waits its turn instead
+				if (pendingPermission != null) {
+
+					if (!permission.equals (pendingPermission) && !queuedPermissions.contains (permission)) {
+
+						queuedPermissions.add (permission);
+
+					}
+
+					return;
+
+				}
 
 				pendingPermission = permission;
 				mSingleton.requestPermissions (new String[] { permission }, LIME_PERMISSION_REQUEST);
