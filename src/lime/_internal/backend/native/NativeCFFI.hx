@@ -204,13 +204,13 @@ class NativeCFFI
 
 	@:cffi private static function lime_file_dialog_save_file(title:String, filter:String, defaultPath:String):Dynamic;
 
-	@:cffi private static function lime_file_watcher_create(callback:Dynamic):CFFIPointer;
+	@:cffi private static function lime_file_watcher_create():CFFIPointer;
 
 	@:cffi private static function lime_file_watcher_add_directory(handle:CFFIPointer, path:Dynamic, recursive:Bool):Dynamic;
 
 	@:cffi private static function lime_file_watcher_remove_directory(handle:CFFIPointer, watchID:Dynamic):Void;
 
-	@:cffi private static function lime_file_watcher_update(handle:CFFIPointer):Void;
+	@:cffi private static function lime_file_watcher_update(handle:CFFIPointer, callback:Dynamic):Void;
 
 	@:cffi private static function lime_font_get_ascender(handle:Dynamic):Int;
 
@@ -1190,13 +1190,13 @@ class NativeCFFI
 		"lime_file_dialog_open_files", "ssso", false));
 	private static var lime_file_dialog_save_file = new cpp.Callable<String->String->String->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_file_dialog_save_file", "ssso", false));
-	private static var lime_file_watcher_create = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_file_watcher_create", "oo",
-		false));
+	private static var lime_file_watcher_create = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_file_watcher_create", "o", false));
 	private static var lime_file_watcher_add_directory = new cpp.Callable<cpp.Object->cpp.Object->Bool->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_file_watcher_add_directory", "oobo", false));
 	private static var lime_file_watcher_remove_directory = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_file_watcher_remove_directory", "oov", false));
-	private static var lime_file_watcher_update = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_file_watcher_update", "ov", false));
+	private static var lime_file_watcher_update = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_file_watcher_update",
+		"oov", false));
 	private static var lime_font_get_ascender = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_font_get_ascender", "oi", false));
 	private static var lime_font_get_descender = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_font_get_descender", "oi", false));
 	private static var lime_font_get_family_name = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_get_family_name", "oo",
@@ -1922,10 +1922,10 @@ class NativeCFFI
 	private static var lime_file_dialog_open_file = CFFI.load("lime", "lime_file_dialog_open_file", 3);
 	private static var lime_file_dialog_open_files = CFFI.load("lime", "lime_file_dialog_open_files", 3);
 	private static var lime_file_dialog_save_file = CFFI.load("lime", "lime_file_dialog_save_file", 3);
-	private static var lime_file_watcher_create = CFFI.load("lime", "lime_file_watcher_create", 1);
+	private static var lime_file_watcher_create = CFFI.load("lime", "lime_file_watcher_create", 0);
 	private static var lime_file_watcher_add_directory = CFFI.load("lime", "lime_file_watcher_add_directory", 3);
 	private static var lime_file_watcher_remove_directory = CFFI.load("lime", "lime_file_watcher_remove_directory", 2);
-	private static var lime_file_watcher_update = CFFI.load("lime", "lime_file_watcher_update", 1);
+	private static var lime_file_watcher_update = CFFI.load("lime", "lime_file_watcher_update", 2);
 	private static var lime_font_get_ascender = CFFI.load("lime", "lime_font_get_ascender", 1);
 	private static var lime_font_get_descender = CFFI.load("lime", "lime_font_get_descender", 1);
 	private static var lime_font_get_family_name = CFFI.load("lime", "lime_font_get_family_name", 1);
@@ -2601,7 +2601,7 @@ class NativeCFFI
 		return null;
 	}
 
-	@:hlNative("lime", "hl_file_watcher_create") private static function lime_file_watcher_create(callback:Dynamic):CFFIPointer
+	@:hlNative("lime", "hl_file_watcher_create") private static function lime_file_watcher_create():CFFIPointer
 	{
 		return null;
 	}
@@ -2614,7 +2614,7 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_file_watcher_remove_directory") private static function lime_file_watcher_remove_directory(handle:CFFIPointer, watchID:Int):Void {}
 
-	@:hlNative("lime", "hl_file_watcher_update") private static function lime_file_watcher_update(handle:CFFIPointer):Void {}
+	@:hlNative("lime", "hl_file_watcher_update") private static function lime_file_watcher_update(handle:CFFIPointer, callback:Dynamic):Void {}
 
 	@:hlNative("lime", "hl_font_get_ascender") private static function lime_font_get_ascender(handle:CFFIPointer):Int
 	{

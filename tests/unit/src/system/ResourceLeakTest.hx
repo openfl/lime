@@ -353,18 +353,17 @@ class ResourceLeakTest extends Test
 		]);
 	}
 
-	// On HashLink the native watcher is never made: hl_file_watcher_create gives null, its body commented out since
-	// 2018, and addDirectory() then reads through the null handle and ends the process. Checked without calling it (#2729)
+	// On HashLink the native watcher was never made: hl_file_watcher_create gave null, its body commented out since
+	// 2018, and addDirectory() then read through the null handle and ended the process. Checked without calling it (#2729)
 	public function testAFileWatcherHasANativeWatcherToWatchWith():Void
 	{
 		var watcher = new lime.system.FileWatcher();
 		Assert.notNull(@:privateAccess watcher.handle, "a FileWatcher has no native watcher, so addDirectory() would end the process");
 	}
 
-	// A file watcher that stops watching every folder and is let go of ends its thread and closes the folders it had
-	// open, as one an editor makes for each project it opens. It has no dispose(), so being let go of is all there is.
-	// Not on HashLink, where watching ends the process (#2729)
-	#if !hl
+	// A file watcher that stops watching every folder and is let go of, or is disposed of, ends its thread and closes
+	// the folders it had open, as one an editor makes for each project it opens. Its native watcher kept its callback,
+	// a method of the watcher, as a GC root, so neither was ever freed. On HashLink, watching ended the process (#2729)
 	public function testFileWatchersLetGoOfKeepNothing(async:Async):Void
 	{
 		var folder = haxe.io.Path.join([temporaryFolder(), "lime-leak-watch"]);
@@ -381,10 +380,20 @@ class ResourceLeakTest extends Test
 					watcher.addDirectory(folder, false);
 					watcher.removeDirectory(folder);
 				}
+			},
+			{
+				what: "watching a folder and disposing of the watcher",
+				warmup: 2,
+				count: 20,
+				action: function(i)
+				{
+					var watcher = new lime.system.FileWatcher();
+					watcher.addDirectory(folder, false);
+					watcher.dispose();
+				}
 			}
 		], function() sys.FileSystem.deleteDirectory(folder));
 	}
-	#end
 
 	// A local socket connection that both ends close gives back its pipe or socket
 	public function testLocalConnectionsClosedKeepNothing(async:Async):Void

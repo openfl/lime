@@ -1523,10 +1523,8 @@ class FrameLoopTest extends Test
 		}, function() view.close(), function() return loaded, 150, #if windows HEARD_IN_A_REFRESH #else HEARD_FROM_WEBKIT #end);
 	}
 
-	// Not on HashLink: FileWatcher.addDirectory() ends in an access violation there, on develop
-	// as on this branch, with or without an idle frame rate. That is a fault of its own, which
-	// this test found and doesn't fix. Not on macOS, whose file events come a while after the change.
-	#if ((windows || linux) && !hl)
+	// Not on macOS, whose file events come a while after the change
+	#if (windows || linux)
 	/** What a file watcher saw is heard on the main thread the same way **/
 	@:timeout(30000)
 	public function testAChangeAFileWatcherSawIsHeardOfWhenItHappensWithAnIdleFrameRate(async:Async):Void

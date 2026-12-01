@@ -2943,10 +2943,10 @@ namespace lime {
 	}
 
 
-	value lime_file_watcher_create (value callback) {
+	value lime_file_watcher_create () {
 
 		#ifdef LIME_EFSW
-		FileWatcher* watcher = new FileWatcher (callback);
+		FileWatcher* watcher = new FileWatcher ();
 		return CFFIPointer (watcher, gc_file_watcher);
 		#else
 		return alloc_null ();
@@ -2955,14 +2955,14 @@ namespace lime {
 	}
 
 
-	HL_PRIM HL_CFFIPointer* HL_NAME(hl_file_watcher_create) (vclosure* callback) {
+	HL_PRIM HL_CFFIPointer* HL_NAME(hl_file_watcher_create) () {
 
-		// #ifdef LIME_EFSW
-		// FileWatcher* watcher = new FileWatcher (callback);
-		// return HLCFFIPointer (watcher, (hl_finalizer)hl_gc_file_watcher);
-		// #else
+		#ifdef LIME_EFSW
+		FileWatcher* watcher = new FileWatcher ();
+		return HLCFFIPointer (watcher, (hl_finalizer)hl_gc_file_watcher);
+		#else
 		return 0;
-		// #endif
+		#endif
 
 	}
 
@@ -2982,8 +2982,9 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_file_watcher_add_directory) (HL_CFFIPointer* handle, hl_vstring* path, bool recursive) {
 
 		#ifdef LIME_EFSW
+		if (!path) return -1;
 		FileWatcher* watcher = (FileWatcher*)handle->ptr;
-		return watcher->AddDirectory ((const char*)path, recursive);
+		return watcher->AddDirectory (hl_to_utf8 ((const uchar*)path->bytes), recursive);
 		#else
 		return 0;
 		#endif
@@ -3011,21 +3012,50 @@ namespace lime {
 	}
 
 
-	void lime_file_watcher_update (value handle) {
+	void lime_file_watcher_update (value handle, value callback) {
 
 		#ifdef LIME_EFSW
 		FileWatcher* watcher = (FileWatcher*)val_data (handle);
-		watcher->Update ();
+		std::vector<FileWatcherEvent> events;
+		watcher->TakeEvents (&events);
+
+		for (size_t i = 0; i < events.size (); i++) {
+
+			FileWatcherEvent& event = events[i];
+			value args[4] = { alloc_string (event.dir.c_str ()), alloc_string (event.file.c_str ()), alloc_int (event.action), alloc_string (event.oldFile.c_str ()) };
+			val_callN (callback, args, 4);
+
+		}
 		#endif
 
 	}
 
 
-	HL_PRIM void HL_NAME(hl_file_watcher_update) (HL_CFFIPointer* handle) {
+	HL_PRIM void HL_NAME(hl_file_watcher_update) (HL_CFFIPointer* handle, vclosure* callback) {
 
 		#ifdef LIME_EFSW
 		FileWatcher* watcher = (FileWatcher*)handle->ptr;
-		watcher->Update ();
+		std::vector<FileWatcherEvent> events;
+		watcher->TakeEvents (&events);
+
+		for (size_t i = 0; i < events.size (); i++) {
+
+			FileWatcherEvent& event = events[i];
+
+			// The paths go as bytes, which FileWatcher reads as strings, as CURL's headers do
+			vdynamic* dir = hl_alloc_dynamic (&hlt_bytes);
+			dir->v.bytes = hl_copy_bytes ((const vbyte*)event.dir.c_str (), (int)event.dir.size () + 1);
+			vdynamic* file = hl_alloc_dynamic (&hlt_bytes);
+			file->v.bytes = hl_copy_bytes ((const vbyte*)event.file.c_str (), (int)event.file.size () + 1);
+			vdynamic* action = hl_alloc_dynamic (&hlt_i32);
+			action->v.i = event.action;
+			vdynamic* oldFile = hl_alloc_dynamic (&hlt_bytes);
+			oldFile->v.bytes = hl_copy_bytes ((const vbyte*)event.oldFile.c_str (), (int)event.oldFile.size () + 1);
+
+			vdynamic* args[4] = { dir, file, action, oldFile };
+			hl_dyn_call (callback, args, 4);
+
+		}
 		#endif
 
 	}
@@ -15522,10 +15552,10 @@ namespace lime {
 	DEFINE_PRIME3 (lime_file_dialog_open_file);
 	DEFINE_PRIME3 (lime_file_dialog_open_files);
 	DEFINE_PRIME3 (lime_file_dialog_save_file);
-	DEFINE_PRIME1 (lime_file_watcher_create);
+	DEFINE_PRIME0 (lime_file_watcher_create);
 	DEFINE_PRIME3 (lime_file_watcher_add_directory);
 	DEFINE_PRIME2v (lime_file_watcher_remove_directory);
-	DEFINE_PRIME1v (lime_file_watcher_update);
+	DEFINE_PRIME2v (lime_file_watcher_update);
 	DEFINE_PRIME1 (lime_font_get_ascender);
 	DEFINE_PRIME1 (lime_font_get_descender);
 	DEFINE_PRIME1 (lime_font_get_family_name);
@@ -15940,10 +15970,10 @@ namespace lime {
 	DEFINE_HL_PRIM (_BYTES, hl_file_dialog_open_file, _STRING _STRING _STRING);
 	DEFINE_HL_PRIM (_ARR, hl_file_dialog_open_files, _STRING _STRING _STRING);
 	DEFINE_HL_PRIM (_BYTES, hl_file_dialog_save_file, _STRING _STRING _STRING);
-	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_file_watcher_create, _DYN);
+	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_file_watcher_create, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_file_watcher_add_directory, _TCFFIPOINTER _STRING _BOOL);
 	DEFINE_HL_PRIM (_VOID, hl_file_watcher_remove_directory, _TCFFIPOINTER _I32);
-	DEFINE_HL_PRIM (_VOID, hl_file_watcher_update, _TCFFIPOINTER);
+	DEFINE_HL_PRIM (_VOID, hl_file_watcher_update, _TCFFIPOINTER _DYN);
 	DEFINE_HL_PRIM (_I32, hl_font_get_ascender, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_I32, hl_font_get_descender, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_BYTES, hl_font_get_family_name, _TCFFIPOINTER);
