@@ -357,6 +357,32 @@ class TestMain extends Application
 		}
 		#end
 
+		#if sys
+		// Closing the application's last window ends it through System.exit(0), which a test can do by
+		// mistake, or through a bug in the window code it tests, before the report is printed. Such a run
+		// fails and names the test that was running, where it passed with every test after it skipped. The
+		// report itself ends the run through Sys.exit, which onExit doesn't hear. Ahead of the application's own
+		// listener at -1000, which takes the rest off onExit as it runs (#2700)
+		var running:String = null;
+		var completed = false;
+		runner.onTestStart.add(function(handler)
+		{
+			running = Type.getClassName(Type.getClass(handler.fixture.target)) + "." + handler.fixture.method;
+		});
+		runner.onComplete.add(function(_)
+		{
+			completed = true;
+		});
+		onExit.add(function(_:Int)
+		{
+			if (completed || onExit.canceled) return;
+
+			Sys.println("The application ended " + (running != null ? "during " + running : "before any test started") + ", before the run's report");
+			Sys.stdout().flush();
+			Sys.exit(1);
+		}, false, -900);
+		#end
+
 		Report.create(runner);
 		runner.run();
 	}
