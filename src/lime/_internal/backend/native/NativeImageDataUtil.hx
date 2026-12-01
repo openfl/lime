@@ -174,7 +174,9 @@ class NativeImageDataUtil
 		NativeCFFI.lime_image_data_util_unmultiply_alpha_flat(__address(fields), __imageData(image));
 	}
 
-	@:noCompletion private static inline function __address(fields:RawPointer<Int>):DataPointer
+	// extern inline, as __writeFields: generated, a function taking a RawPointer gets a cppia wrapper in a
+	// scriptable build, which hands it an object that does not convert to int*, and the build fails
+	@:noCompletion private static extern inline function __address(fields:RawPointer<Int>):DataPointer
 	{
 		// The docs are built without DataPointer's conversions from cpp.Pointer
 		#if doc_gen
@@ -208,7 +210,7 @@ class NativeImageDataUtil
 		Writes an image's fields from `index`, in the order of `ImagePixelsField`,
 		with the values `Image (value)` reads.
 	**/
-	@:noCompletion private static inline function __writeFields(fields:RawPointer<Int>, index:Int, image:Image):Void
+	@:noCompletion private static extern inline function __writeFields(fields:RawPointer<Int>, index:Int, image:Image):Void
 	{
 		var buffer = image.buffer;
 		var data:ArrayBufferView = buffer.data;
