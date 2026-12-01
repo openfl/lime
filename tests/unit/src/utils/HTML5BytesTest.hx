@@ -70,6 +70,10 @@ class HTML5BytesTest extends Test
 				Assert.equals(0, differ, differ + " pixels differ");
 				async.done();
 			});
+		}).onError(function(error)
+		{
+			Assert.fail("Image.loadFromBytes() failed: " + error);
+			async.done();
 		});
 	}
 
@@ -168,11 +172,12 @@ class HTML5BytesTest extends Test
 
 	private static function whenLoaded(image:Image, done:Void->Void):Void
 	{
-		var frames = 0;
+		// By time, not frames, as a headless browser on CI draws them slowly, and 300 took longer than the test may
+		var end = haxe.Timer.stamp() + 5;
 		var listener:Int->Void = null;
 		listener = function(_:Int)
 		{
-			if ((image.buffer != null && image.width > 0) || ++frames > 300)
+			if ((image.buffer != null && image.width > 0) || haxe.Timer.stamp() > end)
 			{
 				Application.current.onUpdate.remove(listener);
 				done();

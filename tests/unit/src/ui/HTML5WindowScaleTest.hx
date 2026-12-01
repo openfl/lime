@@ -170,7 +170,8 @@ class HTML5WindowScaleTest extends Test
 	// frame's animation callbacks, just before paint, and setting the canvas's size there cleared the frame
 	// Lime had drawn, so the page was painted blank (#2556). Whatever the window's own observer does, the
 	// canvas still holds a frame when the page is painted, and the new size comes in
-	@:timeout(10000)
+	// Each of its two waits gives up after 5 s, and the test is to fail with what it found rather than time out
+	@:timeout(15000)
 	public function testAnElementOnlyResizeLeavesAFrameOnTheCanvas(async:Async):Void
 	{
 		setRatio(1);
