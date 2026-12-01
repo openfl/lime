@@ -622,21 +622,151 @@ class MacPlatform extends PlatformTarget
 
 		copyProjectAssets(targetDirectory, contentDirectory, context);
 
-		// Libraries that the application opens by itself, as Lime opens MoltenVK for a Vulkan window, from the folder
-		// for its architecture. They go in the bundle's Frameworks folder, apart from the executable, whose folder
-		// HashLink/C links every library in
+		// Libraries and frameworks that the application opens by itself, as Lime opens MoltenVK for a Vulkan window.
+		// They go in the bundle's Frameworks folder, apart from the executable, whose folder HashLink/C links every
+		// library in. A library comes from the folder for the build's architecture. A framework holds every
+		// architecture in one binary, so it can be anywhere, but one given in an architecture's folder is taken from
+		// the build's (#1693).
 		var libraryFolder = "Mac" + dirSuffix;
 
 		for (dependency in project.dependencies)
 		{
-			if (StringTools.endsWith(dependency.path, ".dylib")
-				&& Path.withoutDirectory(Path.directory(dependency.path)) == libraryFolder
-				&& FileSystem.exists(dependency.path))
+			if (dependency.path == null || dependency.path == "" || !FileSystem.exists(dependency.path)) continue;
+
+			var path = Path.removeTrailingSlashes(dependency.path);
+			var folder = Path.withoutDirectory(Path.directory(path));
+
+			if (StringTools.endsWith(path, ".dylib") && folder == libraryFolder)
 			{
 				System.mkdir(applicationDirectory + "/Contents/Frameworks");
-				copyIfNewer(dependency.path, applicationDirectory + "/Contents/Frameworks/" + Path.withoutDirectory(dependency.path));
+				copyIfNewer(path, applicationDirectory + "/Contents/Frameworks/" + Path.withoutDirectory(path));
+			}
+			else if (StringTools.endsWith(path, ".framework")
+				&& FileSystem.isDirectory(path)
+				&& ((folder != "Mac64" && folder != "MacArm64") || folder == libraryFolder))
+			{
+				copyFramework(path, applicationDirectory + "/Contents/Frameworks");
 			}
 		}
+	}
+
+	/**
+		Copies a framework into `frameworksDirectory`, and records each of its files in `_touchedFiles`, so a
+		framework the project no longer gives leaves the bundle (#1693).
+
+		A framework keeps its files in `Versions/A`, and `Versions/Current` and its own top-level names are symbolic
+		links into it, which its code signature needs kept as they are. Haxe can't make or read a link, so on macOS
+		and Linux `ditto` or `cp` copies it, run directly, as a dry run copies every other file too. The copy an
+		earlier update made goes first, with `rm`, as removing it file by file follows its links, and a copy over it
+		would land inside it. Windows makes no links without an administrator, so there the files they lead to are
+		copied.
+	**/
+	private function copyFramework(source:String, frameworksDirectory:String):Void
+	{
+		var destination = frameworksDirectory + "/" + Path.withoutDirectory(source);
+		System.mkdir(frameworksDirectory);
+
+		if (System.hostPlatform == hxp.HostPlatform.WINDOWS)
+		{
+			recursiveCopy(source, destination, null, false);
+			return;
+		}
+
+		Log.info("", " - \x1b[1mCopying framework:\x1b[0m " + source + " \x1b[3;37m->\x1b[0m " + destination);
+		Sys.command("rm", ["-rf", destination]);
+
+		var code = (System.hostPlatform == hxp.HostPlatform.MAC) ? Sys.command("ditto", [source, destination]) : Sys.command("cp", ["-RPp", source, destination]);
+
+		if (code != 0)
+		{
+			Log.error("Could not copy \"" + source + "\" to \"" + destination + "\"");
+			return;
+		}
+
+		if (_touchedFiles == null) return;
+
+		// Each file, and each link as it is: a link followed would list the files it leads to twice, or without end
+		// where it leads back up the framework
+		function recurse(source:String, destination:String):Void
+		{
+			var real = FileSystem.fullPath(source);
+
+			for (file in FileSystem.readDirectory(source))
+			{
+				var path = source + "/" + file;
+				var isLink = FileSystem.fullPath(path) != real + "/" + file;
+
+				if (!isLink && FileSystem.isDirectory(path))
+				{
+					recurse(path, destination + "/" + file);
+				}
+				else
+				{
+					_touchedFiles.push(destination + "/" + file);
+				}
+			}
+		}
+
+		recurse(source, destination);
+	}
+
+	/**
+		Removes a framework that an earlier update copied into the bundle and this one didn't as a whole, before the
+		files no longer copied are removed one by one. Removed file by file, its folders would stay, and on macOS and
+		Linux its links to folders, and its links to files once what they lead to was gone, a shell in the bundle
+		that codesign may refuse (#1693).
+	**/
+	private override function deleteStaleFiles(touchedFiles:Array<String>):Void
+	{
+		var record = targetDirectory + "/.files";
+
+		if (!project.defines.exists("lime-ignore-stale-files") && FileSystem.exists(record))
+		{
+			var kept = new Map<String, Bool>();
+
+			for (file in touchedFiles)
+			{
+				var root = getFrameworkRoot(file);
+				if (root != null) kept.set(root, true);
+			}
+
+			var removed = new Map<String, Bool>();
+
+			for (file in File.getContent(record).split("\n"))
+			{
+				var root = getFrameworkRoot(file);
+				if (root == null || kept.exists(root) || removed.exists(root)) continue;
+
+				removed.set(root, true);
+				if (!FileSystem.exists(root)) continue;
+
+				Log.info("", " - \x1b[1mRemoving framework:\x1b[0m " + root);
+
+				if (System.hostPlatform == hxp.HostPlatform.WINDOWS)
+				{
+					System.removeDirectory(root);
+				}
+				else
+				{
+					Sys.command("rm", ["-rf", root]);
+				}
+			}
+		}
+
+		super.deleteStaleFiles(touchedFiles);
+	}
+
+	/** The framework in this target's bundle Frameworks folder that a file the tools copied is in, or null **/
+	private function getFrameworkRoot(file:String):String
+	{
+		var path = StringTools.replace(file, "\\", "/");
+		var marker = "/Contents/Frameworks/";
+		var start = path.indexOf(marker);
+		if (start == -1 || !StringTools.startsWith(path, StringTools.replace(targetDirectory, "\\", "/") + "/")) return null;
+
+		var end = path.indexOf("/", start + marker.length);
+		var root = (end == -1) ? path : path.substr(0, end);
+		return StringTools.endsWith(root, ".framework") ? root : null;
 	}
 
 	@ignore public override function install():Void {}
