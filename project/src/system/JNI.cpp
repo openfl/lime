@@ -69,7 +69,7 @@ namespace lime {
 	}
 
 
-	void CheckException (JNIEnv *env, bool inThrow = true) {
+	bool CheckException (JNIEnv *env, bool inThrow = true) {
 
 		jthrowable exc = env->ExceptionOccurred ();
 
@@ -77,6 +77,7 @@ namespace lime {
 
 			env->ExceptionDescribe ();
 			env->ExceptionClear ();
+			env->DeleteLocalRef (exc);
 
 			if (inThrow) {
 
@@ -84,7 +85,11 @@ namespace lime {
 
 			}
 
+			return true;
+
 		}
+
+		return false;
 
 	}
 
@@ -1727,13 +1732,17 @@ namespace lime {
 		value CallStatic (value inArgs) {
 
 			JNIEnv *env = (JNIEnv*)JNI::GetEnv ();
-			env->PushLocalFrame(128);
+
+			// A call's arguments and the objects it reads are local references, which the SDL thread, never
+			// returning to Java, would keep, so the call has a frame of its own, popped on every path
+			env->PushLocalFrame (128);
 			jvalue jargs[MAX];
 
 			if (!HaxeToJNIArgs (env, inArgs, jargs)) {
 
 				CleanStringArgs ();
 				ELOG ("CallStatic - bad argument list");
+				env->PopLocalFrame (NULL);
 				return alloc_null ();
 
 			}
@@ -1806,8 +1815,18 @@ namespace lime {
 			}
 
 			CleanStringArgs ();
-			CheckException (env);
-			env->PopLocalFrame(NULL);
+
+			// A Java exception is cleared before the frame is popped, so the next JNI call doesn't run with one
+			// pending, and thrown to Haxe after, as val_throw doesn't return
+			bool thrown = CheckException (env, false);
+			env->PopLocalFrame (NULL);
+
+			if (thrown) {
+
+				val_throw (alloc_string ("JNI Exception"));
+
+			}
+
 			return result;
 
 		}
@@ -1816,12 +1835,17 @@ namespace lime {
 		value CallMember (jobject inObject, value inArgs) {
 
 			JNIEnv *env = (JNIEnv*)JNI::GetEnv ();
+
+			// A call's arguments and the objects it reads are local references, which the SDL thread, never
+			// returning to Java, would keep, so the call has a frame of its own, popped on every path
+			env->PushLocalFrame (128);
 			jvalue jargs[MAX];
 
 			if (!HaxeToJNIArgs (env, inArgs, jargs)) {
 
 				CleanStringArgs ();
 				ELOG ("CallMember - bad argument list");
+				env->PopLocalFrame (NULL);
 				return alloc_null ();
 
 			}
@@ -1889,6 +1913,18 @@ namespace lime {
 			}
 
 			CleanStringArgs ();
+
+			// A Java exception is cleared before the frame is popped, so the next JNI call doesn't run with one
+			// pending, and thrown to Haxe after, as val_throw doesn't return
+			bool thrown = CheckException (env, false);
+			env->PopLocalFrame (NULL);
+
+			if (thrown) {
+
+				val_throw (alloc_string ("JNI Exception"));
+
+			}
+
 			return result;
 
 		}
