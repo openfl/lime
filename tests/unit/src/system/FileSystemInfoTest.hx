@@ -339,7 +339,7 @@ class FileSystemInfoTest extends Test
 		return null;
 	}
 	#end
-	#else
+	#elseif !lime_cffi
 	public function testNothingIsKnownWithoutTheNativeLibrary():Void
 	{
 		// Web and Flash have no files of their own to ask about
