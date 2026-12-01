@@ -253,16 +253,14 @@ typedef unsigned int uintptr_t;
 
 #else
 
-/* Enable OpenGL support (ES2/ANGLE) */
+/* Enable OpenGL support (ES2/ANGLE). SDL tests these with #ifdef, so WGL and
+   the desktop OpenGL renderer are left undefined, as a value of 0 would turn
+   them on, and contexts would come from the GPU's driver instead of ANGLE */
 #ifndef SDL_VIDEO_OPENGL
 #define SDL_VIDEO_OPENGL    1
 #endif
-#ifndef SDL_VIDEO_OPENGL_WGL
-#define SDL_VIDEO_OPENGL_WGL    0
-#endif
-#ifndef SDL_VIDEO_RENDER_OGL
-#define SDL_VIDEO_RENDER_OGL    0
-#endif
+/* #undef SDL_VIDEO_OPENGL_WGL */
+/* #undef SDL_VIDEO_RENDER_OGL */
 #ifndef SDL_VIDEO_RENDER_OGL_ES2
 #define SDL_VIDEO_RENDER_OGL_ES2    1
 #endif
