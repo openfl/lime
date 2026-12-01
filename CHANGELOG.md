@@ -366,6 +366,11 @@ Changelog
 - Fixed `Window.fullscreen` reading `false` while a window is still fullscreen: after it is minimized and restored, as with Alt+Tab, when macOS enters fullscreen with a maximize, and when a maximized window goes fullscreen. It now reads SDL's own state at those events.
 - Fixed iOS simulators whose names hold parentheses, such as "iPad Air 11-inch (M2)", getting the wrong ID and name, so `lime test ios -simulator` could not start them.
 - Fixed a `DataPointer` on 64-bit Android dropping the low bits of an address the heap tags in its top byte, which handed OpenGL, Cairo, HarfBuzz and `Bytes` the wrong address.
+- Fixed `JNI.getEnv()` on 64-bit Android 11 and later rounding the `JNIEnv` pointer, which the heap tags in its top byte. It is now a `DataPointer`, which native code reads back with `DataPointerToAddress`.
+- Fixed a Java exception from a JNI member method being left pending, which ended a debuggable Android application at the next JNI call. It is thrown to Haxe, as one from a static method is, and a static call that throws no longer keeps its local references.
+- Fixed `System.openFile()` opening nothing on Android 7 and later, which refuse the `file://` URI it gave the viewer. The file is given through a content provider that Lime's Android manifest template declares, which a manifest template copied from an earlier Lime needs too.
+- Fixed `Display.safeArea` on Android keeping the insets of the rotation it was first read in.
+- Fixed the iOS and tvOS OpenGL ES 3 check keeping its context, with renderbuffers the size of the screen, for the life of the application.
 - Fixed native HTTP requests not loading a `file:` URL, as AIR's `File.url` gives, whether written `file:///path`, `file:/path` or `file://localhost/path`.
 - Fixed `Image.colorTransform()` on native targets giving the wrong colors when two threads transform images at once.
 - Fixed a native window's size and position reading uninitialised memory when SDL can't read the window.
