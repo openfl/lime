@@ -31,7 +31,9 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_PATTERN = r"media\.(AudioSourceTest|VideoSourceTest|OpenALTest)|app\.FrameLoopTest\.testAChangeAFileWatcherSaw"
+# Every class with a bound held only under lime_strict_timing (StrictTiming in src), besides the media tests that
+# flaked on CI. HTML5FrameRateTest's floor can't run here, as this runs native builds only
+DEFAULT_PATTERN = r"media\.(AudioSourceTest|VideoSourceTest|VideoInputTest|AudioBufferLoadTest|OpenALTest)|app\.FrameLoopTest|system\.TimerTest"
 
 
 def find_executable(target):

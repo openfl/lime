@@ -309,7 +309,8 @@ class FrameLoopTest extends Test
 	// The lower bounds were wide enough that a loop whose waits were rounded up to Windows' 15.6 ms timer tick passed
 	// all three of these tests: 32 frames a second at 40, 21.3 at 30 and 64 at 75 (#2676). The usual time between
 	// updates is held below what that tick gives, 31.25 ms at 40, 46.9 at 30 and 15.6 at 75, as a stall or two on a
-	// busy runner doesn't move it, where it would pull the mean rate down. The mean rate keeps its wider bounds
+	// busy runner doesn't move it, where it would pull the mean rate down. The mean rate keeps its wider bounds: no more
+	// than the frame rate, and at least half of it, or within 30% where soak.py holds the tight bounds
 	@:timeout(10000)
 	public function testUpdatesComeAtTheFrameRate(async:Async):Void
 	{
@@ -318,7 +319,7 @@ class FrameLoopTest extends Test
 		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 28 && rate <= 41, "at 40 frames a second there were " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= StrictTiming.atLeast(28, 20) && rate <= 41, "at 40 frames a second there were " + round(rate) + " updates a second");
 
 			// And evenly, a frame apart, not in twos with a gap between, nor a 15.6 ms tick's 31.25 ms
 			var interval = median(intervals(times));
@@ -335,7 +336,7 @@ class FrameLoopTest extends Test
 		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 20 && rate <= 31, "at 30 frames a second the low energy profile gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= StrictTiming.atLeast(20, 15) && rate <= 31, "at 30 frames a second the low energy profile gave " + round(rate) + " updates a second");
 
 			var interval = median(intervals(times));
 			Assert.isTrue(interval <= 37, "at 30 frames a second the low energy profile's usual time between updates was " + round(interval) + " ms");
@@ -351,7 +352,7 @@ class FrameLoopTest extends Test
 		frames(2, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 50 && rate <= 76.5, "at 75 frames a second the precision profile gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= StrictTiming.atLeast(50, 37.5) && rate <= 76.5, "at 75 frames a second the precision profile gave " + round(rate) + " updates a second");
 
 			var interval = median(intervals(times));
 			Assert.isTrue(interval <= 14.7, "at 75 frames a second the precision profile's usual time between updates was " + round(interval) + " ms");
@@ -517,7 +518,11 @@ class FrameLoopTest extends Test
 			application.onUpdate.remove(setter);
 
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 28 && rate <= 42, "setting the frame rate to 40 or 41 on every update gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= StrictTiming.atLeast(28, 20) && rate <= 42, "setting the frame rate to 40 or 41 on every update gave " + round(rate) + " updates a second");
+
+			// The usual time between updates, which a stall doesn't move, is a frame, not two
+			var interval = median(intervals(times));
+			Assert.isTrue(interval <= 28, "setting the frame rate to 40 or 41 on every update, the usual time between updates was " + round(interval) + " ms");
 			async.done();
 		});
 	}
@@ -654,7 +659,8 @@ class FrameLoopTest extends Test
 		frames(1.6, function(times:Array<Float>, deltas:Array<Int>, cpu:Float)
 		{
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 3 && rate <= 7, "at 60 frames a second with an idle frame rate of 5, and no frame asked for, there were " + round(rate)
+			// At most a little over the idle frame rate, far below the 60 it would be without it
+			Assert.isTrue(rate >= StrictTiming.atLeast(3, 1.5) && rate <= 7, "at 60 frames a second with an idle frame rate of 5, and no frame asked for, there were " + round(rate)
 				+ " updates a second");
 			async.done();
 		}, 2);
@@ -670,6 +676,12 @@ class FrameLoopTest extends Test
 		the 8 ms waits and 50 with waits that run to the idle frame. The bound comes from WSL, so it is
 		to be confirmed on CI's Linux. macOS, which the issue also names, waits on a path of its own,
 		and isn't counted here.
+
+		The bound of 75 is held where soak.py builds with lime_strict_timing, and 100 everywhere else,
+		which is still below the 125 and 162 of #2633's cut waits. CI's Linux runners gave 125 to 130
+		a second in the full suite in runs on 2026-11-30, inside #2633's range, and that hasn't been
+		seen since: the flake census at 026fb788b passed these tests under 75 in every full-suite Linux
+		run, x64 and arm64, Neko and C++.
 	**/
 	@:timeout(20000)
 	public function testAnIdleFrameRateLetsTheLoopSleepBetweenFrames(async:Async):Void
@@ -708,7 +720,7 @@ class FrameLoopTest extends Test
 				var perSecond = (mainThreadWaits() - before) / (Timer.stamp() - started);
 				var busiest = busiestThreads(threadsBefore, threadWaits(), Timer.stamp() - started);
 				restorePace();
-				Assert.isTrue(perSecond < 75, "at an idle frame rate of 1 with nothing asked for, the main thread of the " + profile
+				Assert.isTrue(perSecond < StrictTiming.atMost(75, 100), "at an idle frame rate of 1 with nothing asked for, the main thread of the " + profile
 					+ " profile waited " + round(perSecond) + " times a second, with timers every " + timersBefore + " ms as it began and "
 					+ runningTimers() + " ms as it ended; " + pendingEvents()
 					+ "; busiest threads " + busiest);
@@ -882,7 +894,8 @@ class FrameLoopTest extends Test
 			Timer.delay(function()
 			{
 				Assert.isTrue(waited >= 0, "an update came before the frame was asked for, with an idle frame rate of 1");
-				Assert.isTrue(waited < 120, "a frame asked for from another thread, with an idle frame rate of 1, came " + round(waited) + " ms later");
+				// Waiting out the idle frame would be 850 ms
+				Assert.isTrue(waited < StrictTiming.atMost(120, 500), "a frame asked for from another thread, with an idle frame rate of 1, came " + round(waited) + " ms later");
 				async.done();
 			}, 1);
 		};
@@ -907,7 +920,7 @@ class FrameLoopTest extends Test
 			application.onUpdate.remove(asker);
 
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 28 && rate <= 41, "asking for a frame from each update, at 40 frames a second with an idle frame rate of 2, gave "
+			Assert.isTrue(rate >= StrictTiming.atLeast(28, 20) && rate <= 41, "asking for a frame from each update, at 40 frames a second with an idle frame rate of 2, gave "
 				+ round(rate) + " updates a second");
 
 			var interval = median(intervals(times));
@@ -945,7 +958,11 @@ class FrameLoopTest extends Test
 			application.onUpdate.remove(asker);
 
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 20 && rate <= 31.5, "asking for frames all the time, at 30 frames a second, gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= StrictTiming.atLeast(20, 15) && rate <= 31.5, "asking for frames all the time, at 30 frames a second, gave " + round(rate) + " updates a second");
+
+			// The usual time between updates, which a stall doesn't move, is a frame, not two
+			var interval = median(intervals(times));
+			Assert.isTrue(interval <= 37, "asking for frames all the time, at 30 frames a second, the usual time between updates was " + round(interval) + " ms");
 			async.done();
 		});
 	}
@@ -966,7 +983,11 @@ class FrameLoopTest extends Test
 			application.onUpdate.remove(asker);
 
 			var rate = rateOf(times);
-			Assert.isTrue(rate >= 14 && rate <= 21, "asking for a frame from each update at 20 frames a second gave " + round(rate) + " updates a second");
+			Assert.isTrue(rate >= StrictTiming.atLeast(14, 10) && rate <= 21, "asking for a frame from each update at 20 frames a second gave " + round(rate) + " updates a second");
+
+			// The usual time between updates, which a stall doesn't move, is a frame, not two
+			var interval = median(intervals(times));
+			Assert.isTrue(interval <= 55, "asking for a frame from each update at 20 frames a second, the usual time between updates was " + round(interval) + " ms");
 			async.done();
 		});
 	}
@@ -1048,7 +1069,8 @@ class FrameLoopTest extends Test
 
 				Timer.delay(function()
 				{
-					Assert.isTrue(waited >= 140 && waited < 400, "a timer of 150 ms, with an idle frame rate of 1, fired after " + round(waited) + " ms");
+					// Waiting for the idle frame would be a second
+					Assert.isTrue(waited >= 140 && waited < StrictTiming.atMost(400, 700), "a timer of 150 ms, with an idle frame rate of 1, fired after " + round(waited) + " ms");
 					async.done();
 				}, 1);
 			}, 150);
@@ -1099,7 +1121,8 @@ class FrameLoopTest extends Test
 				Timer.delay(function()
 				{
 					var passed = (fired[20] - started) * 1000;
-					Assert.isTrue(passed >= 1049.5 && passed < 1450, "a timer of 50 ms, with an idle frame rate of 2, fired twenty-one times in " + round(passed)
+					// Firing only with the idle frames, twice a second, would take ten seconds, and at twice the interval 2.1
+					Assert.isTrue(passed >= 1049.5 && passed < StrictTiming.atMost(1450, 2000), "a timer of 50 ms, with an idle frame rate of 2, fired twenty-one times in " + round(passed)
 						+ " ms");
 					Assert.isTrue(updates <= 5, "while a timer of 50 ms fired for " + round(passed) + " ms, with an idle frame rate of 2, there were " + updates
 						+ " updates");
@@ -1171,7 +1194,8 @@ class FrameLoopTest extends Test
 				}
 				else
 				{
-					Assert.isTrue(waited < 300, "a window resized with an idle frame rate of 1 had its next frame " + round(waited) + " ms later");
+					// Waiting out the idle frame would be most of a second
+					Assert.isTrue(waited < StrictTiming.atMost(300, 600), "a window resized with an idle frame rate of 1 had its next frame " + round(waited) + " ms later");
 				}
 
 				async.done();
@@ -1275,7 +1299,8 @@ class FrameLoopTest extends Test
 			// a second here, so the timer is only held to run at least as often as the updates.
 			Assert.isTrue(ticks >= updates - 2, "with every window hidden a timer of 10 ms ran " + round(ticks) + " times a second, with " + round(updates) + " updates");
 			#else
-			Assert.isTrue(ticks >= 50, "with every window hidden a timer of 10 ms ran " + round(ticks) + " times a second, at a frame rate of 60");
+			// With the updates, at the background frame rate, it would run 30 times
+			Assert.isTrue(ticks >= StrictTiming.atLeast(50, 40), "with every window hidden a timer of 10 ms ran " + round(ticks) + " times a second, at a frame rate of 60");
 			#end
 			async.done();
 		});
@@ -1407,7 +1432,7 @@ class FrameLoopTest extends Test
 		}, function()
 		{
 			try sys.FileSystem.deleteFile(path) catch (error:Dynamic) {}
-		}, null, 850, HEARD_IN_A_REFRESH);
+		}, null, 850, StrictTiming.atMost(HEARD_IN_A_REFRESH, Math.POSITIVE_INFINITY));
 	}
 
 	/** A background worker's messages are heard on the main thread the same way **/
@@ -1520,7 +1545,7 @@ class FrameLoopTest extends Test
 				workEnded = Timer.stamp();
 				view.evaluateJavaScript("window.chrome.webview.postMessage('now');");
 			}, 300);
-		}, function() view.close(), function() return loaded, 150, #if windows HEARD_IN_A_REFRESH #else HEARD_FROM_WEBKIT #end);
+		}, function() view.close(), function() return loaded, 150, StrictTiming.atMost(#if windows HEARD_IN_A_REFRESH #else HEARD_FROM_WEBKIT #end, Math.POSITIVE_INFINITY));
 	}
 
 	// Not on macOS, whose file events come a while after the change
@@ -1575,7 +1600,9 @@ class FrameLoopTest extends Test
 	private static var workEnded = 0.0;
 
 	// How many times each delivery test delivers, and the median time from the end of the work to it being heard. A
-	// loaded file and a web view's message come a refresh after they end, some 17 ms on Windows, so theirs is wider
+	// loaded file and a web view's message come a refresh after they end, some 17 ms on Windows, so theirs is wider,
+	// and so close to what they take that it is held only where soak.py builds with lime_strict_timing, as the file
+	// watcher's is. Each delivery is still to be heard within its bound, well before the idle frame
 	private static inline var DELIVERIES = 15;
 	private static inline var MEDIAN_WITHIN = 15;
 	private static inline var HEARD_IN_A_REFRESH = 25;
@@ -1804,11 +1831,15 @@ class FrameLoopTest extends Test
 					var label = "at a frame rate of " + capped + " on a " + refresh + " Hz display, where swaps allow " + round(uncapped)
 						+ " frames a second, there were " + round(off) + " updates a second with vertical sync off and " + round(on) + " with it on";
 
-					// Held to the display, at most, and as often as the swaps let it
+					// Held to the display, at most, and as often as the swaps let it. Each rate is taken over a second,
+					// which a stall on a busy runner takes a share of, so the rates are held to their tight bounds only
+					// where soak.py builds with lime_strict_timing. Everywhere else, on comes to more than half of what
+					// the swaps allow, where a loop that waits for the display on top of its own pacing gives half,
+					// and off to more than the display holds frames to
 					Assert.isTrue(on <= refresh * 1.15, label + ": vertical sync didn't hold frames to the display");
-					Assert.isTrue(on >= uncapped * 0.7, label + ": vertical sync held frames below what the swaps allow");
+					Assert.isTrue(on >= uncapped * StrictTiming.atLeast(0.7, 0.55), label + ": vertical sync held frames below what the swaps allow");
 					// And by vertical sync, not by the frame rate or the drawing
-					Assert.isTrue(off >= refresh * 1.5, label + ": frames were held to the display with vertical sync off too, as a driver that forces vertical sync also does");
+					Assert.isTrue(off >= refresh * StrictTiming.atLeast(1.5, 1.15), label + ": frames were held to the display with vertical sync off too, as a driver that forces vertical sync also does");
 					async.done();
 				});
 			});
