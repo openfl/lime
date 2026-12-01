@@ -192,6 +192,51 @@ class ResourceLeakTest extends Test
 		]);
 	}
 
+	// A web view that is opened on a page and closed gives back what its engine took in this process, as an
+	// application that shows a help page or a sign-in page each time it is asked does. Each view is closed the
+	// update after the next is opened, once it has loaded or after a second
+	public function testWebViewsOpenedAndClosedKeepNothing(async:Async):Void
+	{
+		if (!lime.ui.WebView.isSupported)
+		{
+			trace("Web views are not supported here, so what they keep was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var window = Application.current.window;
+		var loads = 0;
+
+		measure(async, [
+			{
+				what: "opening a web view on a page and closing it",
+				warmup: 2,
+				count: 6,
+				settle: 2,
+				action: function(i)
+				{
+					var view = new lime.ui.WebView(window, {width: 120, height: 80});
+					var loaded = false;
+					view.onLoad.add(function() loaded = true);
+					view.loadHTML("<p>ResourceLeakTest " + i + "</p>");
+					var end = haxe.Timer.stamp() + 5;
+					while (!loaded && haxe.Timer.stamp() < end)
+					{
+						// The engine's events come through the application's loop, which this update holds, so it is
+						// pumped as the WebView tests do
+						lime._internal.backend.native.NativeCFFI.lime_web_view_process_events();
+						var update = lime._internal.backend.native.NativeApplication.__updateWebViews;
+						if (update != null) update();
+						Sys.sleep(0.005);
+					}
+					if (loaded) loads++;
+					view.close();
+				}
+			}
+		], function() Assert.isTrue(loads > 0, "no web view loaded its page, so what a loaded one keeps was not measured"));
+	}
+
 	// A video that is opened, played and let go of ends its decoding and sound threads and closes its reader, as an
 	// application that plays a clip between levels does each time
 	public function testVideosOpenedAndDisposedKeepNothing(async:Async):Void
