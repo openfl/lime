@@ -318,7 +318,7 @@ Changelog
 - Fixed the HTML5 LZMA library failing with "Cannot set properties of undefined (setting 'LZMA_WORKER')" when the application's script runs as a JavaScript module.
 - Fixed `GZip.compress()` and `decompress()` on Flash, and empty streams, concatenated GZIP members and data after the last member on Flash and AIR.
 - Fixed `Bytes` made in native code having a trailing zero on Neko, and `Bytes.fromFile()` giving null for an empty file.
-- Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4.
+- Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4. It uses Neko's own `neko.Utf8` there, so an application that calls its methods, as OpenFL's text does, isn't warned that `haxe.Utf8` is deprecated.
 - Fixed `HTTPRequest.timeout` being ignored on native targets, so a server that never answered, or stopped partway, was waited on for good. It is how long a request may go without receiving or sending data, as OpenFL's `URLRequest.idleTimeout`, which sets it, so a download or upload still under way carries on past it.
 - Fixed `HTTPRequest.cancel()` not stopping the transfer, and a redirect that turns a request into a GET keeping its content.
 - Fixed loading a local file again with a native `HTTPRequest` before its last load finished, which could complete the new load with the earlier file.

@@ -3,7 +3,13 @@ package lime.text;
 // Haxe 4's UnicodeString counts code points only where target.unicode is
 // defined, which Neko doesn't, so Neko keeps this abstract
 #if !(haxe4 && target.unicode)
+// On Neko, Haxe 4's neko.Utf8 is the code haxe.Utf8 runs there, which Haxe 4 deprecates, so an application
+// isn't warned about Lime's own use of it
+#if (neko && haxe4)
+import neko.Utf8;
+#else
 import haxe.Utf8;
+#end
 import lime._internal.unifill.Unifill;
 import lime._internal.unifill.CodePoint;
 import lime.system.Locale;
