@@ -55,6 +55,12 @@ namespace lime {
 	static bool angleES2Only = false;
 	#endif
 
+	#if defined (HX_ANDROID)
+	// Android gives OpenGL ES 3.0 where the GPU has it, and 2.0 on older GPUs, or where the application was built
+	// with gles2 (#1038, #1039)
+	static bool androidES2Only = false;
+	#endif
+
 	SDL_Cursor* SDLCursor::arrowCursor = 0;
 	SDL_Cursor* SDLCursor::crosshairCursor = 0;
 	SDL_Cursor* SDLCursor::customCursor = 0;
@@ -912,6 +918,14 @@ namespace lime {
 				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 				#endif
 
+				#if defined (HX_ANDROID)
+				// SDL asks for OpenGL ES 2.0, which a driver may give as 2.0, without the 3.0 calls Lime has
+				if (flags & WINDOW_FLAG_GLES2) androidES2Only = true;
+				SDL_GL_SetAttribute (SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, androidES2Only ? 2 : 3);
+				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MINOR_VERSION, 0);
+				#endif
+
 				// Each attribute is set for every window, SDL's default where the
 				// window's flags don't ask for more, as SDL keeps them for the
 				// process and a window took the last one's samples and stencil (#2586)
@@ -1080,6 +1094,20 @@ namespace lime {
 			SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "Could not create an OpenGL ES 3.0 window, trying 2.0: %s", SDL_GetError ());
 
 			angleES2Only = true;
+			SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+
+			sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+
+		}
+		#endif
+
+		#if defined (HX_ANDROID)
+		// A GPU without OpenGL ES 3.0, as the Mali-400 is, has no configuration for it, and SDL makes no window
+		if (!sdlWindow && (sdlWindowFlags & SDL_WINDOW_OPENGL) && !androidES2Only) {
+
+			SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "Could not create an OpenGL ES 3.0 window, trying 2.0: %s", SDL_GetError ());
+
+			androidES2Only = true;
 			SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 
 			sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
@@ -1266,6 +1294,20 @@ namespace lime {
 		}
 
 		SDL_GL_SetAttribute (SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+
+		#if defined (HX_ANDROID)
+		// A driver may have a configuration for OpenGL ES 3.0 and still not make its context
+		if (!context && !androidES2Only) {
+
+			SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "Could not create an OpenGL ES 3.0 context, trying 2.0: %s", SDL_GetError ());
+
+			androidES2Only = true;
+			SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+			context = SDL_GL_CreateContext (sdlWindow);
+			shared = false;
+
+		}
+		#endif
 
 		if (probe) {
 

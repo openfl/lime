@@ -182,6 +182,10 @@ class NativeWindow
 		#if lime_keep_compositor
 		flags |= cast WindowFlags.WINDOW_FLAG_KEEP_COMPOSITOR;
 		#end
+		// OpenGL ES 2.0 where the platform would give 3.0, as on Android (#1039)
+		#if gles2
+		flags |= cast WindowFlags.WINDOW_FLAG_GLES2;
+		#end
 
 		var width = Reflect.hasField(attributes, "width") ? attributes.width : #if desktop 800 #else 0 #end;
 
@@ -1240,4 +1244,5 @@ class NativeWindow
 	var WINDOW_FLAG_POSITION_X = 0x00100000;
 	var WINDOW_FLAG_POSITION_Y = 0x00200000;
 	var WINDOW_FLAG_KEEP_COMPOSITOR = 0x00400000;
+	var WINDOW_FLAG_GLES2 = 0x00800000;
 }
