@@ -85,9 +85,18 @@
 
 #ifdef NATIVE_TOOLKIT_SDL_ANGLE
 #define LIME_GLES
+#ifndef HX_WINRT
+#define LIME_GLES3_API
+#endif
 #endif
 
-#ifdef NATIVE_TOOLKIT_SDL_ANGLE
+#if defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
+// ANGLE's own headers, from the lime-angle haxelib. Every function is loaded
+// from the context, as for desktop OpenGL, so none is declared here.
+#define GL_GLES_PROTOTYPES 0
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#elif defined (NATIVE_TOOLKIT_SDL_ANGLE)
 #include <SDL_opengles2.h>
 #else
 #define GL_GLEXT_PROTOTYPES
