@@ -155,6 +155,8 @@
 		<dependency name="CoreVideo.framework" if="ios" />
 		<!-- Lime's iOS libraries use WebKit unless they are rebuilt with no-webview -->
 		<dependency name="WebKit.framework" if="ios" />
+		<!-- SecureStorage keeps its values in the Keychain -->
+		<dependency name="Security.framework" if="ios || tvos" />
 		<!-- <dependency name="CoreBluetooth.framework" if="ios" /> -->
 
 		<define name="native-trace" if="flash" unless="haxe-trace || haxetrace" />

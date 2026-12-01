@@ -409,6 +409,7 @@
 		<file name="src/system/Locale.mm" if="mac || ios" />
 		<file name="src/system/OrientationEvent.cpp" />
 		<file name="src/system/SecureRandom.cpp" />
+		<file name="src/system/SecureStorage.cpp" />
 		<file name="src/system/SensorEvent.cpp" />
 		<file name="src/system/System.cpp" unless="ios" />
 		<file name="src/system/System.mm" if="ios" />
@@ -561,6 +562,8 @@
 
 				<lib name="bcrypt.lib" />
 				<lib name="crypt32.lib" if="LIME_CURL" />
+				<!-- DPAPI, which SecureStorage keeps its values with -->
+				<lib name="crypt32.lib" unless="LIME_CURL || winrt" />
 				<lib name="iphlpapi.lib" />
 
 				<lib name="usp10.lib" if="LIME_HARFBUZZ" />

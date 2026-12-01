@@ -39,6 +39,7 @@
 #include <system/JNI.h>
 #include <system/Locale.h>
 #include <system/OrientationEvent.h>
+#include <system/SecureStorage.h>
 #include <system/Sensor.h>
 #include <system/SensorEvent.h>
 #include <system/System.h>
@@ -5554,6 +5555,186 @@ namespace lime {
 
 		RenderEvent::callback = new ValuePointer (callback);
 		RenderEvent::eventObject = new ValuePointer ((vobj*)eventObject);
+
+	}
+
+
+	// The secure store can wait on the system, on a keyring over D-Bus or a Keychain
+	// prompt, so the collector is let run meanwhile, with the arguments copied first
+	struct SecureStorageArguments {
+
+		std::string id;
+		std::string directory;
+		std::string key;
+		bool hasDirectory;
+
+		SecureStorageArguments (const char* id, const char* directory, const char* key) : id (id ? id : ""), directory (directory ? directory : ""), key (key ? key : ""), hasDirectory (directory != NULL) {}
+
+		const char* Directory () { return hasDirectory ? directory.c_str () : NULL; }
+
+	};
+
+
+	static bool SecureStorageClearBlocking (const char* id, const char* directory) {
+
+		if (!id) return false;
+
+		SecureStorageArguments arguments (id, directory, NULL);
+		System::GCEnterBlocking ();
+		bool result = SecureStorage::Clear (arguments.id.c_str (), arguments.Directory ());
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
+	static bool SecureStorageGetBlocking (const char* id, const char* directory, const char* key, std::vector<unsigned char>* value) {
+
+		if (!id || !key) return false;
+
+		SecureStorageArguments arguments (id, directory, key);
+		System::GCEnterBlocking ();
+		bool result = SecureStorage::Get (arguments.id.c_str (), arguments.Directory (), arguments.key.c_str (), value);
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
+	static bool SecureStorageIsSupportedBlocking () {
+
+		System::GCEnterBlocking ();
+		bool result = SecureStorage::IsSupported ();
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
+	static bool SecureStorageRemoveBlocking (const char* id, const char* directory, const char* key) {
+
+		if (!id || !key) return false;
+
+		SecureStorageArguments arguments (id, directory, key);
+		System::GCEnterBlocking ();
+		bool result = SecureStorage::Remove (arguments.id.c_str (), arguments.Directory (), arguments.key.c_str ());
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
+	static bool SecureStorageSetBlocking (const char* id, const char* directory, const char* key, const unsigned char* data, int length) {
+
+		if (!id || !key || length < 0 || (length > 0 && !data)) return false;
+
+		SecureStorageArguments arguments (id, directory, key);
+		std::vector<unsigned char> copy (data, data + length);
+		System::GCEnterBlocking ();
+		bool result = SecureStorage::Set (arguments.id.c_str (), arguments.Directory (), arguments.key.c_str (), copy.empty () ? NULL : &copy[0], length);
+		System::GCExitBlocking ();
+		return result;
+
+	}
+
+
+	bool lime_secure_storage_clear (HxString id, HxString directory) {
+
+		// hxcpp keeps strings with characters beyond ASCII as UTF-16, which hxs_utf8 converts
+		return id.__s && SecureStorageClearBlocking (hxs_utf8 (id, nullptr), directory.__s ? hxs_utf8 (directory, nullptr) : NULL);
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_secure_storage_clear) (hl_vstring* id, hl_vstring* directory) {
+
+		// HashLink strings are UTF-16
+		return id && SecureStorageClearBlocking ((const char*)hl_to_utf8 ((const uchar*)id->bytes), directory ? (const char*)hl_to_utf8 ((const uchar*)directory->bytes) : NULL);
+
+	}
+
+
+	value lime_secure_storage_get (HxString id, HxString directory, HxString key, value bytes) {
+
+		std::vector<unsigned char> data;
+
+		if (!id.__s || !key.__s || val_is_null (bytes) || !SecureStorageGetBlocking (hxs_utf8 (id, nullptr), directory.__s ? hxs_utf8 (directory, nullptr) : NULL, hxs_utf8 (key, nullptr), &data)) {
+
+			return alloc_null ();
+
+		}
+
+		// Value () gives null without data, so an empty value is the empty Bytes given
+		if (data.empty ()) return bytes;
+
+		Bytes result (bytes);
+		if (!result.TryResize ((int)data.size ())) return alloc_null ();
+		memcpy (result.b, &data[0], data.size ());
+		return result.Value (bytes);
+
+	}
+
+
+	HL_PRIM Bytes* HL_NAME(hl_secure_storage_get) (hl_vstring* id, hl_vstring* directory, hl_vstring* key, Bytes* bytes) {
+
+		std::vector<unsigned char> data;
+
+		if (!id || !key || !bytes || !SecureStorageGetBlocking ((const char*)hl_to_utf8 ((const uchar*)id->bytes), directory ? (const char*)hl_to_utf8 ((const uchar*)directory->bytes) : NULL, (const char*)hl_to_utf8 ((const uchar*)key->bytes), &data)) {
+
+			return 0;
+
+		}
+
+		if (data.empty ()) return bytes;
+		if (!bytes->TryResize ((int)data.size ())) return 0;
+		memcpy (bytes->b, &data[0], data.size ());
+		return bytes;
+
+	}
+
+
+	bool lime_secure_storage_is_supported () {
+
+		return SecureStorageIsSupportedBlocking ();
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_secure_storage_is_supported) () {
+
+		return SecureStorageIsSupportedBlocking ();
+
+	}
+
+
+	bool lime_secure_storage_remove (HxString id, HxString directory, HxString key) {
+
+		return id.__s && key.__s && SecureStorageRemoveBlocking (hxs_utf8 (id, nullptr), directory.__s ? hxs_utf8 (directory, nullptr) : NULL, hxs_utf8 (key, nullptr));
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_secure_storage_remove) (hl_vstring* id, hl_vstring* directory, hl_vstring* key) {
+
+		return id && key && SecureStorageRemoveBlocking ((const char*)hl_to_utf8 ((const uchar*)id->bytes), directory ? (const char*)hl_to_utf8 ((const uchar*)directory->bytes) : NULL, (const char*)hl_to_utf8 ((const uchar*)key->bytes));
+
+	}
+
+
+	bool lime_secure_storage_set (HxString id, HxString directory, HxString key, value bytes) {
+
+		if (!id.__s || !key.__s || val_is_null (bytes)) return false;
+
+		Bytes data (bytes);
+		return SecureStorageSetBlocking (hxs_utf8 (id, nullptr), directory.__s ? hxs_utf8 (directory, nullptr) : NULL, hxs_utf8 (key, nullptr), data.b, data.length);
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_secure_storage_set) (hl_vstring* id, hl_vstring* directory, hl_vstring* key, Bytes* bytes) {
+
+		if (!id || !key || !bytes) return false;
+		return SecureStorageSetBlocking ((const char*)hl_to_utf8 ((const uchar*)id->bytes), directory ? (const char*)hl_to_utf8 ((const uchar*)directory->bytes) : NULL, (const char*)hl_to_utf8 ((const uchar*)key->bytes), bytes->b, bytes->length);
 
 	}
 
@@ -15938,6 +16119,11 @@ namespace lime {
 	DEFINE_PRIME3 (lime_png_decode_bytes);
 	DEFINE_PRIME3 (lime_png_decode_file);
 	DEFINE_PRIME2v (lime_render_event_manager_register);
+	DEFINE_PRIME2 (lime_secure_storage_clear);
+	DEFINE_PRIME4 (lime_secure_storage_get);
+	DEFINE_PRIME0 (lime_secure_storage_is_supported);
+	DEFINE_PRIME3 (lime_secure_storage_remove);
+	DEFINE_PRIME4 (lime_secure_storage_set);
 	DEFINE_PRIME2v (lime_sensor_event_manager_register);
 	DEFINE_PRIME0 (lime_sensor_get_gyroscope_count);
 	DEFINE_PRIME2 (lime_sensor_set_enabled);
@@ -16353,6 +16539,11 @@ namespace lime {
 	DEFINE_HL_PRIM (_TIMAGEBUFFER, hl_png_decode_bytes, _TBYTES _BOOL _TIMAGEBUFFER);
 	DEFINE_HL_PRIM (_TIMAGEBUFFER, hl_png_decode_file, _STRING _BOOL _TIMAGEBUFFER);
 	DEFINE_HL_PRIM (_VOID, hl_render_event_manager_register, _FUN (_VOID, _NO_ARG) _TRENDER_EVENT);
+	DEFINE_HL_PRIM (_BOOL, hl_secure_storage_clear, _STRING _STRING);
+	DEFINE_HL_PRIM (_TBYTES, hl_secure_storage_get, _STRING _STRING _STRING _TBYTES);
+	DEFINE_HL_PRIM (_BOOL, hl_secure_storage_is_supported, _NO_ARG);
+	DEFINE_HL_PRIM (_BOOL, hl_secure_storage_remove, _STRING _STRING _STRING);
+	DEFINE_HL_PRIM (_BOOL, hl_secure_storage_set, _STRING _STRING _STRING _TBYTES);
 	DEFINE_HL_PRIM (_VOID, hl_sensor_event_manager_register, _FUN (_VOID, _NO_ARG) _TSENSOR_EVENT);
 	DEFINE_HL_PRIM (_I32, hl_sensor_get_gyroscope_count, _NO_ARG);
 	DEFINE_HL_PRIM (_BOOL, hl_sensor_set_enabled, _I32 _BOOL);

@@ -481,6 +481,16 @@ class NativeCFFI
 
 	@:cffi private static function lime_render_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
 
+	@:cffi private static function lime_secure_storage_clear(id:String, directory:String):Bool;
+
+	@:cffi private static function lime_secure_storage_get(id:String, directory:String, key:String, bytes:Dynamic):Dynamic;
+
+	@:cffi private static function lime_secure_storage_is_supported():Bool;
+
+	@:cffi private static function lime_secure_storage_remove(id:String, directory:String, key:String):Bool;
+
+	@:cffi private static function lime_secure_storage_set(id:String, directory:String, key:String, bytes:Dynamic):Bool;
+
 	@:cffi private static function lime_sensor_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
 
 	@:cffi private static function lime_sensor_get_gyroscope_count():Int;
@@ -1451,6 +1461,16 @@ class NativeCFFI
 		"sboo", false));
 	private static var lime_render_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_render_event_manager_register", "oov", false));
+	private static var lime_secure_storage_clear = new cpp.Callable<String->String->Bool>(cpp.Prime._loadPrime("lime", "lime_secure_storage_clear", "ssb",
+		false));
+	private static var lime_secure_storage_get = new cpp.Callable<String->String->String->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_secure_storage_get", "sssoo", false));
+	private static var lime_secure_storage_is_supported = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_secure_storage_is_supported",
+		"b", false));
+	private static var lime_secure_storage_remove = new cpp.Callable<String->String->String->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_secure_storage_remove", "sssb", false));
+	private static var lime_secure_storage_set = new cpp.Callable<String->String->String->cpp.Object->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_secure_storage_set", "sssob", false));
 	private static var lime_sensor_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_sensor_event_manager_register", "oov", false));
 	private static var lime_sensor_get_gyroscope_count = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_sensor_get_gyroscope_count", "i",
@@ -2104,6 +2124,11 @@ class NativeCFFI
 	private static var lime_png_decode_bytes = CFFI.load("lime", "lime_png_decode_bytes", 3);
 	private static var lime_png_decode_file = CFFI.load("lime", "lime_png_decode_file", 3);
 	private static var lime_render_event_manager_register = CFFI.load("lime", "lime_render_event_manager_register", 2);
+	private static var lime_secure_storage_clear = CFFI.load("lime", "lime_secure_storage_clear", 2);
+	private static var lime_secure_storage_get = CFFI.load("lime", "lime_secure_storage_get", 4);
+	private static var lime_secure_storage_is_supported = CFFI.load("lime", "lime_secure_storage_is_supported", 0);
+	private static var lime_secure_storage_remove = CFFI.load("lime", "lime_secure_storage_remove", 3);
+	private static var lime_secure_storage_set = CFFI.load("lime", "lime_secure_storage_set", 4);
 	private static var lime_sensor_event_manager_register = CFFI.load("lime", "lime_sensor_event_manager_register", 2);
 	private static var lime_sensor_get_gyroscope_count = CFFI.load("lime", "lime_sensor_get_gyroscope_count", 0);
 	private static var lime_sensor_set_enabled = CFFI.load("lime", "lime_sensor_set_enabled", 2);
@@ -3180,6 +3205,31 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_render_event_manager_register") private static function lime_render_event_manager_register(callback:Void->Void,
 		eventObject:RenderEventInfo):Void {}
+
+	@:hlNative("lime", "hl_secure_storage_clear") private static function lime_secure_storage_clear(id:String, directory:String):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_get") private static function lime_secure_storage_get(id:String, directory:String, key:String, bytes:Bytes):Bytes
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_is_supported") private static function lime_secure_storage_is_supported():Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_remove") private static function lime_secure_storage_remove(id:String, directory:String, key:String):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_set") private static function lime_secure_storage_set(id:String, directory:String, key:String, bytes:Bytes):Bool
+	{
+		return false;
+	}
 
 	@:hlNative("lime", "hl_sensor_event_manager_register") private static function lime_sensor_event_manager_register(callback:Void->Void,
 		eventObject:SensorEventInfo):Void {}
