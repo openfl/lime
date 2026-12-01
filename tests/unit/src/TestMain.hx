@@ -286,6 +286,7 @@ class TestMain extends Application
 		runner.addCase(new system.SystemOpenTest());
 		runner.addCase(new system.TimerTest());
 		runner.addCase(new system.UserDirectoryTest());
+		runner.addCase(new ui.DesktopMisuseTest());
 		runner.addCase(new ui.DragDropTest());
 		runner.addCase(new ui.FileDialogTest());
 		runner.addCase(new ui.GamepadTest());
