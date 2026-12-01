@@ -66,16 +66,10 @@ class VideoTextureOpenGLTest extends Test
 		var main = getMainWindow();
 		if (main == null) return;
 
-		#if windows
-		// Without a GPU, Media Foundation's textures, which these are about, aren't made. The context says so,
-		// whether software OpenGL was forced with LIME_SOFTWARE_GL or fallen back to
-		if (!main.context.attributes.hardware)
-		{
-			trace("OpenGL is in software here, so the pixels of texture frames were not tested");
-			Assert.pass();
-			return;
-		}
-		#end
+		// Without a GPU, Media Foundation's textures, whose pixels these are about, aren't made. The context says
+		// so, whether software OpenGL was forced with LIME_SOFTWARE_GL or fallen back to. The frames' times are
+		// still compared there, where a frame Direct3D couldn't convert was once lost and every frame after came one late
+		var software = #if windows !main.context.attributes.hardware #else false #end;
 
 		makeCurrent(main);
 		var gl = main.context.gl;
@@ -97,6 +91,12 @@ class VideoTextureOpenGLTest extends Test
 		{
 			if (!nextFrame(decoder, frame) || frame.texture == null) break;
 
+			if (software)
+			{
+				textures.push({time: frame.time, pixels: null});
+				continue;
+			}
+
 			var pixels = new lime.utils.UInt8Array(frame.width * frame.height * 4);
 			var framebuffer = gl.createFramebuffer();
 			gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
@@ -115,7 +115,7 @@ class VideoTextureOpenGLTest extends Test
 
 		if (textures.length == 0)
 		{
-			trace("The decoder gives no texture frames here" + (readable ? "" : " that a framebuffer can read") + ", so their pixels were not tested");
+			trace("The decoder gives no texture frames here" + (readable ? "" : " that a framebuffer can read") + ", so they were not tested");
 			Assert.pass();
 			return;
 		}
@@ -134,6 +134,7 @@ class VideoTextureOpenGLTest extends Test
 		{
 			if (!nextFrame(color, reference)) break;
 			Assert.equals(textures[i].time, reference.time, "the texture and color frames are not the same frame");
+			if (software) continue;
 
 			// Row 0 of a texture read back is whichever row the texture holds first
 			var flipped = difference(textures[i].pixels, reference, true) < difference(textures[i].pixels, reference, false);
@@ -142,6 +143,7 @@ class VideoTextureOpenGLTest extends Test
 		}
 
 		color.close();
+		if (software) trace("OpenGL is in software here, so only the times of texture frames were tested");
 	}
 
 	/** The mean difference a channel between the texture's pixels and the color frame's, over every fourth pixel **/
