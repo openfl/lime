@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <net/LocalSocket.h>
+#include <system/Geolocation.h>
 #include <system/System.h>
 
 #ifdef HX_MACOS
@@ -602,6 +603,9 @@ namespace lime
 
 		if (localSocketEventType != 0)
 			LocalSocket::SetWakeHandler(WakeLocalSockets);
+
+		// Locations come on the platform's own thread or run loop, and wait for the loop
+		Geolocation::SetWakeHandler(SDLApplication::Wake);
 
 		currentApplication = this;
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
@@ -3016,6 +3020,7 @@ namespace lime
 		DeleteQueuedWindows();
 		SDLTrayIcon::Update();
 		LocalSocket::Update();
+		Geolocation::Update();
 
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 		CheckModalException();

@@ -319,6 +319,20 @@ class NativeCFFI
 
 	@:cffi private static function lime_gamepad_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
 
+	@:cffi private static function lime_geolocation_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
+
+	@:cffi private static function lime_geolocation_get_permission_status():Int;
+
+	@:cffi private static function lime_geolocation_is_supported():Bool;
+
+	@:cffi private static function lime_geolocation_request_permission():Void;
+
+	@:cffi private static function lime_geolocation_start(accuracy:Int, interval:Int):Bool;
+
+	@:cffi private static function lime_geolocation_stop():Void;
+
+	@:cffi private static function lime_geolocation_test_push_event(type:Int, code:Int, values:String):Bool;
+
 	@:cffi private static function lime_gzip_compress_level(data:Dynamic, bytes:Dynamic, level:Int):Dynamic;
 
 	@:cffi private static function lime_gzip_decompress(data:Dynamic, bytes:Dynamic):Dynamic;
@@ -1327,6 +1341,18 @@ class NativeCFFI
 		"io", false));
 	private static var lime_gamepad_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_gamepad_event_manager_register", "oov", false));
+	private static var lime_geolocation_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_event_manager_register", "oov", false));
+	private static var lime_geolocation_get_permission_status = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_get_permission_status", "i", false));
+	private static var lime_geolocation_is_supported = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_geolocation_is_supported", "b",
+		false));
+	private static var lime_geolocation_request_permission = new cpp.Callable<Void->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_request_permission", "v", false));
+	private static var lime_geolocation_start = new cpp.Callable<Int->Int->Bool>(cpp.Prime._loadPrime("lime", "lime_geolocation_start", "iib", false));
+	private static var lime_geolocation_stop = new cpp.Callable<Void->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_geolocation_stop", "v", false));
+	private static var lime_geolocation_test_push_event = new cpp.Callable<Int->Int->String->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_test_push_event", "iisb", false));
 	private static var lime_gzip_compress_level = new cpp.Callable<cpp.Object->cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_gzip_compress_level", "ooio",
 		false));
 	private static var lime_gzip_decompress = new cpp.Callable<cpp.Object->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_gzip_decompress", "ooo",
@@ -2063,6 +2089,13 @@ class NativeCFFI
 	private static var lime_gamepad_detach_virtual = CFFI.load("lime", "lime_gamepad_detach_virtual", 1);
 	private static var lime_gamepad_get_virtual_output = CFFI.load("lime", "lime_gamepad_get_virtual_output", 1);
 	private static var lime_gamepad_event_manager_register = CFFI.load("lime", "lime_gamepad_event_manager_register", 2);
+	private static var lime_geolocation_event_manager_register = CFFI.load("lime", "lime_geolocation_event_manager_register", 2);
+	private static var lime_geolocation_get_permission_status = CFFI.load("lime", "lime_geolocation_get_permission_status", 0);
+	private static var lime_geolocation_is_supported = CFFI.load("lime", "lime_geolocation_is_supported", 0);
+	private static var lime_geolocation_request_permission = CFFI.load("lime", "lime_geolocation_request_permission", 0);
+	private static var lime_geolocation_start = CFFI.load("lime", "lime_geolocation_start", 2);
+	private static var lime_geolocation_stop = CFFI.load("lime", "lime_geolocation_stop", 0);
+	private static var lime_geolocation_test_push_event = CFFI.load("lime", "lime_geolocation_test_push_event", 3);
 	private static var lime_gzip_compress_level = CFFI.load("lime", "lime_gzip_compress_level", 3);
 	private static var lime_gzip_decompress = CFFI.load("lime", "lime_gzip_decompress", 2);
 	private static var lime_haptic_vibrate = CFFI.load("lime", "lime_haptic_vibrate", 2);
@@ -2964,6 +2997,34 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_gamepad_event_manager_register") private static function lime_gamepad_event_manager_register(callback:Void->Void,
 		eventObject:GamepadEventInfo):Void {}
+
+	@:hlNative("lime", "hl_geolocation_event_manager_register") private static function lime_geolocation_event_manager_register(callback:Void->Void,
+		eventObject:GeolocationEventInfo):Void {}
+
+	@:hlNative("lime", "hl_geolocation_get_permission_status") private static function lime_geolocation_get_permission_status():Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_geolocation_is_supported") private static function lime_geolocation_is_supported():Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_geolocation_request_permission") private static function lime_geolocation_request_permission():Void {}
+
+	@:hlNative("lime", "hl_geolocation_start") private static function lime_geolocation_start(accuracy:Int, interval:Int):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_geolocation_stop") private static function lime_geolocation_stop():Void {}
+
+	@:hlNative("lime", "hl_geolocation_test_push_event") private static function lime_geolocation_test_push_event(type:Int, code:Int,
+		values:String):Bool
+	{
+		return false;
+	}
 
 	@:hlNative("lime", "hl_gzip_compress_level") private static function lime_gzip_compress_level(data:Bytes, bytes:Bytes, level:Int):Bytes
 	{

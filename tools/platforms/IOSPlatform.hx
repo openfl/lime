@@ -347,6 +347,11 @@ class IOSPlatform extends PlatformTarget
 			context.IOS_MICROPHONE_USAGE_DESCRIPTION = StringTools.htmlEscape(project.config.getString("ios.microphone-usage-description"), true);
 		}
 
+		if (project.config.exists("ios.location-usage-description"))
+		{
+			context.IOS_LOCATION_USAGE_DESCRIPTION = StringTools.htmlEscape(project.config.getString("ios.location-usage-description"), true);
+		}
+
 		// ProMotion iPhones run Core Animation above 60 Hz only with this key, which iPads
 		// don't need. It is set when a window asks for more than 60 frames a second, so an
 		// application at 60 isn't woken at 120 for frames it skips.
@@ -395,6 +400,14 @@ class IOSPlatform extends PlatformTarget
 			&& !Lambda.exists(dependencies, function(dependency) return dependency.name == "Security.framework"))
 		{
 			dependencies.push(new Dependency("Security.framework", null));
+		}
+
+		// Lime finds CoreLocation as the application runs, and App Store Connect asks an application that links the
+		// calls asking for the location to say why it reads it, so only one that says so links it
+		if (project.config.exists("ios.location-usage-description")
+			&& !Lambda.exists(dependencies, function(dependency) return dependency.name == "CoreLocation.framework"))
+		{
+			dependencies.push(new Dependency("CoreLocation.framework", null));
 		}
 
 		for (dependency in dependencies)

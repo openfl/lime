@@ -18,6 +18,7 @@ import lime.system.CFFI;
 import lime.system.Clipboard;
 import lime.system.Display;
 import lime.system.DisplayMode;
+import lime.system.GeolocationPosition;
 import lime.system.JNI;
 import lime.system.Orientation;
 import lime.system.Sensor;
@@ -75,6 +76,7 @@ class NativeApplication
 	private var dragEventInfo = new DragEventInfo();
 	private var dropEventInfo = new DropEventInfo();
 	private var gamepadEventInfo = new GamepadEventInfo();
+	private var geolocationEventInfo = new GeolocationEventInfo();
 	private var joystickEventInfo = new JoystickEventInfo();
 	private var keyEventInfo = new KeyEventInfo();
 	private var localSocketEventInfo = new LocalSocketEventInfo();
@@ -221,6 +223,7 @@ class NativeApplication
 		NativeCFFI.lime_drag_event_manager_register(handleDragEvent, dragEventInfo);
 		NativeCFFI.lime_drop_event_manager_register(handleDropEvent, dropEventInfo);
 		NativeCFFI.lime_gamepad_event_manager_register(handleGamepadEvent, gamepadEventInfo);
+		NativeCFFI.lime_geolocation_event_manager_register(handleGeolocationEvent, geolocationEventInfo);
 		NativeCFFI.lime_joystick_event_manager_register(handleJoystickEvent, joystickEventInfo);
 		NativeCFFI.lime_key_event_manager_register(handleKeyEvent, keyEventInfo);
 		NativeCFFI.lime_local_socket_event_manager_register(handleLocalSocketEvent, localSocketEventInfo);
@@ -729,6 +732,20 @@ class NativeApplication
 					var event = gamepadEventInfo.type == TOUCHPAD_DOWN ? gamepad.onTouchpadDown : (gamepadEventInfo.type == TOUCHPAD_MOVE ? gamepad.onTouchpadMove : gamepad.onTouchpadUp);
 					@:privateAccess event.__dispatchWithTimestamp(__inputTime(gamepadEventInfo.timestamp), gamepadEventInfo.button, gamepadEventInfo.x, gamepadEventInfo.y);
 				}
+		}
+	}
+
+	private function handleGeolocationEvent():Void
+	{
+		switch (geolocationEventInfo.type)
+		{
+			case GEOLOCATION_ERROR:
+				NativeGeolocation.handleError(geolocationEventInfo.code);
+
+			case GEOLOCATION_UPDATE:
+				var info = geolocationEventInfo;
+				NativeGeolocation.handleUpdate(new GeolocationPosition(info.latitude, info.longitude, info.altitude, info.horizontalAccuracy,
+					info.verticalAccuracy, info.speed, info.heading, info.timestamp));
 		}
 	}
 
@@ -1470,6 +1487,55 @@ class NativeApplication
 	var TOUCHPAD_DOWN = 6;
 	var TOUCHPAD_MOVE = 7;
 	var TOUCHPAD_UP = 8;
+}
+
+// HashLink copies the native GeolocationEvent over this, so its fields are in the same order
+@:keep /*private*/ class GeolocationEventInfo
+{
+	public var altitude:Float;
+	public var code:Int;
+	public var heading:Float;
+	public var horizontalAccuracy:Float;
+	public var latitude:Float;
+	public var longitude:Float;
+	public var speed:Float;
+	public var timestamp:Float;
+	public var type:GeolocationEventType;
+	public var verticalAccuracy:Float;
+
+	public function new(type:GeolocationEventType = null, code:Int = 0)
+	{
+		this.type = type;
+		this.code = code;
+		altitude = 0;
+		heading = 0;
+		horizontalAccuracy = 0;
+		latitude = 0;
+		longitude = 0;
+		speed = 0;
+		timestamp = 0;
+		verticalAccuracy = 0;
+	}
+
+	public function clone():GeolocationEventInfo
+	{
+		var event = new GeolocationEventInfo(type, code);
+		event.altitude = altitude;
+		event.heading = heading;
+		event.horizontalAccuracy = horizontalAccuracy;
+		event.latitude = latitude;
+		event.longitude = longitude;
+		event.speed = speed;
+		event.timestamp = timestamp;
+		event.verticalAccuracy = verticalAccuracy;
+		return event;
+	}
+}
+
+#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract GeolocationEventType(Int)
+{
+	var GEOLOCATION_ERROR = 0;
+	var GEOLOCATION_UPDATE = 1;
 }
 
 @:keep /*private*/ class JoystickEventInfo

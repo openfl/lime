@@ -423,6 +423,11 @@ class MacPlatform extends PlatformTarget
 			context.MAC_MICROPHONE_USAGE_DESCRIPTION = StringTools.htmlEscape(project.config.getString("mac.microphone-usage-description"), true);
 		}
 
+		if (project.config.exists("mac.location-usage-description"))
+		{
+			context.MAC_LOCATION_USAGE_DESCRIPTION = StringTools.htmlEscape(project.config.getString("mac.location-usage-description"), true);
+		}
+
 		return context;
 	}
 

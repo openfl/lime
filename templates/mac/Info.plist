@@ -32,5 +32,9 @@
 	<string>::MAC_CAMERA_USAGE_DESCRIPTION::</string>::end::
 	::if (MAC_MICROPHONE_USAGE_DESCRIPTION != null)::<key>NSMicrophoneUsageDescription</key>
 	<string>::MAC_MICROPHONE_USAGE_DESCRIPTION::</string>::end::
+	::if (MAC_LOCATION_USAGE_DESCRIPTION != null)::<key>NSLocationUsageDescription</key>
+	<string>::MAC_LOCATION_USAGE_DESCRIPTION::</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>::MAC_LOCATION_USAGE_DESCRIPTION::</string>::end::
 </dict>
 </plist>

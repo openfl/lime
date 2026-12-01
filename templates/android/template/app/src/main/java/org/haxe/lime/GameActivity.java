@@ -411,10 +411,14 @@ public class GameActivity extends SDLActivity {
 			// grant clears it, so a permission granted once that lapses later can be asked for again
 			SharedPreferences.Editor editor = getSharedPreferences (LIME_PERMISSION_PREFERENCES, Context.MODE_PRIVATE).edit ();
 
-			// The list is empty when the dialog is dismissed, which counts as a refusal
+			// The list is empty when the dialog is dismissed, which counts as a refusal of each permission it asked for
 			if (permissions.length == 0 && pendingPermission != null) {
 
-				editor.putBoolean (pendingPermission, true);
+				for (String permission : pendingPermission.split (",")) {
+
+					editor.putBoolean (permission, true);
+
+				}
 
 			}
 
@@ -440,7 +444,7 @@ public class GameActivity extends SDLActivity {
 			if (!queuedPermissions.isEmpty () && Build.VERSION.SDK_INT >= 23) {
 
 				pendingPermission = queuedPermissions.remove (0);
-				requestPermissions (new String[] { pendingPermission }, LIME_PERMISSION_REQUEST);
+				requestPermissions (pendingPermission.split (","), LIME_PERMISSION_REQUEST);
 
 			}
 
@@ -659,7 +663,8 @@ public class GameActivity extends SDLActivity {
 	}
 
 
-	// The answer is read back with getPermissionStatus once onRequestPermissionsResult records it
+	// The answer is read back with getPermissionStatus once onRequestPermissionsResult records it. Permissions
+	// separated by commas are asked for in one dialog, as Android 12 and later want the two location permissions
 	public static void requestPermission (final String permission) {
 
 		if (mSingleton == null || Build.VERSION.SDK_INT < 23) {
@@ -687,7 +692,7 @@ public class GameActivity extends SDLActivity {
 				}
 
 				pendingPermission = permission;
-				mSingleton.requestPermissions (new String[] { permission }, LIME_PERMISSION_REQUEST);
+				mSingleton.requestPermissions (permission.split (","), LIME_PERMISSION_REQUEST);
 
 			}
 
