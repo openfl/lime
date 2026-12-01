@@ -699,17 +699,73 @@ class FrameLoopTest extends Test
 		Timer.delay(function()
 		{
 			var before = mainThreadWaits();
+			var threadsBefore = threadWaits();
 			var started = Timer.stamp();
 
 			Timer.delay(function()
 			{
 				var perSecond = (mainThreadWaits() - before) / (Timer.stamp() - started);
+				var busiest = busiestThreads(threadsBefore, threadWaits(), Timer.stamp() - started);
 				restorePace();
 				Assert.isTrue(perSecond < 75, "at an idle frame rate of 1 with nothing asked for, the main thread of the " + profile
-					+ " profile waited " + round(perSecond) + " times a second");
+					+ " profile waited " + round(perSecond) + " times a second, with timers every " + runningTimers() + " ms; busiest threads "
+					+ busiest);
 				async.done();
 			}, 2000);
 		}, 1500);
+	}
+
+	/** The intervals of the timers running, as each one ends the loop's wait when it is due **/
+	private static function runningTimers():String
+	{
+		var timers:Array<Dynamic> = @:privateAccess haxe.Timer.sRunningTimers;
+		return timers == null ? "?" : "[" + [for (timer in timers) Std.string(timer.mTime)].join(", ") + "]";
+	}
+
+	/** Each thread's name and voluntary context switches so far, by its id **/
+	private static function threadWaits():Map<String, String>
+	{
+		var waits = new Map<String, String>();
+		try
+		{
+			for (task in sys.FileSystem.readDirectory("/proc/self/task"))
+			{
+				try
+				{
+					var input = sys.io.File.read("/proc/self/task/" + task + "/status");
+					var status = input.readAll().toString();
+					input.close();
+					var name = "?";
+					var count = "0";
+					for (line in status.split("\n"))
+					{
+						if (StringTools.startsWith(line, "Name:")) name = StringTools.trim(line.substr(5));
+						if (StringTools.startsWith(line, "voluntary_ctxt_switches:")) count = StringTools.trim(line.substr(24));
+					}
+					waits.set(task, name + " " + count);
+				}
+				catch (_:Dynamic) {}
+			}
+		}
+		catch (_:Dynamic) {}
+		return waits;
+	}
+
+	/** The threads that waited most often between two readings, with how often a second, and how many there are **/
+	private static function busiestThreads(before:Map<String, String>, after:Map<String, String>, seconds:Float):String
+	{
+		var rates = [];
+		var count = 0;
+		for (task in after.keys())
+		{
+			count++;
+			var now = after.get(task).split(" ");
+			var then = before.exists(task) ? Std.parseInt(before.get(task).split(" ").pop()) : 0;
+			var rate = (Std.parseInt(now.pop()) - then) / seconds;
+			rates.push({name: now.join(" ") + " (" + task + ")", rate: rate});
+		}
+		rates.sort(function(a, b) return a.rate < b.rate ? 1 : a.rate > b.rate ? -1 : 0);
+		return [for (i in 0...Std.int(Math.min(4, rates.length))) rates[i].name + " " + round(rates[i].rate) + "/s"].join(", ") + " of " + count;
 	}
 
 	/** The main thread's voluntary context switches so far, or -1 **/
