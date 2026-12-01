@@ -35,6 +35,10 @@
 
 #include <SDL_syswm.h>
 
+#ifdef IPHONE
+#include <TargetConditionals.h>
+#endif
+
 // Desktop OpenGL can fall back to a software renderer, see LoadSoftwareOpenGL
 #if (defined (HX_WINDOWS) && !defined (HX_WINRT) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)) || (defined (HX_MACOS) && !defined (NATIVE_TOOLKIT_SDL_ANGLE)) || (defined (HX_LINUX) && !defined (RASPBERRYPI))
 #define SOFTWARE_OPENGL
@@ -527,6 +531,14 @@ namespace lime {
 	// SDL_VULKAN_LIBRARY still names another. On iOS, the MoltenVK framework is linked into the application, where
 	// SDL finds it by itself
 	static bool LoadVulkanLibrary () {
+
+		// MoltenVK's descriptor sets in Metal argument buffers don't work on the iOS simulator (KhronosGroup/MoltenVK#2285):
+		// writing an image to one took down the simulator's Metal service, and the application with it. There they bind
+		// their resources one at a time instead, unless the environment already sets MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS.
+		// MoltenVK reads its settings at the first Vulkan call, which SDL makes as it loads the library
+		#if defined (IPHONE) && TARGET_OS_SIMULATOR
+		SDL_setenv ("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 0);
+		#endif
 
 		#ifdef HX_MACOS
 		if (!SDL_getenv ("SDL_VULKAN_LIBRARY") && SDL_Vulkan_LoadLibrary ("@executable_path/../Frameworks/libMoltenVK.dylib") == 0) {
