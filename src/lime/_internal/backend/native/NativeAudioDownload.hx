@@ -1,6 +1,6 @@
 package lime._internal.backend.native;
 
-#if (lime_cffi && !macro && lime_sdl_sound)
+#if (lime_cffi && !macro && lime_sdl_sound && !emscripten && !doc_gen)
 import haxe.io.Bytes;
 import haxe.io.Path;
 import haxe.Timer;

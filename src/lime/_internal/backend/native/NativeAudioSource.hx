@@ -769,6 +769,7 @@ class NativeAudioSource
 		{
 			sdlSoundStream = NativeCFFI.lime_sdl_sound_stream_from_file(parent.buffer.__srcSDLSoundPath);
 		}
+		#if (!emscripten && !doc_gen)
 		else if (parent.buffer.__srcSDLSoundDownload != null)
 		{
 			var download:NativeAudioDownload = parent.buffer.__srcSDLSoundDownload;
@@ -776,6 +777,7 @@ class NativeAudioSource
 			// A download that has all arrived is read as bytes are
 			sdlSoundDownloading = (sdlSoundStream != null && NativeCFFI.lime_sdl_sound_stream_bytes_ahead(sdlSoundStream) >= 0);
 		}
+		#end
 
 		if (sdlSoundStream != null)
 		{
@@ -1265,7 +1267,7 @@ class NativeAudioSource
 	// decoder that reads up to the end of what has arrived takes it as the end of the sound.
 	private function hasDownloadAhead():Bool
 	{
-		#if (!macro && lime_cffi && lime_sdl_sound)
+		#if (!macro && lime_cffi && lime_sdl_sound && !emscripten && !doc_gen)
 		var ahead = NativeCFFI.lime_sdl_sound_stream_bytes_ahead(sdlSoundStream);
 
 		if (ahead < 0)

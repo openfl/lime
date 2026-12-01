@@ -126,7 +126,8 @@ class AudioBuffer
 	{
 		__isDisposed = true;
 
-		#if (lime_cffi && !macro && lime_sdl_sound)
+		// Where HTTPRequest is native: not on Emscripten, or in the docs build
+		#if (lime_cffi && !macro && lime_sdl_sound && !emscripten && !doc_gen)
 		if (__srcSDLSoundDownload != null)
 		{
 			(__srcSDLSoundDownload : lime._internal.backend.native.NativeAudioDownload).cancel();
@@ -612,7 +613,7 @@ class AudioBuffer
 
 		if (__isRemotePath(path))
 		{
-			#if (lime_cffi && !macro && lime_sdl_sound)
+			#if (lime_cffi && !macro && lime_sdl_sound && !emscripten && !doc_gen)
 			// Played as it downloads, from once enough has arrived
 			return lime._internal.backend.native.NativeAudioDownload.load(path);
 			#else
