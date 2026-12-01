@@ -191,6 +191,7 @@ class TestMain extends Application
 		runner.addCase(new app.PromiseTest());
 		runner.addCase(new app.QuitRequestTest());
 		runner.addCase(new app.TimerThreadTest());
+		runner.addCase(new app.WorkerPromiseTest());
 		runner.addCase(new graphics.CairoArgumentTest());
 		runner.addCase(new graphics.CairoCompositeTest());
 		runner.addCase(new graphics.CairoDrawTest());
