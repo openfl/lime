@@ -408,6 +408,7 @@ Changelog
 - Fixed a throw while a native `HTTPRequest` read a local file ending the application, where it fails that request.
 - Fixed `angle` builds drawing with the GPU driver's own OpenGL instead of ANGLE, as SDL turned WGL on for a feature Lime's SDL configuration defined as 0.
 - Fixed `getBufferSubData()` reading nothing on OpenGL ES 3 contexts, as on iOS and with `angle`, which now read the buffer through a mapping, as WebGL 2 does over OpenGL ES.
+- Fixed texture frames from `VideoDecoder` on Windows losing the frame at which Direct3D couldn't convert them and decoding went on in memory, the first frame where Direct3D runs in software, as on Microsoft's Basic Render Driver.
 
 8.3.2 (05/13/2026)
 ------------------
