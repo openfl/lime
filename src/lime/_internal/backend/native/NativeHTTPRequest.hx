@@ -696,73 +696,82 @@ class NativeHTTPRequest
 		var promise:Promise<Bytes> = state.promise;
 		var path:String = state.uri;
 
-		var index = path.indexOf("?");
-
-		if (index > -1)
+		// A throw here, which no listener of the pool's hears, would be thrown again on the main thread by Log.error and
+		// end the application, where it is this request that failed
+		try
 		{
-			path = path.substring(0, index);
-		}
+			var index = path.indexOf("?");
 
-		if (StringTools.startsWith(path.toLowerCase(), "file:"))
-		{
-			// a file URL, as AIR's File.url gives: file:///home/user/a%20b.txt, file:///C:/dir/file.txt.
-			// RFC 8089 also allows file:/home/user/a.txt and file://localhost/home/user/a.txt
-			var rest = path.substr("file:".length);
-
-			if (rest.substr(0, "//localhost/".length).toLowerCase() == "//localhost/")
+			if (index > -1)
 			{
-				rest = rest.substr("//localhost".length);
-			}
-			else if (StringTools.startsWith(rest, "///"))
-			{
-				rest = rest.substr("//".length);
+				path = path.substring(0, index);
 			}
 
-			// a file on another host, file://host/path, is left as it is, and fails to load
-			if (StringTools.startsWith(rest, "/") && !StringTools.startsWith(rest, "//"))
+			if (StringTools.startsWith(path.toLowerCase(), "file:"))
 			{
-				// urlDecode reads a plus as a space, as in a query, but in a path it is a plus
-				path = StringTools.urlDecode(StringTools.replace(rest, "+", "%2B"));
+				// a file URL, as AIR's File.url gives: file:///home/user/a%20b.txt, file:///C:/dir/file.txt.
+				// RFC 8089 also allows file:/home/user/a.txt and file://localhost/home/user/a.txt
+				var rest = path.substr("file:".length);
 
-				#if windows
-				if (~/^\/[A-Za-z]:/.match(path))
+				if (rest.substr(0, "//localhost/".length).toLowerCase() == "//localhost/")
 				{
-					path = path.substr(1);
+					rest = rest.substr("//localhost".length);
 				}
-				#end
-			}
-		}
+				else if (StringTools.startsWith(rest, "///"))
+				{
+					rest = rest.substr("//".length);
+				}
 
-		#if (sys && !windows)
-		if (StringTools.startsWith(path, "~/"))
-		{
-			path = Sys.getEnv("HOME") + "/" + path.substr(2);
-		}
-		#end
+				// a file on another host, file://host/path, is left as it is, and fails to load
+				if (StringTools.startsWith(rest, "/") && !StringTools.startsWith(rest, "//"))
+				{
+					// urlDecode reads a plus as a space, as in a query, but in a path it is a plus
+					path = StringTools.urlDecode(StringTools.replace(rest, "+", "%2B"));
 
-		if (path == null #if (sys && !android) || !FileSystem.exists(path) #end)
-		{
-			output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
-		}
-		else
-		{
-			var bytes:Bytes = lime.utils.Bytes.fromFile(path);
-
-			if (bytes != null)
-			{
-				output.sendProgress(
+					#if windows
+					if (~/^\/[A-Za-z]:/.match(path))
 					{
-						instance: instance,
-						promise: promise,
-						bytesLoaded: bytes.length,
-						bytesTotal: bytes.length
-					});
-				output.sendComplete({instance: instance, promise: promise, result: bytes});
+						path = path.substr(1);
+					}
+					#end
+				}
 			}
-			else
+
+			#if (sys && !windows)
+			if (StringTools.startsWith(path, "~/"))
+			{
+				path = Sys.getEnv("HOME") + "/" + path.substr(2);
+			}
+			#end
+
+			if (path == null #if (sys && !android) || !FileSystem.exists(path) #end)
 			{
 				output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
 			}
+			else
+			{
+				var bytes:Bytes = lime.utils.Bytes.fromFile(path);
+
+				if (bytes != null)
+				{
+					output.sendProgress(
+						{
+							instance: instance,
+							promise: promise,
+							bytesLoaded: bytes.length,
+							bytesTotal: bytes.length
+						});
+					output.sendComplete({instance: instance, promise: promise, result: bytes});
+				}
+				else
+				{
+					output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
+				}
+			}
+		}
+		catch (e:Dynamic)
+		{
+			output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path + ": " + Std.string(e)});
 		}
 	}
 
