@@ -1031,7 +1031,13 @@ namespace lime {
 
 		#elif defined (HX_LINUX) && !defined (ANDROID)
 
-		idleTime = GetX11IdleTime ();
+		// While SDL keeps the screen saver off, as it does unless it is allowed, it resets X11's
+		// screen saver every 30 seconds, which starts the idle time X11 reports again
+		if (SDL_IsScreenSaverEnabled ()) {
+
+			idleTime = GetX11IdleTime ();
+
+		}
 
 		#endif
 

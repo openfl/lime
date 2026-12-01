@@ -147,11 +147,12 @@ class System
 		The time in milliseconds since the user last used the keyboard, the
 		mouse, a touch screen or a game controller.
 
-		On Windows, macOS, and Linux under X11 (with libXss), this is the
-		system's own idle time, so input to any application counts. Elsewhere,
-		as on Android, iOS, HTML5 and Wayland, only input to this application
-		counts, from when it started. In Adobe AIR, it is
-		`NativeApplication.timeSinceLastUserInput`.
+		On Windows and macOS, this is the system's own idle time, so input to
+		any application counts, and on Linux under X11 (with libXss) too while
+		`allowScreenTimeout` is `true`, as keeping the screen saver off resets
+		X11's idle time. Elsewhere, as on Android, iOS, HTML5 and Wayland, only
+		input to this application counts, from when it started. In Adobe AIR,
+		it is `NativeApplication.timeSinceLastUserInput`.
 	**/
 	public static var userIdleTime(get, never):Float;
 
