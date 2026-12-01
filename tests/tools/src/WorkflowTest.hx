@@ -343,6 +343,31 @@ class WorkflowTest extends Test
 		Assert.isTrue(windows.length > 0, "no job runs the Vulkan smoke test on Windows");
 	}
 
+	// macOS and iOS run Vulkan through MoltenVK, from the lime-moltenvk haxelib, so the smoke test runs on macOS and
+	// is built for iOS after a step that installs it
+	public function testTheVulkanSmokeTestRunsOnMacOSAndIsBuiltForIOSWithMoltenVK():Void
+	{
+		var mac = [];
+		var ios = [];
+
+		for (name in jobs.keys())
+		{
+			var installed = false;
+
+			for (step in steps(jobs.get(name)))
+			{
+				if (step.indexOf("install-moltenvk") > -1) installed = true;
+				if (!installed || step.indexOf("tests/vulkan-smoke") == -1 || step.indexOf("uses:") > -1) continue;
+				var command = joinContinuedLines(step);
+				if (~/lime test mac\b/.match(command)) mac.push(name);
+				if (~/lime build ios\b/.match(command)) ios.push(name);
+			}
+		}
+
+		Assert.isTrue(mac.length > 0, "no job runs the Vulkan smoke test on macOS after installing MoltenVK");
+		Assert.isTrue(ios.length > 0, "no job builds the Vulkan smoke test for iOS after installing MoltenVK");
+	}
+
 	// Whether a text file of its own in tests/unit, such as a README, names `variable`, as a list of the
 	// tests that are run by hand
 	private static function listedAsRunByHand(variable:String):Bool

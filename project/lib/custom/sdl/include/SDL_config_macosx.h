@@ -223,10 +223,10 @@
 
 /* Enable Vulkan support */
 /* Metal/MoltenVK/Vulkan only supported on 64-bit architectures with 10.11+ */
-#if TARGET_CPU_X86_64 && (MAC_OS_X_VERSION_MAX_ALLOWED >= 101100)
-// #define SDL_VIDEO_VULKAN 1
-#else
-#define SDL_VIDEO_VULKAN 0
+/* SDL tests this with #ifdef, so it is defined only where it is on: the 0 that Intel builds left out had turned it on
+   for Apple silicon alone. MoltenVK, or a Vulkan loader, is opened only when a window asks for Vulkan */
+#if (TARGET_CPU_X86_64 || TARGET_CPU_ARM64) && (MAC_OS_X_VERSION_MAX_ALLOWED >= 101100)
+#define SDL_VIDEO_VULKAN 1
 #endif
 
 /* Enable system power support */

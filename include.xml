@@ -122,6 +122,19 @@
 			<template path="${haxelib:lime-mesa}/LICENSE.md" rename="mesa/LICENSE.md" />
 		</section>
 
+		<!-- MoltenVK runs Vulkan on Metal. On macOS it goes in the bundle's Frameworks folder, where Lime opens it by its path,
+		and on iOS its framework is embedded, where SDL finds it in the application -->
+		<section if="mac lime-vulkan">
+			<haxelib name="lime-moltenvk" />
+			<dependency path="${haxelib:lime-moltenvk}/ndll/Mac64/libMoltenVK.dylib" />
+			<dependency path="${haxelib:lime-moltenvk}/ndll/MacArm64/libMoltenVK.dylib" />
+		</section>
+
+		<section if="ios lime-vulkan">
+			<haxelib name="lime-moltenvk" />
+			<dependency path="${haxelib:lime-moltenvk}/ios/MoltenVK.xcframework" embed="true" />
+		</section>
+
 		<!-- TODO: Move to template or move all template dependencies to XML? -->
 		<dependency name="CoreMedia.framework" if="ios" />
 		<dependency name="CoreVideo.framework" if="ios" />

@@ -4,7 +4,9 @@ Changelog
 8.4.0 (??/??/2026)
 ------------------
 
-- Added an experimental Vulkan renderer for native Windows, Linux, and Android targets.
+- Added an experimental Vulkan renderer for native Windows, Linux, Android, macOS, and iOS targets.
+- Added Vulkan on macOS and iOS through MoltenVK, which the `vulkan` define takes from the new `lime-moltenvk` haxelib, into the bundle's Frameworks folder on macOS and as an embedded framework on iOS. Set `SDL_VULKAN_LIBRARY` to use another Vulkan library on macOS.
+- Added `<dependency path="...dylib" />` on macOS, which copies a library from the `Mac64` or `MacArm64` folder that matches the build into the bundle's Frameworks folder, for libraries an application opens by itself.
 - Added `VulkanRenderContext` and Haxe Vulkan bindings for instance, device, swapchain, command, descriptor, memory, and pipeline helpers.
 - Added Vulkan bootstrap logging, error details, MSAA resolve support, mapped memory helpers, and descriptor helpers.
 - Added the `vulkan` define, which makes Vulkan the default for windows that name no context type, and the `no-vulkan` define to build without Vulkan. Where Vulkan is not available, the window uses OpenGL.

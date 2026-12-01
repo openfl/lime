@@ -1,0 +1,52 @@
+name: Install MoltenVK
+description: Lays out the lime-moltenvk haxelib from one of Khronos's MoltenVK releases, as the haxelib carries it, and points haxelib at it
+
+inputs:
+  version:
+    description: The MoltenVK release's tag
+    required: true
+  platform:
+    description: The release package to take it from, macos or ios
+    required: true
+
+runs:
+  using: composite
+  steps:
+
+    - name: Lay out lime-moltenvk
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        set -eo pipefail
+        work="$RUNNER_TEMP/moltenvk-$PLATFORM"
+        library="$RUNNER_TEMP/lime-moltenvk"
+        mkdir -p "$work" "$library"
+
+        curl -sSfL -o "$work/MoltenVK.tar" "https://github.com/KhronosGroup/MoltenVK/releases/download/$VERSION/MoltenVK-$PLATFORM.tar"
+        tar -xf "$work/MoltenVK.tar" -C "$work"
+        # The package's layout, for when a release moves something
+        find "$work" -maxdepth 5 -not -path "*/include/*" | sort
+
+        if [ "$PLATFORM" = "macos" ]; then
+          # One library for each architecture, as Lime's own are
+          dylib="$(find "$work" -path "*/dynamic/dylib/macOS/libMoltenVK.dylib" | head -n 1)"
+          if [ -z "$dylib" ]; then echo "The package has no macOS libMoltenVK.dylib"; exit 1; fi
+          mkdir -p "$library/ndll/Mac64" "$library/ndll/MacArm64"
+          lipo "$dylib" -thin x86_64 -output "$library/ndll/Mac64/libMoltenVK.dylib"
+          lipo "$dylib" -thin arm64 -output "$library/ndll/MacArm64/libMoltenVK.dylib"
+        else
+          # The dynamic framework, which an application embeds
+          framework="$(find "$work" -type d -path "*/dynamic/MoltenVK.xcframework" | head -n 1)"
+          if [ -z "$framework" ]; then echo "The package has no dynamic MoltenVK.xcframework"; exit 1; fi
+          mkdir -p "$library/ios"
+          rm -rf "$library/ios/MoltenVK.xcframework"
+          cp -R "$framework" "$library/ios/"
+        fi
+
+        license="$(find "$work" -name LICENSE -type f | head -n 1)"
+        if [ -n "$license" ]; then cp "$license" "$library/LICENSE"; fi
+
+        printf '{"name": "lime-moltenvk", "license": "Apache", "version": "1.0.0", "description": "MoltenVK %s for Lime", "releasenote": "", "contributors": []}\n' "$VERSION" > "$library/haxelib.json"
+        haxelib dev lime-moltenvk "$library"

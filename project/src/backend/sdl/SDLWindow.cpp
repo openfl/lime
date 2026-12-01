@@ -515,6 +515,27 @@ namespace lime {
 	#endif
 #endif
 
+
+#ifdef LIME_VULKAN
+	// SDL looks for the Vulkan library by name, which on macOS finds one installed on the system, but not the
+	// MoltenVK that a Vulkan application carries in its bundle's Frameworks folder, so that one is opened by its path.
+	// SDL_VULKAN_LIBRARY still names another. On iOS, the MoltenVK framework is linked into the application, where
+	// SDL finds it by itself
+	static bool LoadVulkanLibrary () {
+
+		#ifdef HX_MACOS
+		if (!SDL_getenv ("SDL_VULKAN_LIBRARY") && SDL_Vulkan_LoadLibrary ("@executable_path/../Frameworks/libMoltenVK.dylib") == 0) {
+
+			return true;
+
+		}
+		#endif
+
+		return SDL_Vulkan_LoadLibrary (NULL) == 0;
+
+	}
+#endif
+
 	// LIME_TEST_FAIL_OPENGL_WINDOWS=<n> makes the first n tries at an OpenGL window fail before SDL makes them, so the
 	// unit tests can run the fallbacks that a driver refusing a pixel format, or a system without OpenGL, leads to. It
 	// is read in release builds too, as LIME_SOFTWARE_GL is, and is meant for the tests only. The software OpenGL
@@ -737,13 +758,18 @@ namespace lime {
 		transparent = false;
 		useVulkan = (flags & WINDOW_FLAG_VULKAN) != 0;
 
+		#ifdef LIME_VULKAN
+		bool heldVulkanLibrary = false;
+		#endif
+
 		if (useVulkan) {
 
 			// Without Vulkan in this build, or a Vulkan loader on this system, the window is made for
-			// OpenGL instead, as no window could be made for Vulkan
+			// OpenGL instead, as no window could be made for Vulkan. The library stays open until the window
+			// is made, as SDL would otherwise open it again by name, which misses one opened by its path
 			#ifdef LIME_VULKAN
-			bool available = SDL_Vulkan_LoadLibrary (NULL) == 0;
-			if (available) SDL_Vulkan_UnloadLibrary ();
+			bool available = LoadVulkanLibrary ();
+			heldVulkanLibrary = available;
 			#else
 			bool available = false;
 			#endif
@@ -965,6 +991,11 @@ namespace lime {
 		#endif
 
 		sdlWindow = CreateSDLWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+
+		// A Vulkan window holds the library itself once it is made
+		#ifdef LIME_VULKAN
+		if (heldVulkanLibrary) SDL_Vulkan_UnloadLibrary ();
+		#endif
 
 		// The window has its visual now, and later windows choose their own
 		#if defined (HX_LINUX) && !defined (RASPBERRYPI)

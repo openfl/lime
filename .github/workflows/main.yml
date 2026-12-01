@@ -852,6 +852,25 @@ jobs:
         run: |
           lime test mac -arm64 -release -verbose -nocolor
 
+      # macOS runs Vulkan on Metal through MoltenVK, which the vulkan define copies into the bundle's Frameworks
+      # folder from the lime-moltenvk haxelib, laid out here from Khronos's release
+      - name: Install MoltenVK
+        if: ${{ !inputs.tests }}
+        uses: ./.github/actions/install-moltenvk
+        with:
+          version: v1.4.2
+          platform: macos
+
+      - name: Run Vulkan smoke test app through MoltenVK
+        if: ${{ !inputs.tests }}
+        working-directory: tests/vulkan-smoke
+        timeout-minutes: 15
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          lime test mac -arm64 -release -verbose -nocolor
+          find Export -path "*.app/Contents/Frameworks/libMoltenVK.dylib" | grep -q . || { echo "The application doesn't carry MoltenVK"; exit 1; }
+
       # native-desktop has a backend of its own here, which the integration check left out (#2641)
       - name: Check native desktop integration through SDL
         if: ${{ !inputs.tests }}
@@ -1680,6 +1699,24 @@ jobs:
           device=$(xcrun simctl list devices available -j | python3 -c "import json, sys; d = json.load(sys.stdin)['devices']; print([x['udid'] for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$device" || true
           python3 mobile_run.py ios --device "$device" --timeout 2400
+
+      # iOS links MoltenVK's framework and embeds it, where SDL finds it, from the lime-moltenvk haxelib, laid out
+      # here from Khronos's release
+      - name: Install MoltenVK
+        if: ${{ !inputs.tests }}
+        uses: ./.github/actions/install-moltenvk
+        with:
+          version: v1.4.2
+          platform: ios
+
+      - name: Build Vulkan smoke test app through MoltenVK
+        if: ${{ !inputs.tests }}
+        working-directory: tests/vulkan-smoke
+        timeout-minutes: 30
+        run: |
+          lime build ios -simulator -release -verbose -nocolor -eval
+          lime build ios -release -nosign -verbose -nocolor -eval
+          find Export -type d -path "*.app/Frameworks/MoltenVK.framework" | grep -q . || { echo "The application doesn't embed MoltenVK"; exit 1; }
 
       # tvOS wasn't built at all (#2644)
       - name: Rebuild Lime (tvOS)
