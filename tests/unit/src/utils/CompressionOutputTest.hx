@@ -118,8 +118,10 @@ class CompressionOutputTest extends Test
 		var small = timeToDecompress(8 * 1024 * 1024);
 		var large = timeToDecompress(32 * 1024 * 1024);
 
-		// Twelve times, not the eight the work alone takes at most, as an emulator spends as long again on fresh memory
-		Assert.isTrue(large < small * 12, "decompressing 8 MB took " + ms(small) + " and 32 MB " + ms(large));
+		// Twelve times, not the eight the work alone takes at most, as an emulator spends as long again on fresh memory.
+		// Under a tenth of a second is fine too, where the 8 MB took a millisecond or so and its noise decides the
+		// ratio: copying the output for each 64 KB piece takes seconds for 32 MB
+		Assert.isTrue(large < small * 12 || large < 0.1, "decompressing 8 MB took " + ms(small) + " and 32 MB " + ms(large));
 	}
 
 	#if (cpp || hl)
