@@ -36,6 +36,9 @@ class NativeWebView
 	private static inline var WINDOW_CLOSE_PRIORITY:Int = -9999;
 
 	private static var views = new Map<Int, NativeWebView>();
+	#if linux
+	private static inline var GTK_POLL_MS = 16.0;
+	#end
 
 	public var height(default, null):Int;
 	public var visible(default, null):Bool;
@@ -427,6 +430,12 @@ class NativeWebView
 	{
 		#if (!macro && lime_cffi)
 		NativeApplication.__updateWebViews = update;
+		#if linux
+		// GTK, which runs the web views here, is given time only when the application's loop runs, and with an idle
+		// frame rate that could be a second away, so a page's message, its drawing and its input waited for whatever
+		// woke the loop next. While there are any, the loop comes back for it as often as frames would come
+		NativeApplication.__webViewsPollDelay = function() return views.iterator().hasNext() ? GTK_POLL_MS : Math.POSITIVE_INFINITY;
+		#end
 
 		NativeCFFI.lime_web_view_set_navigation_callback(onNavigate);
 		#end

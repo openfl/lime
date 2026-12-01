@@ -108,6 +108,13 @@ class NativeApplication
 		once there is one, so an application without any compiles none of it.
 	**/
 	@:noCompletion private static var __updateWebViews:Void->Void = null;
+
+	/**
+		The milliseconds until the WebViews' engine is next to be given time, where it
+		has no part in the application's own event loop, or infinity. Set by NativeWebView.
+	**/
+	@:noCompletion private static var __webViewsPollDelay:Void->Float = null;
+
 	// Called in the time left before a frame is due
 	@:noCompletion private var __idleCallback:Void->Void;
 	// Set by an idle callback that has more to do, to be called again before the frame
@@ -1295,6 +1302,11 @@ class NativeApplication
 		if (__webSocketsPollDelay != null)
 		{
 			var delay = __webSocketsPollDelay();
+			if (delay < next) next = delay;
+		}
+		if (__webViewsPollDelay != null)
+		{
+			var delay = __webViewsPollDelay();
 			if (delay < next) next = delay;
 		}
 		if (next != Math.POSITIVE_INFINITY) __requestTimer(next > 0 ? next : 0);

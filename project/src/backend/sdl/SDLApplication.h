@@ -57,6 +57,8 @@ namespace lime {
 			static void NoteUnpacedSwap ();
 			// Wakes a loop that is waiting for events or for a frame, from any thread
 			static void Wake ();
+			// Whether a request is from the main thread outside the loop's wait, which needs no Wake
+			bool CalledBeforeWait ();
 			static void EnterSwapBlocking ();
 			static void ExitSwapBlocking ();
 			static void CallFromEventPump (void (*callback) (void*), void* data);

@@ -734,7 +734,7 @@ namespace lime
 		// From any thread. The loop takes the request before it waits and before it decides
 		// whether a frame is due, so only a loop that may be waiting needs waking, and only
 		// where frames come at an idle rate: elsewhere the next frame is as soon as one can be.
-		if (SDL_AtomicSet(&s_frameRequested, 1) == 0 && SDL_AtomicGet(&s_idleRate) != 0 && SDL_ThreadID() != mainThreadID)
+		if (SDL_AtomicSet(&s_frameRequested, 1) == 0 && SDL_AtomicGet(&s_idleRate) != 0 && !CalledBeforeWait())
 			Wake();
 	}
 
@@ -770,9 +770,18 @@ namespace lime
 			// an idle rate, or the background frame rate. Elsewhere the timers run with the next
 			// update, which is soon.
 			SDL_AtomicSet(&s_timedChanged, 1);
-			if (SDL_AtomicGet(&s_timedBetweenFrames) != 0 && SDL_ThreadID() != mainThreadID)
+			if (SDL_AtomicGet(&s_timedBetweenFrames) != 0 && !CalledBeforeWait())
 				Wake();
 		}
+	}
+
+	bool SDLApplication::CalledBeforeWait()
+	{
+
+		// The main thread asks before the loop waits, which takes what was asked then, unless it
+		// asks from inside the wait, as a web view's message on macOS is handled there, which then
+		// waited for whatever ended the wait next
+		return SDL_ThreadID() == mainThreadID && SDL_AtomicGet(&s_waitEventBlocking) == 0;
 	}
 
 	void SDLApplication::Wake()
