@@ -378,6 +378,9 @@ class VideoSourceEventTest extends Test
 		A loop's start that is paused as it comes, as `pause()` and `stop()` pause it, rejects the
 		video's `play()`. The page is left no rejected promise that nothing handles, which the browser
 		reports as an uncaught error.
+
+		Its three waits share one deadline, inside the test's timeout, so a video that doesn't play fails
+		here rather than asserting late into whichever class runs next.
 	**/
 	@:timeout(20000)
 	public function testALoopPausedAsItStartsLeavesNoUncaughtError(async:Async):Void
@@ -388,19 +391,21 @@ class VideoSourceEventTest extends Test
 		if (!openVideo(video, async)) return;
 
 		var rejections = catchRejections();
+		var deadline = Timer.stamp() + TIMEOUT / 1000;
+		var left = function() return Std.int(Math.max(0, deadline - Timer.stamp()) * 1000);
 
-		waitUntil(function() return ready, TIMEOUT, function(_)
+		waitUntil(function() return ready, left(), function(_)
 		{
 			video.loops = 1;
 			video.currentTime = 1000;
 			video.play();
 
 			// Once it plays, so only the play that loops it is paused
-			waitUntil(function() return video.currentTime > 1100, TIMEOUT, function(playing)
+			waitUntil(function() return video.currentTime > 1100, left(), function(playing)
 			{
 				pauseEachPlay();
 
-				waitUntil(function() return video.currentTime < 500, TIMEOUT, function(looped)
+				waitUntil(function() return video.currentTime < 500, left(), function(looped)
 				{
 					Timer.delay(function()
 					{

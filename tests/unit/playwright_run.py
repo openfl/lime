@@ -37,7 +37,9 @@ def main():
                 result["line"] = line
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        # A browser refuses to play a video with sound until the user has used the page, and nobody does here, as
+        # the desktop jobs give the tests an audio device to play to
+        browser = playwright.chromium.launch(headless=True, args=["--autoplay-policy=no-user-gesture-required"])
         page = browser.new_page()
         page.on("console", on_console)
         page.on("pageerror", lambda error: print("Page error: " + str(error), flush=True))
