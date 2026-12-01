@@ -26,6 +26,13 @@ class TestMain extends Application
 
 		super();
 
+		#if ios
+		// The tests open assets/ by relative path, as the other targets run from the folder that holds it. On
+		// iOS that is the app's bundle, which the process doesn't start in, so every file read gave null and
+		// the first test that didn't check for it ended the run
+		Sys.setCwd(lime.system.System.applicationDirectory);
+		#end
+
 		#if cpp
 		if (Sys.systemName() == "Windows")
 		{
