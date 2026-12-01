@@ -388,7 +388,86 @@ class WorkflowTest extends Test
 	private static function read(path:String):String
 	{
 		var lines = StringTools.replace(File.getContent(path), "\r\n", "\n").split("\n");
-		return [for (line in lines) if (!StringTools.startsWith(StringTools.trim(line), "#")) line].join("\n");
+		return expand([for (line in lines) if (!StringTools.startsWith(StringTools.trim(line), "#")) line]).join("\n");
+	}
+
+	/**
+		The workflow's lines as GitHub runs them, for what these tests look for in a step: a YAML alias has its anchor's
+		lines, and a step that runs the unit tests through the unit-tests action, a target at a time, has the lime test
+		command the action runs
+	**/
+	private static function expand(lines:Array<String>):Array<String>
+	{
+		var anchor = ~/^(\s*)([A-Za-z0-9_-]+): &([A-Za-z0-9_-]+)\s*$/;
+		var alias = ~/^(\s*)([A-Za-z0-9_-]+): \*([A-Za-z0-9_-]+)\s*$/;
+		var anchors = new Map<String, Array<String>>();
+
+		for (i in 0...lines.length)
+		{
+			if (!anchor.match(lines[i])) continue;
+			var indent = anchor.matched(1).length;
+			var block = [];
+			var j = i + 1;
+			while (j < lines.length && StringTools.trim(lines[j]) != "" && indentOf(lines[j]) > indent) block.push(lines[j++]);
+			anchors.set(anchor.matched(3), block);
+		}
+
+		var resolved = [];
+		for (line in lines)
+		{
+			if (alias.match(line) && anchors.exists(alias.matched(3)))
+			{
+				resolved.push(alias.matched(1) + alias.matched(2) + ":");
+				for (entry in anchors.get(alias.matched(3))) resolved.push(entry);
+			}
+			else if (anchor.match(line))
+			{
+				resolved.push(anchor.matched(1) + anchor.matched(2) + ":");
+			}
+			else
+			{
+				resolved.push(line);
+			}
+		}
+
+		var expanded = [];
+		var i = 0;
+		while (i < resolved.length)
+		{
+			if (!StringTools.startsWith(resolved[i], "      - "))
+			{
+				expanded.push(resolved[i++]);
+				continue;
+			}
+
+			var step = [resolved[i++]];
+			while (i < resolved.length && !StringTools.startsWith(resolved[i], "      - ")
+				&& (StringTools.trim(resolved[i]) == "" || indentOf(resolved[i]) > 6))
+			{
+				step.push(resolved[i++]);
+			}
+
+			var text = step.join("\n");
+			var target = ~/\n\s+target: ([^\n]+)/;
+			if (text.indexOf("uses: ./.github/actions/unit-tests") > -1 && target.match(text))
+			{
+				var command = "        run: lime test " + StringTools.trim(target.matched(1)) + " -release -verbose -nocolor";
+				var args = ~/\n\s+args: ([^\n]+)/;
+				if (args.match(text)) command += " " + StringTools.trim(args.matched(1));
+				step.push(command);
+			}
+
+			for (line in step) expanded.push(line);
+		}
+
+		return expanded;
+	}
+
+	private static function indentOf(line:String):Int
+	{
+		var count = 0;
+		while (count < line.length && line.charAt(count) == " ") count++;
+		return count;
 	}
 
 	/**
