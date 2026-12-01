@@ -3,6 +3,7 @@ package media;
 #if (lime_cffi && lime_openal && !macro)
 import lime.media.openal.AL;
 import lime.media.openal.ALBuffer;
+import lime.media.openal.ALC;
 import lime.media.openal.ALSource;
 import lime.utils.UInt8Array;
 #end
@@ -457,6 +458,31 @@ class OpenALSourceTest extends Test
 
 		OpenALSandbox.error(AL.NO_ERROR);
 		AL.deleteSources(sources);
+	}
+
+	/**
+		With no context current OpenAL makes nothing, and `AL.genBuffers` and
+		`AL.genSources` give an empty array, as they did on HashLink, where on
+		Neko and C++ they gave null, which a caller that goes through what it
+		was given dereferences (#2751)
+	**/
+	public function testTheGenCallsGiveAnEmptyArrayWithNoContext():Void
+	{
+		if (!hasContext()) return;
+
+		var unset = ALC.makeContextCurrent(null) && ALC.getCurrentContext() == null;
+		var buffers = unset ? AL.genBuffers(4) : null;
+		var sources = unset ? AL.genSources(4) : null;
+		ALC.makeContextCurrent(sandbox.context);
+
+		if (!unset)
+		{
+			Assert.fail("ALC.makeContextCurrent(null) left a context current, so the gen calls could not be made without one");
+			return;
+		}
+
+		Assert.isTrue(buffers != null && buffers.length == 0, "genBuffers gave " + buffers + " with no context");
+		Assert.isTrue(sources != null && sources.length == 0, "genSources gave " + sources + " with no context");
 	}
 
 	@:haxe.warning("-WDeprecated")

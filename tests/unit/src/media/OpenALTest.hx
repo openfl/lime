@@ -478,7 +478,18 @@ class OpenALTest extends Test
 
 		var context = ALC.getCurrentContext();
 		var device = ALC.openDevice();
-		var replaced = ALC.createContext(device);
+		var replaced = device != null ? ALC.createContext(device) : null;
+
+		// SDL plays through only one output at a time with its dummy and disk drivers, and MojoAL opens its output when
+		// a device's first context is made, so there the device opens and its context doesn't (#2751)
+		if (replaced == null)
+		{
+			if (device != null) ALC.closeDevice(device);
+			trace("A second output can't be opened here, so the dropped objects of a closed device were not tested");
+			Assert.pass();
+			return;
+		}
+
 		ALC.makeContextCurrent(replaced);
 
 		dropSources(32);
@@ -489,7 +500,16 @@ class OpenALTest extends Test
 
 		// A new device numbers its objects from the start, as the old one did
 		device = ALC.openDevice();
-		var replacement = ALC.createContext(device);
+		var replacement = device != null ? ALC.createContext(device) : null;
+
+		if (replacement == null)
+		{
+			if (device != null) ALC.closeDevice(device);
+			ALC.makeContextCurrent(context);
+			Assert.fail("the output could not be opened again once it was closed");
+			return;
+		}
+
 		ALC.makeContextCurrent(replacement);
 
 		var sources = [for (i in 0...32) AL.createSource()];
