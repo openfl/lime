@@ -1266,8 +1266,17 @@ class HTML5Window
 			}
 		}
 
-		var windowWidth:Float = setWidth;
-		var windowHeight:Float = setHeight;
+		// The window's own size, which a mouse event's position is in, where the element's rect is what a transform on
+		// it shows, so a window that fills a scaled element gave the first touch's mouse event in the page's pixels (#1437)
+		var windowWidth:Float = parent.__width;
+		var windowHeight:Float = parent.__height;
+
+		// A DOM window's mouse events are in the page's pixels, as its element shows them, and its touches with them
+		if (canvas == null && div != null && rect != null)
+		{
+			windowWidth = rect.width;
+			windowHeight = rect.height;
+		}
 
 		if (windowWidth == 0 || windowHeight == 0)
 		{
