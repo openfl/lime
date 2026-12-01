@@ -174,8 +174,9 @@ class NativeImageDataUtil
 		NativeCFFI.lime_image_data_util_unmultiply_alpha_flat(__address(fields), __imageData(image));
 	}
 
-	// extern inline, as __writeFields: generated, a function taking a RawPointer gets a cppia wrapper in a
-	// scriptable build, which hands it an object that does not convert to int*, and the build fails
+	// extern inline, as is __writeFields, so neither is generated: with -D scriptable, Haxe's C++ generator
+	// writes a cppia wrapper for every static function, even one it leaves out of reflection for a RawPointer
+	// parameter, and that wrapper does not compile. Plain inline is not enough, and neither is @:unreflective.
 	@:noCompletion private static extern inline function __address(fields:RawPointer<Int>):DataPointer
 	{
 		// The docs are built without DataPointer's conversions from cpp.Pointer
