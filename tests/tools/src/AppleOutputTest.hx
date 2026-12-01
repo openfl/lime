@@ -140,6 +140,39 @@ class AppleOutputTest extends Test
 		assertXcodeProjectKeepsTheTitle(output.read("MyApplication.xcodeproj/project.pbxproj"));
 	}
 
+	// A library that an application opens by itself, as Lime opens MoltenVK for a Vulkan window, is copied into the
+	// bundle's Frameworks folder, from the folder for the build's architecture, where a .dylib dependency did nothing
+	public function testMacDylibDependenciesFromTheIntelFolderGoInFrameworks():Void
+	{
+		Assert.equals("x86_64", frameworksDylib(lime.tools.Architecture.X64));
+	}
+
+	public function testMacDylibDependenciesFromTheAppleSiliconFolderGoInFrameworks():Void
+	{
+		Assert.equals("arm64", frameworksDylib(lime.tools.Architecture.ARM64));
+	}
+
+	/** What the bundle's Frameworks folder holds for a library given for each architecture, built for `architecture` **/
+	private function frameworksDylib(architecture:lime.tools.Architecture):String
+	{
+		fixture.target = MAC;
+		fixture.write("ndll/Mac64/libExample.dylib", "x86_64");
+		fixture.write("ndll/MacArm64/libExample.dylib", "arm64");
+
+		output.update('<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<dependency path="ndll/Mac64/libExample.dylib" />
+			<dependency path="ndll/MacArm64/libExample.dylib" />
+			<dependency path="ndll/Mac64/libMissing.dylib" />
+			<dependency path="ndll/MacArm64/libMissing.dylib" />
+		</project>', function(project) project.architectures = [architecture]);
+
+		// A library that isn't there is left out, as it is on Linux
+		Assert.isFalse(output.exists("bin/MyApplication.app/Contents/Frameworks/libMissing.dylib"));
+		return output.exists("bin/MyApplication.app/Contents/Frameworks/libExample.dylib") ? output.read("bin/MyApplication.app/Contents/Frameworks/libExample.dylib") : null;
+	}
+
 	private function parsePlist(file:String):Map<String, Dynamic>
 	{
 		try
