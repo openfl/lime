@@ -56,10 +56,21 @@ class TestMain extends Application
 		// files beside it. An iOS app's bundle can't be written to, and holds each asset under its own assets/
 		// folder, as assets/assets/, so the tests run from the app's own storage, with the assets copied out to
 		// assets/ there, where from the bundle every file read gave null and the first unchecked one ended the run
+		// The asset libraries were registered at paths relative to the bundle, which the preloader reads once this
+		// returns, so they are made whole first, where from storage the default library's manifest wasn't found
+		var bundle = lime.system.System.applicationDirectory;
+		for (paths in [@:privateAccess lime.utils.Assets.libraryPaths, @:privateAccess lime.utils.Assets.bundlePaths])
+		{
+			for (id in [for (id in paths.keys()) id])
+			{
+				var path = paths.get(id);
+				if (path != null && !haxe.io.Path.isAbsolute(path)) paths.set(id, haxe.io.Path.join([bundle, path]));
+			}
+		}
 		var storage = lime.system.System.applicationStorageDirectory;
 		sys.FileSystem.createDirectory(storage);
 		Sys.setCwd(storage);
-		copyFolder(haxe.io.Path.join([lime.system.System.applicationDirectory, "assets", "assets"]), "assets");
+		copyFolder(haxe.io.Path.join([bundle, "assets", "assets"]), "assets");
 		#elseif android
 		// On Android the assets are in the package, which isn't a folder, and the process starts in /, where nothing
 		// can be written. The tests run from the app's own storage, with the assets copied out to assets/ there,
