@@ -26,6 +26,9 @@ Changelog
 - Added `Assets.getAudioBufferStream()` and `Assets.loadAudioBufferStream()` for streamed sound assets.
 - Added `AudioBuffer.readSamples()`, which reads PCM from any position of a decoded buffer, and of a streamed one on native targets.
 - Added recovery of OpenAL Soft audio after its output device changes or is disconnected.
+- Added `AudioManager.outputDevices`, `AudioManager.currentOutputDevice` and `AudioManager.setOutputDevice()`, with the `AudioOutputDevice` type, to list the audio outputs and choose the one sound plays through on native targets, and `AudioManager.onOutputDeviceChange` and `onOutputDevicesChange`. A chosen device that is lost leaves sound on the default output until it returns.
+- Added `AudioManager.playbackMode`, with the `AudioPlaybackMode` type, and the `lime-audio-playback-mode` define, which choose the iOS audio session category: whether the application's sound stops other applications' audio, and whether the Ring/Silent switch silences it. The define applies it before the output opens, so `ambient` keeps the user's music playing from the start.
+- Added `SensorType.GYROSCOPE`, how fast the device turns in radians a second, on Android and iOS through SDL's sensors and on HTML5 through `devicemotion`, and `Sensor.enabled`. A gyroscope starts disabled, as a sensor that reports uses power and wakes an application waiting for input; disabling the accelerometer on Android and iOS stops it too.
 - Added `AudioSource.playTogether()`, which starts several sources in the same mixer update on native targets, and on the same Web Audio time on HTML5, for tracks that must stay aligned.
 - Added `Window.alwaysOnTop` and transparent window support.
 - Added `Window.orderToBack()`, `orderAbove()`, `orderBelow()`, `startMove()` and `startResize()`, with `WindowEdge`, on Windows, macOS and X11.
@@ -38,6 +41,9 @@ Changelog
 - Added `System.getFreeSpace()` and `System.isSymbolicLink()` on native targets.
 - Added `System.moveToTrash()` and `System.moveToTrashAsync()` on Windows, macOS and Linux.
 - Added `StorageVolume`, with the mounted volumes and `onMount` and `onUnmount` events, on Windows, macOS and Linux.
+- Added `System.cacheDirectory`, a folder of the application's own beside the system's other caches, as Adobe AIR's `File.cacheDirectory`, on native targets.
+- Added `System.privateMemory`, the memory of the whole process that belongs to it alone as the system counts it, with what native libraries hold, as Adobe AIR's `System.privateMemory`, on native targets.
+- Added `System.userIdleTime`, the time since the user last gave input, as Adobe AIR's `NativeApplication.timeSinceLastUserInput`. Windows, macOS and Linux under X11 count input to any application; elsewhere input to the application counts.
 - Added `NetworkInterface`, with the network interfaces and their addresses and an `onChange` event, on Windows, macOS, Linux, iOS and Android, and `onChange` on HTML5.
 - Added explicit font rendering flags and DPI-aware glyph rendering with `Font.renderGlyphWithLoadFlags()`, unhinted font decomposition with `Font.decomposeUnhinted()`, and HarfBuzz FT font change notifications.
 - Added `Font.isBold` and `Font.isItalic`.

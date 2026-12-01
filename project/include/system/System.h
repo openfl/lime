@@ -16,7 +16,8 @@ namespace lime {
 		DESKTOP,
 		DOCUMENTS,
 		FONTS,
-		USER
+		USER,
+		CACHE
 
 	};
 
@@ -51,11 +52,17 @@ namespace lime {
 			#endif
 			static int GetNumDisplays ();
 			static int GetDeviceOrientation ();
+			// The resident memory that belongs to this process alone, in bytes, or -1
+			// where the platform doesn't report it
+			static double GetPrivateMemory ();
 			static bool GetSecureRandomBytes (unsigned char* data, int length);
 			static std::wstring* GetPlatformLabel ();
 			static std::wstring* GetPlatformName ();
 			static std::wstring* GetPlatformVersion ();
 			static double GetTimer ();
+			// Milliseconds since the user last used any keyboard, mouse or other input of
+			// this system, or -1 where the platform doesn't report it
+			static double GetUserIdleTime ();
 			#if defined(HX_WINDOWS) && !defined (HX_WINRT)
 			static int GetWindowsConsoleMode (int handleType);
 			#endif
@@ -66,9 +73,15 @@ namespace lime {
 			// Through native-desktop, where Lime has it. Each volume is its root directory, name, file system type,
 			// drive, and 1 or 0 for removable and writable, separated by 0x1F, with 0x1E after each volume.
 			static bool GetStorageVolumes (std::string* volumes);
+			// Records that the user gave this application input, for GetUserIdleTime where
+			// the platform doesn't report the system's idle time
+			static void NoteUserInput ();
 			static void OpenFile (const char* path);
 			static void OpenURL (const char* url, const char* target);
 			static bool SetAllowScreenTimeout (bool allow);
+			#ifdef IPHONE
+			static bool SetIOSAudioPlaybackMode (int mode);
+			#endif
 			#if defined(HX_WINDOWS) && !defined (HX_WINRT)
 			static bool SetWindowsConsoleMode (int handleType, int mode);
 			#endif

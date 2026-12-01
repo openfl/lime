@@ -38,6 +38,7 @@
 #include <system/JNI.h>
 #include <system/Locale.h>
 #include <system/OrientationEvent.h>
+#include <system/Sensor.h>
 #include <system/SensorEvent.h>
 #include <system/System.h>
 #include <text/Font.h>
@@ -5377,6 +5378,34 @@ namespace lime {
 	}
 
 
+	int lime_sensor_get_gyroscope_count () {
+
+		return Sensor::GetGyroscopeCount ();
+
+	}
+
+
+	HL_PRIM int HL_NAME(hl_sensor_get_gyroscope_count) () {
+
+		return Sensor::GetGyroscopeCount ();
+
+	}
+
+
+	bool lime_sensor_set_enabled (int id, bool enabled) {
+
+		return Sensor::SetEnabled (id, enabled);
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_sensor_set_enabled) (int id, bool enabled) {
+
+		return Sensor::SetEnabled (id, enabled);
+
+	}
+
+
 	bool lime_system_get_allow_screen_timeout () {
 
 		return System::GetAllowScreenTimeout ();
@@ -5752,6 +5781,52 @@ namespace lime {
 	HL_PRIM double HL_NAME(hl_system_get_timer) () {
 
 		return System::GetTimer ();
+
+	}
+
+
+	double lime_system_get_private_memory () {
+
+		return System::GetPrivateMemory ();
+
+	}
+
+
+	HL_PRIM double HL_NAME(hl_system_get_private_memory) () {
+
+		return System::GetPrivateMemory ();
+
+	}
+
+
+	double lime_system_get_user_idle_time () {
+
+		return System::GetUserIdleTime ();
+
+	}
+
+
+	HL_PRIM double HL_NAME(hl_system_get_user_idle_time) () {
+
+		return System::GetUserIdleTime ();
+
+	}
+
+
+	bool lime_system_set_audio_playback_mode (int mode) {
+
+		#ifdef IPHONE
+		return System::SetIOSAudioPlaybackMode (mode);
+		#else
+		return false;
+		#endif
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_system_set_audio_playback_mode) (int mode) {
+
+		return lime_system_set_audio_playback_mode (mode);
 
 	}
 
@@ -15664,6 +15739,8 @@ namespace lime {
 	DEFINE_PRIME3 (lime_png_decode_file);
 	DEFINE_PRIME2v (lime_render_event_manager_register);
 	DEFINE_PRIME2v (lime_sensor_event_manager_register);
+	DEFINE_PRIME0 (lime_sensor_get_gyroscope_count);
+	DEFINE_PRIME2 (lime_sensor_set_enabled);
 	DEFINE_PRIME0 (lime_system_get_allow_screen_timeout);
 	DEFINE_PRIME0 (lime_system_get_device_model);
 	DEFINE_PRIME0 (lime_system_get_device_vendor);
@@ -15679,6 +15756,9 @@ namespace lime {
 	DEFINE_PRIME0 (lime_system_get_platform_version);
 	DEFINE_PRIME3 (lime_system_get_secure_random_bytes);
 	DEFINE_PRIME0 (lime_system_get_timer);
+	DEFINE_PRIME0 (lime_system_get_private_memory);
+	DEFINE_PRIME0 (lime_system_get_user_idle_time);
+	DEFINE_PRIME1 (lime_system_set_audio_playback_mode);
 	DEFINE_PRIME1 (lime_system_get_windows_console_mode);
 	DEFINE_PRIME1 (lime_system_get_free_space);
 	DEFINE_PRIME1 (lime_system_is_hidden);
@@ -16070,6 +16150,8 @@ namespace lime {
 	DEFINE_HL_PRIM (_TIMAGEBUFFER, hl_png_decode_file, _STRING _BOOL _TIMAGEBUFFER);
 	DEFINE_HL_PRIM (_VOID, hl_render_event_manager_register, _FUN (_VOID, _NO_ARG) _TRENDER_EVENT);
 	DEFINE_HL_PRIM (_VOID, hl_sensor_event_manager_register, _FUN (_VOID, _NO_ARG) _TSENSOR_EVENT);
+	DEFINE_HL_PRIM (_I32, hl_sensor_get_gyroscope_count, _NO_ARG);
+	DEFINE_HL_PRIM (_BOOL, hl_sensor_set_enabled, _I32 _BOOL);
 	DEFINE_HL_PRIM (_BOOL, hl_system_get_allow_screen_timeout, _NO_ARG);
 	DEFINE_HL_PRIM (_BYTES, hl_system_get_device_model, _NO_ARG);
 	DEFINE_HL_PRIM (_BYTES, hl_system_get_device_vendor, _NO_ARG);
@@ -16085,6 +16167,9 @@ namespace lime {
 	DEFINE_HL_PRIM (_BYTES, hl_system_get_platform_version, _NO_ARG);
 	DEFINE_HL_PRIM (_BOOL, hl_system_get_secure_random_bytes, _TBYTES _I32 _I32);
 	DEFINE_HL_PRIM (_F64, hl_system_get_timer, _NO_ARG);
+	DEFINE_HL_PRIM (_F64, hl_system_get_private_memory, _NO_ARG);
+	DEFINE_HL_PRIM (_F64, hl_system_get_user_idle_time, _NO_ARG);
+	DEFINE_HL_PRIM (_BOOL, hl_system_set_audio_playback_mode, _I32);
 	DEFINE_HL_PRIM (_I32, hl_system_get_windows_console_mode, _I32);
 	DEFINE_HL_PRIM (_F64, hl_system_get_free_space, _STRING);
 	DEFINE_HL_PRIM (_BOOL, hl_system_is_hidden, _STRING);

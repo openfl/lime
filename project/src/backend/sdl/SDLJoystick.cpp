@@ -80,6 +80,45 @@ namespace lime {
 	}
 
 
+	bool SDLJoystick::SetAccelerometerEnabled (bool enabled) {
+
+		#if defined(IPHONE) || defined(ANDROID) || defined(TVOS)
+		if (!enabled) {
+
+			// Its instance id stays known, so nothing it still had queued reads as a joystick
+			if (accelerometer) {
+
+				SDL_JoystickClose (accelerometer);
+				accelerometer = 0;
+
+			}
+
+			return true;
+
+		}
+
+		if (accelerometer) return true;
+
+		for (int i = 0; i < SDL_NumJoysticks (); i++) {
+
+			const char* name = SDL_JoystickNameForIndex (i);
+
+			if (name && strstr (name, "Accelerometer")) {
+
+				accelerometer = SDL_JoystickOpen (i);
+				if (accelerometer) accelerometerID = SDL_JoystickInstanceID (accelerometer);
+				return accelerometer != 0;
+
+			}
+
+		}
+		#endif
+
+		return false;
+
+	}
+
+
 	const char* Joystick::GetDeviceGUID (int id) {
 
 		char* guid = new char[64];

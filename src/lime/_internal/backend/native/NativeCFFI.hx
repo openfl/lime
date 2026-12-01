@@ -461,6 +461,10 @@ class NativeCFFI
 
 	@:cffi private static function lime_sensor_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
 
+	@:cffi private static function lime_sensor_get_gyroscope_count():Int;
+
+	@:cffi private static function lime_sensor_set_enabled(id:Int, enabled:Bool):Bool;
+
 	@:cffi private static function lime_system_get_allow_screen_timeout():Bool;
 
 	@:cffi private static function lime_system_set_allow_screen_timeout(value:Bool):Bool;
@@ -492,6 +496,12 @@ class NativeCFFI
 	@:cffi private static function lime_system_get_secure_random_bytes(buffer:Dynamic, offset:Int, length:Int):Bool;
 
 	@:cffi private static function lime_system_get_timer():Float;
+
+	@:cffi private static function lime_system_get_private_memory():Float;
+
+	@:cffi private static function lime_system_get_user_idle_time():Float;
+
+	@:cffi private static function lime_system_set_audio_playback_mode(mode:Int):Bool;
 
 	@:cffi private static function lime_system_get_free_space(path:String):Float;
 
@@ -1399,6 +1409,9 @@ class NativeCFFI
 		"lime_render_event_manager_register", "oov", false));
 	private static var lime_sensor_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_sensor_event_manager_register", "oov", false));
+	private static var lime_sensor_get_gyroscope_count = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_sensor_get_gyroscope_count", "i",
+		false));
+	private static var lime_sensor_set_enabled = new cpp.Callable<Int->Bool->Bool>(cpp.Prime._loadPrime("lime", "lime_sensor_set_enabled", "ibb", false));
 	private static var lime_system_get_allow_screen_timeout = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_system_get_allow_screen_timeout", "b", false));
 	private static var lime_system_set_allow_screen_timeout = new cpp.Callable<Bool->Bool>(cpp.Prime._loadPrime("lime",
@@ -1427,6 +1440,12 @@ class NativeCFFI
 	private static var lime_system_get_secure_random_bytes = new cpp.Callable<cpp.Object->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_system_get_secure_random_bytes", "oiib", false));
 	private static var lime_system_get_timer = new cpp.Callable<Void->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_timer", "d", false));
+	private static var lime_system_get_private_memory = new cpp.Callable<Void->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_private_memory", "d",
+		false));
+	private static var lime_system_get_user_idle_time = new cpp.Callable<Void->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_user_idle_time", "d",
+		false));
+	private static var lime_system_set_audio_playback_mode = new cpp.Callable<Int->Bool>(cpp.Prime._loadPrime("lime", "lime_system_set_audio_playback_mode",
+		"ib", false));
 	private static var lime_system_get_free_space = new cpp.Callable<String->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_free_space", "sd", false));
 	private static var lime_system_is_hidden = new cpp.Callable<String->Bool>(cpp.Prime._loadPrime("lime", "lime_system_is_hidden", "sb", false));
 	private static var lime_system_is_symbolic_link = new cpp.Callable<String->Bool>(cpp.Prime._loadPrime("lime", "lime_system_is_symbolic_link", "sb",
@@ -2031,6 +2050,8 @@ class NativeCFFI
 	private static var lime_png_decode_file = CFFI.load("lime", "lime_png_decode_file", 3);
 	private static var lime_render_event_manager_register = CFFI.load("lime", "lime_render_event_manager_register", 2);
 	private static var lime_sensor_event_manager_register = CFFI.load("lime", "lime_sensor_event_manager_register", 2);
+	private static var lime_sensor_get_gyroscope_count = CFFI.load("lime", "lime_sensor_get_gyroscope_count", 0);
+	private static var lime_sensor_set_enabled = CFFI.load("lime", "lime_sensor_set_enabled", 2);
 	private static var lime_system_get_allow_screen_timeout = CFFI.load("lime", "lime_system_get_allow_screen_timeout", 0);
 	private static var lime_system_set_allow_screen_timeout = CFFI.load("lime", "lime_system_set_allow_screen_timeout", 1);
 	private static var lime_system_get_device_model = CFFI.load("lime", "lime_system_get_device_model", 0);
@@ -2047,6 +2068,9 @@ class NativeCFFI
 	private static var lime_system_get_platform_version = CFFI.load("lime", "lime_system_get_platform_version", 0);
 	private static var lime_system_get_secure_random_bytes = CFFI.load("lime", "lime_system_get_secure_random_bytes", 3);
 	private static var lime_system_get_timer = CFFI.load("lime", "lime_system_get_timer", 0);
+	private static var lime_system_get_private_memory = CFFI.load("lime", "lime_system_get_private_memory", 0);
+	private static var lime_system_get_user_idle_time = CFFI.load("lime", "lime_system_get_user_idle_time", 0);
+	private static var lime_system_set_audio_playback_mode = CFFI.load("lime", "lime_system_set_audio_playback_mode", 1);
 	private static var lime_system_get_free_space = CFFI.load("lime", "lime_system_get_free_space", 1);
 	private static var lime_system_is_hidden = CFFI.load("lime", "lime_system_is_hidden", 1);
 	private static var lime_system_is_symbolic_link = CFFI.load("lime", "lime_system_is_symbolic_link", 1);
@@ -3053,6 +3077,16 @@ class NativeCFFI
 	@:hlNative("lime", "hl_sensor_event_manager_register") private static function lime_sensor_event_manager_register(callback:Void->Void,
 		eventObject:SensorEventInfo):Void {}
 
+	@:hlNative("lime", "hl_sensor_get_gyroscope_count") private static function lime_sensor_get_gyroscope_count():Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_sensor_set_enabled") private static function lime_sensor_set_enabled(id:Int, enabled:Bool):Bool
+	{
+		return false;
+	}
+
 	@:hlNative("lime", "hl_system_get_allow_screen_timeout") private static function lime_system_get_allow_screen_timeout():Bool
 	{
 		return false;
@@ -3129,6 +3163,21 @@ class NativeCFFI
 	@:hlNative("lime", "hl_system_get_timer") private static function lime_system_get_timer():Float
 	{
 		return 0;
+	}
+
+	@:hlNative("lime", "hl_system_get_private_memory") private static function lime_system_get_private_memory():Float
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_system_get_user_idle_time") private static function lime_system_get_user_idle_time():Float
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_system_set_audio_playback_mode") private static function lime_system_set_audio_playback_mode(mode:Int):Bool
+	{
+		return false;
 	}
 
 	@:hlNative("lime", "hl_system_get_free_space") private static function lime_system_get_free_space(path:String):Float

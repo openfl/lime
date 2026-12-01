@@ -30,6 +30,7 @@ import lime.ui.Window;
 class HTML5Application
 {
 	private var accelerometer:Sensor;
+	private var gyroscope:Sensor;
 	private var currentUpdate:Float;
 	// The last few times between animation frames, for the display's period, and when the last came
 	private var displayIntervals:Array<Float> = [];
@@ -111,6 +112,11 @@ class HTML5Application
 
 		AudioManager.init();
 		accelerometer = Sensor.registerSensor(SensorType.ACCELEROMETER, 0);
+
+		if (Reflect.hasField(Browser.window, "Gyroscope"))
+		{
+			gyroscope = Sensor.registerSensor(SensorType.GYROSCOPE, 1);
+		}
 	}
 
 	private function convertKeyCode(keyCode:Int):KeyCode
@@ -393,7 +399,7 @@ class HTML5Application
 			}
 		}
 
-		if (Reflect.hasField(Browser.window, "Accelerometer"))
+		if (Reflect.hasField(Browser.window, "Accelerometer") || gyroscope != null)
 		{
 			Browser.window.addEventListener("devicemotion", handleSensorEvent, false);
 		}
@@ -724,7 +730,21 @@ class HTML5Application
 
 	private function handleSensorEvent(event:DeviceMotionEvent):Void
 	{
-		accelerometer.onUpdate.dispatch(event.accelerationIncludingGravity.x, event.accelerationIncludingGravity.y, event.accelerationIncludingGravity.z);
+		var acceleration = event.accelerationIncludingGravity;
+
+		if (acceleration != null && accelerometer.enabled)
+		{
+			accelerometer.onUpdate.dispatch(acceleration.x, acceleration.y, acceleration.z);
+		}
+
+		// The browser gives degrees a second, beta around x, gamma around y and alpha around z
+		var rotation = event.rotationRate;
+
+		if (rotation != null && gyroscope != null && gyroscope.enabled)
+		{
+			var toRadians = Math.PI / 180;
+			gyroscope.onUpdate.dispatch(rotation.beta * toRadians, rotation.gamma * toRadians, rotation.alpha * toRadians);
+		}
 	}
 
 	private function handleWindowEvent(event:js.html.Event):Void

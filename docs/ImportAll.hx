@@ -134,6 +134,8 @@ import lime.media.AudioContextType;
 import lime.media.AudioInput;
 import lime.media.AudioInputDevice;
 import lime.media.AudioManager;
+import lime.media.AudioOutputDevice;
+import lime.media.AudioPlaybackMode;
 import lime.media.AudioSource;
 import lime.media.CameraInput;
 import lime.media.CameraInputDevice;

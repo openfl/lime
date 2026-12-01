@@ -1,6 +1,7 @@
 package lime.media;
 
 import haxe.Timer;
+import lime.app.Event;
 #if (lime_cffi && !macro && lime_openal)
 import lime._internal.backend.native.NativeCFFI;
 import lime._internal.backend.native.NativeAudioSource;
@@ -29,6 +30,51 @@ import sys.io.File;
 class AudioManager
 {
 	public static var context:AudioContext;
+
+	/**
+		The audio output device that sound plays through, or `null` when no
+		output is open or the platform does not name it. Native targets report
+		it; HTML5 and Flash do not.
+	**/
+	public static var currentOutputDevice(get, never):AudioOutputDevice;
+
+	/**
+		Dispatched when the device that sound plays through changes: when the
+		system's default output changes and Lime follows it, when the device in
+		use is lost and sound moves to another, when a lost device that was
+		chosen returns, and after `setOutputDevice()` moves the sound.
+	**/
+	public static var onOutputDeviceChange(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched when audio output devices are added or removed, or another
+		becomes the system's default. Native targets with OpenAL Soft report
+		this where its backend tells it of these changes, as WASAPI, Core Audio,
+		PulseAudio and PipeWire do.
+	**/
+	public static var onOutputDevicesChange(default, null) = new Event<Void->Void>();
+
+	/**
+		The audio output devices of the system. Native targets list them, and
+		HTML5 and Flash give an empty array.
+	**/
+	public static var outputDevices(get, never):Array<AudioOutputDevice>;
+
+	/**
+		How the application's sound plays beside other applications' audio, and
+		whether the Ring/Silent switch silences it, on iOS. It changes nothing on
+		other platforms.
+
+		In the default mode, `SOLO_AMBIENT`, opening the audio output stops
+		other applications' audio, and the output opens as the application
+		starts. To keep the user's music playing from the start, set the mode
+		with the `lime-audio-playback-mode` define, which applies it before the
+		output opens: `<haxedef name="lime-audio-playback-mode" value="ambient" />`
+		(or `media`). An `AudioInput` with echo cancellation, noise suppression or
+		automatic gain uses the voice chat category while it records, and puts
+		this mode back when it stops.
+	**/
+	public static var playbackMode(get, set):AudioPlaybackMode;
 	@:noCompletion public static var __contextGeneration(default, null):Int = 0;
 	@:noCompletion public static var __suspended(default, null):Bool = false;
 	private static inline var AL_STOP_SOURCES_ON_DISCONNECT_SOFT:Int = 0x19AB;
@@ -53,7 +99,10 @@ class AudioManager
 	private static var outputDevicePreferredName:String;
 	private static var outputDeviceRecovering:Bool;
 	private static var outputDeviceRetryStamp:Float = 0;
+	// The device setOutputDevice() chose, which sound goes back to when it returns, or null
+	private static var outputDeviceSelectedName:String;
 	private static var outputDeviceTimer:Timer;
+	private static var __playbackMode:AudioPlaybackMode = #if (lime_audio_playback_mode == "ambient") AudioPlaybackMode.AMBIENT #elseif (lime_audio_playback_mode == "media") AudioPlaybackMode.MEDIA #else AudioPlaybackMode.SOLO_AMBIENT #end;
 	// Releases collected OpenAL objects, from init() until shutdown() (#2548)
 	private static var cleanupTimer:Timer;
 
@@ -61,6 +110,11 @@ class AudioManager
 	{
 		if (AudioManager.context == null)
 		{
+			#if (lime_cffi && !macro && lime_openal && lime_audio_playback_mode)
+			// Before any output opens, as opening one in the default mode stops other applications' audio
+			NativeCFFI.lime_system_set_audio_playback_mode(__playbackModeValue(__playbackMode));
+			#end
+
 			// Only the output Lime opens itself is the default one, which it can follow
 			outputDeviceFollowsDefault = (context == null);
 
@@ -160,6 +214,43 @@ class AudioManager
 		context = null;
 		contextAttributes = null;
 		outputDeviceFollowsDefault = false;
+		outputDeviceSelectedName = null;
+	}
+
+	/**
+		Plays all sound through `device`, one of `outputDevices`, or through the
+		system's default output when `device` is `null`, following the default
+		as it changes. Sound that is playing carries on through the new device.
+
+		A chosen device that is lost leaves sound on the default output until
+		it returns. Returns whether sound now plays through the device asked
+		for. Native targets can choose; HTML5 and Flash return `false`.
+	**/
+	public static function setOutputDevice(device:AudioOutputDevice):Bool
+	{
+		#if (lime_cffi && !macro && lime_openal)
+		if (context == null || context.type != OPENAL)
+		{
+			return false;
+		}
+
+		var name = device != null ? device.id : null;
+		outputDeviceSelectedName = name;
+		outputDeviceFollowsDefault = (name == null);
+
+		var currentName = getOutputDeviceName(getOpenALDevice());
+		var wantedName = name != null ? name : getCurrentOutputDeviceName();
+
+		if (currentName == null || currentName != wantedName)
+		{
+			recoverOutputDevice(name);
+			currentName = getOutputDeviceName(getOpenALDevice());
+		}
+
+		return currentName != null && (name == null || currentName == name);
+		#else
+		return false;
+		#end
 	}
 
 	public static function suspend():Void
@@ -228,6 +319,61 @@ class AudioManager
 		return null;
 	}
 	#end
+
+	// The device of the current context
+	private static function getOpenALDevice():#if (!lime_doc_gen || lime_openal) ALDevice #else Dynamic #end
+	{
+		#if (lime_cffi && !macro && lime_openal)
+		if (context == null || context.type != OPENAL)
+		{
+			return null;
+		}
+
+		var alc = context.openal;
+		var currentContext = alc.getCurrentContext();
+		return currentContext != null ? alc.getContextsDevice(currentContext) : null;
+		#else
+		return null;
+		#end
+	}
+
+	// The name of an open output device, as outputDevices lists it
+	private static function getOutputDeviceName(device:#if (!lime_doc_gen || lime_openal) ALDevice #else Dynamic #end):String
+	{
+		#if (lime_cffi && !macro && lime_openal)
+		if (device == null)
+		{
+			return null;
+		}
+
+		var name = ALC.getString(device, ALC.ALL_DEVICES_SPECIFIER);
+
+		if (name == null || name.length == 0)
+		{
+			name = ALC.getString(device, ALC.DEVICE_SPECIFIER);
+		}
+
+		return name;
+		#else
+		return null;
+		#end
+	}
+
+	private static function getOutputDeviceNames():Array<String>
+	{
+		#if (lime_cffi && !macro && lime_openal)
+		var names = ALC.isExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT") ? ALC.getStringList(null, ALC.ALL_DEVICES_SPECIFIER) : null;
+
+		if (names == null || names.length == 0)
+		{
+			names = ALC.getStringList(null, ALC.DEVICE_SPECIFIER);
+		}
+
+		return names != null ? names : [];
+		#else
+		return [];
+		#end
+	}
 
 	private static function getCurrentOutputDeviceName():String
 	{
@@ -377,6 +523,7 @@ class AudioManager
 		}
 
 		outputDeviceRecovering = true;
+		var previousName = getOutputDeviceName(getOpenALDevice());
 
 		#if lime_openalsoft
 		if (outputDeviceCanReopen && outputDevice != null)
@@ -393,6 +540,7 @@ class AudioManager
 			}
 
 			outputDeviceRecovering = false;
+			dispatchOutputDeviceChange(previousName);
 			return;
 		}
 		#end
@@ -415,7 +563,16 @@ class AudioManager
 		}
 
 		outputDeviceRecovering = false;
+		dispatchOutputDeviceChange(previousName);
 		#end
+	}
+
+	private static function dispatchOutputDeviceChange(previousName:String):Void
+	{
+		if (getOutputDeviceName(getOpenALDevice()) != previousName)
+		{
+			onOutputDeviceChange.dispatch();
+		}
 	}
 
 	private static function refreshOutputDeviceRecovery():Void
@@ -577,12 +734,13 @@ class AudioManager
 			{
 				outputDeviceRetryStamp = now + OUTPUT_DEVICE_RETRY_TIME;
 
-				if (openOpenALContext())
+				if (openOpenALContext(outputDeviceSelectedName))
 				{
 					setupOutputDeviceRecovery();
 
 					// The new device starts playing, so it is paused until resume()
 					if (__suspended) suspend();
+					onOutputDeviceChange.dispatch();
 				}
 			}
 
@@ -618,6 +776,11 @@ class AudioManager
 		}
 		#end
 
+		if (defaultChanged || devicesChanged)
+		{
+			onOutputDevicesChange.dispatch();
+		}
+
 		if (!isOutputDeviceConnected())
 		{
 			// Opening an output can be slow, so a lost device is tried again about
@@ -627,7 +790,8 @@ class AudioManager
 			if (defaultChanged || devicesChanged || now >= outputDeviceRetryStamp)
 			{
 				outputDeviceRetryStamp = now + OUTPUT_DEVICE_RETRY_TIME;
-				recoverOutputDevice();
+				// The chosen device first, if it is still there, or else the default
+				recoverOutputDevice(outputDeviceSelectedName);
 			}
 
 			return;
@@ -653,6 +817,18 @@ class AudioManager
 			}
 		}
 
+		if (outputDeviceSelectedName != null)
+		{
+			// A chosen device that was lost is taken back when it returns
+			if (getOutputDeviceName(outputDevice) != outputDeviceSelectedName
+				&& getOutputDeviceNames().indexOf(outputDeviceSelectedName) > -1)
+			{
+				recoverOutputDevice(outputDeviceSelectedName);
+			}
+
+			return;
+		}
+
 		if (outputDevicePreferredName != null && outputDeviceName != outputDevicePreferredName)
 		{
 			var currentName = getCurrentOutputDeviceName();
@@ -666,5 +842,76 @@ class AudioManager
 			outputDeviceName = currentName;
 		}
 		#end
+	}
+
+	// Get & Set Methods
+	private static function get_currentOutputDevice():AudioOutputDevice
+	{
+		var name = getOutputDeviceName(getOpenALDevice());
+
+		if (name == null || name.length == 0)
+		{
+			return null;
+		}
+
+		return new AudioOutputDevice(name, name, name == getCurrentOutputDeviceName());
+	}
+
+	private static function get_outputDevices():Array<AudioOutputDevice>
+	{
+		var defaultName = getCurrentOutputDeviceName();
+		var devices = [];
+		var hasDefault = false;
+
+		for (name in getOutputDeviceNames())
+		{
+			if (name == null || name.length == 0)
+			{
+				continue;
+			}
+
+			var isDefault = (name == defaultName);
+			hasDefault = hasDefault || isDefault;
+			devices.push(new AudioOutputDevice(name, name, isDefault));
+		}
+
+		if (!hasDefault && defaultName != null && defaultName.length > 0)
+		{
+			devices.unshift(new AudioOutputDevice(defaultName, defaultName, true));
+		}
+
+		return devices;
+	}
+
+	private static function get_playbackMode():AudioPlaybackMode
+	{
+		return __playbackMode;
+	}
+
+	private static function set_playbackMode(value:AudioPlaybackMode):AudioPlaybackMode
+	{
+		if (value == null)
+		{
+			value = AudioPlaybackMode.SOLO_AMBIENT;
+		}
+
+		#if (lime_cffi && !macro && lime_openal)
+		if (value != __playbackMode)
+		{
+			NativeCFFI.lime_system_set_audio_playback_mode(__playbackModeValue(value));
+		}
+		#end
+
+		return __playbackMode = value;
+	}
+
+	private static function __playbackModeValue(value:AudioPlaybackMode):Int
+	{
+		return switch (value)
+		{
+			case AMBIENT: 1;
+			case MEDIA: 2;
+			default: 0;
+		}
 	}
 }

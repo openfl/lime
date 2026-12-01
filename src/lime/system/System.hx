@@ -73,6 +73,23 @@ class System
 	public static var applicationStorageDirectory(get, never):String;
 
 	/**
+		The application's cache directory, for files it can make again, such as
+		downloads it keeps to save time. The system may delete these files when
+		it needs the space, and they are not backed up.
+
+		Like `applicationStorageDirectory`, it is named after the company and
+		file name of the project, and is made if it does not exist:
+		`%LOCALAPPDATA%\Company\File\` on Windows, `~/Library/Caches/Company/File/`
+		on macOS, `$XDG_CACHE_HOME/Company/File/` (or `~/.cache/Company/File/`) on
+		Linux, the application's `Library/Caches/Company/File/` on iOS, and the
+		application's own cache directory on Android. In Adobe AIR, it is
+		`File.cacheDirectory`.
+
+		It is `null` where there is no such directory, as on HTML5.
+	**/
+	public static var cacheDirectory(get, never):String;
+
+	/**
 		The path to the directory containing the user's desktop.
 	**/
 	public static var desktopDirectory(get, never):String;
@@ -101,6 +118,22 @@ class System
 	**/
 	public static var numDisplays(get, never):Int;
 
+	/**
+		The memory of this process that belongs to it alone and is held in
+		physical memory, in bytes. Unlike the garbage collector's figures, it
+		counts native libraries, decoded images and sounds, and graphics
+		drivers' memory in the process.
+
+		Each system measures it its own way: the private working set on Windows,
+		as Task Manager's Memory column shows it (or the private bytes, where
+		Windows does not report that), the physical footprint on macOS and iOS,
+		as Activity Monitor and Xcode show it, and the resident anonymous memory
+		on Linux and Android. In Adobe AIR, it is `System.privateMemory`.
+
+		It is `0` where the platform does not report it, as on HTML5.
+	**/
+	public static var privateMemory(get, never):Float;
+
 	public static var platformLabel(get, never):String;
 	public static var platformName(get, never):String;
 	public static var platformVersion(get, never):String;
@@ -110,9 +143,22 @@ class System
 	**/
 	public static var userDirectory(get, never):String;
 
+	/**
+		The time in milliseconds since the user last used the keyboard, the
+		mouse, a touch screen or a game controller.
+
+		On Windows, macOS, and Linux under X11 (with libXss), this is the
+		system's own idle time, so input to any application counts. Elsewhere,
+		as on Android, iOS, HTML5 and Wayland, only input to this application
+		counts, from when it started. In Adobe AIR, it is
+		`NativeApplication.timeSinceLastUserInput`.
+	**/
+	public static var userIdleTime(get, never):Float;
+
 	@:noCompletion private static var __applicationDirectory:String;
 	@:noCompletion private static var __applicationEntryPoint:Map<String, Function>;
 	@:noCompletion private static var __applicationStorageDirectory:String;
+	@:noCompletion private static var __cacheDirectory:String;
 	@:noCompletion private static var __desktopDirectory:String;
 	@:noCompletion private static var __deviceModel:String;
 	@:noCompletion private static var __deviceVendor:String;
@@ -124,6 +170,9 @@ class System
 	@:noCompletion private static var __platformName:String;
 	@:noCompletion private static var __platformVersion:String;
 	@:noCompletion private static var __userDirectory:String;
+	#if ((js && html5) || flash)
+	@:noCompletion private static var __lastUserInput:Float = -1;
+	#end
 
 	#if (js && html5)
 	@:keep @:expose("lime.embed")
@@ -587,7 +636,7 @@ class System
 		{
 			var path:String;
 
-			if (type == APPLICATION_STORAGE)
+			if (type == APPLICATION_STORAGE || type == CACHE)
 			{
 				var company = "MyCompany";
 				var file = "MyApplication";
@@ -633,17 +682,50 @@ class System
 			{
 				case APPLICATION: "applicationDirectory";
 				case APPLICATION_STORAGE: "applicationStorageDirectory";
+				case CACHE: "cacheDirectory";
 				case DESKTOP: "desktopDirectory";
 				case DOCUMENTS: "documentsDirectory";
 				default: "userDirectory";
 			}
 
-			return Reflect.getProperty(Type.resolveClass("flash.filesystem.File"), propertyName).nativePath;
+			// File.cacheDirectory is newer than the others, from AIR 32
+			var file = Reflect.getProperty(Type.resolveClass("flash.filesystem.File"), propertyName);
+			return file != null ? file.nativePath : null;
 		}
 		#end
 
 		return null;
 	}
+
+	#if (((js && html5) || flash) && !air)
+	// Notes the user's input from the first read of userIdleTime, as nothing reports it from before
+	@:noCompletion private static function __watchUserInput():Void
+	{
+		var onInput = function(_)
+		{
+			__lastUserInput = getTimer();
+		};
+
+		#if flash
+		var stage = Lib.current.stage;
+
+		if (stage != null)
+		{
+			for (type in ["keyDown", "keyUp", "mouseDown", "mouseUp", "mouseMove", "mouseWheel", "touchBegin", "touchMove", "touchEnd"])
+			{
+				stage.addEventListener(type, onInput, true, 0, true);
+			}
+		}
+		#else
+		var options:Dynamic = {capture: true, passive: true};
+
+		for (type in ["keydown", "keyup", "pointerdown", "pointerup", "pointermove", "wheel", "touchstart", "touchmove", "touchend"])
+		{
+			Browser.window.addEventListener(type, onInput, options);
+		}
+		#end
+	}
+	#end
 
 	@:noCompletion private static function __getTimer():Float
 	{
@@ -867,6 +949,29 @@ class System
 		return __applicationStorageDirectory;
 	}
 
+	private static function get_cacheDirectory():String
+	{
+		if (__cacheDirectory == null)
+		{
+			var path = __getDirectory(CACHE);
+
+			// The application's names are set just after it is made, so a path read before then, in its
+			// constructor, has the default names and is read again later
+			if (Application.current != null && Application.current.meta.exists("file"))
+			{
+				__cacheDirectory = path;
+			}
+			else
+			{
+				__directories.remove(CACHE);
+			}
+
+			return path;
+		}
+
+		return __cacheDirectory;
+	}
+
 	private static function get_deviceModel():String
 	{
 		if (__deviceModel == null)
@@ -980,6 +1085,19 @@ class System
 		#end
 	}
 
+	private static function get_privateMemory():Float
+	{
+		#if (lime_cffi && !macro)
+		var memory = NativeCFFI.lime_system_get_private_memory();
+		return memory > 0 ? memory : 0;
+		#elseif flash
+		var memory:Null<Float> = Reflect.getProperty(flash.system.System, "privateMemory");
+		return memory != null ? memory : 0;
+		#else
+		return 0;
+		#end
+	}
+
 	private static function get_platformLabel():String
 	{
 		if (__platformLabel == null)
@@ -1062,6 +1180,27 @@ class System
 		return __platformVersion;
 	}
 
+	private static function get_userIdleTime():Float
+	{
+		#if (lime_cffi && !macro)
+		var idleTime = NativeCFFI.lime_system_get_user_idle_time();
+		return idleTime > 0 ? idleTime : 0;
+		#elseif air
+		return NativeApplication.nativeApplication.timeSinceLastUserInput * 1000.0;
+		#elseif ((js && html5) || flash)
+		if (__lastUserInput < 0)
+		{
+			__lastUserInput = getTimer();
+			__watchUserInput();
+		}
+
+		var idleTime = getTimer() - __lastUserInput;
+		return idleTime > 0 ? idleTime : 0;
+		#else
+		return 0;
+		#end
+	}
+
 	private static function get_userDirectory():String
 	{
 		if (__userDirectory == null)
@@ -1081,4 +1220,5 @@ class System
 	var DOCUMENTS = 3;
 	var FONTS = 4;
 	var USER = 5;
+	var CACHE = 6;
 }

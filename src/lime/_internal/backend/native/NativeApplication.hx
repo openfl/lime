@@ -184,6 +184,12 @@ class NativeApplication
 		#if (!macro && lime_cffi)
 		if (__allowHighDPI) NativeCFFI.lime_application_allow_high_dpi();
 		handle = NativeCFFI.lime_application_create();
+
+		// After the application starts SDL, which lists the sensors
+		for (i in 0...NativeCFFI.lime_sensor_get_gyroscope_count())
+		{
+			Sensor.registerSensor(SensorType.GYROSCOPE, i + 1);
+		}
 		#if (cpp && libhxcpp && HXCPP_GC_INCREMENTAL && !no_idle_gc)
 		__setIdleCallback(__stepCollector);
 		#end
@@ -1039,7 +1045,7 @@ class NativeApplication
 	private function handleSensorEvent():Void
 	{
 		var sensor = Sensor.sensorByID.get(sensorEventInfo.id);
-		if (sensor != null)
+		if (sensor != null && sensor.enabled)
 		{
 			sensor.onUpdate.dispatch(sensorEventInfo.x, sensorEventInfo.y, sensorEventInfo.z);
 		}
@@ -1680,6 +1686,7 @@ class NativeApplication
 #if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract SensorEventType(Int)
 {
 	var ACCELEROMETER = 0;
+	var GYROSCOPE = 1;
 }
 
 @:keep /*private*/ class TextEventInfo

@@ -257,6 +257,7 @@ class TestMain extends Application
 		runner.addCase(new media.AudioBufferTest());
 		runner.addCase(new media.AudioBufferFormatTest());
 		runner.addCase(new media.AudioManagerTest());
+		runner.addCase(new media.AudioOutputDeviceTest());
 		runner.addCase(new media.AudioBufferLoadTest());
 		runner.addCase(new media.AudioBufferStreamLoadTest());
 		runner.addCase(new media.AudioBufferDecodeTest());
@@ -297,6 +298,7 @@ class TestMain extends Application
 		runner.addCase(new net.HTML5WebSocketTest());
 		runner.addCase(new net.WebSocketTest());
 		runner.addCase(new system.BackgroundWorkerTest());
+		runner.addCase(new system.CacheDirectoryTest());
 		runner.addCase(new system.ClipboardFormatTest());
 		runner.addCase(new system.DisplayTest());
 		runner.addCase(new system.FileSystemInfoTest());
@@ -305,8 +307,10 @@ class TestMain extends Application
 		runner.addCase(new system.HTML5ThreadPoolTest());
 		runner.addCase(new system.LocaleTest());
 		runner.addCase(new system.NativeBytesThreadTest());
+		runner.addCase(new system.PrivateMemoryTest());
 		runner.addCase(new system.ProcessTest());
 		runner.addCase(new system.ResourceLeakTest());
+		runner.addCase(new system.SensorTest());
 		runner.addCase(new system.TrashTest());
 		runner.addCase(new system.StorageVolumeTest());
 		runner.addCase(new system.NativeStringTest());
@@ -314,6 +318,7 @@ class TestMain extends Application
 		runner.addCase(new system.TimerTest());
 		runner.addCase(new system.UserDirectoryTest());
 		runner.addCase(new ui.DesktopMisuseTest());
+		runner.addCase(new system.UserIdleTimeTest());
 		runner.addCase(new ui.DragDropTest());
 		runner.addCase(new ui.PlatformFallbackTest());
 		runner.addCase(new ui.FileDialogTest());

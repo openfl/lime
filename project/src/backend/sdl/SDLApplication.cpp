@@ -4,6 +4,7 @@
 #include "SDLGamepad.h"
 #include "SDLJoystick.h"
 #include "SDLMenu.h"
+#include "SDLSensor.h"
 #include "SDLTrayIcon.h"
 #include <algorithm>
 #include <cmath>
@@ -511,6 +512,10 @@ namespace lime
 #if defined(LIME_MOJOAL) || defined(LIME_OPENALSOFT)
 		initFlags |= SDL_INIT_AUDIO;
 #endif
+#if defined(IPHONE) || defined(ANDROID)
+		// For the gyroscope, which SDL reads only on mobile devices
+		initFlags |= SDL_INIT_SENSOR;
+#endif
 
 		// Input methods show their own composition and candidate windows, which
 		// Lime apps don't draw, and compositions longer than an SDL text event
@@ -628,6 +633,7 @@ namespace lime
 		SDL_EventState(SDL_DROPBEGIN, SDL_ENABLE);
 		SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 		SDLJoystick::Init();
+		SDLSensor::Init();
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 		SDL_AtomicSet(&s_nativeModalLoopDepth, 0);
 		SDL_AtomicSet(&s_inModalEventWatch, 0);
@@ -1723,6 +1729,36 @@ namespace lime
 
 #endif
 
+		// What the user does here counts for System.userIdleTime where the system has no idle time of its own
+		switch (event->type)
+		{
+		case SDL_CONTROLLERBUTTONDOWN:
+		case SDL_CONTROLLERBUTTONUP:
+		case SDL_CONTROLLERTOUCHPADDOWN:
+		case SDL_FINGERDOWN:
+		case SDL_FINGERMOTION:
+		case SDL_FINGERUP:
+		case SDL_JOYBUTTONDOWN:
+		case SDL_JOYBUTTONUP:
+		case SDL_JOYHATMOTION:
+		case SDL_KEYDOWN:
+		case SDL_KEYUP:
+		case SDL_MOUSEBUTTONDOWN:
+		case SDL_MOUSEBUTTONUP:
+		case SDL_MOUSEMOTION:
+		case SDL_MOUSEWHEEL:
+		case SDL_TEXTEDITING:
+		case SDL_TEXTEDITING_EXT:
+		case SDL_TEXTINPUT:
+
+			System::NoteUserInput();
+			break;
+
+		default:
+
+			break;
+		}
+
 		switch (event->type)
 		{
 
@@ -1875,6 +1911,11 @@ namespace lime
 			renderEvent.type = RENDER;
 			break;
 #endif
+
+		case SDL_SENSORUPDATE:
+
+			ProcessSensorEvent(event);
+			break;
 
 		case SDL_SYSWMEVENT:
 
@@ -2499,6 +2540,21 @@ namespace lime
 
 	void SDLApplication::ProcessSensorEvent(SDL_Event *event)
 	{
+
+		if (event->type == SDL_SENSORUPDATE)
+		{
+
+			// Each update carries all three axes, so it needs nothing the accelerometer's event holds
+			SensorEvent gyroscopeEvent;
+
+			if (SensorEvent::callback && SDLSensor::ProcessEvent(event, &gyroscopeEvent))
+			{
+
+				SensorEvent::Dispatch(&gyroscopeEvent);
+			}
+
+			return;
+		}
 
 		if (SensorEvent::callback)
 		{
