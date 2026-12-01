@@ -360,12 +360,22 @@ class AudioBuffer
 	/**
 		Creates a streamed `AudioBuffer` from a file.
 
+		Native targets decode a streamed sound as it plays, rather than all of it
+		first. On HTML5, it plays through an audio element, which starts as soon
+		as enough of the file has downloaded and holds no decoded samples, but has
+		no stereo position, loops with a short gap, and starts in turn with
+		`AudioSource.playTogether()` rather than on one sample.
+
 		@param path The file path to the audio data.
 		@return An `AudioBuffer` configured for streamed playback when supported.
 	**/
 	public static function fromFileStream(path:String):AudioBuffer
 	{
 		if (path == null) return null;
+
+		#if (js && html5 && lime_howlerjs)
+		return __fromStreamPaths([path]);
+		#end
 
 		#if (lime_cffi && !macro && lime_sdl_sound)
 		var streamInfo = NativeCFFI.lime_sdl_sound_get_info_from_file(path);
@@ -420,13 +430,18 @@ class AudioBuffer
 	}
 
 	/**
-		Creates a streamed `AudioBuffer` from an array of file paths.
+		Creates a streamed `AudioBuffer` from an array of file paths. On HTML5, it
+		plays through an audio element, as `fromFileStream()` says.
 
 		@param paths An array of file paths to search for audio data.
 		@return An `AudioBuffer` configured for streamed playback when supported.
 	**/
 	public static function fromFilesStream(paths:Array<String>):AudioBuffer
 	{
+		#if (js && html5 && lime_howlerjs)
+		return paths != null && paths.length > 0 ? __fromStreamPaths(paths) : null;
+		#end
+
 		var buffer = null;
 
 		for (path in paths)
@@ -549,7 +564,9 @@ class AudioBuffer
 	**/
 	public static function loadFromFileStream(path:String):Future<AudioBuffer>
 	{
-		#if (flash || (js && html5))
+		#if (js && html5 && lime_howlerjs)
+		return __loadHowl(fromFileStream(path));
+		#elseif (flash || (js && html5))
 		return loadFromFile(path);
 		#else
 		if (path == null)
@@ -637,13 +654,48 @@ class AudioBuffer
 	public static function loadFromFilesStream(paths:Array<String>):Future<AudioBuffer>
 	{
 		#if (js && html5 && lime_howlerjs)
-		return loadFromFiles(paths);
+		return __loadHowl(fromFilesStream(paths));
 		#else
 		var promise = new Promise<AudioBuffer>();
 		__loadFromFilesStream(paths, promise, 0);
 		return promise.future;
 		#end
 	}
+
+	#if (js && html5 && lime_howlerjs)
+	// An audio element plays the file as it downloads, where Web Audio would download and decode all of it first
+	@:noCompletion private static function __fromStreamPaths(paths:Array<String>):AudioBuffer
+	{
+		var audioBuffer = new AudioBuffer();
+		audioBuffer.__srcHowl = new Howl({src: paths, html5: true, preload: false});
+		return audioBuffer;
+	}
+
+	// Completes once the sound can play: for an audio element, once enough of it has downloaded
+	@:noCompletion private static function __loadHowl(audioBuffer:AudioBuffer):Future<AudioBuffer>
+	{
+		var promise = new Promise<AudioBuffer>();
+
+		if (audioBuffer == null)
+		{
+			promise.error(null);
+			return promise.future;
+		}
+
+		audioBuffer.__srcHowl.once("load", function()
+		{
+			promise.complete(audioBuffer);
+		});
+
+		audioBuffer.__srcHowl.once("loaderror", function(id, message)
+		{
+			promise.error(message);
+		});
+
+		audioBuffer.__srcHowl.load();
+		return promise.future;
+	}
+	#end
 
 	private static function __getCodec(bytes:Bytes):String
 	{

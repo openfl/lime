@@ -268,4 +268,62 @@ class AudioBufferStreamLoadTest extends Test
 		});
 	}
 	#end
+
+	#if (js && html5 && lime_howlerjs)
+	// On HTML5 a streamed sound plays through an audio element, which starts once enough of the file has downloaded,
+	// where Web Audio downloads and decodes the whole file first. Other sounds stay on Web Audio.
+	public function testAStreamedSoundPlaysThroughAnAudioElement():Void
+	{
+		var streamed = lime.media.AudioBuffer.fromFileStream("assets/tone.ogg");
+		var streamedFromFiles = lime.media.AudioBuffer.fromFilesStream(["assets/tone.ogg"]);
+		var whole = lime.media.AudioBuffer.fromFile("assets/tone.ogg");
+
+		Assert.isTrue(html5(streamed), "fromFileStream() gave a Web Audio sound");
+		Assert.isTrue(html5(streamedFromFiles), "fromFilesStream() gave a Web Audio sound");
+		#if !force_html5_audio
+		Assert.isFalse(html5(whole), "fromFile() gave an audio element");
+		#end
+		Assert.isNull(lime.media.AudioBuffer.fromFilesStream([]));
+
+		for (buffer in [streamed, streamedFromFiles, whole])
+			buffer.dispose();
+	}
+
+	@:timeout(10000)
+	public function testLoadFromFileStreamCompletesOnceTheSoundCanPlay(async:Async):Void
+	{
+		lime.media.AudioBuffer.loadFromFileStream("assets/tone.ogg").onComplete(function(buffer)
+		{
+			Assert.isTrue(html5(buffer), "loadFromFileStream() gave a Web Audio sound");
+			// The tone is 100 ms long, which the audio element knows once it can play, with the Ogg's padding (0.2 s in Chromium)
+			var duration:Float = buffer.src.duration();
+			Assert.isTrue(duration > 0.05 && duration < 0.5, "the stream's duration is " + duration + " s");
+			buffer.dispose();
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("assets/tone.ogg did not load as a stream: " + error);
+			async.done();
+		});
+	}
+
+	@:timeout(10000)
+	public function testLoadFromFileStreamOfAFileThatIsNotThereFails(async:Async):Void
+	{
+		lime.media.AudioBuffer.loadFromFileStream("assets/not-there.ogg").onComplete(function(buffer)
+		{
+			Assert.fail("a stream of a file that is not there loaded");
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.pass();
+			async.done();
+		});
+	}
+
+	private static function html5(buffer:lime.media.AudioBuffer):Bool
+	{
+		return buffer != null && buffer.src != null && (untyped buffer.src._html5 : Bool);
+	}
+	#end
 }
