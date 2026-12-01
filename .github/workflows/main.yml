@@ -1844,14 +1844,20 @@ jobs:
 
       # iOS was only built, so what 8.4 changes at run time there never ran (#2644). The unit tests
       # run on a simulator, through simctl, which gives the application's output
+      # The build is a step of its own, as an error in the iOS-only code fails the job, where it is the run alone that
+      # #2745 holds back
+      - name: Build the unit tests for the iOS simulator
+        working-directory: tests/unit
+        timeout-minutes: 45
+        run: lime build ios -simulator -release -verbose -nocolor -eval ${{ env.UTEST_ARGS }}
+
       - name: Run the unit tests on an iOS simulator
         working-directory: tests/unit
-        timeout-minutes: 60
+        timeout-minutes: 50
         # The tests end partway through in a native crash, at a different test each run, so until #2745 is fixed
         # this step reports them, and the crash report, without failing the job
         continue-on-error: true
         run: |
-          lime build ios -simulator -release -verbose -nocolor -eval ${{ env.UTEST_ARGS }}
           xcrun simctl list devices available
           device=$(xcrun simctl list devices available -j | python3 -c "import json, sys; d = json.load(sys.stdin)['devices']; print([x['udid'] for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$device" || true
