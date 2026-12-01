@@ -55,6 +55,14 @@ import lime.ui.WindowHandle;
 @:access(lime.ui.Window)
 class HTML5Window
 {
+	/**
+		Whether the page is an Android System WebView's, as in Telegram's in-app browser. A WebView takes the
+		system's focus from a tap, and with it shows the keyboard for text input, only where neither the tap's
+		touchstart nor its touchend is cancelled, so there a touch is left to the WebView while text input is on
+		(#1941).
+	**/
+	@:noCompletion private static var androidWebView:Bool = isAndroidWebView(untyped #if haxe4 js.Syntax.code #else __js__ #end ("typeof navigator != 'undefined' ? navigator.userAgent : null"));
+
 	private static var dummyCharacter = String.fromCharCode(127);
 	private static var textArea:TextAreaElement;
 	private static var textInput:InputElement;
@@ -171,12 +179,15 @@ class HTML5Window
 			var style = canvas.style;
 			style.setProperty("-webkit-transform", "translateZ(0)", null);
 			style.setProperty("transform", "translateZ(0)", null);
+			// A touch left to an Android WebView, while text input is on, doesn't scroll or zoom the page (#1941)
+			if (androidWebView) style.setProperty("touch-action", "none", null);
 		}
 		else if (div != null)
 		{
 			var style = div.style;
 			style.setProperty("-webkit-transform", "translate3D(0,0,0)", null);
 			style.setProperty("transform", "translate3D(0,0,0)", null);
+			if (androidWebView) style.setProperty("touch-action", "none", null);
 			// style.setProperty ("-webkit-transform-style", "preserve-3d", null);
 			// style.setProperty ("transform-style", "preserve-3d", null);
 			style.position = "relative";
@@ -999,6 +1010,14 @@ class HTML5Window
 
 	private function handleMouseEvent(event:MouseEvent):Void
 	{
+		// The browser follows a touch left to an Android WebView with mouse events of its own, which say they come from
+		// touch, and which the touch has already given the application (#1941)
+		if (androidWebView)
+		{
+			var capabilities:Dynamic = untyped event.sourceCapabilities;
+			if (capabilities != null && capabilities.firesTouchEvents == true) return;
+		}
+
 		// The menu bar is in the element, but not part of the window's content, other than
 		// for a drag that started in the content
 		if (menus != null && event.currentTarget == parent.element && menus.isMenuBarTarget(cast event.target)
@@ -1246,8 +1265,33 @@ class HTML5Window
 		// Left to the browser, so that taps on the menu bar become clicks
 		if (menus != null && menus.isMenuBarTarget(cast event.target)) return;
 
-		if (event.cancelable) event.preventDefault();
+		// Cancelled, so the page doesn't scroll or zoom and the browser sends no mouse events of its own for the touch.
+		// An Android WebView decides once the touch has been dispatched, below
+		if (event.cancelable && !androidWebView) event.preventDefault();
 
+		if (!androidWebView)
+		{
+			dispatchTouchEvent(event);
+			return;
+		}
+
+		// An Android WebView is left the touch that turned text input on, and those while it is on, so the WebView takes
+		// the system's focus and shows the keyboard (#1941). Any other is cancelled, even where a listener throws
+		try
+		{
+			dispatchTouchEvent(event);
+		}
+		catch (e:Dynamic)
+		{
+			if (event.cancelable && !textInputEnabled) event.preventDefault();
+			throw e;
+		}
+
+		if (event.cancelable && !textInputEnabled) event.preventDefault();
+	}
+
+	private function dispatchTouchEvent(event:TouchEvent):Void
+	{
 		var rect = null;
 
 		if (parent.element != null)
@@ -1401,6 +1445,15 @@ class HTML5Window
 				}
 			}
 		}
+	}
+
+	/**
+		Whether a user agent is an Android System WebView's, as in an application's in-app browser, by the "; wv)"
+		token the WebView adds. Chrome, Samsung Internet and Firefox on Android are browsers, not WebViews (#1941).
+	**/
+	public static function isAndroidWebView(userAgent:String):Bool
+	{
+		return userAgent != null && userAgent.indexOf("; wv)") > -1;
 	}
 
 	private function isDescendent(node:Node):Bool
