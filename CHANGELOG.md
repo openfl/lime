@@ -170,7 +170,9 @@ Changelog
 - Updated MojoAL and gamepad mappings.
 - Updated SDL submodule to version 2.32.10.
 - Updated OpenAL Soft submodule to version 1.25.2, with upstream's compiler fixes made after it (up to 7f9c6de1). Building Lime's native libraries from source now needs a C++20 compiler (GCC 12 or later on Linux), Android NDK r26 or later, and an hxcpp with the `cxx_standard` attribute, such as libhxcpp or hxcpp 4.3.135 and later.
-- Updated mbedTLS to 3.6.7 and curl to 8.23.0, adding TLS 1.3 to native HTTP requests.
+- Updated mbedTLS to 3.6.8 and curl to 8.23.0, adding TLS 1.3 to native HTTP requests. mbedTLS 3.6.8 fixes a set of security advisories, most of them in TLS 1.3.
+- Updated Cairo to 1.18.6 and pixman to 0.46.4. Cairo rejects FreeType glyph bitmaps too large to allocate and fixes a clipping crash, and pixman fixes a crash on arm64 drawing an image with a negative stride.
+- Updated libogg to 1.3.6, which handles failed allocations better and fixes undefined behaviour that UBSan found.
 - Updated the bundled CA certificates to Mozilla's 2026-10-20 list, which drops three eMudhra roots.
 - Updated FreeType to 2.14.3, libpng to 1.6.59, HarfBuzz to 14.6.0, libjpeg-turbo to 2.1.5.1 and libwebm to 1.0.0.32, for security fixes in reading fonts, images and WebM files. FreeType's auto-hinter and hinting changed between versions, so some hinted glyphs and auto-hinted outlines can differ by a few pixels.
 - Changed the native libraries to build zlib-ng 2.3.3, in its zlib-compatible mode, in place of zlib. zlib-ng compresses to different bytes than zlib at the same level, so the output of `Bytes.compress()`, PNG encoding and the other native compression differs from 8.3.2's, though it decompresses to the same data. A project that hashes or compares compressed bytes, rather than what they decompress to, has to expect new values.
