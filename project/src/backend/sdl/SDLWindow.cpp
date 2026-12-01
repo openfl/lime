@@ -1010,12 +1010,33 @@ namespace lime {
 		#endif
 
 		#if defined (IPHONE) || defined (APPLETV)
-		if (!useVulkan && sdlWindow && !SDL_GL_CreateContext (sdlWindow)) {
+		// A context is made to see whether OpenGL ES 3 is there, and deleted, as on UIKit each context has a view
+		// with renderbuffers the size of the screen. SDL makes it current, and none current as it is deleted, so
+		// the context current before it is made current again, for the window's own to share with
+		if (!useVulkan && sdlWindow) {
 
-			SDL_DestroyWindow (sdlWindow);
-			SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+			SDL_GLContext currentContext = SDL_GL_GetCurrentContext ();
+			SDL_Window* currentWindow = SDL_GL_GetCurrentWindow ();
+			SDL_GLContext check = SDL_GL_CreateContext (sdlWindow);
 
-			sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+			if (check) {
+
+				SDL_GL_DeleteContext (check);
+
+				if (currentContext) {
+
+					SDL_GL_MakeCurrent (currentWindow, currentContext);
+
+				}
+
+			} else {
+
+				SDL_DestroyWindow (sdlWindow);
+				SDL_GL_SetAttribute (SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+
+				sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+
+			}
 
 		}
 		#endif
