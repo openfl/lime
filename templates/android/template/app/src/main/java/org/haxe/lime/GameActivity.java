@@ -22,7 +22,6 @@ import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.webkit.MimeTypeMap;
 import android.Manifest;
 import org.haxe.extension.Extension;
 import org.libsdl.app.SDLActivity;
@@ -574,21 +573,20 @@ public class GameActivity extends SDLActivity {
 
 		try {
 
-			String extension = path;
-			int index = path.lastIndexOf ('.');
+			// A content:// URI, which the viewer is granted to read, as Android refuses a file:// URI from SDK 24
+			if (Extension.mainContext.getPackageManager ().resolveContentProvider (OpenFileProvider.getAuthority (Extension.mainContext), 0) == null) {
 
-			if (index > 0) {
-
-				extension = path.substring (index + 1);
+				Log.e ("GameActivity", "openFile needs org.haxe.lime.OpenFileProvider, which a manifest template copied from an earlier Lime doesn't declare");
+				return;
 
 			}
 
-			String mimeType = MimeTypeMap.getSingleton ().getMimeTypeFromExtension (extension);
-			File file = new File (path);
+			Uri uri = OpenFileProvider.getUri (Extension.mainContext, new File (path));
 
 			Intent intent = new Intent ();
 			intent.setAction (Intent.ACTION_VIEW);
-			intent.setDataAndType (Uri.fromFile (file), mimeType);
+			intent.setDataAndType (uri, OpenFileProvider.getMimeType (path));
+			intent.addFlags (Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
 			Extension.mainActivity.startActivity (intent);
 
