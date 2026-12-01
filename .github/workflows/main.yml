@@ -170,6 +170,19 @@ jobs:
           sleep 2
           echo "LIME_TEST_DISPLAY=:99" >> "$GITHUB_ENV"
 
+      # GNOME Keyring on the session bus, with a login keyring it makes and unlocks, so SecureStorage keeps its values
+      # in the Secret Service as on a desktop, where a runner has none. The password can't be empty: gnome-keyring takes
+      # an empty one as none and makes no login keyring, and the first value stored then waited on a prompt to make one,
+      # until the step timed out. A secret is kept and read back within a time limit before the tests are told it runs
+      - name: Start a keyring
+        run: |
+          sudo apt-get install -y gnome-keyring libsecret-tools
+          printf 'lime' | gnome-keyring-daemon --unlock --components=secrets
+          printf 'kept' | timeout 30 secret-tool store --label "Lime CI keyring check" lime-ci check
+          test "$(timeout 30 secret-tool lookup lime-ci check)" = "kept"
+          timeout 30 secret-tool clear lime-ci check
+          echo "LIME_TEST_SECURE_STORAGE=1" >> "$GITHUB_ENV"
+
       # A null sink fed a tone, whose monitor OpenAL Soft captures from, and a test picture on a v4l2loopback
       # camera, so the capture tests, new in 8.4, run (#2638). The kernel's own module is tried before
       # Ubuntu's DKMS one, which doesn't build for every runner kernel. Where neither loads, the camera tests
@@ -565,6 +578,19 @@ jobs:
           sleep 2
           DISPLAY=:99 xrandr || true
           echo "LIME_TEST_DISPLAY=:99" >> "$GITHUB_ENV"
+
+      # GNOME Keyring on the session bus, with a login keyring it makes and unlocks, so SecureStorage keeps its values
+      # in the Secret Service as on a desktop, where a runner has none. The password can't be empty: gnome-keyring takes
+      # an empty one as none and makes no login keyring, and the first value stored then waited on a prompt to make one,
+      # until the step timed out. A secret is kept and read back within a time limit before the tests are told it runs
+      - name: Start a keyring
+        run: |
+          sudo apt-get install -y gnome-keyring libsecret-tools
+          printf 'lime' | gnome-keyring-daemon --unlock --components=secrets
+          printf 'kept' | timeout 30 secret-tool store --label "Lime CI keyring check" lime-ci check
+          test "$(timeout 30 secret-tool lookup lime-ci check)" = "kept"
+          timeout 30 secret-tool clear lime-ci check
+          echo "LIME_TEST_SECURE_STORAGE=1" >> "$GITHUB_ENV"
 
       - name: Run the fixtures' tests
         id: fixtures
