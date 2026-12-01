@@ -54,8 +54,19 @@ class HTML5BytesTest extends Test
 	private static function imageMatches(bytes:Bytes, async:Async):Void
 	{
 		var image = Image.fromBytes(bytes);
+		var settled = false;
+		haxe.Timer.delay(function()
+		{
+			if (settled) return;
+			settled = true;
+			Assert.fail("Image.loadFromBytes() had neither completed nor failed after 4 s");
+			async.done();
+		}, 4000);
+
 		Image.loadFromBytes(bytes).onComplete(function(loaded)
 		{
+			if (settled) return;
+			settled = true;
 			whenLoaded(image, function()
 			{
 				Assert.equals(loaded.width + "x" + loaded.height, image.width + "x" + image.height);
@@ -72,6 +83,8 @@ class HTML5BytesTest extends Test
 			});
 		}).onError(function(error)
 		{
+			if (settled) return;
+			settled = true;
 			Assert.fail("Image.loadFromBytes() failed: " + error);
 			async.done();
 		});
@@ -172,18 +185,16 @@ class HTML5BytesTest extends Test
 
 	private static function whenLoaded(image:Image, done:Void->Void):Void
 	{
-		// By time, not frames, as a headless browser on CI draws them slowly, and 300 took longer than the test may
+		// By a timer, not the application's updates, which a headless browser on CI was not giving: what is checked
+		// is the image, not the frames
 		var end = haxe.Timer.stamp() + 5;
-		var listener:Int->Void = null;
-		listener = function(_:Int)
+		var check:Void->Void = null;
+		check = function()
 		{
-			if ((image.buffer != null && image.width > 0) || haxe.Timer.stamp() > end)
-			{
-				Application.current.onUpdate.remove(listener);
-				done();
-			}
+			if ((image.buffer != null && image.width > 0) || haxe.Timer.stamp() > end) done();
+			else haxe.Timer.delay(check, 10);
 		};
-		Application.current.onUpdate.add(listener);
+		check();
 	}
 
 	/** Records each source an image element is given until the returned function is called **/

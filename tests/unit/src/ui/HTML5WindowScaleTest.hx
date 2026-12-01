@@ -215,8 +215,11 @@ class HTML5WindowScaleTest extends Test
 
 				whenTrue(function() return alphas.length > 0 && frames >= framesAtResize + 2, function()
 				{
-					Assert.equals(255, alphas[0], "the canvas's alpha where the page was painted after the element's size changed");
-					Assert.equals("96x72", canvas.width + "x" + canvas.height, "the canvas's size two frames after the element's changed");
+					// What the browser gave, where a headless one on CI seemed to give no frames
+					var seen = " (" + frames + " frames, " + (frames - framesAtResize) + " since the resize, " + alphas.length + " observations, the page "
+						+ js.Browser.document.visibilityState + ")";
+					Assert.equals(255, alphas[0], "the canvas's alpha where the page was painted after the element's size changed" + seen);
+					Assert.equals("96x72", canvas.width + "x" + canvas.height, "the canvas's size two frames after the element's changed" + seen);
 					async.done();
 				});
 			}, 100);
