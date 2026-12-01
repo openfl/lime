@@ -296,7 +296,7 @@ class NativeWebSocket
 			NativeApplication.__updateWebSockets = __update;
 			NativeApplication.__webSocketsPollDelay = function()
 			{
-				if (@:privateAccess loop.__connections.length > 0 || @:privateAccess loop.__servers.length > 0) return 0;
+				if (@:privateAccess loop.__connections.length > 0 || @:privateAccess loop.__servers.length > 0) return 0.0;
 
 				// A connect given up on while its thread still waits, as for an
 				// address nobody answers, holds nothing the application hears
