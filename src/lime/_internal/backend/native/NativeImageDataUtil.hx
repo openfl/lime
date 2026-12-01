@@ -174,7 +174,10 @@ class NativeImageDataUtil
 		NativeCFFI.lime_image_data_util_unmultiply_alpha_flat(__address(fields), __imageData(image));
 	}
 
-	@:noCompletion private static inline function __address(fields:RawPointer<Int>):DataPointer
+	// extern inline, as is __writeFields, so neither is generated: with -D scriptable, Haxe's C++ generator
+	// writes a cppia wrapper for every static function, even one it leaves out of reflection for a RawPointer
+	// parameter, and that wrapper does not compile. Plain inline is not enough, and neither is @:unreflective.
+	@:noCompletion private static extern inline function __address(fields:RawPointer<Int>):DataPointer
 	{
 		// The docs are built without DataPointer's conversions from cpp.Pointer
 		#if doc_gen
@@ -210,7 +213,7 @@ class NativeImageDataUtil
 		Writes an image's fields from `index`, in the order of `ImagePixelsField`,
 		with the values `Image (value)` reads.
 	**/
-	@:noCompletion private static inline function __writeFields(fields:RawPointer<Int>, index:Int, image:Image):Void
+	@:noCompletion private static extern inline function __writeFields(fields:RawPointer<Int>, index:Int, image:Image):Void
 	{
 		var buffer = image.buffer;
 		var data:ArrayBufferView = buffer.data;
