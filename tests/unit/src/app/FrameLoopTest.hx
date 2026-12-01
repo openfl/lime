@@ -758,7 +758,21 @@ class FrameLoopTest extends Test
 		#end
 		#end
 		var webSockets = @:privateAccess lime._internal.backend.native.NativeApplication.__webSocketsActive;
-		parts.push("WebSockets " + (webSockets != null && webSockets() ? "open" : "closed"));
+		if (webSockets != null && webSockets())
+		{
+			var loop:Dynamic = @:privateAccess lime._internal.backend.native.NativeWebSocket.loop;
+			var count = function(name:String)
+			{
+				var list:Array<Dynamic> = Reflect.field(loop, name);
+				return list != null ? list.length : -1;
+			};
+			parts.push("WebSockets open: " + count("__connections") + " connections, " + count("__servers") + " servers, " + count("__abandoned")
+				+ " abandoned");
+		}
+		else
+		{
+			parts.push("WebSockets closed");
+		}
 		return parts.join(", ");
 	}
 
