@@ -45,8 +45,10 @@ class PakoInflate
 
 			if (!inflator.ended || inflator.err != 0)
 			{
-				// Bytes after the last member that never start another, such as the zeros some tools pad with
-				if (windowBits == GZIP && results.length > 0 && inflator.ended && inflator.strm.total_out == 0) break;
+				// Bytes after the last member that never start another, such as the zeros some tools pad with, or
+				// too few to hold a header, as a stray newline, where the inflator waits for more rather than
+				// ending, as native zlib's Z_BUF_ERROR does (#2570)
+				if (windowBits == GZIP && results.length > 0 && inflator.strm.total_out == 0) break;
 				return null;
 			}
 
