@@ -56,6 +56,11 @@ typedef WindowAttributes =
 	@:optional public var minimized:Bool;
 	@:optional public var parameters:Dynamic;
 	@:optional public var resizable:Bool;
+	/**
+		Whether to make the window transparent, so pixels drawn with alpha below
+		1 show what is behind it. `false` by default. `Window.transparent` says
+		whether it was made so, and where it can't be.
+	**/
 	@:optional public var transparent:Bool;
 	@:optional public var title:String;
 	@:optional public var width:Int;

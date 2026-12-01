@@ -220,6 +220,12 @@ class AssetLibrary
 		}
 	}
 
+	/**
+		Gets the sound `id` for streaming: an `AudioBuffer` that an `AudioSource`
+		decodes as it plays rather than all at once, as
+		`AudioBuffer.fromFileStream` makes it. A sound this library has cached,
+		decoded, is given instead, and the streamed one isn't cached.
+	**/
 	public function getAudioBufferStream(id:String):AudioBuffer
 	{
 		if (cachedAudioBuffers.exists(id))
@@ -597,6 +603,11 @@ class AssetLibrary
 		}
 	}
 
+	/**
+		Loads the sound `id` for streaming, as `getAudioBufferStream` gets it. A
+		file or URL is opened as `AudioBuffer.loadFromFileStream` opens it, so a
+		sound can start playing before all of it has downloaded.
+	**/
 	public function loadAudioBufferStream(id:String):Future<AudioBuffer>
 	{
 		if (cachedAudioBuffers.exists(id))

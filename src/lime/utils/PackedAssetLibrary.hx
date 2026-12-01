@@ -71,6 +71,13 @@ import flash.media.Sound;
 		#end
 	}
 
+	/**
+		Gets the sound `id` for streaming: its bytes are unpacked from the pack,
+		and an `AudioSource` decodes them as it plays rather than all at once. A
+		sound this library has cached, decoded, is given instead. Returns `null`
+		when the pack hasn't loaded or doesn't hold it. On HTML5 it is read as
+		`AssetLibrary` reads it.
+	**/
 	public override function getAudioBufferStream(id:String):AudioBuffer
 	{
 		#if (js && html5)
@@ -309,6 +316,11 @@ import flash.media.Sound;
 		#end
 	}
 
+	/**
+		Loads the sound `id` for streaming, as `getAudioBufferStream` gets it,
+		once the pack has loaded. It fails when the pack doesn't hold it. On HTML5
+		it is loaded as `AssetLibrary` loads it.
+	**/
 	public override function loadAudioBufferStream(id:String):Future<AudioBuffer>
 	{
 		#if (js && html5)

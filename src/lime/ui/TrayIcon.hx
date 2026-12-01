@@ -110,6 +110,11 @@ class TrayIcon
 	@:noCompletion private var __menu:Menu;
 	@:noCompletion private var __tooltip:String;
 
+	/**
+		Creates an icon in the system tray, shown at once, with `icon` and
+		`tooltip` where they are given. It stays until `close()` is called or the
+		application exits. Where `isSupported` is false, nothing is shown.
+	**/
 	public function new(icon:Image = null, tooltip:String = null)
 	{
 		__backend = new TrayIconBackend(this);

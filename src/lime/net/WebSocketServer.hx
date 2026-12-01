@@ -73,6 +73,10 @@ class WebSocketServer
 
 	@:noCompletion private var __backend:WebSocketServerBackend;
 
+	/**
+		Creates a server that isn't listening yet. `listen` starts it, and returns
+		`false` where `isSupported` is false.
+	**/
 	public function new()
 	{
 		__backend = new WebSocketServerBackend(this);

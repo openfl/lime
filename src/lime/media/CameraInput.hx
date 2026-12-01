@@ -3,11 +3,6 @@ package lime.media;
 import lime.app.Event;
 import lime.system.PermissionStatus;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	Captures video from a camera, a frame at a time, into the same
 	`VideoFrame` that `VideoSource` fills, so camera and video are drawn the
@@ -46,6 +41,10 @@ import lime.system.PermissionStatus;
 	@see lime.media.CameraInputDevice
 	@see lime.media.VideoFrame
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class CameraInput
 {
 	/**

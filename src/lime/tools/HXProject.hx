@@ -68,6 +68,11 @@ class HXProject extends Script
 	public static var _command:String;
 	public static var _debug:Bool;
 	public static var _environment:Map<String, String>;
+	/**
+		The path of the Haxe project file that `fromFile` runs, which the process
+		running it reads in `main`. A project made in that process takes it as its
+		`projectFilePath`.
+	**/
 	public static var _projectFilePath:String;
 	public static var _target:Platform;
 	public static var _targetFlags:Map<String, String>;

@@ -5,11 +5,6 @@ import lime.app.Event;
 import lime.app.Future;
 import lime.app.Promise;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	Plays a video file: its sound through the audio device, and its pictures
 	as frames that the application draws.
@@ -57,6 +52,10 @@ import lime.app.Promise;
 
 	@see lime.media.VideoDecoder
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class VideoSource
 {
 	/**

@@ -102,6 +102,10 @@ class LocalSocket
 
 	@:noCompletion private var __backend:LocalSocketBackend;
 
+	/**
+		Creates a socket that isn't connected yet. `connect` connects it, and
+		dispatches `onError` and then `onClose` where `isSupported` is false.
+	**/
 	public function new()
 	{
 		__backend = new LocalSocketBackend(this);

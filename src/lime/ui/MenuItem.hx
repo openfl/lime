@@ -90,6 +90,10 @@ class MenuItem
 	// on macOS, which it keeps doing when the menu is installed
 	@:noCompletion private var __systemAction:String;
 
+	/**
+		Creates an item showing `label`, or a separator when `isSeparator` is
+		`true`. It starts enabled and unchecked, with no shortcut key.
+	**/
 	public function new(label:String = "", isSeparator:Bool = false)
 	{
 		__label = label != null ? label : "";

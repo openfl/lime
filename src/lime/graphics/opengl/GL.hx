@@ -73,9 +73,27 @@ class GL
 	public static inline var DEPTH_TEST = 0x0B71;
 	public static inline var SCISSOR_TEST = 0x0C11;
 	public static inline var POLYGON_OFFSET_FILL = 0x8037;
+	/**
+		The `polygonMode` mode that draws only the corners of polygons, as points.
+	**/
 	public static inline var POINT = 0x1B00;
+
+	/**
+		The `polygonMode` mode that draws only the edges of polygons, as lines,
+		for a wireframe.
+	**/
 	public static inline var LINE = 0x1B01;
+
+	/**
+		The `polygonMode` mode that draws polygons filled, as they are drawn by
+		default.
+	**/
 	public static inline var FILL = 0x1B02;
+
+	/**
+		The name to read with `getIntegerv` for the mode `polygonMode` set, on
+		desktop OpenGL.
+	**/
 	public static inline var POLYGON_MODE = 0x0B40;
 	public static inline var SAMPLE_ALPHA_TO_COVERAGE = 0x809E;
 	public static inline var SAMPLE_COVERAGE = 0x80A0;
@@ -900,6 +918,16 @@ class GL
 	#end
 
 	#if (lime_opengl || lime_opengles)
+	/**
+		Copies a box of texels from one texture's level into another's, as they
+		are, without drawing, as `glCopyImageSubData` does. The two textures'
+		formats must be compatible.
+
+		It needs desktop OpenGL 4.3 or `ARB_copy_image`, which drivers on Windows
+		and Linux have and macOS's OpenGL 4.1 doesn't. It does nothing on OpenGL
+		ES, as on Android, iOS and with the `angle` define, or where the driver
+		doesn't have it.
+	**/
 	public static inline function copyImageSubData(srcName:GLTexture, srcTarget:Int, srcLevel:Int, srcX:Int, srcY:Int, srcZ:Int, dstName:GLTexture,
 			dstTarget:Int, dstLevel:Int, dstX:Int, dstY:Int, dstZ:Int, srcWidth:Int, srcHeight:Int, srcDepth:Int):Void
 	{

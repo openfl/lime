@@ -34,16 +34,61 @@ class ALC
 	public static inline var ENUMERATE_ALL_EXT:Int = 1;
 	public static inline var DEFAULT_ALL_DEVICES_SPECIFIER:Int = 0x1012;
 	public static inline var ALL_DEVICES_SPECIFIER:Int = 0x1013;
+	/**
+		The name to read with `getStringList` for the names of the capture
+		devices, when `device` is `null`, or with `getString` for an open capture
+		device's name.
+	**/
 	public static inline var CAPTURE_DEVICE_SPECIFIER:Int = 0x310;
+	/**
+		The name to read with `getString` for the name of the default capture
+		device, when `device` is `null`.
+	**/
 	public static inline var CAPTURE_DEFAULT_DEVICE_SPECIFIER:Int = 0x311;
+	/**
+		The name to read with `getIntegerv` for the number of sample frames a
+		capture device holds, which is how many `captureSamples` can take.
+	**/
 	public static inline var CAPTURE_SAMPLES:Int = 0x312;
+	/**
+		The name to read with `getIntegerv` for whether a device is still
+		connected: `TRUE`, or `FALSE` once it has been unplugged or lost. It needs
+		the `ALC_EXT_disconnect` extension, which `isExtensionPresent` checks for.
+	**/
 	public static inline var CONNECTED:Int = 0x313;
+	/**
+		The device type of playback devices, for `eventIsSupported`, from the
+		`ALC_SOFT_system_events` extension of OpenAL Soft.
+	**/
 	public static inline var PLAYBACK_DEVICE_SOFT:Int = 0x19D4;
+	/**
+		The device type of capture devices, for `eventIsSupported`, from the
+		`ALC_SOFT_system_events` extension of OpenAL Soft.
+	**/
 	public static inline var CAPTURE_DEVICE_SOFT:Int = 0x19D5;
+	/**
+		The event type of the system's default device changing, for
+		`eventIsSupported`.
+	**/
 	public static inline var EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT:Int = 0x19D6;
+	/**
+		The event type of a device being added to the system, for
+		`eventIsSupported`.
+	**/
 	public static inline var EVENT_TYPE_DEVICE_ADDED_SOFT:Int = 0x19D7;
+	/**
+		The event type of a device being removed from the system, for
+		`eventIsSupported`.
+	**/
 	public static inline var EVENT_TYPE_DEVICE_REMOVED_SOFT:Int = 0x19D8;
+	/**
+		What `eventIsSupported` returns when OpenAL can report the event.
+	**/
 	public static inline var EVENT_SUPPORTED_SOFT:Int = 0x19D9;
+	/**
+		What `eventIsSupported` returns when OpenAL can't report the event, or
+		doesn't have the `ALC_SOFT_system_events` extension.
+	**/
 	public static inline var EVENT_NOT_SUPPORTED_SOFT:Int = 0x19DA;
 
 	public static function closeDevice(device:ALDevice):Bool
@@ -283,6 +328,12 @@ class ALC
 		#end
 	}
 
+	/**
+		Returns whether `device`, or OpenAL itself when `device` is `null`, has the
+		ALC extension named `extname`, such as `ALC_EXT_disconnect`. It returns
+		`false` where Lime doesn't use OpenAL Soft: on iOS, tvOS and the web, and
+		with MojoAL.
+	**/
 	public static function isExtensionPresent(device:ALDevice, extname:String):Bool
 	{
 		if (extname == null)
@@ -297,6 +348,18 @@ class ALC
 		#end
 	}
 
+	/**
+		Opens a capture device, such as a microphone, to record from. `AudioInput`
+		records from one without these calls.
+
+		@param deviceName The device's name, from `getStringList` with
+		`CAPTURE_DEVICE_SPECIFIER`, or `null` for the default device.
+		@param frequency The sample rate to record at, in Hz.
+		@param format The sample format, such as `AL.FORMAT_MONO16`.
+		@param bufferSize How many sample frames the device can hold until
+		`captureSamples` takes them.
+		@return The device, or `null` if it can't be opened or there is no OpenAL.
+	**/
 	public static function captureOpenDevice(deviceName:String = null, frequency:Int, format:Int, bufferSize:Int):ALDevice
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -311,6 +374,10 @@ class ALC
 		return null;
 	}
 
+	/**
+		Closes a capture device that `captureOpenDevice` opened, and returns
+		whether it was closed. It returns `false` where there is no OpenAL.
+	**/
 	public static function captureCloseDevice(device:ALDevice):Bool
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -320,6 +387,9 @@ class ALC
 		return false;
 	}
 
+	/**
+		Starts recording into the capture device's buffer.
+	**/
 	public static function captureStart(device:ALDevice):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -327,6 +397,10 @@ class ALC
 		#end
 	}
 
+	/**
+		Stops recording. The sample frames already recorded stay for
+		`captureSamples` to take.
+	**/
 	public static function captureStop(device:ALDevice):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -334,6 +408,13 @@ class ALC
 		#end
 	}
 
+	/**
+		Moves `samples` sample frames that the capture device has recorded into
+		`buffer`, the oldest first. Read `CAPTURE_SAMPLES` with `getIntegerv` to
+		know how many there are: asking for more copies nothing. `buffer` must be
+		large enough for them in the device's format, since its size isn't
+		checked.
+	**/
 	public static function captureSamples(device:ALDevice, buffer:Bytes, samples:Int):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)

@@ -1,10 +1,5 @@
 package lime.media;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	The `AudioOutputDevice` class describes an audio output device, such as
 	speakers or headphones, that sound can play through.
@@ -12,6 +7,10 @@ package lime.media;
 	@see lime.media.AudioManager.outputDevices
 	@see lime.media.AudioManager.setOutputDevice
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class AudioOutputDevice
 {
 	/**

@@ -1,15 +1,14 @@
 package lime.media;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	A camera that `CameraInput` can capture from.
 
 	@see lime.media.CameraInput
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class CameraInputDevice
 {
 	/**

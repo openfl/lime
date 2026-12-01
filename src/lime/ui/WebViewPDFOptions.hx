@@ -11,16 +11,34 @@ typedef WebViewPDFOptions =
 	**/
 	@:optional public var landscape:Bool;
 
+	/**
+		The margin below the content on each page, in inches. 0.4 by default.
+	**/
 	@:optional public var marginBottom:Float;
 
+	/**
+		The margin left of the content on each page, in inches. 0.4 by default.
+	**/
 	@:optional public var marginLeft:Float;
 
+	/**
+		The margin right of the content on each page, in inches. 0.4 by default.
+	**/
 	@:optional public var marginRight:Float;
 
+	/**
+		The margin above the content on each page, in inches. 0.4 by default.
+	**/
 	@:optional public var marginTop:Float;
 
+	/**
+		The height of the paper, in inches. 11 by default.
+	**/
 	@:optional public var pageHeight:Float;
 
+	/**
+		The width of the paper, in inches. 8.5 by default.
+	**/
 	@:optional public var pageWidth:Float;
 
 	/**

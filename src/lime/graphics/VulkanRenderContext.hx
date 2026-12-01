@@ -41,7 +41,15 @@ import lime._internal.backend.native.NativeCFFI;
 @:access(lime._internal.backend.native.NativeCFFI)
 class VulkanRenderContext
 {
+	/**
+		The type of this context, always `VULKAN`.
+	**/
 	public var type(default, null):RenderContextType;
+
+	/**
+		An empty string. The Vulkan version the device gives is
+		`VKPhysicalDevice.apiVersionString`.
+	**/
 	public var version(default, null):String;
 
 	private var __windowHandle:#if (!lime_doc_gen || lime_cffi) CFFIPointer #else Dynamic #end;

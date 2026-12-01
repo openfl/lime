@@ -390,7 +390,11 @@ typedef ThreadEvent =
 	@:optional var doWork:WorkFunction<State->WorkOutput->Void>;
 	@:optional var state:State;
 
-	// Set by the main thread on a WORK event still on the threads' shared queue when its job is canceled
+	/**
+		Set by the main thread on a `WORK` event still waiting on the threads'
+		shared queue when its job is canceled, so the thread that takes it
+		reports it without running the job.
+	**/
 	@:optional var canceled:Bool;
 }
 

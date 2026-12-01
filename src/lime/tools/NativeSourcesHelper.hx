@@ -630,6 +630,9 @@ class NativeSources
 	**/
 	public var tree:String;
 
+	/**
+		Creates an empty record, with no submodules.
+	**/
 	public function new()
 	{
 		submodules = [];
@@ -668,11 +671,19 @@ class NativeSources
 		return changes;
 	}
 
+	/**
+		Whether `current` is what this record was built from: the same `source`,
+		with nothing that `getChanges` finds.
+	**/
 	public function matches(current:NativeSources):Bool
 	{
 		return source == current.source && getChanges(current).length == 0;
 	}
 
+	/**
+		Reads a record from the text `toString` writes. Returns `null` when the
+		text has no `source` or `tree`.
+	**/
 	public static function parse(text:String):NativeSources
 	{
 		var sources = new NativeSources();
@@ -711,6 +722,9 @@ class NativeSources
 		return (sources.source != null && sources.tree != null ? sources : null);
 	}
 
+	/**
+		The text of the record, as `lime rebuild` writes it beside a library file.
+	**/
 	public function toString():String
 	{
 		var lines = [
@@ -731,9 +745,25 @@ class NativeSources
 	}
 }
 
+/**
+	A line of `git submodule status`, as
+	`NativeSourcesHelper.parseSubmoduleStatus` reads it.
+**/
 typedef SubmoduleStatus =
 {
+	/**
+		A space when the submodule is at the commit the checkout pins, `+` at
+		another commit, `-` when it isn't checked out, and `U` with merge
+		conflicts.
+	**/
 	var state:String;
+	/**
+		The commit the submodule is at, or the one the checkout pins when it isn't
+		checked out.
+	**/
 	var commit:String;
+	/**
+		The submodule's path in the checkout.
+	**/
 	var path:String;
 }

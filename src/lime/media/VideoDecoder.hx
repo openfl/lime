@@ -13,11 +13,6 @@ import lime.system.System;
 import sys.FileSystem;
 #end
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	Decodes the pictures and sound of a video file.
 
@@ -77,6 +72,10 @@ import sys.FileSystem;
 	can and otherwise by Lime, which shows HDR's reference white of 203 nits
 	as white.
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 @:access(lime._internal.backend.native.NativeCFFI)
 #if (lime_opengl || lime_opengles)
 @:access(lime.graphics.opengl.GLObject)

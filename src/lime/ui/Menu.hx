@@ -121,6 +121,11 @@ class Menu
 	@:noCompletion private var __trayIcons:Array<TrayIcon>;
 	@:noCompletion private var __windows:Array<Window>;
 
+	/**
+		Creates an empty menu. It is shown once it is set as a window's, the
+		application's or a tray icon's `menu`, or as an item's `submenu`, or when
+		`popup()` shows it.
+	**/
 	public function new()
 	{
 		__dockIcon = false;

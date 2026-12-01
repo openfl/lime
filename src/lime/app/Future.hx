@@ -442,8 +442,22 @@ import neko.vm.Mutex;
 	// For both pools, as job IDs are unique across pools
 	private static var promises:Map<Int, PromiseCallbacks>;
 
+	/**
+		The number of background threads kept alive for futures made with
+		`useThreads`, even while none has work. 0 by default.
+	**/
 	public static var minThreads(default, set):Int = 0;
+
+	/**
+		The most background threads that futures made with `useThreads` run on
+		at once. 1 by default, so their work runs one job after another.
+	**/
 	public static var maxThreads(default, set):Int = 1;
+
+	/**
+		The number of futures' jobs running on background threads now, leaving
+		out Lime's own image and sound decodes, which have threads of their own.
+	**/
 	public static var activeJobs(get, never):Int;
 
 	/**

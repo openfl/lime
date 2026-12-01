@@ -93,6 +93,11 @@ class VideoFrame
 	**/
 	public var width:Int;
 
+	/**
+		Creates an empty frame, with no data and a size of 0, for
+		`VideoSource.readFrame`, `VideoDecoder.readFrame` or
+		`CameraInput.readFrame` to fill.
+	**/
 	public function new()
 	{
 		colorMatrix = BT709;

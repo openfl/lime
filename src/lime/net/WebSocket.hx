@@ -161,6 +161,10 @@ class WebSocket
 
 	@:noCompletion private var __backend:WebSocketBackend;
 
+	/**
+		Creates a WebSocket that isn't connected yet. `connect` connects it, and
+		dispatches `onError` and then `onClose` where `isSupported` is false.
+	**/
 	public function new()
 	{
 		__backend = new WebSocketBackend(this);

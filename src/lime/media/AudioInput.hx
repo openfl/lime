@@ -4,11 +4,6 @@ import haxe.io.Bytes;
 import lime.app.Event;
 import lime.system.PermissionStatus;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	The `AudioInput` class provides polling-based access to microphone or other
 	audio capture input.
@@ -51,6 +46,10 @@ import lime.system.PermissionStatus;
 	@see lime.media.AudioInputDevice
 	@see lime.media.AudioBuffer
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class AudioInput
 {
 	/**
