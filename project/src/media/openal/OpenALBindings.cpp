@@ -3678,7 +3678,7 @@ namespace lime {
 
 	bool lime_alc_make_context_current (value context) {
 
-		ALCcontext* alcContext = (ALCcontext*)val_data (context);
+		ALCcontext* alcContext = val_is_null (context) ? NULL : (ALCcontext*)val_data (context);
 		return alcMakeContextCurrent (alcContext);
 
 	}
