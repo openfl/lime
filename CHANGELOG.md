@@ -4,6 +4,55 @@ Changelog
 8.4.0 (??/??/2026)
 ------------------
 
+Highlights:
+
+- Rendering: an experimental Vulkan renderer and Haxe Vulkan bindings on Windows, Linux, Android, macOS and iOS, ANGLE's OpenGL ES 3.0 on Windows and macOS, and the `software-gl` define, which falls back to OpenGL drawn in software.
+- Frame timing: `FrameProfile`, `FrameOptions` and `VSyncMode` for how the loop paces frames, and `Application.requestFrame()` with an idle frame rate, for applications that draw only when something changes.
+- Video: `VideoSource` and `VideoDecoder` play video on Windows, macOS, iOS, Android, Linux and HTML5, into a texture or into pixels, with HDR tone mapping, gapless loops and network streams.
+- Audio: SDL_sound decoding and streaming, including sounds that play from a URL as they download, choosing and following output devices, `AudioInput` for the microphone and `CameraInput` for the camera.
+- Windows and input: native menu bars, context menus, tray icons and the macOS Dock (`Menu`, `TrayIcon`, `DockIcon`), `WebView`, drag and drop, transparent and always-on-top windows, custom cursors, and gamepad motion sensors, touchpads and trigger rumble.
+- The on-screen keyboard: `Window.screenKeyboardShown`, `screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide` on Android, iOS and HTML5, and a keyboard for text input in HTML5 applications in Android's System WebView, as in in-app browsers.
+- Networking: `WebSocket` and `WebSocketServer` for `ws://` and `wss://`, `LocalSocket` and `LocalServer` between processes, `NetworkInterface`, and HTTPS requests that check the server's certificate.
+- Device and system: `Geolocation` on Android, iOS, macOS and HTML5, and `SecureStorage`, values the system encrypts in its keychain or keystore, as AIR's `EncryptedLocalStore`.
+- Files, text and the clipboard: clipboard formats for HTML, images and file lists, installed fonts with `Font.fromSystem()`, variable fonts, `StorageVolume`, `System.moveToTrash()`, and GIF decoding on native targets.
+- Platforms: the UIScene life cycle and privacy manifest that current iOS builds need, arm64 iOS simulators, Android adaptive icons and support for Gradle 9, HashLink/C on Apple silicon Macs, and libhxcpp's incremental collector.
+- Tools: `lime test html5` served by the tools themselves, with no bundled Node.js, `lime diagnose`, `-noupdate`, and `&&`, `!` and parentheses in project.xml conditions.
+
+Changes in behavior:
+
+- Every application now has Lime's new haxelib dependencies on its class path, native-desktop, native-ipc, StageWebView and wsproto, with their top-level packages `desktop`, `webview`, `stagewebview` and `wsproto`. Haxelib installs them with Lime; rename a module of your own that has the same path as one of theirs.
+- `lime setup` installs libhxcpp and points the `hxcpp` haxelib at it, for every project on the machine. Run `haxelib run libhxcpp off` to go back to stock hxcpp.
+- Native HTTPS requests check the server's certificate. Set `HTTPRequest.verifyCertificates` to `false`, or define `lime-insecure-https`, for servers with self-signed certificates.
+- `allowHighDPI` on Windows draws at each display's own resolution, rather than stretched from 96 DPI. Size what you draw by `Window.scale`, or turn `allowHighDPI` off to keep the old size.
+- `Window.scale` follows changes to the display scale. Projects on OpenFL 9.5.2 or earlier keep the scale a window was created with; define `lime_disable_window_scale_change` to keep it elsewhere.
+- Native desktop applications update and render at no more than 30 frames a second while every window is minimised or hidden. Set `FrameOptions.backgroundFrameRate`, or `<window background-fps="0" />`, to keep the full rate.
+- A quit request on the desktop, such as Ctrl+C, SIGTERM or Cmd+Q, is a close request on every window, so a `Window.onClose` listener that cancels it now keeps the application running. Let the close through when the application should quit.
+- Android builds target SDK 36, with Android Gradle plugin 8.9.1 and Gradle 8.11.1, and iOS builds target iOS 15.0. Set `<config:android target-sdk-version="..." />` or `<config:ios deployment="..." />` to keep older ones.
+- `lime test html5` serves the build on `127.0.0.1`, so a phone on the same network can't reach it. Add `--host=0.0.0.0` to test on other devices.
+- `-terser` needs Node.js installed, as Lime no longer bundles it. `-watch` doesn't: the tools watch the source themselves.
+- Embedded assets are no longer copied to the output folder. Load them as assets rather than as files beside the application.
+- The synchronous `Assets` getters throw, through `Log.error`, for an asset that exists but fails to decode, where they gave `null`. Catch the error where a bad asset is expected.
+- A repeating `Timer` on native targets that falls behind makes up one missed run at most, where it ran once for every missed period. Read `Timer.stamp()` to keep time, rather than counting runs.
+- A `Promise` completed or failed on a worker thread calls its listeners on the main thread, and an exception thrown in a `Future.then()` callback becomes the chained future's error. Handle it with `onError()` on the future `then()` returns.
+- `BackgroundWorker` delivers every message that has arrived each frame, where it delivered one. A listener that counted on one message a frame has to allow for several.
+- Windows HashLink release builds hide the console window. Set the `SHOW_CONSOLE` environment variable, or `<setenv name="SHOW_CONSOLE" />`, to keep it.
+- OpenAL Soft's HRTF is off by default. Set `hrtf` in an `alsoft.ini` or `alsoft.conf` to turn it on.
+- The native libraries build zlib-ng in place of zlib, which compresses to different bytes at the same level. Compare decompressed data, not compressed bytes.
+- `Image.getPixels()` gives only the part of the rectangle inside the image. Read the result by the rectangle's intersection with the image.
+- `System.openURL()` on desktop targets opens only `http`, `https` and `mailto` URLs. Open other schemes with the platform's own tools.
+- `CURL.perform()` hands the body to the write function as it arrives, where it held all of it until the transfer ended. Append each piece rather than taking the first as the whole body.
+- `ColorMatrix.concat()` multiplies the two matrices, where 8.3.2 added their multipliers and ignored the second's offsets. Build the summed matrix yourself where that was relied on.
+- `Matrix4.createPerspective()` takes the field of view in degrees, as its documentation said. Pass degrees where radians were passed.
+- `UTF8String` is a type of its own on Haxe 4, where it was a typedef of `UnicodeString`. It converts to and from `String` and `UnicodeString`, but arrays, maps and function types of one don't take the other: convert explicitly where they mix. On Neko it counts code points, where it counted bytes.
+- `RenderContextType.VULKAN`, `MouseCursor.NOT_ALLOWED` and `SensorType.GYROSCOPE` are new values. A `switch` that gives a value over one of these types needs a case or a `default`.
+- The `angle` define on Windows takes ANGLE from the new `lime-angle` haxelib, which Lime doesn't install, where 8.3 carried its DLLs. Run `haxelib install lime-angle` before building with it; the tools say so where it is missing.
+- Windows C++ builds give the executable its icon through `ApplicationMain.rc`. A project's own copy of that template from 8.3 needs the `ICON` line the tools print.
+- `CURLOption.COOKIE`, `CONNECT_TO` and `IGNORE_CONTENT_LENGTH`, and `CURLInfo.CONTENT_LENGTH_UPLOAD_T`, have curl's own values, and `URIParser` ends the authority at the first `/`, `?` or `#` and reads IPv6 hosts. Drop any workaround for the old values or parse.
+- `ALC.captureSamples()` refuses a buffer too short for the frames asked for in the capture device's format, no buffer and a negative count, and `ALC.getError()` then gives `ALC.INVALID_VALUE`, where it wrote past the end of the buffer. Size the buffer by the device's format.
+- `PlatformTarget.clean()` deletes the target directory, where in 8.3.2 it did nothing. A tools extension that calls the base `clean()` has to expect that.
+
+All changes:
+
 - Added an experimental Vulkan renderer for native Windows, Linux, Android, macOS, and iOS targets.
 - Added Vulkan on macOS and iOS through MoltenVK, which the `vulkan` define takes from the new `lime-moltenvk` haxelib, into the bundle's Frameworks folder on macOS and as an embedded framework on iOS. Set `SDL_VULKAN_LIBRARY` to use another Vulkan library on macOS. On the iOS simulator, where MoltenVK's Metal argument buffers don't work, Lime sets `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0` unless the environment already sets it.
 - Added `<dependency path="...dylib" />` on macOS, which copies a library from the `Mac64` or `MacArm64` folder that matches the build into the bundle's Frameworks folder, for libraries an application opens by itself.
@@ -332,7 +381,7 @@ Changelog
 - Fixed the HTML5 LZMA library failing with "Cannot set properties of undefined (setting 'LZMA_WORKER')" when the application's script runs as a JavaScript module.
 - Fixed `GZip.compress()` and `decompress()` on Flash, and empty streams, concatenated GZIP members and data after the last member on Flash and AIR.
 - Fixed `Bytes` made in native code having a trailing zero on Neko, and `Bytes.fromFile()` giving null for an empty file.
-- Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4. It uses Neko's own `neko.Utf8` there, so an application that calls its methods, as OpenFL's text does, isn't warned that `haxe.Utf8` is deprecated.
+- Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4, where it was a typedef of `UnicodeString`, which counts bytes there. On Haxe 4 it is now a type of its own on every target, which converts to and from `String` and `UnicodeString`, over `UnicodeString` where that counts code points and over `String` with Neko's own `neko.Utf8` on Neko, so an application that calls its methods, as OpenFL's text does, isn't warned that `haxe.Utf8` is deprecated.
 - Fixed `HTTPRequest.timeout` being ignored on native targets, so a server that never answered, or stopped partway, was waited on for good. It is how long a request may go without receiving or sending data, as OpenFL's `URLRequest.idleTimeout`, which sets it, so a download or upload still under way carries on past it.
 - Fixed `HTTPRequest.cancel()` not stopping the transfer, and a redirect that turns a request into a GET keeping its content.
 - Fixed loading a local file again with a native `HTTPRequest` before its last load finished, which could complete the new load with the earlier file.
