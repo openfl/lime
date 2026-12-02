@@ -2,10 +2,10 @@
 	"name": "lime",
 	"url": "https://github.com/openfl/lime",
 	"license": "MIT",
-	"tags": [],
+	"tags": ["cross", "cpp", "hl", "neko", "html5", "js", "desktop", "mobile", "openfl", "opengl", "audio", "video", "game"],
 	"description": "A foundational Haxe framework for cross-platform development",
 	"version": "8.4.0",
-	"releasenote": "Video playback, native menus, WebSockets, local sockets, audio input, SDL_sound, frame pacing, TLS 1.3, experimental Vulkan",
+	"releasenote": "Video playback, native menus and WebView, WebSockets and local sockets, microphone and camera, geolocation, secure storage, the on-screen keyboard, frame pacing, experimental Vulkan",
 	"contributors": [
 		"singmajesty",
 		"bowlerhat",
