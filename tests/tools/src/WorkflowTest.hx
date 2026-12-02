@@ -190,6 +190,24 @@ class WorkflowTest extends Test
 			"the android job doesn't keep the library and the log of a run that crashed");
 	}
 
+	// A step whose only condition is `!inputs.tests` runs only while every step before it has passed, so a check that
+	// failed in the macos job skipped software OpenGL, video, MoltenVK, the HashLink/C sample, the samples and ANGLE
+	// on Apple silicon. Each step of that job runs unless the run was cancelled
+	public function testTheMacOSJobsStepsRunAfterAStepFails():Void
+	{
+		var macos = job("macos");
+		var steps = macos.split("\n      - ");
+		for (step in steps)
+		{
+			var condition = ~/\n        if: \$\{\{ ([^\n]*) \}\}/;
+			if (condition.match(step))
+			{
+				Assert.isTrue(condition.matched(1).indexOf("!cancelled()") > -1 || condition.matched(1).indexOf("always()") > -1,
+					"a step of the macos job is skipped once a step before it fails: " + step.split("\n")[0]);
+			}
+		}
+	}
+
 	// The HashLink runtime for Apple silicon carries the Homebrew libraries it loads, whose names the tools change,
 	// which left their signatures invalid, and Apple silicon loads no arm64 code with an invalid signature; nothing
 	// ran that runtime to see it. Those libraries also set the oldest macOS it loads on, and `brew install` on the
