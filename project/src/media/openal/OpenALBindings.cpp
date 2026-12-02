@@ -678,6 +678,27 @@ namespace lime {
 	}
 
 
+	// Lime forgets a device and what was made on it only once OpenAL has closed it. OpenAL may refuse, as MojoAL does
+	// for a device with a buffer still on it, and the device is then still open, with its objects (#2755)
+	bool close_alc_device (ALCdevice* device) {
+
+		lock_al_gc ();
+		release_finalized_al ();
+		bool closed = alcCloseDevice (device);
+
+		if (closed) {
+
+			forget_al_objects (device, 0);
+			alcObjects.erase (device);
+
+		}
+
+		al_gc_mutex.Unlock ();
+		return closed;
+
+	}
+
+
 	void destroy_alc_context (ALCcontext* context) {
 
 		lock_al_gc ();
@@ -3462,9 +3483,7 @@ namespace lime {
 	bool lime_alc_close_device (value device) {
 
 		ALCdevice* alcDevice = (ALCdevice*)val_data (device);
-		forget_alc_device (alcDevice);
-
-		return alcCloseDevice (alcDevice);
+		return close_alc_device (alcDevice);
 
 	}
 
@@ -3472,9 +3491,7 @@ namespace lime {
 	HL_PRIM bool HL_NAME(hl_alc_close_device) (HL_CFFIPointer* device) {
 
 		ALCdevice* alcDevice = (ALCdevice*)device->ptr;
-		forget_alc_device (alcDevice);
-
-		return alcCloseDevice (alcDevice);
+		return close_alc_device (alcDevice);
 
 	}
 

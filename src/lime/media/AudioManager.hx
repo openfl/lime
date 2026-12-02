@@ -278,12 +278,13 @@ class AudioManager
 		#end
 	}
 
-	private static function closeOpenALContext():Void
+	// Gives the device OpenAL refused to close, as MojoAL does one with a buffer still on it, which is still open (#2755)
+	private static function closeOpenALContext():#if (!lime_doc_gen || lime_openal) ALDevice #else Dynamic #end
 	{
 		#if !lime_doc_gen
 		if (context == null || context.type != OPENAL)
 		{
-			return;
+			return null;
 		}
 
 		var alc = context.openal;
@@ -295,12 +296,14 @@ class AudioManager
 			alc.makeContextCurrent(null);
 			alc.destroyContext(currentContext);
 
-			if (device != null)
+			if (device != null && !alc.closeDevice(device))
 			{
-				alc.closeDevice(device);
+				return device;
 			}
 		}
 		#end
+
+		return null;
 	}
 
 	#if (!lime_doc_gen || lime_openal)
@@ -475,7 +478,7 @@ class AudioManager
 	}
 	#end
 
-	private static function openOpenALContext(deviceName:String = null):Bool
+	private static function openOpenALContext(deviceName:String = null, stillOpen:#if (!lime_doc_gen || lime_openal) ALDevice #else Dynamic #end = null):Bool
 	{
 		#if !lime_doc_gen
 		if (context == null || context.type != OPENAL)
@@ -491,16 +494,21 @@ class AudioManager
 			device = alc.openDevice();
 		}
 
-		if (device == null)
-		{
-			return false;
-		}
+		var currentContext = device != null ? alc.createContext(device, contextAttributes) : null;
 
-		var currentContext = alc.createContext(device, contextAttributes);
+		// Where OpenAL refused to close the old output, as MojoAL does while a buffer is on it, and a new one can't be used,
+		// as MojoAL opens SDL's output only for a context and SDL's dummy and disk drivers open one at a time, the context
+		// is made on the output still open (#2755)
+		if (currentContext == null && stillOpen != null)
+		{
+			if (device != null) alc.closeDevice(device);
+			device = stillOpen;
+			currentContext = alc.createContext(device, contextAttributes);
+		}
 
 		if (currentContext == null)
 		{
-			alc.closeDevice(device);
+			if (device != null && device != stillOpen) alc.closeDevice(device);
 			return false;
 		}
 
@@ -547,9 +555,9 @@ class AudioManager
 
 		NativeAudioSource.prepareAudioContextRecovery();
 		NativeVideoSource.prepareAudioContextRecovery();
-		closeOpenALContext();
+		var stillOpen = closeOpenALContext();
 
-		if (openOpenALContext(deviceName))
+		if (openOpenALContext(deviceName, stillOpen))
 		{
 			refreshOutputDeviceRecovery();
 			NativeAudioSource.restoreAudioContextRecovery();
