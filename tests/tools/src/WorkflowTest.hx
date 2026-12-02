@@ -175,6 +175,36 @@ class WorkflowTest extends Test
 		Assert.isTrue(~/lime build\b[^\n]*\bhlc\b[^\n]*-arm64/.match(workflow), "no sample is built with lime build hlc -arm64");
 	}
 
+	// The HashLink runtime for Apple silicon carries the Homebrew libraries it loads, whose names the tools change,
+	// which left their signatures invalid, and Apple silicon loads no arm64 code with an invalid signature; nothing
+	// ran that runtime to see it. Those libraries also set the oldest macOS it loads on, and `brew install` on the
+	// macos-26 runner took bottles that need macOS 26, where 8.4's earlier runtime loaded on macOS 15. The
+	// macos-natives job builds it on an Intel Mac unless a manual run asks for an arm64 runner, takes the same arm64
+	// bottles on both, for the oldest macOS Homebrew builds for and checked against the sha256 Homebrew gives, and
+	// checks each file it carries for its signature and for the oldest macOS the changelog gives
+	public function testTheHashLinkRuntimeForAppleSiliconIsCheckedAndCanBeCrossBuilt():Void
+	{
+		var natives = job("macos-natives");
+		var inputs = workflow.substr(0, workflow.indexOf("\njobs:\n"));
+
+		Assert.isTrue(natives.indexOf("codesign --verify") > -1, "the macos-natives job doesn't check the HashLink runtime's signatures");
+		Assert.isTrue(~/\n      apple-silicon:[\s\S]*?\n        default: intel-cross-build\n/.match(inputs),
+			"the Intel cross-build isn't what the Apple silicon natives are built with unless a run asks otherwise");
+		Assert.isTrue(~/runs-on: \$\{\{ inputs\.apple-silicon == 'arm64-runner' && 'macos-[0-9]+' \|\| 'macos-[0-9]+-intel' \}\}/.match(natives),
+			"the macos-natives job doesn't run on an Intel Mac unless an arm64 runner is asked for");
+		Assert.isTrue(natives.indexOf("formulae.brew.sh/api/formula/") > -1 && natives.indexOf("shasum -a 256 -c") > -1,
+			"the macos-natives job doesn't check the bottles it takes against Homebrew's sha256");
+		Assert.isFalse(~/brew install/.match(natives), "the macos-natives job installs the runner's own bottles, which need the runner's macOS");
+
+		var floor = ~/OLDEST_MACOS: "([0-9]+)\.0"/;
+		Assert.isTrue(floor.match(natives), "the macos-natives job doesn't check the oldest macOS the runtime loads on");
+		if (floor.match(natives))
+		{
+			var said = [for (line in Fixture.changelogLines()) if (line.indexOf("-arm64") > -1 && line.indexOf("macOS " + floor.matched(1) + " or later") > -1) line];
+			Assert.isTrue(said.length > 0, "the changelog doesn't say that HashLink on Apple silicon needs macOS " + floor.matched(1) + " or later");
+		}
+	}
+
 	// On Android and iOS CI only builds, so what 8.4 changes at run time there is never run, and tvOS
 	// isn't built at all (#2644)
 	public function testMobileTargetsRunTheUnitTestsAndTVOSIsBuilt():Void
