@@ -195,6 +195,7 @@ import lime.system.GeolocationPosition;
 import lime.system.JNI;
 import lime.system.Locale;
 import lime.system.PermissionStatus;
+import lime.system.SecureStorage;
 import lime.system.Sensor;
 import lime.system.SensorType;
 import lime.system.StorageVolume;
