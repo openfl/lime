@@ -64,6 +64,7 @@ namespace lime {
 			static void CallFromEventPump (void (*callback) (void*), void* data);
 			static bool PushTestEvent (int type, int a, int b, int c, double x, double y, double z, const char* text);
 			static int GetTestWindowFlags (int windowID);
+			static bool TestReadICCProfile ();
 			static SDLApplication* GetCurrent () { return currentApplication; }
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 			static void EnterNativeModalLoop ();

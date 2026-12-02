@@ -306,6 +306,40 @@ namespace lime
 		return window ? (int)SDL_GetWindowFlags(window) : 0;
 	}
 
+	// For the unit tests: reads the primary display's ICC profile once, as SDL's WIN_UpdateWindowICCProfile does for
+	// each window it makes, so a test can measure the handles Windows keeps for each read (#2757). Elsewhere it reads
+	// nothing and gives false
+	bool SDLApplication::TestReadICCProfile()
+	{
+#if defined(HX_WINDOWS) && !defined(HX_WINRT)
+		MONITORINFOEXW info;
+		ZeroMemory(&info, sizeof(info));
+		info.cbSize = sizeof(info);
+		POINT origin = {0, 0};
+		HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+
+		if (!monitor || !GetMonitorInfoW(monitor, (MONITORINFO *)&info))
+		{
+			return false;
+		}
+
+		HDC dc = CreateDCW(info.szDevice, NULL, NULL, NULL);
+
+		if (!dc)
+		{
+			return false;
+		}
+
+		WCHAR path[MAX_PATH];
+		DWORD length = MAX_PATH;
+		BOOL read = GetICMProfileW(dc, &length, path);
+		DeleteDC(dc);
+		return read != FALSE;
+#else
+		return false;
+#endif
+	}
+
 	void AllowHighDPI()
 	{
 

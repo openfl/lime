@@ -525,6 +525,8 @@ class NativeCFFI
 
 	@:cffi private static function lime_system_get_ios_tablet():Bool;
 
+	@:cffi private static function lime_system_test_read_icc_profile():Bool;
+
 	@:cffi private static function lime_system_get_num_displays():Int;
 
 	@:cffi private static function lime_system_get_device_orientation():Int;
@@ -1516,6 +1518,8 @@ class NativeCFFI
 		"isso", false));
 	private static var lime_system_get_display = new cpp.Callable<Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_system_get_display", "io", false));
 	private static var lime_system_get_ios_tablet = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_system_get_ios_tablet", "b", false));
+	private static var lime_system_test_read_icc_profile = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_system_test_read_icc_profile", "b",
+		false));
 	private static var lime_system_get_num_displays = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_system_get_num_displays", "i", false));
 	private static var lime_system_get_device_orientation = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_system_get_device_orientation",
 		"i", false));
@@ -2176,6 +2180,7 @@ class NativeCFFI
 	private static var lime_system_get_directory = CFFI.load("lime", "lime_system_get_directory", 3);
 	private static var lime_system_get_display = CFFI.load("lime", "lime_system_get_display", 1);
 	private static var lime_system_get_ios_tablet = CFFI.load("lime", "lime_system_get_ios_tablet", 0);
+	private static var lime_system_test_read_icc_profile = CFFI.load("lime", "lime_system_test_read_icc_profile", 0);
 	private static var lime_system_get_num_displays = CFFI.load("lime", "lime_system_get_num_displays", 0);
 	private static var lime_system_get_device_orientation = CFFI.load("lime", "lime_system_get_device_orientation", 0);
 	private static var lime_audio_input_get_permission_status = CFFI.load("lime", "lime_audio_input_get_permission_status", 0);
@@ -3341,6 +3346,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_system_get_ios_tablet") private static function lime_system_get_ios_tablet():Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_system_test_read_icc_profile") private static function lime_system_test_read_icc_profile():Bool
 	{
 		return false;
 	}

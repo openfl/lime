@@ -5991,6 +5991,30 @@ namespace lime {
 	}
 
 
+	// For the unit tests: reads the primary display's ICC profile once, as SDL does for each window on Windows, and
+	// gives whether one was read (#2757)
+	bool lime_system_test_read_icc_profile () {
+
+		#ifdef LIME_SDL
+		return SDLApplication::TestReadICCProfile ();
+		#else
+		return false;
+		#endif
+
+	}
+
+
+	HL_PRIM bool HL_NAME(hl_system_test_read_icc_profile) () {
+
+		#ifdef LIME_SDL
+		return SDLApplication::TestReadICCProfile ();
+		#else
+		return false;
+		#endif
+
+	}
+
+
 	int lime_system_get_num_displays () {
 
 		return System::GetNumDisplays ();
@@ -16185,6 +16209,7 @@ namespace lime {
 	DEFINE_PRIME3 (lime_system_get_directory);
 	DEFINE_PRIME1 (lime_system_get_display);
 	DEFINE_PRIME0 (lime_system_get_ios_tablet);
+	DEFINE_PRIME0 (lime_system_test_read_icc_profile);
 	DEFINE_PRIME0 (lime_system_get_num_displays);
 	DEFINE_PRIME0 (lime_system_get_device_orientation);
 	DEFINE_PRIME0 (lime_audio_input_get_permission_status);
@@ -16606,6 +16631,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_BYTES, hl_system_get_directory, _I32 _STRING _STRING);
 	DEFINE_HL_PRIM (_DYN, hl_system_get_display, _I32);
 	DEFINE_HL_PRIM (_BOOL, hl_system_get_ios_tablet, _NO_ARG);
+	DEFINE_HL_PRIM (_BOOL, hl_system_test_read_icc_profile, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_system_get_num_displays, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_system_get_device_orientation, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_audio_input_get_permission_status, _NO_ARG);
