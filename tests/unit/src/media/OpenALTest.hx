@@ -707,6 +707,84 @@ class OpenALTest extends Test
 		Assert.isTrue(ALC.getCurrentContext() == context, "the context current again is not the one that was");
 	}
 
+	/**
+		A device `ALC.closeDevice` couldn't close, as MojoAL won't while a
+		context or a buffer is on it, is still open and Lime still knows it: its
+		context's device is the handle Lime gave, the context can be made
+		current again, and its buffer can be deleted. Lime forgot the device
+		before asking OpenAL to close it (#2755). OpenAL Soft closes a device
+		whatever is on it, so there the test says so and passes.
+	**/
+	public function testADeviceThatWasNotClosedIsStillUsable():Void
+	{
+		if (!hasContext()) return;
+
+		var previous = ALC.getCurrentContext();
+		var device = ALC.openDevice();
+		var context = device != null ? ALC.createContext(device) : null;
+		var own = context != null;
+
+		if (!own)
+		{
+			if (device != null) ALC.closeDevice(device);
+
+			#if (lime_mojoal && sys && target.threaded && !mobile)
+			// SDL's dummy and disk drivers open one output, so the application's own is asked to close, which MojoAL
+			// refuses while a context is on it. Where Lime forgets it, the rest of the run would lose it, so that is done
+			// in a copy of the application.
+			if (!TestChild.isChild())
+			{
+				// SDL's disk driver opens its file for writing, shared with no one, so the copy writes a file of its own
+				// while this run holds its own, which is put back for the devices this run opens after
+				var file = Sys.getEnv("SDL_DISKAUDIOFILE");
+				var mine = file != null && file != "" ? file : "sdlaudio.raw";
+				var copy = haxe.io.Path.withoutExtension(mine) + "-copy.raw";
+				Sys.putEnv("SDL_DISKAUDIOFILE", copy);
+				var result = TestChild.run("testADeviceThatWasNotClosedIsStillUsable");
+				Sys.putEnv("SDL_DISKAUDIOFILE", mine);
+				try
+				{
+					if (sys.FileSystem.exists(copy)) sys.FileSystem.deleteFile(copy);
+				}
+				catch (_:Dynamic) {}
+
+				Assert.equals("ok", result, "in a copy of the application, " + result);
+				return;
+			}
+
+			device = ALC.getContextsDevice(previous);
+			context = ALC.createContext(device);
+			#else
+			trace("A second output can't be opened here, so a device that wasn't closed was not tested");
+			Assert.pass();
+			return;
+			#end
+		}
+
+		ALC.makeContextCurrent(context);
+		var buffer = AL.createBuffer();
+		var data = new UInt8Array(64);
+		AL.bufferData(buffer, AL.FORMAT_MONO16, data, data.length, 44100);
+		ALC.makeContextCurrent(previous);
+
+		if (ALC.closeDevice(device))
+		{
+			trace("This OpenAL closed a device with a context and a buffer on it, so one it couldn't close was not tested");
+			Assert.pass();
+			return;
+		}
+
+		Assert.isTrue(ALC.getContextsDevice(context) == device, "the device's context gives a device Lime doesn't know");
+		Assert.isTrue(ALC.makeContextCurrent(context), "the device's context could not be made current again");
+		AL.deleteBuffer(buffer);
+		Assert.isFalse(AL.isBuffer(buffer), "the device's buffer was not deleted");
+		AL.getError();
+
+		ALC.makeContextCurrent(previous);
+		ALC.destroyContext(context);
+		if (own) Assert.isTrue(ALC.closeDevice(device), "the device didn't close once its context and buffer were gone");
+	}
+
 	public function testReopeningNoDeviceFails():Void
 	{
 		Assert.isFalse(ALC.reopenDevice(null));

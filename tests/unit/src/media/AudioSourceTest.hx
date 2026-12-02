@@ -191,6 +191,39 @@ class AudioSourceTest extends Test
 		Assert.isTrue(time >= low && time <= high, "a sound played from 500 ms for " + played + " ms is at " + time + " ms");
 	}
 
+	// Recovering the output while a sound plays leaves a context current, on the path MojoAL and Apple's OpenAL take,
+	// where the old output is closed and a new one opened. MojoAL keeps an output open while a buffer is on it, and Lime
+	// went on to open a second, which SDL's dummy and disk drivers can't, so none was left (#2755)
+	public function testRecoveringTheOutputWhileASoundPlaysLeavesAContextCurrent():Void
+	{
+		if (!hasOutput("recoveries while a sound plays")) return;
+
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2))), 0, null, 10);
+		source.play();
+
+		var canReopen = @:privateAccess AudioManager.outputDeviceCanReopen;
+		@:privateAccess AudioManager.outputDeviceCanReopen = false;
+		var current = false;
+
+		try
+		{
+			current = recoverOutput();
+		}
+		catch (e:Dynamic)
+		{
+			@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+			Assert.fail("recovering the output on a new context threw " + Std.string(e));
+			source.dispose();
+			return;
+		}
+
+		@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+
+		Assert.isTrue(current, "recovering the output while a sound played left no context current");
+		if (current) Assert.notNull(handleOf(source), "the sound has no OpenAL source once the output was recovered");
+		source.dispose();
+	}
+
 	// A source whose length ends before its sound does, as part of a sound or an audio sprite plays, stops and
 	// completes at that length on the clock, as OpenAL would play on to the end of the sound. Waiting for OpenAL to
 	// stop it, as a sound that plays to its end is waited for (#838), played it on past its length for up to a second
