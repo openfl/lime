@@ -31,6 +31,9 @@ class ResourceLeakTest extends Test
 	private static inline var VIDEO = "assets/video.mp4";
 	private static inline var FONT = "assets/mono.ttf";
 
+	// How many times the primary display's ICC profile is read, as SDL reads it for each window
+	private static inline var ICC_READS = 20;
+
 	public function new()
 	{
 		super();
@@ -59,15 +62,24 @@ class ResourceLeakTest extends Test
 	}
 
 	// A window that is opened and closed again, as a dialog or a tool window is, gives back its handles and its USER
-	// and GDI objects. On Windows each kept a registry key of the Monitor device class open for each monitor, so an
-	// application that opens a window every few seconds holds thousands of keys after a day
+	// and GDI objects.
+	//
+	// SDL reads the ICC profile of each new window's display, and Windows' color management keeps registry keys of the
+	// Monitor device class from each read and never closes them: 3 a window on a machine with three monitors, and
+	// none on CI's runners, which have no monitor (#2757). The handles that read alone keeps are measured first, with
+	// the read made through a test-only hook, and that many are allowed for each window, so a handle Lime keeps still
+	// fails the test wherever it runs.
 	public function testWindowsOpenedAndClosedKeepNothing(async:Async):Void
 	{
+		var each = handlesKeptByAnICCProfileRead();
+		if (each > 0) trace("Reading a display's ICC profile keeps " + each + " handles here (#2757), which are allowed for each window");
+
 		measure(async, [
 			{
-				what: "opening and closing a window",
+				what: "opening and closing a window, allowing the " + each + " handles reading a display's ICC profile keeps (#2757)",
 				warmup: 3,
 				count: 20,
+				handlesEach: each,
 				action: function(i)
 				{
 					var window = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "ResourceLeakTest"});
@@ -647,7 +659,9 @@ class ResourceLeakTest extends Test
 			if (kept - (keptFirst > 0 ? keptFirst : 0) > allowed) grew.push(name);
 		}
 
-		check("handles", to.handles - from.handles, before.handles - first.handles, slack);
+		// What the system keeps each time is kept by the second `count` beyond the first as well
+		var systemHandles = m.handlesEach != null ? m.handlesEach * m.count : 0;
+		check("handles", to.handles - from.handles, before.handles - first.handles, slack + systemHandles);
 		check("threads", to.threads - from.threads, before.threads - first.threads, 2);
 		check("USER objects", to.userObjects - from.userObjects, before.userObjects - first.userObjects, slack);
 		check("GDI objects", to.gdiObjects - from.gdiObjects, before.gdiObjects - first.gdiObjects, slack);
@@ -782,6 +796,29 @@ class ResourceLeakTest extends Test
 		application.onUpdate.add(step);
 	}
 
+	/**
+		How many handles reading a display's ICC profile keeps, as SDL reads it for each window it makes: on Windows,
+		registry keys of the Monitor device class that the color management keeps from each read (#2757). The read is
+		made, after one to start what it starts, `ICC_READS` times through the test-only hook
+		`lime_system_test_read_icc_profile`, which does what SDL does: `CreateDCW` on the display's device name,
+		`GetICMProfileW` and `DeleteDC`. 0 where nothing is read.
+	**/
+	private static function handlesKeptByAnICCProfileRead():Int
+	{
+		if (Sys.systemName() != "Windows" || !ProcessResources.supported) return 0;
+
+		@:privateAccess lime._internal.backend.native.NativeCFFI.lime_system_test_read_icc_profile();
+
+		var before = ProcessResources.sample();
+		for (i in 0...ICC_READS)
+		{
+			@:privateAccess lime._internal.backend.native.NativeCFFI.lime_system_test_read_icc_profile();
+		}
+		var after = ProcessResources.sample();
+
+		return Std.int(Math.max(0, Math.round((after.handles - before.handles) / ICC_READS)));
+	}
+
 	private static function canDecode():Bool
 	{
 		var decoder = lime.media.VideoDecoder.fromFile(VIDEO);
@@ -831,5 +868,8 @@ private typedef Measurement =
 	var action:Int->Void;
 	@:optional var megabytes:Null<Float>;
 	@:optional var settle:Null<Float>;
+
+	// Handles the system keeps each time, which are allowed beyond the slack
+	@:optional var handlesEach:Null<Int>;
 }
 #end
