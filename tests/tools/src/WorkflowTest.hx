@@ -208,6 +208,43 @@ class WorkflowTest extends Test
 		}
 	}
 
+	// The unit tests past 24.8 days run the whole suite with the clock past 2^31 ms, which grew past the step's ten
+	// minutes once the leak tests measured in rounds, and the video smoke test and the samples after it then went
+	// unrun, as they ran only while every step before them passed. The step has the time of the suite, and each step of
+	// the linux job runs unless the run was cancelled
+	public function testTheLinuxStepPast24Point8DaysHasTimeForTheSuiteAndTheStepsAfterItRun():Void
+	{
+		var linux = job("linux");
+		var past = ~/name: Run unit tests past 24\.8 days\n        if: [^\n]*\n(        #[^\n]*\n)*        timeout-minutes: ([0-9]+)/;
+		Assert.isTrue(past.match(linux), "the linux job has no time limit for its unit tests past 24.8 days");
+		if (past.match(linux)) Assert.isTrue(Std.parseInt(past.matched(2)) >= 20, "the unit tests past 24.8 days have " + past.matched(2) + " minutes for the whole suite");
+
+		// With OpenAL's null driver of their own and no microphone, while the job says there is one, the capture tests
+		// failed there, as they don't in the unit tests on C++
+		var steps = linux.split("\n      - ");
+		var pastStep = [for (step in steps) if (StringTools.startsWith(step, "name: Run unit tests past 24.8 days")) step];
+		var cppStep = [for (step in steps) if (StringTools.startsWith(step, "name: Run unit tests on C++")) step];
+		// The workflow is read with each alias expanded, so the settings are compared line by line
+		var env = ~/\n        env:\n((          [^\n]*\n)+)/;
+		Assert.isTrue(pastStep.length == 1 && cppStep.length == 1 && env.match(cppStep[0]), "the linux job has no unit tests on C++ or past 24.8 days");
+		if (pastStep.length == 1 && cppStep.length == 1 && env.match(cppStep[0]))
+		{
+			var cppEnv = env.matched(1);
+			Assert.isTrue(env.match(pastStep[0]) && env.matched(1) == cppEnv,
+				"the unit tests past 24.8 days don't take the settings of the unit tests on C++:\n" + cppEnv);
+		}
+
+		for (step in steps)
+		{
+			var condition = ~/\n        if: \$\{\{ ([^\n]*) \}\}/;
+			if (condition.match(step))
+			{
+				Assert.isTrue(condition.matched(1).indexOf("!cancelled()") > -1 || condition.matched(1).indexOf("always()") > -1,
+					"a step of the linux job is skipped once a step before it fails: " + step.split("\n")[0]);
+			}
+		}
+	}
+
 	// The HashLink runtime for Apple silicon carries the Homebrew libraries it loads, whose names the tools change,
 	// which left their signatures invalid, and Apple silicon loads no arm64 code with an invalid signature; nothing
 	// ran that runtime to see it. Those libraries also set the oldest macOS it loads on, and `brew install` on the
