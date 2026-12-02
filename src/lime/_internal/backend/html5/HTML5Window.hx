@@ -1,5 +1,6 @@
 package lime._internal.backend.html5;
 
+import haxe.Json;
 import haxe.Timer;
 import js.html.webgl.RenderingContext;
 import js.html.CanvasElement;
@@ -230,11 +231,19 @@ class HTML5Window
 		{
 			// Browsers report the size after the frame's animation callbacks, just before the page is
 			// painted, and a new size clears the canvas, so it is taken at the start of the next frame
-			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_)
-			{
-				elementSizeChanged = true;
-				if (parent.application != null) parent.application.requestFrame();
-			});
+			var observeF: Int->Int->Void = onResizeObserved;
+			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end 
+			("
+				new ResizeObserver((entries) => {
+					if (entries[0] !== undefined && entries[0].devicePixelContentBoxSize?.[0]) {
+						observeF(
+							entries[0].devicePixelContentBoxSize[0].inlineSize,
+							entries[0].devicePixelContentBoxSize[0].blockSize
+						);
+					}
+				});
+			");
+
 			try
 			{
 				// The border box, as the client size also changes with the padding
@@ -344,6 +353,19 @@ class HTML5Window
 		{
 			setMenu(null);
 		}
+	}
+
+	var observedWidth: Int;
+	var observedHeight: Int;
+
+	function onResizeObserved(width: Int, height: Int): Void {
+		observerWidth = width;
+		observerHeight = height;
+		trace("Observed "+width+" x "+height);
+		elementSizeChanged = true;
+		//trace("size changed: " + elementSizeObserver + " - " + Reflect.fields(elementSizeObserver) + " - "+element);
+		//js.Syntax.code("console.log('size changed: ' + JSON.stringify(element));");
+		if (parent.application != null) parent.application.requestFrame();
 	}
 
 	public function alert(message:String, title:String):Void
@@ -2164,8 +2186,9 @@ class HTML5Window
 						{
 							if (parent.element != cast canvas)
 							{
-								canvas.width = Math.round(elementWidth * scale);
-								canvas.height = Math.round(elementHeight * scale);
+								trace("upd size "+elementWidth+" x "+elementHeight);
+								canvas.width = Math.floor(elementWidth * scale);
+								canvas.height = Math.floor(elementHeight * scale);
 								canvasScale = scale;
 
 								canvas.style.width = elementWidth + "px";
