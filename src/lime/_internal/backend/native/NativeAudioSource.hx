@@ -1766,13 +1766,12 @@ class NativeAudioSource
 				// marks it completed; it has played to the end
 				if (playing && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.STOPPED) return getLength();
 
-				var offset = AL.__getSourceInt(handle, AL.BYTE_OFFSET);
-				var ratio = (offset / dataLength);
-				var totalSeconds = samples / parent.buffer.sampleRate;
+				// In frames, which every OpenAL counts alike, where MojoAL counts byte offsets in the 32-bit floats it
+				// mixes in rather than the sound's own format, so a 16-bit sound read as twice as far as it was (#2756).
+				// Not AL.SEC_OFFSET, which MojoAL gives in whole seconds
+				var frames = AL.__getSourceInt(handle, AL.SAMPLE_OFFSET);
+				var time = Std.int(frames * 1000.0 / parent.buffer.sampleRate) - parent.offset;
 
-				var time = Std.int(totalSeconds * ratio * 1000) - parent.offset;
-
-				// var time = Std.int (AL.getSourcef (handle, AL.SEC_OFFSET) * 1000) - parent.offset;
 				if (time < 0) return 0;
 				return time;
 			}
@@ -1866,18 +1865,14 @@ class NativeAudioSource
 			{
 				AL.sourceRewind(handle);
 
-				// AL.sourcef (handle, AL.SEC_OFFSET, (value + parent.offset) / 1000);
-
 				var secondOffset = (value + parent.offset) / 1000;
 				var totalSeconds = samples / parent.buffer.sampleRate;
 
 				if (secondOffset < 0) secondOffset = 0;
 				if (secondOffset > totalSeconds) secondOffset = totalSeconds;
 
-				var ratio = (secondOffset / totalSeconds);
-				var totalOffset = Std.int(dataLength * ratio);
-
-				AL.sourcei(handle, AL.BYTE_OFFSET, totalOffset);
+				// In frames, as the time is read (#2756)
+				AL.sourcei(handle, AL.SAMPLE_OFFSET, Std.int(secondOffset * parent.buffer.sampleRate));
 				pendingTime = playing ? -1 : Std.int(secondOffset * 1000) - parent.offset;
 				if (playing) startSource();
 			}
