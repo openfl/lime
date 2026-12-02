@@ -27,6 +27,7 @@
 #include <mfidl.h>
 #include <mferror.h>
 #include <mfreadwrite.h>
+#include <media/MediaFoundation.h>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -1520,6 +1521,8 @@ namespace lime {
 		}
 
 		UseMultithreadedApartment ();
+		// Inside the startup the process keeps, so closing the last video doesn't shut Media Foundation down (#2760)
+		KeepMediaFoundationStarted (_MFStartup);
 		started = SUCCEEDED (_MFStartup (MF_VERSION, MFSTARTUP_FULL));
 
 	}
