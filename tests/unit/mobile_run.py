@@ -11,13 +11,15 @@ comes, and waits for utest's results line.
     python mobile_run.py ios
 
 The Android emulator must be running, with adb on the path. For iOS, the first available iPhone
-simulator is booted, unless --device names one.
+simulator is booted, unless --device names one. An Android run that ends in a native crash is
+symbolized with the NDK's ndk-stack, from --ndk, ANDROID_NDK_ROOT, ANDROID_NDK_HOME or the path.
 """
 
 import argparse
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -140,9 +142,51 @@ def run_android(args):
     try:
         # The process takes a moment to start, and pidof finds nothing before it has
         time.sleep(5)
-        return follow(["adb", "logcat", "-v", "brief"], args.timeout, args.stall, ended, stacks)
+        line = follow(["adb", "logcat", "-v", "brief"], args.timeout, args.stall, ended, stacks)
     finally:
         done.set()
+
+    if line is None:
+        symbolize_android_crash(args.ndk)
+
+    return line
+
+
+def symbolize_android_crash(ndk):
+    """Prints the native crash a run ended in, symbolized against the library the build left unstripped in its obj
+    folder, and keeps both in bin/android/crash for the job's artifact. The APK carries the library stripped, so a
+    tombstone in the log names only offsets in it, and the function that faulted could not be named (#2758)."""
+    log = subprocess.run(["adb", "logcat", "-d", "-v", "brief"], capture_output=True, text=True, errors="replace").stdout
+    if "Fatal signal" not in log and "*** *** *** *** *** ***" not in log:
+        return
+
+    found = glob.glob(os.path.join(HERE, "bin/android/obj/libApplicationMain*.so"))
+    if not found:
+        print("The run ended in a native crash, and the build left no libApplicationMain in bin/android/obj", flush=True)
+        return
+
+    library = max(found, key=os.path.getmtime)
+    kept = os.path.join(HERE, "bin/android/crash")
+    os.makedirs(kept, exist_ok=True)
+    # ndk-stack finds a frame's library by the name the device gave it
+    shutil.copyfile(library, os.path.join(kept, "libApplicationMain.so"))
+    logcat = os.path.join(kept, "logcat.txt")
+    with open(logcat, "w", encoding="utf-8") as file:
+        file.write(log)
+
+    tool = None
+    for root in [ndk, os.environ.get("ANDROID_NDK_ROOT"), os.environ.get("ANDROID_NDK_HOME")]:
+        if root and os.path.isfile(os.path.join(root, "ndk-stack")):
+            tool = os.path.join(root, "ndk-stack")
+            break
+    if tool is None:
+        tool = shutil.which("ndk-stack")
+    if tool is None:
+        print("The run ended in a native crash, and ndk-stack wasn't found to symbolize it: give the NDK with --ndk", flush=True)
+        return
+
+    print("The native crash, symbolized by ndk-stack against " + os.path.relpath(library, HERE) + ":", flush=True)
+    subprocess.run([tool, "-sym", kept, "-i", logcat])
 
 
 def run_ios(args):
@@ -268,6 +312,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=2400, help="seconds to wait for the results")
     parser.add_argument("--stall", type=float, default=300, help="seconds without a test starting after which the run is stuck")
     parser.add_argument("--device", help="the iOS simulator to run on, by UDID")
+    parser.add_argument("--ndk", help="the Android NDK whose ndk-stack symbolizes a native crash")
     args = parser.parse_args()
 
     line = run_android(args) if args.platform == "android" else run_ios(args)

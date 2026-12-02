@@ -1911,6 +1911,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # A native crash is printed symbolized by ndk-stack, against the library the build left unstripped
       - name: Run the unit tests on an Android emulator
         if: matrix.ndk-version != 'stable'
         timeout-minutes: 60
@@ -1920,7 +1921,14 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: python3 tests/unit/mobile_run.py android --timeout 3000
+          script: python3 tests/unit/mobile_run.py android --timeout 3000 --ndk ${{ steps.setup-ndk.outputs.ndk-path }}
+
+      # The unstripped library and the log of a run that crashed, so its frames can be read again later
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && matrix.ndk-version != 'stable' && hashFiles('tests/unit/bin/android/crash/*') != '' }}
+        with:
+          name: android-emulator-crash-${{ matrix.ndk-version }}
+          path: tests/unit/bin/android/crash/
 
       - name: Install samples
         run: |
