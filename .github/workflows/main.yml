@@ -15,6 +15,14 @@ on:
         description: Unit tests to run, as UTEST_PATTERN, such as WebSocketTest|ImageWorkerTest. Empty runs them all
         required: false
         default: ''
+      apple-silicon:
+        description: Where the Apple silicon natives are built, cross-built on an Intel Mac, whose runners start reliably, or on an arm64 runner. Both take the same Homebrew bottles for the HashLink runtime
+        required: false
+        type: choice
+        options:
+          - intel-cross-build
+          - arm64-runner
+        default: intel-cross-build
 
 # A newer run of the same kind on the same branch or pull request replaces one still
 # going. Push and pull request runs are kept apart, so neither cancels the other.
@@ -789,7 +797,9 @@ jobs:
   macos-natives:
     needs: gate
     if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',macos-natives,') || contains(format(',{0},', inputs.jobs), ',macos,') || contains(format(',{0},', inputs.jobs), ',package-haxelib,'))
-    runs-on: macos-26
+    # Built on an Intel Mac unless a manual run asks for an arm64 runner, as the arm64 labels can have no capacity for a
+    # day: lime.ndll and lime.hdll cross-build, and the HashLink runtime links against Homebrew's arm64 bottles
+    runs-on: ${{ inputs.apple-silicon == 'arm64-runner' && 'macos-26' || 'macos-15-intel' }}
     steps:
 
       - uses: actions/checkout@v6
@@ -835,16 +845,97 @@ jobs:
         run: |
           lime rebuild macos -clean -release -arm64 -nocolor -verbose -nocffi
 
+      # The libraries the runtime carries set the oldest macOS it loads on, and `brew install` takes the runner's own
+      # bottles, which need the runner's macOS. So on either runner each formula's arm64 bottle, and those of what it
+      # depends on, is taken from Homebrew's own record of it, for the oldest macOS Homebrew still builds for, checked
+      # against the sha256 that gives, and unpacked into /opt/homebrew, where Apple silicon has them and the build looks
+      - name: Unpack the HashLink runtime's libraries for arm64
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /opt/homebrew
+          sudo chown -R "$(whoami)" /opt/homebrew
+          mkdir -p /opt/homebrew/Cellar /opt/homebrew/opt /opt/homebrew/lib /opt/homebrew/include "$RUNNER_TEMP/bottles"
+          queue="jpeg-turbo libpng libuv libvorbis"
+          taken=""
+          while [ -n "$queue" ]; do
+            formula="${queue%% *}"; queue="${queue#"$formula"}"; queue="${queue# }"
+            case " $taken " in *" $formula "*) continue;; esac
+            taken="$taken $formula"
+            curl -fsSL "https://formulae.brew.sh/api/formula/$formula.json" -o "$RUNNER_TEMP/bottles/$formula.json"
+            read -r tag url sha deps < <(python3 - "$RUNNER_TEMP/bottles/$formula.json" <<'EOF'
+          import json, sys
+          record = json.load(open(sys.argv[1]))
+          files = record["bottle"]["stable"]["files"]
+          for tag in ["arm64_big_sur", "arm64_monterey", "arm64_ventura", "arm64_sonoma", "arm64_sequoia", "arm64_tahoe"]:
+              if tag in files:
+                  print(tag, files[tag]["url"], files[tag]["sha256"], ",".join(record["dependencies"]) or "-")
+                  break
+          EOF
+            )
+            echo "$formula: $tag"
+            # The anonymous token Homebrew itself sends to ghcr.io
+            curl -fsSL -H "Authorization: Bearer QQ==" -o "$RUNNER_TEMP/bottles/$formula.tar.gz" "$url"
+            echo "$sha  $RUNNER_TEMP/bottles/$formula.tar.gz" | shasum -a 256 -c -
+            # An arm64 runner's Homebrew may have its own version of the formula beside it
+            version="$(tar -tzf "$RUNNER_TEMP/bottles/$formula.tar.gz" | head -1 | cut -d/ -f2)"
+            tar -xzf "$RUNNER_TEMP/bottles/$formula.tar.gz" -C /opt/homebrew/Cellar
+            ln -sfn "../Cellar/$formula/$version" "/opt/homebrew/opt/$formula"
+            if [ -d "/opt/homebrew/Cellar/$formula/$version/include" ]; then
+              cp -R "/opt/homebrew/Cellar/$formula/$version/include/." /opt/homebrew/include/
+            fi
+            for library in "/opt/homebrew/Cellar/$formula/$version/lib/"*.dylib; do
+              ln -sf "$library" /opt/homebrew/lib/
+            done
+            if [ "$deps" != "-" ]; then queue="$queue ${deps//,/ }"; queue="${queue# }"; fi
+          done
+          # A bottle keeps placeholders where Homebrew writes the prefix it pours into, in its libraries' names, what
+          # they load and where they look, and Homebrew signs its libraries again once those change
+          for library in $(for formula in $taken; do find "$(readlink -f "/opt/homebrew/opt/$formula")" -name "*.dylib" -type f; done); do
+            id="$(otool -D "$library" | tail -n +2)"
+            for name in $id $(otool -L "$library" | tail -n +2 | awk '{print $1}') $(otool -l "$library" | awk '/LC_RPATH/ {getline; getline; print $2}'); do
+              case "$name" in *@@HOMEBREW*) ;; *) continue;; esac
+              changed="${name//@@HOMEBREW_PREFIX@@//opt/homebrew}"
+              changed="${changed//@@HOMEBREW_CELLAR@@//opt/homebrew/Cellar}"
+              if [ "$name" = "$id" ]; then
+                install_name_tool -id "$changed" "$library" 2>/dev/null
+              elif otool -l "$library" | grep -q " path $name "; then
+                install_name_tool -rpath "$name" "$changed" "$library" 2>/dev/null
+              else
+                install_name_tool -change "$name" "$changed" "$library" 2>/dev/null
+              fi
+            done
+            codesign --force --sign - "$library"
+            echo "$(basename "$library"): $(vtool -show-build "$library" | awk '/minos/ {print "macOS " $2 " or later"}' | head -1)"
+          done
+
       # The changelog adds -arm64 for HashLink and HashLink/C on Apple silicon, which nothing built,
       # packaged or used (#2616)
       - name: Rebuild Lime (HashLink macOS arm64)
         timeout-minutes: 90
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
         run: |
-          brew install jpeg-turbo libpng libuv libvorbis
           lime rebuild hl -clean -release -arm64 -nocolor -verbose -nocffi
+
+      # Apple silicon loads no arm64 code whose signature is invalid, and the runtime goes into applications as it is,
+      # so each of its files must be signed, load its libraries from beside the executable, and load on the oldest
+      # macOS the changelog gives for it
+      - name: Check the HashLink runtime for Apple silicon
+        shell: bash
+        env:
+          OLDEST_MACOS: "15.0"
+        run: |
+          cd templates/bin/hl/MacArm64
+          for file in $(ls | grep -v "\.hash$"); do
+            lipo -archs "$file" | grep -qx arm64 || { echo "$file is not arm64: $(lipo -archs "$file")"; exit 1; }
+            codesign --verify "$file" || { echo "$file is not validly signed"; exit 1; }
+            if otool -L "$file" | tail -n +2 | grep -E "/opt/homebrew|/usr/local"; then echo "$file loads a library from Homebrew"; exit 1; fi
+            minos="$(vtool -show-build "$file" | awk '/minos/ {print $2}' | head -1)"
+            echo "$file: macOS $minos or later"
+            if [ -z "$minos" ] || awk -v a="$minos" -v b="$OLDEST_MACOS" 'BEGIN { split(a, x, "."); split(b, y, "."); exit !(x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 > y[2] + 0)) }'; then
+              echo "$file needs macOS $minos, later than the $OLDEST_MACOS the runtime is for"
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v7
         with:
