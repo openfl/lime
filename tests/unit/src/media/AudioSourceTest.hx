@@ -86,8 +86,14 @@ class AudioSourceTest extends Test
 		AudioManager.suspend();
 
 		// As when the output device is lost while the window is in the background
-		@:privateAccess AudioManager.recoverOutputDevice();
+		if (!recovered(recoverOutput(), "a sound recovered while suspended"))
+		{
+			AudioManager.resume();
+			source.dispose();
+			return;
+		}
 
+		Assert.notNull(handleOf(source), "the sound has no OpenAL source once the output was recovered");
 		var before = source.currentTime;
 		Sys.sleep(0.3);
 		Assert.equals(before, source.currentTime, "the sound played on while the application was suspended");
@@ -115,9 +121,11 @@ class AudioSourceTest extends Test
 		@:privateAccess AudioManager.outputDeviceCanReopen = false;
 
 		// The flag is put back whatever happens, as the tests after this one need it
+		var restored = false;
+
 		try
 		{
-			@:privateAccess AudioManager.recoverOutputDevice();
+			restored = recoverOutput();
 		}
 		catch (e:Dynamic)
 		{
@@ -130,6 +138,14 @@ class AudioSourceTest extends Test
 
 		@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
 
+		if (!recovered(restored, "a sound recovered on a new context while suspended"))
+		{
+			AudioManager.resume();
+			source.dispose();
+			return;
+		}
+
+		Assert.notNull(handleOf(source), "the sound has no OpenAL source once the output was recovered on a new context");
 		var before = source.currentTime;
 		Sys.sleep(0.3);
 		Assert.equals(before, source.currentTime, "the sound played on while suspended, once the output was recovered on a new context");
@@ -526,9 +542,11 @@ class AudioSourceTest extends Test
 		var canReopen = @:privateAccess AudioManager.outputDeviceCanReopen;
 		@:privateAccess AudioManager.outputDeviceCanReopen = false;
 
+		var restored = false;
+
 		try
 		{
-			@:privateAccess AudioManager.recoverOutputDevice();
+			restored = recoverOutput();
 		}
 		catch (e:Dynamic)
 		{
@@ -539,6 +557,12 @@ class AudioSourceTest extends Test
 		}
 
 		@:privateAccess AudioManager.outputDeviceCanReopen = canReopen;
+
+		if (!recovered(restored, "sources not playing through a recovery"))
+		{
+			for (source in idle) source.dispose();
+			return;
+		}
 
 		// An idle source whose old id no source of the new context has yet, and the new source that is given it, as
 		// sources the application makes or plays next are
@@ -682,6 +706,53 @@ class AudioSourceTest extends Test
 			source.dispose();
 			async.done();
 		};
+	}
+
+	/**
+		Recovers the output, as when it is lost, and gives whether the recovery left a context current. MojoAL keeps an
+		output open while a buffer is on it, as a sound's is, so the recovery's new context is made on a second output,
+		which SDL's dummy and disk drivers can't open, and none is left current (#2755). There a context is made again on
+		the output still open, so the tests after have one. It is made as Lime makes its own, without the attributes
+		AudioManager gives OpenAL Soft, which MojoAL doesn't take.
+	**/
+	private static function recoverOutput():Bool
+	{
+		#if lime_mojoal
+		var device = ALC.getContextsDevice(ALC.getCurrentContext());
+		#end
+
+		@:privateAccess AudioManager.recoverOutputDevice();
+		var current = ALC.getCurrentContext() != null;
+
+		#if lime_mojoal
+		if (device != null && !current)
+		{
+			var restored = ALC.createContext(device);
+			ALC.makeContextCurrent(restored);
+			ALC.processContext(restored);
+			AL.distanceModel(AL.NONE);
+		}
+		#end
+
+		return current;
+	}
+
+	/**
+		Whether a recovery left a context current, for a test to go on. Where it didn't on MojoAL, which can't recover onto
+		a second output here (#2755), the test passes saying so, and anywhere else it fails.
+	**/
+	private static function recovered(current:Bool, what:String, ?pos:haxe.PosInfos):Bool
+	{
+		if (current) return true;
+
+		#if lime_mojoal
+		haxe.Log.trace("The recovery could open no second output here, as MojoAL kept the first open (#2755), so " + what
+			+ " was not tested", pos);
+		Assert.pass(null, pos);
+		#else
+		Assert.fail("recovering the output left no context current", pos);
+		#end
+		return false;
 	}
 
 	private static function hasOutput(what:String):Bool
