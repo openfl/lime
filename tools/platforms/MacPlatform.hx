@@ -940,6 +940,10 @@ class MacPlatform extends PlatformTarget
 				var newPath = "@executable_path/" + Path.withoutDirectory(homebrewPath);
 				System.runCommand("", "install_name_tool", ["-change", homebrewPath, newPath, absoluteFilePath]);
 			}
+
+			// install_name_tool leaves the signature of a library Homebrew signed invalid, and Apple silicon loads no
+			// arm64 code with an invalid signature, so each file is signed again, ad hoc as Homebrew and the linker sign
+			System.runCommand("", "codesign", ["--force", "--sign", "-", absoluteFilePath]);
 		}
 	}
 }
