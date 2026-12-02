@@ -1019,8 +1019,13 @@ class VideoSourceTest extends Test
 			// A clock that follows what was mixed rather than what is heard is ahead by the output's latency, all but one
 			// of its periods: 21 ms with OpenAL Soft's three periods of 512 frames at 48 kHz. Within 10 ms is held where
 			// soak.py builds with lime_strict_timing, as a mixer that falls behind on a busy runner throws it off now and
-			// then, and within a period, half that latency, everywhere else, from five attempts at an undisturbed one
-			Assert.isTrue(Math.abs(heard.offset) < StrictTiming.atMost(10, Math.max(10, heard.period)), "when the " + name + " clock's sound was mixed, the clock was " + heard.offset + " ms from what was heard ("
+			// then, and within a period, half that latency, everywhere else, from five attempts at an undisturbed one.
+			// An output whose latency is an estimate, as Android's, counts it in whole periods, and the clock and the
+			// test each decide for themselves whether it is measured, so they can place the sound a period apart
+			// (#2761): there a period and a half is held, half a period more for the readings, which a clock that
+			// ignored the latency would still be out by all of
+			Assert.isTrue(Math.abs(heard.offset) < StrictTiming.atMost(10, Math.max(10, heard.estimated ? heard.period * 1.5 : heard.period)),
+				"when the " + name + " clock's sound was mixed, the clock was " + heard.offset + " ms from what was heard ("
 				+ heard.latency + ", reads " + heard.readGap + " ms apart, " + heard.detail + ")");
 		}
 	}
@@ -1271,9 +1276,25 @@ class VideoSourceTest extends Test
 			attempt.disturbed("the test read the sound a period or more apart at " + (moved - offsets.length) + " of " + moved + " mixes");
 		}
 
+		// What the clock decided about the latency, beside the test's own decision, so a run a period out says which
+		// of the two placed the sound where (#2761)
+		@:privateAccess backend.lockAudio();
+		var clockMeasured:Bool = @:privateAccess backend.audioLatencyMeasured;
+		var clockMost:Float = @:privateAccess backend.audioLatencyMost * 1000;
+		@:privateAccess backend.unlockAudio();
+
 		var measured = samples > 0 && belowMost / samples > 0.3;
 		var heard = [for (i in 0...offsets.length) offsets[i] + (measured ? latencies[i] : most + period)];
 		var half = heard.length >> 1;
+		var offset = heard.length > 0 ? mean(heard) : 0;
+		var decided = "the test took the latency as " + (measured ? "measured" : "estimated") + " with " + Math.round(most * 100) / 100
+			+ " ms the most seen, the clock as " + (clockMeasured ? "measured" : "estimated") + " with " + Math.round(clockMost * 100) / 100
+			+ " ms";
+
+		if (!measured && Math.abs(offset) > period / 2)
+		{
+			trace("The " + clockModeName(video.clockMode) + " clock was " + Math.round(offset * 100) / 100 + " ms from what was heard, " + decided + " (#2761)");
+		}
 
 		// Said when the clock is too far out: whether it was out from the start
 		// and closing, as after something that happened before the measurement,
@@ -1286,12 +1307,13 @@ class VideoSourceTest extends Test
 			+ Math.round(learned * 1000) / 10 + "% against the timer";
 
 		return {
-			offset: heard.length > 0 ? mean(heard) : 0,
+			offset: offset,
 			moved: moved,
 			period: period,
+			estimated: !measured,
 			latency: measured ? "measured latency" : "estimated latency, " + period + " ms periods",
 			readGap: offsets.length > 0 ? Math.round(gaps / offsets.length) : 0,
-			detail: detail
+			detail: detail + ", " + decided
 		};
 	}
 	#end
@@ -1663,6 +1685,8 @@ private typedef HeardOffset =
 	moved:Int,
 	offset:Float,
 	period:Float,
+	// Whether the test took the output's latency as an estimate rather than measured
+	estimated:Bool,
 	readGap:Int,
 	detail:String
 }
