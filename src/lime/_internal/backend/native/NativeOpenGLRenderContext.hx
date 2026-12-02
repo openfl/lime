@@ -1523,7 +1523,13 @@ class NativeOpenGLRenderContext
 	public function getAttachedShaders(program:GLProgram):Array<GLShader>
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		#if hl
 		var result = NativeCFFI.lime_gl_get_attached_shaders(__getObjectID(program));
+		#else
+		// Typed, as Haxe 3 would take the untyped result for a structure with a length from its first use, and refuse
+		// to index it
+		var result:Array<Int> = NativeCFFI.lime_gl_get_attached_shaders(__getObjectID(program));
+		#end
 		if (result == null) return null;
 
 		// The shaders Lime made for the names GL gives, on every target, where C++ and Neko gave the names themselves
