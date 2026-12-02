@@ -28,6 +28,11 @@ abstract HBFTFont(HBFont) to HBFont from CFFIPointer to CFFIPointer
 		}
 	}
 
+	/**
+		Updates the font from its FreeType face after the face's size or
+		variations change, so text is shaped with them. It does nothing where
+		there is no native HarfBuzz, as on HTML5.
+	**/
 	public function changed():Void
 	{
 		#if (lime_cffi && lime_harfbuzz && !macro)

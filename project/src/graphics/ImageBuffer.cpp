@@ -1,4 +1,7 @@
 #include <graphics/ImageBuffer.h>
+#include <system/System.h>
+#include <system/ValuePointer.h>
+#include <limits.h>
 
 
 namespace lime {
@@ -12,6 +15,16 @@ namespace lime {
 	static int id_transparent;
 	static int id_width;
 	static bool init = false;
+
+	#ifndef LIME_HASHLINK
+	// hxcpp gives an allocation of 4000 bytes or more memory of its own, which no
+	// collector of its moves. A smaller one comes from one of its blocks, which the
+	// moving collector (HXCPP_GC_MOVING, set by the application's build) can move
+	// it out of while native code writes it. A block is at most 64 KB, so pixels of
+	// that size or more can't be in one, whatever size hxcpp starts at. Neko's
+	// collector moves nothing.
+	static const int HAXE_PIXELS_MIN_SIZE = 65536;
+	#endif
 
 
 	ImageBuffer::ImageBuffer (value imageBuffer) {
@@ -28,6 +41,11 @@ namespace lime {
 			init = true;
 
 		}
+
+		#ifndef LIME_HASHLINK
+		handle = imageBuffer;
+		pixels = 0;
+		#endif
 
 		if (!val_is_null (imageBuffer)) {
 
@@ -61,6 +79,14 @@ namespace lime {
 			delete data;
 
 		}
+
+		#ifndef LIME_HASHLINK
+		if (pixels) {
+
+			delete pixels;
+
+		}
+		#endif
 
 	}
 
@@ -102,6 +128,52 @@ namespace lime {
 			this->data->Resize (height * stride);
 
 		}
+
+	}
+
+
+	bool ImageBuffer::ResizeForDecode (int width, int height, int bitsPerPixel) {
+
+		// A size an int can't hold wrapped, so the decoder wrote its rows past the
+		// end of a buffer made for the wrapped size (#2564)
+		long long size = (long long)width * height * (((bitsPerPixel + 3) & ~0x3) >> 3);
+		if (width < 0 || height < 0 || size > INT_MAX) return false;
+
+		#ifndef LIME_HASHLINK
+		if (data && width > 0 && height > 0 && size >= HAXE_PIXELS_MIN_SIZE) {
+
+			// Haxe objects are read, and the Haxe heap allocated from, outside a
+			// blocking region. The root keeps the memory while the pixels are
+			// written, and until Value () has put it in the image it returns.
+			int depth = System::GCLeaveBlocking ();
+
+			value memory = data->Allocate (val_field (handle, id_data), (int)size);
+
+			if (memory) {
+
+				if (pixels) delete pixels;
+				pixels = new ValuePointer (memory);
+
+			}
+
+			System::GCReturnBlocking (depth);
+
+			if (memory) {
+
+				this->bitsPerPixel = bitsPerPixel;
+				this->width = width;
+				this->height = height;
+				return true;
+
+			}
+
+		}
+		#endif
+
+		// A HashLink image's Bytes is the collector's, and Resize gives it the
+		// collector's memory too
+		Resize (width, height, bitsPerPixel);
+		return true;
 
 	}
 

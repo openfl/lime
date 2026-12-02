@@ -6,11 +6,13 @@ import lime.graphics.VulkanRenderContext;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A lightweight managed `VkSurfaceKHR` wrapper for the current Lime window.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKSurface
 {
 	public var context(default, null):VulkanRenderContext;

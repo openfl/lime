@@ -76,9 +76,21 @@ class Assets
 		{
 			switch (type)
 			{
-				case BINARY, TEXT: // Not cached
+				case BINARY:
+					var bytes = cache.bytes.get(id);
 
-					useCache = false;
+					if (bytes != null)
+					{
+						return bytes;
+					}
+
+				case TEXT:
+					var text = cache.text.get(id);
+
+					if (text != null)
+					{
+						return text;
+					}
 
 				case FONT:
 					var font = cache.font.get(id);
@@ -121,6 +133,12 @@ class Assets
 				if (symbol.isLocal(type))
 				{
 					var asset = symbol.library.getAsset(symbol.symbolName, type);
+
+					if (asset == null)
+					{
+						Log.error(type + " asset \"" + id + "\" exists, but failed to load");
+						return null;
+					}
 
 					if (useCache && cache.enabled)
 					{
@@ -216,11 +234,14 @@ class Assets
 	 * Gets an instance of an embedded binary asset
 	 * @usage		var bytes = Assets.getBytes("file.zip");
 	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the bytes from the cache, and keep them
+	 * 	there once read (Default: false). Cached bytes are shared, so a change to them is seen
+	 * 	wherever they are given from the cache.
 	 * @return		A new Bytes object
 	 */
-	public static function getBytes(id:String):Bytes
+	public static function getBytes(id:String, useCache:Bool = false):Bytes
 	{
-		return cast getAsset(id, BINARY, false);
+		return cast getAsset(id, BINARY, useCache);
 	}
 
 	/**
@@ -307,11 +328,13 @@ class Assets
 	 * Gets an instance of an embedded text asset
 	 * @usage		var text = Assets.getText("text.txt");
 	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the text from the cache, and keep it there
+	 * 	once read (Default: false)
 	 * @return		A new String object
 	 */
-	public static function getText(id:String):String
+	public static function getText(id:String, useCache:Bool = false):String
 	{
-		return getAsset(id, TEXT, false);
+		return getAsset(id, TEXT, useCache);
 	}
 
 	public static function hasLibrary(name:String):Bool
@@ -351,16 +374,26 @@ class Assets
 		return (image != null && image.buffer != null);
 	}
 
+	/**
+		The IDs of every asset of `type` in the registered libraries, or of every asset when `type`
+		is `null`. Those of libraries other than the default are given as `"library:id"`, so each
+		can be passed to `exists()` and the getters.
+	**/
 	public static function list(type:AssetType = null):Array<String>
 	{
 		var items = [];
 
-		for (library in libraries)
+		for (name in libraries.keys())
 		{
-			var libraryItems = library.list(type);
+			var libraryItems = libraries.get(name).list(type);
 
 			if (libraryItems != null)
 			{
+				if (name != "default")
+				{
+					libraryItems = [for (id in libraryItems) name + ":" + id];
+				}
+
 				items = items.concat(libraryItems);
 			}
 		}
@@ -375,9 +408,21 @@ class Assets
 		{
 			switch (type)
 			{
-				case BINARY, TEXT: // Not cached
+				case BINARY:
+					var bytes = cache.bytes.get(id);
 
-					useCache = false;
+					if (bytes != null)
+					{
+						return Future.withValue(bytes);
+					}
+
+				case TEXT:
+					var text = cache.text.get(id);
+
+					if (text != null)
+					{
+						return Future.withValue(text);
+					}
 
 				case FONT:
 					var font = cache.font.get(id);
@@ -417,11 +462,19 @@ class Assets
 		{
 			if (symbol.exists(type))
 			{
-				var future = symbol.library.loadAsset(symbol.symbolName, type);
+				var library = symbol.library;
+				var libraryName = symbol.libraryName;
+				var future = library.loadAsset(symbol.symbolName, type);
 
 				if (useCache && cache.enabled)
 				{
-					future.onComplete(function(asset) cache.set(id, type, asset));
+					// As in getAsset(), an asset that loads as null is not kept. Nor is one that finishes
+					// once the cache is disabled, or once its library is unloaded or replaced, which
+					// cleared what the cache had for it
+					future.onComplete(function(asset)
+					{
+						if (asset != null && cache.enabled && getLibrary(libraryName) == library) cache.set(id, type, asset);
+					});
 				}
 
 				return future;
@@ -489,9 +542,17 @@ class Assets
 		#end
 	}
 
-	public static function loadBytes(id:String):Future<Bytes>
+	/**
+	 * Loads an embedded binary asset
+	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the bytes from the cache, and keep them
+	 * 	there once loaded (Default: false). Cached bytes are shared, so a change to them is seen
+	 * 	wherever they are given from the cache.
+	 * @return		A Future for a Bytes object
+	 */
+	public static function loadBytes(id:String, useCache:Bool = false):Future<Bytes>
 	{
-		return cast loadAsset(id, BINARY, false);
+		return cast loadAsset(id, BINARY, useCache);
 	}
 
 	public static function loadFont(id:String, useCache:Bool = true):Future<Font>
@@ -571,7 +632,7 @@ class Assets
 			{
 				if (manifest == null)
 				{
-					promise.error("Cannot parse asset manifest for library \"" + id + "\"");
+					promise.error("Cannot parse asset manifest \"" + path + "\" for library \"" + id + "\": it is empty or isn't a manifest");
 					return;
 				}
 
@@ -597,9 +658,16 @@ class Assets
 		return promise.future;
 	}
 
-	public static function loadText(id:String):Future<String>
+	/**
+	 * Loads an embedded text asset
+	 * @param	id		The ID or asset path for the file
+	 * @param	useCache	(Optional) Whether to give the text from the cache, and keep it there
+	 * 	once loaded (Default: false)
+	 * @return		A Future for a String
+	 */
+	public static function loadText(id:String, useCache:Bool = false):Future<String>
 	{
-		return cast loadAsset(id, TEXT, false);
+		return cast loadAsset(id, TEXT, useCache);
 	}
 
 	public static function registerLibrary(name:String, library:AssetLibrary):Void
@@ -647,6 +715,20 @@ class Assets
 		if (library != null)
 		{
 			cache.clear(name + ":");
+
+			if (name == "default")
+			{
+				// The default library's assets are cached by their bare IDs
+				for (id in library.list(null))
+				{
+					cache.audio.remove(id);
+					cache.bytes.remove(id);
+					cache.font.remove(id);
+					cache.image.remove(id);
+					cache.text.remove(id);
+				}
+			}
+
 			library.onChange.remove(library_onChange);
 			if (unload)
 			{
@@ -658,23 +740,27 @@ class Assets
 		#end
 	}
 
-	@:noCompletion private static function __cacheBreak(path:String):String
+	/**
+		Adds the version that makes a browser load `path` again once it changes: the
+		asset's own `version`, which the manifest gives from its content, or the build's,
+		which changes with every build unless `lime-assets-version` sets it.
+	**/
+	@:noCompletion private static function __cacheBreak(path:String, version:String = null):String
 	{
 		#if web
-		if (cache.version > 0)
-		{
-			if (path.indexOf("?") > -1)
-			{
-				path += "&" + cache.version;
-			}
-			else
-			{
-				path += "?" + cache.version;
-			}
-		}
+		#if (!lime_assets_version && !lime_disable_assets_version)
+		if (version != null && version != "") return __addVersion(path, version);
+		#end
+
+		if (cache.version > 0) return __addVersion(path, Std.string(cache.version));
 		#end
 
 		return path;
+	}
+
+	@:noCompletion private static function __addVersion(path:String, version:String):String
+	{
+		return path + (path.indexOf("?") > -1 ? "&" : "?") + version;
 	}
 
 	@:noCompletion private static function __libraryNotFound(name:String):String

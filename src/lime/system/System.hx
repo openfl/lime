@@ -73,6 +73,23 @@ class System
 	public static var applicationStorageDirectory(get, never):String;
 
 	/**
+		The application's cache directory, for files it can make again, such as
+		downloads it keeps to save time. The system may delete these files when
+		it needs the space, and they are not backed up.
+
+		Like `applicationStorageDirectory`, it is named after the company and
+		file name of the project, and is made if it does not exist:
+		`%LOCALAPPDATA%\Company\File\` on Windows, `~/Library/Caches/Company/File/`
+		on macOS, `$XDG_CACHE_HOME/Company/File/` (or `~/.cache/Company/File/`) on
+		Linux, the application's `Library/Caches/Company/File/` on iOS, and the
+		application's own cache directory on Android. In Adobe AIR, it is
+		`File.cacheDirectory`.
+
+		It is `null` where there is no such directory, as on HTML5.
+	**/
+	public static var cacheDirectory(get, never):String;
+
+	/**
 		The path to the directory containing the user's desktop.
 	**/
 	public static var desktopDirectory(get, never):String;
@@ -101,6 +118,22 @@ class System
 	**/
 	public static var numDisplays(get, never):Int;
 
+	/**
+		The memory of this process that belongs to it alone and is held in
+		physical memory, in bytes. Unlike the garbage collector's figures, it
+		counts native libraries, decoded images and sounds, and graphics
+		drivers' memory in the process.
+
+		Each system measures it its own way: the private working set on Windows,
+		as Task Manager's Memory column shows it (or the private bytes, where
+		Windows does not report that), the physical footprint on macOS and iOS,
+		as Activity Monitor and Xcode show it, and the resident anonymous memory
+		on Linux and Android. In Adobe AIR, it is `System.privateMemory`.
+
+		It is `0` where the platform does not report it, as on HTML5.
+	**/
+	public static var privateMemory(get, never):Float;
+
 	public static var platformLabel(get, never):String;
 	public static var platformName(get, never):String;
 	public static var platformVersion(get, never):String;
@@ -110,9 +143,23 @@ class System
 	**/
 	public static var userDirectory(get, never):String;
 
+	/**
+		The time in milliseconds since the user last used the keyboard, the
+		mouse, a touch screen or a game controller.
+
+		On Windows and macOS, this is the system's own idle time, so input to
+		any application counts, and on Linux under X11 (with libXss) too while
+		`allowScreenTimeout` is `true`, as keeping the screen saver off resets
+		X11's idle time. Elsewhere, as on Android, iOS, HTML5 and Wayland, only
+		input to this application counts, from when it started. In Adobe AIR,
+		it is `NativeApplication.timeSinceLastUserInput`.
+	**/
+	public static var userIdleTime(get, never):Float;
+
 	@:noCompletion private static var __applicationDirectory:String;
 	@:noCompletion private static var __applicationEntryPoint:Map<String, Function>;
 	@:noCompletion private static var __applicationStorageDirectory:String;
+	@:noCompletion private static var __cacheDirectory:String;
 	@:noCompletion private static var __desktopDirectory:String;
 	@:noCompletion private static var __deviceModel:String;
 	@:noCompletion private static var __deviceVendor:String;
@@ -124,6 +171,9 @@ class System
 	@:noCompletion private static var __platformName:String;
 	@:noCompletion private static var __platformVersion:String;
 	@:noCompletion private static var __userDirectory:String;
+	#if ((js && html5) || flash)
+	@:noCompletion private static var __lastUserInput:Float = -1;
+	#end
 
 	#if (js && html5)
 	@:keep @:expose("lime.embed")
@@ -414,6 +464,89 @@ class System
 	#end
 
 	/**
+		The space left for this user on the volume that holds `path`, in bytes,
+		or `-1` when it cannot be found. `path` can be a folder or a file, and
+		on Windows a file or folder that does not exist yet, whose nearest
+		existing folder is asked about. Space kept for the system, which this
+		user cannot use, is left out.
+
+		Available on native targets.
+	**/
+	public static function getFreeSpace(path:String):Float
+	{
+		#if (lime_cffi && !macro)
+		if (path != null && path != "") return NativeCFFI.lime_system_get_free_space(path);
+		#end
+
+		return -1;
+	}
+
+	/**
+		Whether the file or folder at `path` is hidden. On Windows, that is
+		whether it has the hidden attribute. Elsewhere, it is whether its name
+		starts with a dot, and on macOS and iOS also whether it has the hidden
+		flag that `chflags hidden` sets. A path that does not exist is not
+		hidden.
+
+		Available on native targets.
+	**/
+	public static function isHidden(path:String):Bool
+	{
+		#if (lime_cffi && !macro)
+		if (path != null && path != "") return NativeCFFI.lime_system_is_hidden(path);
+		#end
+
+		return false;
+	}
+
+	/**
+		Whether `path` is a symbolic link, without following it. On Windows,
+		junctions and other reparse points count too, as they do for AIR's
+		`File.isSymbolicLink`. A path that does not exist is not a link.
+
+		Available on native targets.
+	**/
+	public static function isSymbolicLink(path:String):Bool
+	{
+		#if (lime_cffi && !macro)
+		if (path != null && path != "") return NativeCFFI.lime_system_is_symbolic_link(path);
+		#end
+
+		return false;
+	}
+
+	/**
+		Moves the file or folder at `path` to the system's trash, from where
+		the user can restore it, and returns whether it went there. It does not
+		delete what cannot go to the trash, as on a drive without one.
+
+		Windows uses the Recycle Bin, macOS the Trash, and Linux GIO's trash,
+		or else the freedesktop.org trash in the user's home, for files on the
+		same drive. Other targets return `false`.
+
+		It can take a moment for large folders; `moveToTrashAsync` does it on
+		a background thread.
+	**/
+	public static function moveToTrash(path:String):Bool
+	{
+		#if (lime_cffi && !macro)
+		if (path != null && path != "") return NativeCFFI.lime_system_move_to_trash(path);
+		#end
+
+		return false;
+	}
+
+	/**
+		Moves the file or folder at `path` to the system's trash on a
+		background thread, as `moveToTrash` does, and completes with whether it
+		went there.
+	**/
+	public static function moveToTrashAsync(path:String):lime.app.Future<Bool>
+	{
+		return new lime.app.Future<Bool>(function() return moveToTrash(path), true);
+	}
+
+	/**
 		Opens a file with the system default application.
 
 		In a web browser, opens a URL with target `_blank`.
@@ -422,12 +555,18 @@ class System
 	{
 		if (path != null)
 		{
-			#if (sys && windows)
+			#if (windows && lime_cffi && !macro)
+			// Through the shell, as cmd's start would without the console window cmd shows for a moment
+			NativeCFFI.lime_system_open_file(path);
+			#elseif (sys && windows)
 			Sys.command("start", ["", path]);
 			#elseif mac
 			Sys.command("/usr/bin/open", [path]);
 			#elseif linux
-			Sys.command("/usr/bin/xdg-open", [path]);
+			// Started apart, as xdg-open with no desktop runs the handler in the foreground, and openFile() waited
+			// until the browser or viewer it started was closed (#2632). The path is the shell's argument, not
+			// part of its command
+			Sys.command("/bin/sh", ["-c", '/usr/bin/xdg-open "$$1" >/dev/null 2>&1 &', "sh", path]);
 			#elseif (js && html5)
 			Browser.window.open(path, "_blank");
 			#elseif flash
@@ -443,12 +582,23 @@ class System
 
 	/**
 		Opens a URL with the specified target web browser window.
+
+		On desktop, only `http:`, `https:` and `mailto:` URLs are opened, in the
+		system's browser or mail application. To open a local file, use
+		`openFile()`.
+
+		On Electron, a URL opened in a new window opens in a new Electron window.
+		With the `electron-external-links` define, a web or `mailto:` URL opens
+		in the system's browser or mail application instead.
 	**/
 	public static function openURL(url:String, target:String = "_blank"):Void
 	{
 		if (url != null)
 		{
 			#if desktop
+			// Only web and mail URLs: a path, a file: URL or another scheme handed on from outside the application
+			// could start a program, as openFile() would (#2629)
+			if (!~/^(https?|mailto):/i.match(url)) return;
 			openFile(url);
 			#elseif (js && html5)
 			Browser.window.open(url, target);
@@ -487,7 +637,7 @@ class System
 		{
 			var path:String;
 
-			if (type == APPLICATION_STORAGE)
+			if (type == APPLICATION_STORAGE || type == CACHE)
 			{
 				var company = "MyCompany";
 				var file = "MyApplication";
@@ -533,17 +683,50 @@ class System
 			{
 				case APPLICATION: "applicationDirectory";
 				case APPLICATION_STORAGE: "applicationStorageDirectory";
+				case CACHE: "cacheDirectory";
 				case DESKTOP: "desktopDirectory";
 				case DOCUMENTS: "documentsDirectory";
 				default: "userDirectory";
 			}
 
-			return Reflect.getProperty(Type.resolveClass("flash.filesystem.File"), propertyName).nativePath;
+			// File.cacheDirectory is newer than the others, from AIR 32
+			var file = Reflect.getProperty(Type.resolveClass("flash.filesystem.File"), propertyName);
+			return file != null ? file.nativePath : null;
 		}
 		#end
 
 		return null;
 	}
+
+	#if (((js && html5) || flash) && !air)
+	// Notes the user's input from the first read of userIdleTime, as nothing reports it from before
+	@:noCompletion private static function __watchUserInput():Void
+	{
+		var onInput = function(_)
+		{
+			__lastUserInput = getTimer();
+		};
+
+		#if flash
+		var stage = Lib.current.stage;
+
+		if (stage != null)
+		{
+			for (type in ["keyDown", "keyUp", "mouseDown", "mouseUp", "mouseMove", "mouseWheel", "touchBegin", "touchMove", "touchEnd"])
+			{
+				stage.addEventListener(type, onInput, true, 0, true);
+			}
+		}
+		#else
+		var options:Dynamic = {capture: true, passive: true};
+
+		for (type in ["keydown", "keyup", "pointerdown", "pointerup", "pointermove", "wheel", "touchstart", "touchmove", "touchend"])
+		{
+			Browser.window.addEventListener(type, onInput, options);
+		}
+		#end
+	}
+	#end
 
 	@:noCompletion private static function __getTimer():Float
 	{
@@ -767,6 +950,29 @@ class System
 		return __applicationStorageDirectory;
 	}
 
+	private static function get_cacheDirectory():String
+	{
+		if (__cacheDirectory == null)
+		{
+			var path = __getDirectory(CACHE);
+
+			// The application's names are set just after it is made, so a path read before then, in its
+			// constructor, has the default names and is read again later
+			if (Application.current != null && Application.current.meta.exists("file"))
+			{
+				__cacheDirectory = path;
+			}
+			else
+			{
+				__directories.remove(CACHE);
+			}
+
+			return path;
+		}
+
+		return __cacheDirectory;
+	}
+
 	private static function get_deviceModel():String
 	{
 		if (__deviceModel == null)
@@ -880,6 +1086,19 @@ class System
 		#end
 	}
 
+	private static function get_privateMemory():Float
+	{
+		#if (lime_cffi && !macro)
+		var memory = NativeCFFI.lime_system_get_private_memory();
+		return memory > 0 ? memory : 0;
+		#elseif flash
+		var memory:Null<Float> = Reflect.getProperty(flash.system.System, "privateMemory");
+		return memory != null ? memory : 0;
+		#else
+		return 0;
+		#end
+	}
+
 	private static function get_platformLabel():String
 	{
 		if (__platformLabel == null)
@@ -962,6 +1181,27 @@ class System
 		return __platformVersion;
 	}
 
+	private static function get_userIdleTime():Float
+	{
+		#if (lime_cffi && !macro)
+		var idleTime = NativeCFFI.lime_system_get_user_idle_time();
+		return idleTime > 0 ? idleTime : 0;
+		#elseif air
+		return NativeApplication.nativeApplication.timeSinceLastUserInput * 1000.0;
+		#elseif ((js && html5) || flash)
+		if (__lastUserInput < 0)
+		{
+			__lastUserInput = getTimer();
+			__watchUserInput();
+		}
+
+		var idleTime = getTimer() - __lastUserInput;
+		return idleTime > 0 ? idleTime : 0;
+		#else
+		return 0;
+		#end
+	}
+
 	private static function get_userDirectory():String
 	{
 		if (__userDirectory == null)
@@ -981,4 +1221,5 @@ class System
 	var DOCUMENTS = 3;
 	var FONTS = 4;
 	var USER = 5;
+	var CACHE = 6;
 }

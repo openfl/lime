@@ -32,9 +32,10 @@ class Event<T>
 
 	/**
 		The timestamp of the most recent dispatch, in milliseconds, on the clock
-		of `System.getTimer()`. Key and gamepad events carry the time the platform
-		took the input; other events, the time they were dispatched. Before the
-		first dispatch, this returns the current timer value.
+		of `System.getTimer()`. On native targets, key, mouse, touch and gamepad
+		events carry the time the platform took the input; other events, and
+		input on other targets, the time they were dispatched. Before the first
+		dispatch, this returns the current timer value.
 	**/
 	public var timestamp(get, never):Int;
 
@@ -207,6 +208,37 @@ class Event<T>
 		#end
 
 		return -1;
+	}
+
+	@:noCompletion private function __countOf(listener:T):Int
+	{
+		var count = 0;
+
+		#if !macro
+		for (l in __listeners)
+		{
+			if (Reflect.compareMethods(l, listener)) count++;
+		}
+		#end
+
+		return count;
+	}
+
+	// Takes one of the copies a once listener added of itself during a dispatch, which that dispatch passes over
+	@:noCompletion private function __takeCopy(readded:Array<Dynamic>, copies:Array<Int>, listener:T):Bool
+	{
+		#if !macro
+		for (i in 0...readded.length)
+		{
+			if (copies[i] > 0 && Reflect.compareMethods(readded[i], listener))
+			{
+				copies[i]--;
+				return true;
+			}
+		}
+		#end
+
+		return false;
 	}
 
 	@:noCompletion private function __removeAt(index:Int):Void

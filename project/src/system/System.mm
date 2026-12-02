@@ -1,4 +1,5 @@
 #ifdef IPHONE
+#import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
 #endif
 
@@ -111,28 +112,6 @@ namespace lime {
 
 	OrientationObserver* orientationObserver;
 
-	void System::GCEnterBlocking () {
-
-		// if (!_isHL) {
-
-			gc_enter_blocking ();
-
-		// }
-
-	}
-
-
-	void System::GCExitBlocking () {
-
-		// if (!_isHL) {
-
-			gc_exit_blocking ();
-
-		// }
-
-	}
-
-
 	std::wstring* System::GetIOSDirectory (SystemDirectory type) {
 
 		#ifndef OBJC_ARC
@@ -152,6 +131,11 @@ namespace lime {
 
 				//searchType = NSUserDirectory;
 				searchType = NSDocumentDirectory;
+				break;
+
+			case CACHE:
+
+				searchType = NSCachesDirectory;
 				break;
 
 			default: break;
@@ -292,6 +276,29 @@ namespace lime {
 
 		}
 		#endif
+
+	}
+
+
+	bool System::SetIOSAudioPlaybackMode (int mode) {
+
+		#ifndef OBJC_ARC
+		NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+		#endif
+
+		// As AudioPlaybackMode: 0 is the system's default, 1 mixes with other applications'
+		// audio, and 2 plays while the Ring/Silent switch is set to silent
+		NSString* category = AVAudioSessionCategorySoloAmbient;
+		if (mode == 1) category = AVAudioSessionCategoryAmbient;
+		else if (mode == 2) category = AVAudioSessionCategoryPlayback;
+
+		bool result = [[AVAudioSession sharedInstance] setCategory:category error:nil];
+
+		#ifndef OBJC_ARC
+		[pool drain];
+		#endif
+
+		return result;
 
 	}
 

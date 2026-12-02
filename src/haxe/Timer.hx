@@ -230,9 +230,15 @@ class Timer
 	public function new(time:Float)
 	{
 		mTime = time;
-		sRunningTimers.push(this);
+		// Queued for the main thread, which alone changes the running timers (#2628)
+		lime._internal.backend.native.NativeTimers.add(this);
 		mFireAt = getMS() + mTime;
 		mRunning = true;
+
+		// Timers run from the application's updates. With an idle frame rate the next update
+		// may be a long way off, so the loop is told when this one is due
+		var application = lime.app.Application.current;
+		if (application != null && @:privateAccess application.__backend != null) @:privateAccess application.__backend.__requestTimer(mTime);
 	}
 
 	public static function delay(f:Void->Void, time:Int)

@@ -1,14 +1,63 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+    # ready_for_review, so a draft starts its run when it is marked ready
+    types: [opened, synchronize, reopened, ready_for_review]
+  # A manual run can be narrowed to some jobs and some unit tests, to check a fix to a few failures
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Jobs to run, separated by commas, such as linux,windows. Empty runs them all. package-haxelib packages what the jobs that build the natives give it, so name them with it, as linux,linux-arm64,macos-natives,macos-intel,windows,android,ios,package-haxelib
+        required: false
+        default: ''
+      tests:
+        description: Unit tests to run, as UTEST_PATTERN, such as WebSocketTest|ImageWorkerTest. Empty runs them all
+        required: false
+        default: ''
+      apple-silicon:
+        description: Where the Apple silicon natives are built, cross-built on an Intel Mac, whose runners start reliably, or on an arm64 runner. Both take the same Homebrew bottles for the HashLink runtime
+        required: false
+        type: choice
+        options:
+          - intel-cross-build
+          - arm64-runner
+        default: intel-cross-build
+
+# A newer run of the same kind on the same branch or pull request replaces one still
+# going. Push and pull request runs are kept apart, so neither cancels the other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
-  HAXE_VERSION: 4.2.5
+  UTEST_ARGS: ${{ inputs.tests != '' && format('"-DUTEST_PATTERN={0}" -Dlime_test_narrowed_by_input', inputs.tests) || '' }}
+  # The unit tests run on the newest Haxe 4. The samples jobs build on the older versions Lime supports, and
+  # neko-samples builds the unit tests on 4.2.5 for Neko and HashLink, which compiles most of Lime's API there
+  HAXE_VERSION: 4.3.7
   HXCPP_COMPILE_CACHE: ${{ github.workspace }}/.hxcpp_cache
   HXCPP_NONINTERACTIVE: 1
 
 jobs:
 
+  # In openfl/lime, a push only runs CI on the long-lived branches: a branch with a
+  # pull request is tested by the pull request's run, which would otherwise run the
+  # same jobs again. In forks every push runs, and any branch can be run by hand.
+  #
+  # A draft pull request runs nothing until it is marked ready: changes tested together on a
+  # train/ branch can wait as drafts without each queueing the whole matrix.
+  gate:
+    runs-on: ubuntu-22.04
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        run: |
+          echo "run=${{ (github.event_name != 'push' || github.repository != 'openfl/lime' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master' || endsWith(github.ref, '-dev') || endsWith(github.ref, '-Dev') || startsWith(github.ref, 'refs/heads/train/')) && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}" >> "$GITHUB_OUTPUT"
+
   linux:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',linux,'))
     runs-on: ubuntu-22.04
     steps:
 
@@ -19,9 +68,14 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev g++-multilib gcc-multilib libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
+          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev g++-multilib gcc-multilib libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
           # GStreamer decodes video in the unit tests
           sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav xvfb libgl1-mesa-dri
+          # WindowCompositorTest reads what each window asks of the compositor with xprop
+          sudo apt-get install -y x11-utils
+          # OpenAL Soft needs C++20, and GCC 11 is the Ubuntu 22.04 default
+          sudo apt-get install -y g++-12 g++-12-multilib
+          echo "CXX=g++-12" >> $GITHUB_ENV
 
       - uses: krdlab/setup-haxe@v2
         with:
@@ -32,19 +86,29 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib --global update haxelib --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install utest --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            haxelib 4.2.0
+            StageWebView 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
+
+      - name: Run tools tests
+        working-directory: tests/tools
+        # Parses project files from Lime's own source, so needs no native library
+        timeout-minutes: 10
+        run: haxe test.hxml
 
       # CrossByte, which serves lime test html5, needs Haxe 4.3 to build the tools
       - uses: ./.github/actions/rebuild-lime-tools
@@ -56,6 +120,9 @@ jobs:
           haxelib run lime setup -alias -y -nocffi
 
       - name: Rebuild Lime (Linux)
+        # A rebuild takes up to about 30 minutes (iOS). libhxcpp can leave a failed build running, so
+        # a compile error would otherwise hold the runner until the job times out after 6 hours
+        timeout-minutes: 90
         run: |
           lime rebuild linux -32 -release -nocolor -verbose -nocffi
           lime rebuild linux -64 -release -nocolor -verbose -nocffi
@@ -77,6 +144,13 @@ jobs:
             !**/.gitignore
           if-no-files-found: error
 
+      # Built as the tools are, the tools tests draw icons with the native library the step above
+      # built, so the tests of the icons the update steps write run here, and pass saying why before it
+      - name: Run tools tests with the native library
+        working-directory: tests/tools
+        timeout-minutes: 10
+        run: NEKOPATH="$GITHUB_WORKSPACE/ndll/Linux64:$(dirname "$(command -v neko)")${NEKOPATH:+:$NEKOPATH}" haxe test-native.hxml
+
       - uses: actions/upload-artifact@v7
         with:
           name: Linux64-Hashlink
@@ -89,22 +163,196 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run unit tests
+      # xvfb-run gives each command a bare X server, where windows can't be minimised or maximised, there is
+      # no tray, and there is one display (#2634, #2637). The unit tests get a server of their own instead,
+      # with two screens joined by Xinerama, which SDL lists as two displays, a window manager and a tray
+      - name: Start a display with a window manager, a tray and two screens
+        run: |
+          sudo apt-get install -y openbox stalonetray dbus-x11 libayatana-appindicator3-1
+          Xvfb :99 -screen 0 1280x1024x24 -screen 1 1024x768x24 +xinerama +extension RANDR > /tmp/xvfb.log 2>&1 &
+          sleep 2
+          eval "$(DISPLAY=:99 dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+          DISPLAY=:99 nohup openbox > /tmp/openbox.log 2>&1 &
+          DISPLAY=:99 nohup stalonetray > /tmp/stalonetray.log 2>&1 &
+          sleep 2
+          echo "LIME_TEST_DISPLAY=:99" >> "$GITHUB_ENV"
+
+      # GNOME Keyring on the session bus, with a login keyring it makes and unlocks, so SecureStorage keeps its values
+      # in the Secret Service as on a desktop, where a runner has none. The password can't be empty: gnome-keyring takes
+      # an empty one as none and makes no login keyring, and the first value stored then waited on a prompt to make one,
+      # until the step timed out. A secret is kept and read back within a time limit before the tests are told it runs
+      - name: Start a keyring
+        run: |
+          sudo apt-get install -y gnome-keyring libsecret-tools
+          printf 'lime' | gnome-keyring-daemon --unlock --components=secrets
+          printf 'kept' | timeout 30 secret-tool store --label "Lime CI keyring check" lime-ci check
+          test "$(timeout 30 secret-tool lookup lime-ci check)" = "kept"
+          timeout 30 secret-tool clear lime-ci check
+          echo "LIME_TEST_SECURE_STORAGE=1" >> "$GITHUB_ENV"
+
+      # A null sink fed a tone, whose monitor OpenAL Soft captures from, and a test picture on a v4l2loopback
+      # camera, so the capture tests, new in 8.4, run (#2638). The kernel's own module is tried before
+      # Ubuntu's DKMS one, which doesn't build for every runner kernel. Where neither loads, the camera tests
+      # skip, saying there is no camera, and a DKMS package that failed to build is removed, or every later
+      # apt-get install fails on it
+      - name: Start a virtual microphone and camera
+        run: |
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-tools
+          pulseaudio -D -n --exit-idle-time=-1 --load=module-native-protocol-unix --load="module-null-sink sink_name=lime_feed"
+          pactl set-default-sink lime_feed
+          pactl set-default-source lime_feed.monitor
+          nohup gst-launch-1.0 -q audiotestsrc is-live=true freq=440 volume=0.5 ! audioconvert ! pulsesink device=lime_feed > /tmp/mic-feed.log 2>&1 &
+          echo "LIME_TEST_MICROPHONE=1" >> "$GITHUB_ENV"
+          load_camera() {
+            sudo modprobe v4l2loopback devices=1 video_nr=0 card_label=LimeTestCamera exclusive_caps=1
+          }
+          camera=0
+          if sudo apt-get install -y "linux-modules-extra-$(uname -r)" && load_camera; then
+            camera=1
+          elif sudo apt-get install -y v4l2loopback-dkms && load_camera; then
+            camera=1
+          else
+            sudo apt-get purge -y v4l2loopback-dkms || sudo dpkg --purge --force-all v4l2loopback-dkms || true
+          fi
+          if [ "$camera" -eq 1 ]; then
+            sudo chmod 666 /dev/video0
+            nohup gst-launch-1.0 -q videotestsrc is-live=true ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! v4l2sink device=/dev/video0 > /tmp/camera-feed.log 2>&1 &
+            echo "LIME_TEST_CAMERA=1" >> "$GITHUB_ENV"
+          else
+            echo "v4l2loopback could not be loaded, so the camera tests skip"
+          fi
+          sleep 2
+
+      - name: Run the fixtures' tests
+        id: fixtures
         working-directory: tests/unit
-        # A deadlock hangs the tests rather than failing them
-        timeout-minutes: 30
-        env:
+        run: python -m unittest discover -s fixtures
+
+      # Each target is a step of its own, which runs whether or not the one before passed, so one run shows
+      # every target's failures, and whose log is an artifact as soon as it ends, which can be read while the
+      # job runs on. A deadlock hangs the tests rather than failing them, so each has a timeout
+      - name: Run unit tests on Neko
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: &linux-unit-tests
           LIME_TEST_PYTHON: ${{ steps.tls-python.outputs.python-path }}
-          # OpenAL's null output stands in for the sound card runners lack
+          # The test app exits when its first window cannot be made, so it needs a display
+          DISPLAY: ${{ env.LIME_TEST_DISPLAY }}
+          # OpenAL's null output stands in for the sound card runners lack, after PulseAudio, whose
+          # null sink takes the output and whose monitor is the microphone
+          ALSOFT_DRIVERS: "pulse,null"
+          # The clipboard tests replace what the clipboard holds, so they only run here
+          LIME_TEST_CLIPBOARD: "1"
+          # The trash tests move files to the user's trash, so they only run here
+          LIME_TEST_TRASH: "1"
+          # NetworkInterfaceTest changes the network with sudo to see onChange, so it only runs here
+          LIME_TEST_NETWORK: "1"
+          # openbox makes the minimise and maximise changes, so a missing window event fails
+          LIME_TEST_WINDOW_MANAGER: "1"
+          # The relative mouse mode is one for the process, and grabs the display's pointer (#2578)
+          LIME_TEST_MOUSE_LOCK: "1"
+        uses: ./.github/actions/unit-tests
+        with:
+          target: neko
+          log: neko
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on HashLink
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: *linux-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: hl
+          log: hl
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on C++
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: *linux-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: linux
+          log: cpp
+          args: ${{ env.UTEST_ARGS }}
+
+      # The unit tests ran on every target but HTML5, so the HTML5-only tests and the HTML5 side of the
+      # shared ones were only run by hand (#2623). Built with -Dtravis, utest's report goes to the
+      # browser's console, which playwright_run.py reads, waiting for its results
+      - name: Build the unit tests for HTML5
+        id: html5-build
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        working-directory: tests/unit
+        timeout-minutes: 15
+        run: |
+          lime build html5 -release -verbose -nocolor -Dtravis -Dlime-threads -Dlime_test_location ${{ env.UTEST_ARGS }}
+
+      - name: Run the HTML5 unit tests in headless Chromium
+        if: ${{ !cancelled() && steps.html5-build.outcome == 'success' }}
+        working-directory: tests/unit
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          python -m pip install playwright==1.65.3
+          python -m playwright install --with-deps chromium
+          lime run html5 -release -nocolor -nolaunch > html5-server.log 2>&1 &
+          mkdir -p logs
+          python playwright_run.py http://localhost:3000 --timeout 1500 2>&1 | tee logs/html5.txt
+
+      - name: Upload the HTML5 unit tests' log
+        if: ${{ !cancelled() && steps.html5-build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-tests-${{ github.job }}-html5
+          path: tests/unit/logs/html5.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A run that ends before its report, as one whose last window a test closes does, and a fixed
+      # UTEST_PATTERN that matches no test, as a renamed test class gives, must fail, or the step that
+      # runs them turns green with nothing tested (#2700, #2703). Each is built on its own first, so a
+      # build that fails stops the step rather than passing for a run that failed, and the first run
+      # must get as far as its test. They are judged as the steps above judge theirs, by the exit code:
+      # if those come to read the output instead, these must too
+      - name: Check that a unit test run that tests nothing fails
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 15
+        env:
           ALSOFT_DRIVERS: "null"
         run: |
-          python -m unittest discover -s fixtures
-          # The test app exits when its first window cannot be made, so it needs a display
-          xvfb-run -a lime test neko -release -verbose -nocolor
-          xvfb-run -a lime test hl -release -verbose -nocolor
-          xvfb-run -a lime test linux -release -verbose -nocolor
+          # Both are checked before the step fails, so one run shows each
+          failed=0
+          flags="neko -release -nocolor -DUTEST_PATTERN=HarnessExitTest -Dlime_test_harness_exit"
+          lime build $flags
+          status=0
+          xvfb-run -a lime run $flags > harness-exit.log 2>&1 || status=$?
+          cat harness-exit.log
+          if ! grep -q "Running app.HarnessExitTest" harness-exit.log; then
+            echo "The run ended before HarnessExitTest started, so nothing was checked"
+            failed=1
+          elif [ "$status" -eq 0 ]; then
+            echo "A run that ended before its report, when its last window was closed, passed"
+            failed=1
+          fi
+          flags="neko -release -nocolor -DUTEST_PATTERN=NoTestIsNamedThis"
+          lime build $flags
+          if xvfb-run -a lime run $flags; then
+            echo "A run whose UTEST_PATTERN matches no test passed"
+            failed=1
+          fi
+          exit $failed
+
+      - name: Check a plain hxml HashLink build
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/plain-hxml
+        timeout-minutes: 10
+        run: haxe --run Run
 
       - name: Run OpenGL tests
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/unit
         timeout-minutes: 10
         env:
@@ -116,7 +364,17 @@ jobs:
           xvfb-run -a lime test hl -release -verbose -nocolor -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
           xvfb-run -a lime test linux -release -verbose -nocolor -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
 
+      - name: Run compositor tests with lime-keep-compositor
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 10
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          xvfb-run -a lime test neko -release -verbose -nocolor -Dlime-keep-compositor -DUTEST_PATTERN=WindowCompositorTest
+
       - name: Check window creation failure and recovery
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/window-creation
         timeout-minutes: 10
         env:
@@ -128,7 +386,15 @@ jobs:
           lime build neko -release -verbose -nocolor -Dwindow_creation_startup_failure
           python check_startup.py bin/neko/bin/WindowCreationTest
 
+      # native-desktop has a backend of its own here, which the integration check left out (#2641)
+      - name: Check native desktop integration through SDL
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/native-desktop
+        timeout-minutes: 10
+        run: xvfb-run -a lime test linux -release -verbose -nocolor
+
       - name: Run WebView tests
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/unit
         # WebKitGTK needs a display, so the tests above do not reach it
         timeout-minutes: 10
@@ -141,6 +407,7 @@ jobs:
           xvfb-run -a lime test linux -release -verbose -nocolor -DUTEST_PATTERN=WebViewTest
 
       - name: Run software OpenGL tests
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/unit
         timeout-minutes: 10
         env:
@@ -150,48 +417,60 @@ jobs:
         run: |
           xvfb-run -a lime test linux -release -verbose -nocolor -Dsoftware-gl -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
 
+      # The timer starts 10 s short of 2^31 ms, where an Int millisecond count runs out, so the tests run on
+      # across it. On the display with a window manager, as the unit tests above, where X11 restacks windows
+      # as they are ordered. A timer stuck at the Int limit hangs the tests rather than failing them
       - name: Run unit tests past 24.8 days
-        working-directory: tests/unit
-        # A timer stuck at the Int limit hangs the tests rather than failing them
-        timeout-minutes: 10
-        env:
-          ALSOFT_DRIVERS: "null"
-        run: |
-          # The timer starts 10 s short of 2^31 ms, where an Int millisecond count
-          # runs out, so the tests run on across it
-          xvfb-run -a lime test linux -release -verbose -nocolor -Dsimulate_uptime=2147473648
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' && !inputs.tests }}
+        # The whole suite, which takes over ten minutes since the leak tests measure in rounds
+        timeout-minutes: 20
+        # The same settings as the unit tests above, the microphone included, with only the clock moved
+        env: *linux-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: linux
+          log: cpp-past-24.8-days
+          args: -Dsimulate_uptime=2147473648
 
       - name: Run video smoke test
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/video-smoke
         run: |
           lime build linux -release -verbose -nocolor
           SDL_AUDIODRIVER=dummy xvfb-run -a Export/linux/bin/LimeVideoSmoke
 
       - name: Install samples
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - name: Build HelloWorld sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create HelloWorld -verbose -nocolor
           lime build HelloWorld linux -release -verbose -nocolor
 
       - name: Build SimpleImage sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleImage -verbose -nocolor
           lime build SimpleImage linux -release -verbose -nocolor
 
       - name: Build SimpleAudio sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleAudio -verbose -nocolor
           lime build SimpleAudio linux -release -verbose -nocolor
 
       - name: Build SimpleVideo sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo linux -release -verbose -nocolor
 
   linux-arm64:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',linux-arm64,'))
     runs-on: ubuntu-22.04-arm
     steps:
 
@@ -203,9 +482,12 @@ jobs:
         run: |
           sudo add-apt-repository ppa:haxe/releases -y
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
+          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
           # GStreamer decodes video in the unit tests
           sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav xvfb libgl1-mesa-dri
+          # OpenAL Soft needs C++20, and GCC 11 is the Ubuntu 22.04 default
+          sudo apt-get install -y g++-12
+          echo "CXX=g++-12" >> $GITHUB_ENV
 
       # krdlab/setup-haxe doesn't support arm64 linux
       # so this is our workaround for now
@@ -213,7 +495,8 @@ jobs:
         run: |
           sudo add-apt-repository ppa:haxe/releases -y
           sudo apt-get update
-          sudo apt-get install -y haxe
+          # Launchpad sometimes answers 503 for a while; retry rather than fail the job
+          sudo apt-get install -y -o Acquire::Retries=5 haxe
           mkdir $HOME/haxelib
           haxelib setup $HOME/haxelib
 
@@ -222,19 +505,23 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib --global update haxelib --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install utest --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            haxelib 4.2.0
+            StageWebView 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       - name: Rebuild Lime tools
         run: |
@@ -243,6 +530,7 @@ jobs:
           haxelib run lime setup -alias -y -nocffi
 
       - name: Rebuild Lime (Linux ARM64)
+        timeout-minutes: 90
         run: |
           lime rebuild linux -release -nocolor -verbose -nocffi
 
@@ -259,21 +547,103 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run unit tests
+      # Xvfb's modes have no refresh rate, so the refresh rate fallback of #2474, which is for Linux, skipped
+      # there (#2672), and xvfb-run starts no window manager or tray (#2634). The unit tests here run on Xorg's
+      # dummy driver instead, whose modes have rates, with a window manager and a tray
+      - name: Start a display with refresh rates, a window manager and a tray
+        run: |
+          sudo apt-get install -y xserver-xorg-core xserver-xorg-video-dummy x11-xserver-utils openbox stalonetray dbus-x11 libayatana-appindicator3-1
+          cat > /tmp/dummy.conf <<'EOF'
+          Section "Device"
+            Identifier "dummy"
+            Driver "dummy"
+            VideoRam 256000
+          EndSection
+          Section "Monitor"
+            Identifier "monitor"
+            HorizSync 5.0 - 1000.0
+            VertRefresh 5.0 - 200.0
+            Modeline "1280x1024_60" 108.88 1280 1360 1496 1712 1024 1025 1028 1060 -HSync +Vsync
+          EndSection
+          Section "Screen"
+            Identifier "screen"
+            Device "dummy"
+            Monitor "monitor"
+            DefaultDepth 24
+            SubSection "Display"
+              Depth 24
+              Modes "1280x1024_60"
+            EndSubSection
+          EndSection
+          EOF
+          sudo nohup Xorg :99 -noreset -nolisten tcp -config /tmp/dummy.conf -logfile /tmp/xorg.log > /dev/null 2>&1 &
+          sleep 3
+          DISPLAY=:99 xhost +local: || cat /tmp/xorg.log
+          eval "$(DISPLAY=:99 dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+          DISPLAY=:99 nohup openbox > /tmp/openbox.log 2>&1 &
+          DISPLAY=:99 nohup stalonetray > /tmp/stalonetray.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 xrandr || true
+          echo "LIME_TEST_DISPLAY=:99" >> "$GITHUB_ENV"
+
+      # GNOME Keyring on the session bus, with a login keyring it makes and unlocks, so SecureStorage keeps its values
+      # in the Secret Service as on a desktop, where a runner has none. The password can't be empty: gnome-keyring takes
+      # an empty one as none and makes no login keyring, and the first value stored then waited on a prompt to make one,
+      # until the step timed out. A secret is kept and read back within a time limit before the tests are told it runs
+      - name: Start a keyring
+        run: |
+          sudo apt-get install -y gnome-keyring libsecret-tools
+          printf 'lime' | gnome-keyring-daemon --unlock --components=secrets
+          printf 'kept' | timeout 30 secret-tool store --label "Lime CI keyring check" lime-ci check
+          test "$(timeout 30 secret-tool lookup lime-ci check)" = "kept"
+          timeout 30 secret-tool clear lime-ci check
+          echo "LIME_TEST_SECURE_STORAGE=1" >> "$GITHUB_ENV"
+
+      - name: Run the fixtures' tests
+        id: fixtures
         working-directory: tests/unit
-        env:
+        run: python -m unittest discover -s fixtures
+
+      # The package waits for this job, so a hang must not hold it for hours. Each target is a step of its own,
+      # as in the linux job, with its log an artifact as soon as it ends
+      - name: Run unit tests on Neko
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: &linux-arm64-unit-tests
           LIME_TEST_PYTHON: ${{ steps.tls-python.outputs.python-path }}
+          # The test app exits when its first window cannot be made, so it needs a display
+          DISPLAY: ${{ env.LIME_TEST_DISPLAY }}
           # OpenAL's null output stands in for the sound card runners lack
           ALSOFT_DRIVERS: "null"
-        run: |
-          python -m unittest discover -s fixtures
-          # The test app exits when its first window cannot be made, so it needs a display
-          xvfb-run -a lime test neko -release -verbose -nocolor
-          xvfb-run -a lime test linux -release -verbose -nocolor
-        # The package waits for this job, so a hang must not hold it for hours
+          # The clipboard tests replace what the clipboard holds, so they only run here
+          LIME_TEST_CLIPBOARD: "1"
+          # The trash tests move files to the user's trash, so they only run here
+          LIME_TEST_TRASH: "1"
+          # NetworkInterfaceTest changes the network with sudo to see onChange, so it only runs here
+          LIME_TEST_NETWORK: "1"
+          # openbox makes the minimise and maximise changes, so a missing window event fails
+          LIME_TEST_WINDOW_MANAGER: "1"
+          # The dummy driver's modes have refresh rates, so a mode with none fails
+          LIME_TEST_DISPLAY_REFRESH: "1"
+        uses: ./.github/actions/unit-tests
+        with:
+          target: neko
+          log: neko
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on C++
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
         timeout-minutes: 60
+        env: *linux-arm64-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: linux
+          log: cpp
+          args: ${{ env.UTEST_ARGS }}
 
       - name: Run OpenGL tests
+        if: ${{ !inputs.tests }}
         working-directory: tests/unit
         timeout-minutes: 10
         env:
@@ -285,6 +655,7 @@ jobs:
           xvfb-run -a lime test linux -release -verbose -nocolor -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
 
       - name: Check window creation failure and recovery
+        if: ${{ !inputs.tests }}
         working-directory: tests/window-creation
         timeout-minutes: 10
         env:
@@ -296,6 +667,7 @@ jobs:
           python check_startup.py bin/neko/bin/WindowCreationTest
 
       - name: Run WebView tests
+        if: ${{ !inputs.tests }}
         working-directory: tests/unit
         # WebKitGTK needs a display, so the tests above do not reach it
         timeout-minutes: 10
@@ -307,30 +679,37 @@ jobs:
           xvfb-run -a lime test linux -release -verbose -nocolor -DUTEST_PATTERN=WebViewTest
 
       - name: Install samples
+        if: ${{ !inputs.tests }}
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - name: Build HelloWorld sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create HelloWorld -verbose -nocolor
           lime build HelloWorld linux -release -verbose -nocolor
 
       - name: Build SimpleImage sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleImage -verbose -nocolor
           lime build SimpleImage linux -release -verbose -nocolor
 
       - name: Build SimpleAudio sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleAudio -verbose -nocolor
           lime build SimpleAudio linux -release -verbose -nocolor
 
       - name: Build SimpleVideo sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo linux -release -verbose -nocolor
 
   vulkan-smoke:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',vulkan-smoke,'))
     runs-on: ubuntu-22.04
     steps:
 
@@ -341,7 +720,10 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libx11-xcb1 libxext-dev libxi-dev libxrandr-dev libxinerama-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev mesa-vulkan-drivers xvfb
+          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libx11-xcb1 libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev mesa-vulkan-drivers xvfb
+          # OpenAL Soft needs C++20, and GCC 11 is the Ubuntu 22.04 default
+          sudo apt-get install -y g++-12
+          echo "CXX=g++-12" >> $GITHUB_ENV
 
       - uses: krdlab/setup-haxe@v2
         with:
@@ -352,19 +734,23 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib --global update haxelib --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install utest --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            haxelib 4.2.0
+            StageWebView 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       # CrossByte, which serves lime test html5, needs Haxe 4.3 to build the tools
       - uses: ./.github/actions/rebuild-lime-tools
@@ -375,9 +761,12 @@ jobs:
         run: |
           haxelib run lime setup -alias -y -nocffi
 
+      # With the renderer's fault hook, which release natives leave out
       - name: Rebuild Lime (Linux default Vulkan)
+        timeout-minutes: 90
         run: |
-          lime rebuild linux -64 -release -nocolor -verbose -nocffi
+          lime rebuild linux -64 -release -nocolor -verbose -nocffi -DLIME_VULKAN_RENDERER_TESTS
+          lime rebuild hl -release -nocolor -verbose -nocffi -DLIME_VULKAN_RENDERER_TESTS
 
       - name: Build Vulkan smoke test app
         working-directory: tests/vulkan-smoke
@@ -391,9 +780,181 @@ jobs:
           if [ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then
             export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
           fi
-          SDL_AUDIODRIVER=dummy xvfb-run -a Export/linux/bin/LimeVulkanSmoke
+          SDL_AUDIODRIVER=dummy LIME_VULKAN_RENDERER_TESTS=1 xvfb-run -a Export/linux/bin/LimeVulkanSmoke
+
+      # The VK classes didn't compile on HashLink, and nothing built them there (#2683, #2706)
+      - name: Run Vulkan smoke test app on HashLink
+        working-directory: tests/vulkan-smoke
+        timeout-minutes: 10
+        run: |
+          if [ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then
+            export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          fi
+          SDL_AUDIODRIVER=dummy LIME_VULKAN_RENDERER_TESTS=1 xvfb-run -a lime test hl -release -verbose -nocolor
+
+  # The Apple silicon natives the haxelib carries, built apart from the macOS tests, so a package waits only on
+  # the build, on an arm64 label that has runners to spare
+  macos-natives:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',macos-natives,') || contains(format(',{0},', inputs.jobs), ',macos,') || contains(format(',{0},', inputs.jobs), ',package-haxelib,'))
+    # Built on an Intel Mac unless a manual run asks for an arm64 runner, as the arm64 labels can have no capacity for a
+    # day: lime.ndll and lime.hdll cross-build, and the HashLink runtime links against Homebrew's arm64 bottles
+    runs-on: ${{ inputs.apple-silicon == 'arm64-runner' && 'macos-26' || 'macos-15-intel' }}
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+
+      - name: Set HAXEPATH
+        run: |
+          echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
+
+      - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            lime-angle 1.1.0
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+            lime-moltenvk 1.0.0
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
+
+      - name: Rebuild Lime tools
+        run: |
+          haxelib dev lime ${{ github.workspace }}
+          haxelib run lime rebuild tools -nocolor -verbose -nocffi
+          haxelib run lime setup -alias -y -nocffi
+
+      - name: Rebuild Lime (macOS)
+        timeout-minutes: 90
+        run: |
+          lime rebuild macos -clean -release -arm64 -nocolor -verbose -nocffi
+
+      # The libraries the runtime carries set the oldest macOS it loads on, and `brew install` takes the runner's own
+      # bottles, which need the runner's macOS. So on either runner each formula's arm64 bottle, and those of what it
+      # depends on, is taken from Homebrew's own record of it, for the oldest macOS Homebrew still builds for, checked
+      # against the sha256 that gives, and unpacked into /opt/homebrew, where Apple silicon has them and the build looks
+      - name: Unpack the HashLink runtime's libraries for arm64
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /opt/homebrew
+          sudo chown -R "$(whoami)" /opt/homebrew
+          mkdir -p /opt/homebrew/Cellar /opt/homebrew/opt /opt/homebrew/lib /opt/homebrew/include "$RUNNER_TEMP/bottles"
+          queue="jpeg-turbo libpng libuv libvorbis"
+          taken=""
+          while [ -n "$queue" ]; do
+            formula="${queue%% *}"; queue="${queue#"$formula"}"; queue="${queue# }"
+            case " $taken " in *" $formula "*) continue;; esac
+            taken="$taken $formula"
+            curl -fsSL "https://formulae.brew.sh/api/formula/$formula.json" -o "$RUNNER_TEMP/bottles/$formula.json"
+            read -r tag url sha deps < <(python3 - "$RUNNER_TEMP/bottles/$formula.json" <<'EOF'
+          import json, sys
+          record = json.load(open(sys.argv[1]))
+          files = record["bottle"]["stable"]["files"]
+          for tag in ["arm64_big_sur", "arm64_monterey", "arm64_ventura", "arm64_sonoma", "arm64_sequoia", "arm64_tahoe"]:
+              if tag in files:
+                  print(tag, files[tag]["url"], files[tag]["sha256"], ",".join(record["dependencies"]) or "-")
+                  break
+          EOF
+            )
+            echo "$formula: $tag"
+            # The anonymous token Homebrew itself sends to ghcr.io
+            curl -fsSL -H "Authorization: Bearer QQ==" -o "$RUNNER_TEMP/bottles/$formula.tar.gz" "$url"
+            echo "$sha  $RUNNER_TEMP/bottles/$formula.tar.gz" | shasum -a 256 -c -
+            # An arm64 runner's Homebrew may have its own version of the formula beside it
+            version="$(tar -tzf "$RUNNER_TEMP/bottles/$formula.tar.gz" | head -1 | cut -d/ -f2)"
+            tar -xzf "$RUNNER_TEMP/bottles/$formula.tar.gz" -C /opt/homebrew/Cellar
+            ln -sfn "../Cellar/$formula/$version" "/opt/homebrew/opt/$formula"
+            if [ -d "/opt/homebrew/Cellar/$formula/$version/include" ]; then
+              cp -R "/opt/homebrew/Cellar/$formula/$version/include/." /opt/homebrew/include/
+            fi
+            for library in "/opt/homebrew/Cellar/$formula/$version/lib/"*.dylib; do
+              ln -sf "$library" /opt/homebrew/lib/
+            done
+            if [ "$deps" != "-" ]; then queue="$queue ${deps//,/ }"; queue="${queue# }"; fi
+          done
+          # A bottle keeps placeholders where Homebrew writes the prefix it pours into, in its libraries' names, what
+          # they load and where they look, and Homebrew signs its libraries again once those change
+          for library in $(for formula in $taken; do find "$(readlink -f "/opt/homebrew/opt/$formula")" -name "*.dylib" -type f; done); do
+            id="$(otool -D "$library" | tail -n +2)"
+            for name in $id $(otool -L "$library" | tail -n +2 | awk '{print $1}') $(otool -l "$library" | awk '/LC_RPATH/ {getline; getline; print $2}'); do
+              case "$name" in *@@HOMEBREW*) ;; *) continue;; esac
+              changed="${name//@@HOMEBREW_PREFIX@@//opt/homebrew}"
+              changed="${changed//@@HOMEBREW_CELLAR@@//opt/homebrew/Cellar}"
+              if [ "$name" = "$id" ]; then
+                install_name_tool -id "$changed" "$library" 2>/dev/null
+              elif otool -l "$library" | grep -q " path $name "; then
+                install_name_tool -rpath "$name" "$changed" "$library" 2>/dev/null
+              else
+                install_name_tool -change "$name" "$changed" "$library" 2>/dev/null
+              fi
+            done
+            codesign --force --sign - "$library"
+            echo "$(basename "$library"): $(vtool -show-build "$library" | awk '/minos/ {print "macOS " $2 " or later"}' | head -1)"
+          done
+
+      # The changelog adds -arm64 for HashLink and HashLink/C on Apple silicon, which nothing built,
+      # packaged or used (#2616)
+      - name: Rebuild Lime (HashLink macOS arm64)
+        timeout-minutes: 90
+        run: |
+          lime rebuild hl -clean -release -arm64 -nocolor -verbose -nocffi
+
+      # Apple silicon loads no arm64 code whose signature is invalid, and the runtime goes into applications as it is,
+      # so each of its files must be signed, load its libraries from beside the executable, and load on the oldest
+      # macOS the changelog gives for it
+      - name: Check the HashLink runtime for Apple silicon
+        shell: bash
+        env:
+          OLDEST_MACOS: "15.0"
+        run: |
+          cd templates/bin/hl/MacArm64
+          for file in $(ls | grep -v "\.hash$"); do
+            lipo -archs "$file" | grep -qx arm64 || { echo "$file is not arm64: $(lipo -archs "$file")"; exit 1; }
+            codesign --verify "$file" || { echo "$file is not validly signed"; exit 1; }
+            if otool -L "$file" | tail -n +2 | grep -E "/opt/homebrew|/usr/local"; then echo "$file loads a library from Homebrew"; exit 1; fi
+            minos="$(vtool -show-build "$file" | awk '/minos/ {print $2}' | head -1)"
+            echo "$file: macOS $minos or later"
+            if [ -z "$minos" ] || awk -v a="$minos" -v b="$OLDEST_MACOS" 'BEGIN { split(a, x, "."); split(b, y, "."); exit !(x[1] + 0 > y[1] + 0 || (x[1] + 0 == y[1] + 0 && x[2] + 0 > y[2] + 0)) }'; then
+              echo "$file needs macOS $minos, later than the $OLDEST_MACOS the runtime is for"
+              exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MacArm64-NDLL
+          path: |
+            ndll/MacArm64/
+            !**/.gitignore
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MacArm64-Hashlink
+          path: |
+            templates/bin/hl/MacArm64
+          if-no-files-found: error
 
   macos:
+    needs: [gate, macos-natives]
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',macos,'))
     runs-on: macos-15
     steps:
 
@@ -410,18 +971,24 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install utest --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            lime-angle 1.1.0
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+            lime-moltenvk 1.0.0
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       - name: Rebuild Lime tools
         run: |
@@ -429,17 +996,24 @@ jobs:
           haxelib run lime rebuild tools -nocolor -verbose -nocffi
           haxelib run lime setup -alias -y -nocffi
 
-      - name: Rebuild Lime (macOS)
-        run: |
-          lime rebuild macos -clean -release -arm64 -nocolor -verbose -nocffi
-
-      - uses: actions/upload-artifact@v7
+      # The Apple silicon natives are macos-natives', the ones the haxelib carries
+      - uses: actions/download-artifact@v8
         with:
           name: MacArm64-NDLL
-          path: |
-            ndll/MacArm64/
-            !**/.gitignore
-          if-no-files-found: error
+          path: ndll/MacArm64/
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: MacArm64-Hashlink
+          path: templates/bin/hl/MacArm64
+
+      # For the HashLink/C build of a sample, which links them
+      - name: Install HashLink dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew install jpeg-turbo libpng libuv libvorbis
 
       - uses: actions/setup-python@v6
         id: tls-python
@@ -457,35 +1031,127 @@ jobs:
           sudo security add-trusted-cert -d -r deny -k /Library/Keychains/System.keychain fixtures/test-ca.pem
           echo "LIME_TEST_TRUST_SETTINGS=1" >> $GITHUB_ENV
 
-      - name: Run unit tests
+      # macOS slows an application nobody can see, so the background frame rate floors couldn't tell a
+      # rate of 0 from the default cap, and no minimise event came in time (#2653, #2634)
+      - name: Turn App Nap off
+        run: defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
+
+      - name: Run the fixtures' tests
+        id: fixtures
         working-directory: tests/unit
-        # A deadlock hangs the tests rather than failing them
+        run: python -m unittest discover -s fixtures
+
+      # A deadlock hangs the tests rather than failing them. Each target is a step of its own, as in the linux
+      # job, with its log an artifact as soon as it ends
+      - name: Run unit tests on Neko
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
         timeout-minutes: 30
-        env:
+        env: &macos-unit-tests
           LIME_TEST_PYTHON: ${{ steps.tls-python.outputs.python-path }}
           # OpenAL's null output stands in for the sound card runners lack
           ALSOFT_DRIVERS: "null"
+          # The clipboard tests replace what the clipboard holds, so they only run here
+          LIME_TEST_CLIPBOARD: "1"
+          # The trash tests move files to the user's trash, so they only run here
+          LIME_TEST_TRASH: "1"
+          # NetworkInterfaceTest changes the network with sudo to see onChange, so it only runs here
+          LIME_TEST_NETWORK: "1"
+          # The swaps here wait for the display, so vertical sync that holds nothing fails (#2647, #2636)
+          LIME_TEST_VSYNC: "1"
+          # With App Nap off, the background frame rates get the usual floors
+          LIME_TEST_APP_NAP: "off"
+        uses: ./.github/actions/unit-tests
+        with:
+          target: neko
+          log: neko
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on C++
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 30
+        env: *macos-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: mac -arm64
+          log: cpp
+          args: ${{ env.UTEST_ARGS }}
+
+      # An API newer than the deployment target, called without an @available check, is missing
+      # on the older systems and crashes there (#2587). Lime builds Intel Macs for 10.9 and arm64
+      # for 11, so this compiles for x86_64. The microphone's permission calls, which are guarded,
+      # show that guarded code passes. The location's are checked too
+      - name: Check that Apple sources guard APIs newer than they are built for
+        if: ${{ !cancelled() }}
         run: |
-          python -m unittest discover -s fixtures
-          lime test neko -release -verbose -nocolor
-          lime test mac -arm64 -release -verbose -nocolor
+          failed=0
+          for file in project/src/media/AudioInputPermission.mm project/src/media/CameraCaptureApple.mm project/src/system/GeolocationApple.mm; do
+            echo "$file"
+            # The location's header reaches Lime's CFFI header, which includes HashLink's and hxcpp's
+            clang++ -fsyntax-only -x objective-c++ -std=c++17 -arch x86_64 -mmacosx-version-min=10.13 -DHX_MACOS \
+              -Werror=unguarded-availability-new -Iproject/include -Iproject/lib/hashlink/src \
+              -I"$(haxelib libpath hxcpp)include" "$file" || failed=1
+          done
+          exit $failed
 
       - name: Run software OpenGL tests
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/unit
         timeout-minutes: 10
         env:
           ALSOFT_DRIVERS: "null"
           # Skips the GPU, as on a machine without one
           LIME_SOFTWARE_GL: "1"
+        # The runners' own context is GL 2.1, where the WebGL2, sync, transform feedback and buffer
+        # mapping tests skip, so they run on Apple's software renderer, on each target, requiring a
+        # context (#2631)
         run: |
-          lime test mac -arm64 -release -verbose -nocolor -Dsoftware-gl -DUTEST_PATTERN=OpenGLTest
+          lime test neko -release -verbose -nocolor -Dsoftware-gl -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
+          lime test mac -arm64 -release -verbose -nocolor -Dsoftware-gl -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
 
       - name: Run video smoke test
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/video-smoke
+        timeout-minutes: 10
         run: |
           lime test mac -arm64 -release -verbose -nocolor
 
+      # macOS runs Vulkan on Metal through MoltenVK, which the vulkan define copies into the bundle's Frameworks
+      # folder from the lime-moltenvk haxelib
+      - name: Run Vulkan smoke test app through MoltenVK
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/vulkan-smoke
+        timeout-minutes: 15
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          lime test mac -arm64 -release -verbose -nocolor
+          find Export -path "*.app/Contents/Frameworks/libMoltenVK.dylib" | grep -q . || { echo "The application doesn't carry MoltenVK"; exit 1; }
+
+      # native-desktop has a backend of its own here, which the integration check left out (#2641)
+      - name: Check native desktop integration through SDL
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/native-desktop
+        timeout-minutes: 10
+        run: lime test mac -arm64 -release -verbose -nocolor
+
+      # The tools' macOS paths (Xcode project output, icons, paths) were only checked as far as Linux
+      # can (#2641)
+      - name: Run tools tests
+        if: ${{ !cancelled() }}
+        working-directory: tests/tools
+        timeout-minutes: 10
+        run: haxe test.hxml
+
+      - name: Build a HashLink/C sample for Apple silicon
+        if: ${{ !cancelled() && !inputs.tests }}
+        timeout-minutes: 20
+        run: |
+          haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
+          lime create HelloWorld -verbose -nocolor
+          lime build HelloWorld hlc -arm64 -release -verbose -nocolor
+
       - name: Install samples
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
@@ -495,21 +1161,38 @@ jobs:
       #     lime build HelloWorld macos -release -verbose -nocolor
 
       - name: Build SimpleImage sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleImage -verbose -nocolor
           lime build SimpleImage macos -arm64 -release -verbose -nocolor
 
       - name: Build SimpleAudio sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleAudio -verbose -nocolor
           lime build SimpleAudio macos -arm64 -release -verbose -nocolor
 
       - name: Build SimpleVideo sample
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo macos -arm64 -release -verbose -nocolor
 
+      # Rebuilds Lime's natives from clean with the define, as hxcpp reuses objects
+      # built without it, so it comes after everything that uses the usual ones
+      - name: Run ANGLE tests
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 90
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          lime rebuild macos -clean -release -arm64 -nocolor -verbose -nocffi -Dangle
+          lime test mac -arm64 -release -verbose -nocolor -Dangle -Dlime_test_require_opengl "-DUTEST_PATTERN=OpenGLTest|VideoTextureOpenGLTest"
+
   macos-intel:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',macos-intel,'))
     runs-on: macos-15-intel
     steps:
 
@@ -554,18 +1237,22 @@ jobs:
           done
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install utest --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       # CrossByte, which serves lime test html5, needs Haxe 4.3 to build the tools
       - uses: ./.github/actions/rebuild-lime-tools
@@ -577,10 +1264,12 @@ jobs:
           haxelib run lime setup -alias -y -nocffi
 
       - name: Rebuild Lime (macOS)
+        timeout-minutes: 90
         run: |
           lime rebuild macos -clean -release -x86_64 -nocolor -verbose -nocffi
 
       - name: Rebuild Lime (HashLink macOS)
+        timeout-minutes: 90
         run: |
           lime rebuild hl -clean -release -nocolor -verbose -nocffi
 
@@ -604,21 +1293,76 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run unit tests
+      # As on the macos job, where the trust settings test ran alone (#2638)
+      - name: Set trust settings for the HTTPS tests
         working-directory: tests/unit
-        # A deadlock hangs the tests rather than failing them
-        timeout-minutes: 30
-        env:
+        run: |
+          sudo sqlite3 /var/db/auth.db "UPDATE rules SET class = 4 WHERE name = 'com.apple.trust-settings.admin'"
+          sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain fixtures/trusted-ca.pem
+          sudo security add-trusted-cert -d -r deny -k /Library/Keychains/System.keychain fixtures/test-ca.pem
+          echo "LIME_TEST_TRUST_SETTINGS=1" >> $GITHUB_ENV
+
+      - name: Turn App Nap off
+        run: defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
+
+      - name: Run the fixtures' tests
+        id: fixtures
+        working-directory: tests/unit
+        run: python -m unittest discover -s fixtures
+
+      # A deadlock hangs the tests rather than failing them. Each target is a step of its own, as in the linux
+      # job, with its log an artifact as soon as it ends. The three took 33 to 39 minutes together on develop
+      - name: Run unit tests on Neko
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 90
+        env: &macos-intel-unit-tests
           LIME_TEST_PYTHON: ${{ steps.tls-python.outputs.python-path }}
           # OpenAL's null output stands in for the sound card runners lack
           ALSOFT_DRIVERS: "null"
-        run: |
-          python -m unittest discover -s fixtures
-          lime test neko -release -verbose -nocolor
-          lime test hl -release -verbose -nocolor
-          lime test mac -x86_64 -release -verbose -nocolor
+          # The clipboard tests replace what the clipboard holds, so they only run here
+          LIME_TEST_CLIPBOARD: "1"
+          # The trash tests move files to the user's trash, so they only run here
+          LIME_TEST_TRASH: "1"
+          # NetworkInterfaceTest changes the network with sudo to see onChange, so it only runs here
+          LIME_TEST_NETWORK: "1"
+          # The swaps here wait for the display, so vertical sync that holds nothing fails (#2647, #2636)
+          LIME_TEST_VSYNC: "1"
+          # With App Nap off, the background frame rates get the usual floors
+          LIME_TEST_APP_NAP: "off"
+        uses: ./.github/actions/unit-tests
+        with:
+          target: neko
+          log: neko
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on HashLink
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 90
+        env: *macos-intel-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: hl
+          log: hl
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on C++
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 90
+        env: *macos-intel-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: mac -x86_64
+          log: cpp
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Check a plain hxml HashLink build
+        if: ${{ !inputs.tests }}
+        working-directory: tests/plain-hxml
+        timeout-minutes: 10
+        run: haxe --run Run
 
       - name: Install samples
+        if: ${{ !inputs.tests }}
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
@@ -628,21 +1372,26 @@ jobs:
       #     lime build HelloWorld macos -release -verbose -nocolor
 
       - name: Build SimpleImage sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleImage -verbose -nocolor
           lime build SimpleImage macos -x86_64 -release -verbose -nocolor
 
       - name: Build SimpleAudio sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleAudio -verbose -nocolor
           lime build SimpleAudio macos -x86_64 -release -verbose -nocolor
 
       - name: Build SimpleVideo sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo macos -x86_64 -release -verbose -nocolor
 
   windows:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',windows,'))
     runs-on: windows-latest
     steps:
 
@@ -664,19 +1413,24 @@ jobs:
           echo "HAXEPATH=$Env:HAXE_STD_PATH\.." >> $Env:GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib install lime-mesa 1.0.0 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install utest --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            lime-mesa 1.0.0
+            lime-angle 1.1.0
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       # CrossByte, which serves lime test html5, needs Haxe 4.3 to build the tools
       - uses: ./.github/actions/rebuild-lime-tools
@@ -689,6 +1443,7 @@ jobs:
           haxelib run lime config AIR_SDK ${{ env.AIR_HOME }} -eval
 
       - name: Rebuild Lime (Windows)
+        timeout-minutes: 90
         run: |
           lime rebuild windows -32 -release -nocolor -verbose -nocffi
           lime rebuild windows -64 -release -nocolor -verbose -nocffi
@@ -728,37 +1483,157 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run unit tests
+      # Windows distrusts a CA by putting it in the Disallowed store, which Lime didn't read, so it trusted
+      # a CA Windows had distrusted (#2600, #2638). The test CA goes in ROOT and Disallowed, the other in ROOT
+      - name: Set trust settings for the HTTPS tests
         working-directory: tests/unit
-        # A deadlock hangs the tests rather than failing them
-        timeout-minutes: 30
-        env:
+        run: |
+          certutil -f -addstore Root fixtures\trusted-ca.pem
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          certutil -f -addstore Root fixtures\test-ca.pem
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          certutil -f -addstore Disallowed fixtures\test-ca.pem
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          echo "LIME_TEST_TRUST_SETTINGS=1" >> $Env:GITHUB_ENV
+
+      - name: Run the fixtures' tests
+        id: fixtures
+        working-directory: tests/unit
+        run: python -m unittest discover -s fixtures
+
+      # A deadlock hangs the tests rather than failing them. Each target is a step of its own, as in the linux
+      # job, with its log an artifact as soon as it ends
+      - name: Run unit tests on Neko
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: &windows-unit-tests
           LIME_TEST_PYTHON: ${{ steps.tls-python.outputs.python-path }}
           # OpenAL's null output stands in for the sound card runners lack
           ALSOFT_DRIVERS: "null"
+          # The clipboard tests replace what the clipboard holds, so they only run here
+          LIME_TEST_CLIPBOARD: "1"
+          # The trash tests move files to the user's trash, so they only run here
+          LIME_TEST_TRASH: "1"
+          # StorageVolumeTest mounts a folder on a free drive letter with subst, so it only runs here
+          LIME_TEST_VOLUMES: "1"
+        uses: ./.github/actions/unit-tests
+        with:
+          target: neko
+          log: neko
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on HashLink
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: *windows-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: hl
+          log: hl
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on AIR
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: *windows-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: air
+          log: air
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Run unit tests on C++
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' }}
+        timeout-minutes: 60
+        env: *windows-unit-tests
+        uses: ./.github/actions/unit-tests
+        with:
+          target: windows
+          log: cpp
+          args: ${{ env.UTEST_ARGS }}
+
+      - name: Check a plain hxml HashLink build
+        if: ${{ !inputs.tests }}
+        working-directory: tests/plain-hxml
+        timeout-minutes: 10
+        run: haxe --run Run
+
+      # The runners have no OpenGL context, and the OpenGL tests passed without one, so on Windows they never
+      # ran on Neko or HashLink and a lost context passed (#2630). They run on each target under software GL,
+      # requiring a context. LIME_SOFTWARE_GL is left unset, so with no GPU here Lime's own retry with Mesa,
+      # what software-gl is for, makes the context, where every step had forced Mesa from the start (#2707)
+      - name: Run software OpenGL tests
+        if: ${{ !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 20
+        env:
+          ALSOFT_DRIVERS: "null"
         run: |
-          python -m unittest discover -s fixtures
+          lime test neko -release -verbose -nocolor -Dsoftware-gl -Dlime_test_require_opengl "-DUTEST_PATTERN=OpenGLTest|VideoTextureOpenGLTest"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          lime test neko -release -verbose -nocolor
+          lime test hl -release -verbose -nocolor -Dsoftware-gl -Dlime_test_require_opengl "-DUTEST_PATTERN=OpenGLTest|VideoTextureOpenGLTest"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          lime test hl -release -verbose -nocolor
+          lime test windows -release -verbose -nocolor -Dsoftware-gl -Dlime_test_require_opengl "-DUTEST_PATTERN=OpenGLTest|VideoTextureOpenGLTest"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          lime test air -release -verbose -nocolor
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The tools' Windows paths (path handling, Wine, icon resources) were only checked as far as Linux
+      # can (#2641)
+      - name: Run tools tests
+        if: ${{ !cancelled() }}
+        working-directory: tests/tools
+        timeout-minutes: 10
+        run: haxe test.hxml
+
+      # Media Foundation is the Windows video backend, which the smoke test left out (#2641). The runner has
+      # no OpenGL driver, so Lime's own software one draws, as for the OpenGL tests. SHOW_CONSOLE builds the
+      # smoke tests as console programs, so what they say when they fail is in the log
+      - name: Run video smoke test
+        if: ${{ !inputs.tests }}
+        working-directory: tests/video-smoke
+        timeout-minutes: 10
+        env:
+          SDL_AUDIODRIVER: dummy
+          SHOW_CONSOLE: 1
+        run: lime test windows -release -verbose -nocolor -Dsoftware-gl
+
+      # Lavapipe stands in for the Vulkan driver the runners lack, as on Linux, with the Vulkan loader where
+      # the image has none (#2706)
+      - name: Run Vulkan smoke test app
+        if: ${{ !inputs.tests }}
+        working-directory: tests/vulkan-smoke
+        timeout-minutes: 15
+        env:
+          SDL_AUDIODRIVER: dummy
+          SHOW_CONSOLE: 1
+        run: |
+          if (-not (Test-Path "$Env:SystemRoot\System32\vulkan-1.dll")) {
+            Invoke-WebRequest https://sdk.lunarg.com/sdk/download/1.3.296.0/windows/VulkanRT-1.3.296.0-Installer.exe -OutFile VulkanRT.exe
+            Start-Process -FilePath .\VulkanRT.exe -ArgumentList "/S" -Wait
+          }
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.2.6/mesa3d-26.2.6-release-msvc.7z -OutFile mesa.7z
+          7z x mesa.7z -omesa -y > $null
+          # The runner runs elevated, where the loader ignores VK_DRIVER_FILES and VK_ICD_FILENAMES, so it found
+          # no driver and the window fell back to OpenGL. The driver is registered as an installed one instead
+          $icd = (Resolve-Path mesa\x64\lvp_icd.x86_64.json).Path
+          New-Item -Path HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Force > $null
+          New-ItemProperty -Path HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd -Value 0 -PropertyType DWord -Force > $null
           lime test windows -release -verbose -nocolor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run software OpenGL tests
-        working-directory: tests/unit
-        timeout-minutes: 10
+      # Measures the Windows frame loop, which nothing built while it is kept (#2641). One short round of
+      # this checkout, as a check that it builds and runs, not a measurement
+      - name: Run the frame loop bench
+        if: ${{ !inputs.tests }}
+        working-directory: tests/frame-loop
+        timeout-minutes: 20
         env:
           ALSOFT_DRIVERS: "null"
-          # Skips the GPU, as on a machine without one
-          LIME_SOFTWARE_GL: "1"
         run: |
-          lime test windows -release -verbose -nocolor -Dsoftware-gl -DUTEST_PATTERN=OpenGLTest
+          $repo = (haxelib config).Trim()
+          python run.py --build "branch=$repo,bench_84,bench_request" --targets windows --runs 1
 
       - name: Check window creation failure and recovery
+        if: ${{ !inputs.tests }}
         working-directory: tests/window-creation
         timeout-minutes: 10
         env:
@@ -772,56 +1647,81 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check native desktop integration through SDL
+        if: ${{ !inputs.tests }}
         working-directory: tests/native-desktop
         timeout-minutes: 5
         run: lime test windows -release -verbose -nocolor
 
       - name: Check local sockets between processes
+        if: ${{ !inputs.tests }}
         working-directory: tests/local-socket
         timeout-minutes: 5
         run: lime test windows -release -verbose -nocolor
 
+      # The timer starts 10 s short of 2^31 ms, where an Int millisecond count runs out, so the tests run on
+      # across it. A timer stuck at the Int limit hangs the tests rather than failing them
       - name: Run unit tests past 24.8 days
-        working-directory: tests/unit
-        # A timer stuck at the Int limit hangs the tests rather than failing them
+        if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' && !inputs.tests }}
         timeout-minutes: 10
         env:
           ALSOFT_DRIVERS: "null"
-        run: |
-          # The timer starts 10 s short of 2^31 ms, where an Int millisecond count
-          # runs out, so the tests run on across it
-          lime test windows -release -verbose -nocolor -Dsimulate_uptime=2147473648
+        uses: ./.github/actions/unit-tests
+        with:
+          target: windows
+          log: cpp-past-24.8-days
+          args: -Dsimulate_uptime=2147473648
 
       - name: Install samples
+        if: ${{ !inputs.tests }}
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - name: Build HelloWorld sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create HelloWorld -verbose -nocolor
           lime build HelloWorld windows -release -verbose -nocolor
 
       - name: Build SimpleImage sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleImage -verbose -nocolor
           lime build SimpleImage windows -release -verbose -nocolor
 
       - name: Build SimpleAudio sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleAudio -verbose -nocolor
           lime build SimpleAudio windows -release -verbose -nocolor
 
       - name: Build SimpleVideo sample
+        if: ${{ !inputs.tests }}
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo windows -release -verbose -nocolor
 
+      # Rebuilds Lime's 64-bit natives from clean with the define, as hxcpp
+      # reuses objects built without it. The MinGW build below replaces them.
+      - name: Run ANGLE tests
+        if: ${{ !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 60
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          lime rebuild windows -64 -clean -release -nocolor -verbose -nocffi -Dangle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          lime test windows -release -verbose -nocolor -Dangle -Dlime_test_require_opengl "-DUTEST_PATTERN=OpenGLTest|VideoTextureOpenGLTest"
+
       - name: Rebuild Lime (Windows, Mingw)
+        if: ${{ !inputs.tests }}
+        timeout-minutes: 90
         run: |
           rm ndll/Windows64/*
           lime rebuild windows -Dmingw -D MINGW_ROOT=C:\mingw64 -64 -clean -release -nocolor -verbose -nocffi
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.tests }}
         with:
           name: Windows64-MinGW-NDLL
           path: |
@@ -830,6 +1730,8 @@ jobs:
           if-no-files-found: error
 
   webassembly:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',webassembly,'))
     runs-on: ubuntu-22.04
     steps:
 
@@ -852,16 +1754,20 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       - name: Prepare Lime
         run: |
@@ -874,6 +1780,7 @@ jobs:
           lime config -eval
 
       - name: Rebuild Lime (WebAssembly)
+        timeout-minutes: 90
         run: |
           lime rebuild webassembly -release -nocolor -verbose -nocffi -eval
 
@@ -905,6 +1812,8 @@ jobs:
           lime build SimpleVideo webassembly -release -verbose -nocolor -eval
 
   android:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',android,'))
     runs-on: ubuntu-22.04
     strategy:
       matrix:
@@ -937,16 +1846,21 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            libhxcpp 6.0.4
+            utest 1.13.2
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       - name: Prepare Lime
         run: |
@@ -964,6 +1878,7 @@ jobs:
           LIME_NDK_ROOT: ${{ matrix.ndk-version == 'stable' && '$ANDROID_NDK_ROOT' || steps.setup-ndk.outputs.ndk-path }}
 
       - name: Rebuild Lime (Android)
+        timeout-minutes: 90
         run: |
           lime rebuild android -release -nocolor -verbose -nocffi -eval
 
@@ -980,6 +1895,41 @@ jobs:
           if-no-files-found: error
         if: matrix.ndk-version != 'stable'
 
+      # Android was only built, so what 8.4 changes at run time there never ran (#2644). The unit tests
+      # run on an x86_64 emulator, in a debug build, which Gradle signs with its debug key
+      - name: Build the unit tests for the Android emulator
+        if: matrix.ndk-version != 'stable'
+        working-directory: tests/unit
+        timeout-minutes: 45
+        run: |
+          lime build android -emulator -debug -verbose -nocolor -eval -Dlime_test_location ${{ env.UTEST_ARGS }}
+
+      - name: Enable KVM for the emulator
+        if: matrix.ndk-version != 'stable'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # A native crash is printed symbolized by ndk-stack, against the library the build left unstripped
+      - name: Run the unit tests on an Android emulator
+        if: matrix.ndk-version != 'stable'
+        timeout-minutes: 60
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: python3 tests/unit/mobile_run.py android --timeout 3000 --ndk ${{ steps.setup-ndk.outputs.ndk-path }}
+
+      # The unstripped library and the log of a run that crashed, so its frames can be read again later
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && matrix.ndk-version != 'stable' && hashFiles('tests/unit/bin/android/crash/*') != '' }}
+        with:
+          name: android-emulator-crash-${{ matrix.ndk-version }}
+          path: tests/unit/bin/android/crash/
+
       - name: Install samples
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
@@ -988,6 +1938,23 @@ jobs:
         run: |
           lime create HelloWorld -verbose -nocolor -eval
           lime build HelloWorld android -release -verbose -nocolor -eval
+
+      # 64-bit devices with 16 KB pages need every LOAD segment aligned to 16 KB
+      - name: Check 64-bit libraries are 16 KB aligned (Android)
+        run: |
+          ndk=${{ matrix.ndk-version == 'stable' && '$ANDROID_NDK_ROOT' || steps.setup-ndk.outputs.ndk-path }}
+          readelf="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          files=$(ls ndll/Android/liblime-64.so ndll/Android/liblime-x86_64.so 2>/dev/null; find HelloWorld/Export/android/bin/app/src/main/jniLibs \( -path '*/arm64-v8a/*' -o -path '*/x86_64/*' \) -name '*.so')
+          [ -n "$files" ] || { echo "No 64-bit libraries found"; exit 1; }
+          failed=0
+          for file in $files; do
+            aligns=$("$readelf" -lW "$file" | awk '$1 == "LOAD" { print $NF }')
+            echo "$file: $aligns"
+            for align in $aligns; do
+              [ $((align)) -ge 16384 ] || failed=1
+            done
+          done
+          exit $failed
 
       - name: Build SimpleImage sample
         run: |
@@ -1010,6 +1977,8 @@ jobs:
           lime build android -release -verbose -nocolor -eval
 
   ios:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',ios,'))
     runs-on: macos-15
     steps:
 
@@ -1026,16 +1995,22 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            libhxcpp 6.0.4
+            utest 1.13.2
+            lime-moltenvk 1.0.0
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       - name: Prepare Lime
         run: |
@@ -1043,6 +2018,7 @@ jobs:
           haxelib run lime setup -alias -y -nocffi -eval
 
       - name: Rebuild Lime (iOS)
+        timeout-minutes: 90
         run: |
           lime rebuild ios -clean -release -verbose -nocolor -eval
 
@@ -1057,6 +2033,46 @@ jobs:
             ndll/iPhone/
             !**/.gitignore
           if-no-files-found: error
+
+      # iOS was only built, so what 8.4 changes at run time there never ran (#2644). The unit tests
+      # run on a simulator, through simctl, which gives the application's output
+      # The build is a step of its own, as an error in the iOS-only code fails the job, where it is the run alone that
+      # #2745 holds back
+      - name: Build the unit tests for the iOS simulator
+        working-directory: tests/unit
+        timeout-minutes: 45
+        run: lime build ios -simulator -release -verbose -nocolor -eval -Dlime_test_location ${{ env.UTEST_ARGS }}
+
+      - name: Run the unit tests on an iOS simulator
+        working-directory: tests/unit
+        timeout-minutes: 50
+        # The tests end partway through in a native crash, at a different test each run, so until #2745 is fixed
+        # this step reports them, and the crash report, without failing the job
+        continue-on-error: true
+        run: |
+          xcrun simctl list devices available
+          device=$(xcrun simctl list devices available -j | python3 -c "import json, sys; d = json.load(sys.stdin)['devices']; print([x['udid'] for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$device" || true
+          python3 mobile_run.py ios --device "$device" --timeout 2400
+
+      # iOS links MoltenVK's framework from the lime-moltenvk haxelib and embeds it, where SDL finds it, in the
+      # simulator's build and the device's. Each build compiles the application, about 20 minutes on the runners
+      - name: Build Vulkan smoke test app through MoltenVK
+        if: ${{ !inputs.tests }}
+        working-directory: tests/vulkan-smoke
+        timeout-minutes: 60
+        run: |
+          lime build ios -simulator -release -verbose -nocolor -eval
+          lime build ios -release -nosign -verbose -nocolor -eval
+          embedded=$(find Export -type d -path "*.app/Frameworks/MoltenVK.framework" | wc -l)
+          if [ "$embedded" -lt 2 ]; then echo "Only $embedded of the simulator and device builds embed MoltenVK"; exit 1; fi
+
+      # tvOS wasn't built at all (#2644)
+      - name: Rebuild Lime (tvOS)
+        if: ${{ !inputs.tests }}
+        timeout-minutes: 90
+        run: |
+          lime rebuild tvos -release -verbose -nocolor -eval
 
       - name: Install samples
         run: |
@@ -1082,8 +2098,12 @@ jobs:
           lime create SimpleVideo -verbose -nocolor -eval
           lime build SimpleVideo ios -release -nosign -verbose -nocolor -eval
 
+  # Packages the natives whatever their jobs' tests made of them: each platform job uploads its natives before its
+  # tests, and a native that is missing fails its download, so no package is made without it. The Apple silicon
+  # natives come from macos-natives, so the macOS tests, whose runners may have no capacity, don't hold the package
   package-haxelib:
-    needs: [linux, linux-arm64, macos, macos-intel, windows, android, ios]
+    needs: [gate, linux, linux-arm64, macos-natives, macos-intel, windows, android, ios]
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',package-haxelib,')) }}
     runs-on: ubuntu-22.04
     steps:
 
@@ -1100,19 +2120,23 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
-        run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install crossbyte 1.0.1 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
-          haxelib run libhxcpp setup
-          haxe --cwd "$(haxelib libpath libhxcpp)/tools/hxcpp" compile.hxml
-          haxelib install format --quiet
-          haxelib install hxp --quiet
-          haxelib install svg --quiet
-          haxelib install openfl --quiet
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            format 3.8.0
+            hxp 1.3.1
+            svg 1.2.0
+            openfl 9.5.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
 
       # CrossByte, which serves lime test html5, needs Haxe 4.3 to build the tools
       - uses: ./.github/actions/rebuild-lime-tools
@@ -1193,6 +2217,11 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          name: MacArm64-Hashlink
+          path: templates/bin/hl/MacArm64
+
+      - uses: actions/download-artifact@v8
+        with:
           name: Linux64-Hashlink
           path: templates/bin/hl/Linux64
 
@@ -1219,6 +2248,8 @@ jobs:
           if-no-files-found: error
 
   docs:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',docs,'))
     runs-on: ubuntu-22.04
     steps:
 
@@ -1233,12 +2264,18 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            dox 1.6.0
+
+      - name: Use this checkout as lime
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install dox --quiet
           haxelib dev lime ${{ github.workspace }}
 
       - name: Build docs
@@ -1253,6 +2290,8 @@ jobs:
           if-no-files-found: error
 
   flash-samples:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',flash-samples,'))
     runs-on: ubuntu-22.04
     steps:
 
@@ -1267,13 +2306,19 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+
+      - name: Install Haxe dependencies from git
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install format --quiet
-          haxelib install hxp --quiet
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - name: Prepare Lime
@@ -1302,6 +2347,8 @@ jobs:
           lime build SimpleVideo flash -release -verbose -nocolor -eval
 
   air-samples:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',air-samples,'))
     runs-on: windows-latest
     strategy:
       matrix:
@@ -1326,15 +2373,21 @@ jobs:
           echo "HAXEPATH=$Env:HAXE_STD_PATH\.." >> $Env:GITHUB_ENV
 
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            libhxcpp 6.0.4
+
+      - name: Install Haxe dependencies from git
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib git libhxcpp https://github.com/openfl/libhxcpp --quiet
           haxelib run libhxcpp setup
-          haxelib install format --quiet
-          haxelib install hxp --quiet
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - name: Prepare Lime
@@ -1365,6 +2418,8 @@ jobs:
 
   hashlink-samples:
     needs: package-haxelib
+    # The package is made whatever the tests did, and the samples are built with it once it is
+    if: ${{ !cancelled() && needs.package-haxelib.result == 'success' }}
     strategy:
       matrix:
         os: [windows-latest, ubuntu-22.04, macos-15]
@@ -1384,12 +2439,24 @@ jobs:
         run: |
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
+      # Only for the action that installs the libraries
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+
+      - name: Install Haxe dependencies from git
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - uses: actions/download-artifact@v8
@@ -1424,6 +2491,8 @@ jobs:
 
   hashlinkc-samples:
     needs: package-haxelib
+    # The package is made whatever the tests did, and the samples are built with it once it is
+    if: ${{ !cancelled() && needs.package-haxelib.result == 'success' }}
     strategy:
       matrix:
         os: [windows-latest, ubuntu-22.04, macos-15]
@@ -1443,12 +2512,24 @@ jobs:
         run: |
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
+      # Only for the action that installs the libraries
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+
+      - name: Install Haxe dependencies from git
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - uses: actions/download-artifact@v8
@@ -1483,6 +2564,8 @@ jobs:
 
   html5-samples:
     needs: package-haxelib
+    # The package is made whatever the tests did, and the samples are built with it once it is
+    if: ${{ !cancelled() && needs.package-haxelib.result == 'success' }}
     runs-on: ubuntu-22.04
     strategy:
       matrix:
@@ -1500,12 +2583,18 @@ jobs:
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            genes 0.4.14
+
+      - name: Install Haxe dependencies from git
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
-          haxelib install genes --quiet
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - uses: actions/download-artifact@v8
@@ -1564,6 +2653,8 @@ jobs:
 
   neko-samples:
     needs: package-haxelib
+    # The package is made whatever the tests did, and the samples are built with it once it is
+    if: ${{ !cancelled() && needs.package-haxelib.result == 'success' }}
     strategy:
       matrix:
         haxe-version: [3.4.7, 4.2.5]
@@ -1584,12 +2675,29 @@ jobs:
         run: |
           echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
 
+      # Only for the action that installs the libraries
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            .github/actions/
+            tests/unit/
+          sparse-checkout-cone-mode: false
+
       - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            StageWebView 1.1.2
+            wsproto 1.1.2
+            hxp 1.3.1
+            format 3.8.0
+            utest 1.13.2
+
+      - name: Install Haxe dependencies from git
+        shell: bash
         run: |
-          haxelib install native-desktop 1.1.0 --quiet
-          haxelib install native-ipc 1.0.0 --quiet
-          haxelib install StageWebView 1.0.1 --quiet
-          haxelib install wsproto 1.0.0 --quiet
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
       - uses: actions/download-artifact@v8
@@ -1602,10 +2710,48 @@ jobs:
           haxelib dev lime lime-haxelib
           haxelib run lime setup -alias -y -nocffi
 
+      # The unit tests run on the newest Haxe 4 in the jobs above. Built here on 4.2.5 for Neko and HashLink, they
+      # check that most of Lime's API compiles there, its #if hl code too, where the samples use only some of it.
+      # HTML5 is left to html5-samples, which builds on 4.2.5, and C++ and the mobile targets to the samples, as
+      # their builds take far longer
+      - name: Build the unit tests
+        if: matrix.haxe-version == '4.2.5' && runner.os == 'Linux'
+        working-directory: tests/unit
+        run: |
+          lime build neko -release -verbose -nocolor
+          lime build hl -release -verbose -nocolor
+
       - name: Build HelloWorld sample
         run: |
           lime create HelloWorld -verbose -nocolor
           lime build HelloWorld neko -release -verbose -nocolor
+
+      # A .hxp project is compiled with the Haxe it is built with, against Lime's own project
+      # classes, so they must compile on every Haxe version Lime supports (#2599). It names the
+      # lime haxelib, as project.xml does, for the templates Lime's include.xml gives
+      - name: Build a .hxp project
+        shell: bash
+        run: |
+          mkdir -p HxpProject/Source
+          cat > HxpProject/project.hxp <<'EOF'
+          import hxp.Haxelib;
+          import lime.tools.HXProject;
+
+          class Project extends HXProject
+          {
+          	public function new()
+          	{
+          		super();
+          		meta.title = "Hxp Project";
+          		app.main = "Main";
+          		app.file = "HxpProject";
+          		sources.push("Source");
+          		haxelibs.push(new Haxelib("lime"));
+          	}
+          }
+          EOF
+          printf 'class Main extends lime.app.Application {}\n' > HxpProject/Source/Main.hx
+          lime build HxpProject/project.hxp neko -release -verbose -nocolor
 
       - name: Build SimpleImage sample
         run: |
@@ -1624,9 +2770,9 @@ jobs:
 
   notify:
     runs-on: ubuntu-22.04
-    needs: [package-haxelib, docs, android, flash-samples, air-samples, hashlink-samples, hashlinkc-samples, html5-samples, ios, linux, linux-arm64, vulkan-smoke, macos, macos-intel, neko-samples, webassembly, windows]
+    needs: [gate, package-haxelib, docs, android, flash-samples, air-samples, hashlink-samples, hashlinkc-samples, html5-samples, ios, linux, linux-arm64, vulkan-smoke, macos-natives, macos, macos-intel, neko-samples, webassembly, windows]
     # Reports failures too, which is when it matters most
-    if: ${{ always() && github.repository == 'openfl/lime' && github.event_name != 'pull_request' }}
+    if: ${{ always() && needs.gate.outputs.run == 'true' && github.repository == 'openfl/lime' && github.event_name != 'pull_request' }}
     steps:
       - name: Notify Discord
         env:

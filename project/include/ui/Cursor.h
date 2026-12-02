@@ -20,7 +20,8 @@ namespace lime {
 		TEXT,
 		WAIT,
 		WAIT_ARROW,
-		CUSTOM
+		CUSTOM,
+		NOT_ALLOWED
 
 	};
 

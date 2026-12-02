@@ -6,13 +6,17 @@
 
 	<files id="native-toolkit-pixman">
 
+		<!-- pixman's own headers change its structures between versions, and a source file that didn't change was
+		     taken from the compile cache, built against the old ones. The version header changes with the version,
+		     so a new pixman builds every file again -->
+		<depend name="${NATIVE_TOOLKIT_PATH}/custom/pixman/pixman/pixman-version.h" />
+
 		<compilerflag value="-fno-integrated-as" if="PIXMAN_ARM_A64_NEON NDKV18+" unless="NDKV20+" />
 
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/pixman" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/pixman/pixman" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/pixman/pixman" />
 		<compilerflag value="-DHAVE_CONFIG_H" />
-		<compilerflag value="-DPIXMAN_NO_TLS" if="windows" />
 
 		<compilerflag value="-DNATIVE_TOOLKIT_HAVE_PNG" if="NATIVE_TOOLKIT_HAVE_PNG" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/png" if="NATIVE_TOOLKIT_HAVE_PNG" />
@@ -65,6 +69,7 @@
 		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-radial-gradient.c" />
 		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-region16.c" />
 		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-region32.c" />
+		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-region64f.c" />
 		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-solid-fill.c" />
 		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-sse2.c" if="windows || mac || linux" unless="rpi || HXCPP_ARM64" />
 		<file name="${NATIVE_TOOLKIT_PATH}/pixman/pixman/pixman-ssse3.c" if="windows || mac || linux" unless="rpi || HXCPP_ARM64" />

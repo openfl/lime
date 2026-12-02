@@ -2,13 +2,16 @@ package lime.ui;
 
 import lime.app.Application;
 import lime.app.Event;
+import lime.app.Future;
 import lime.app.VSyncMode;
 import lime.graphics.Image;
+import lime.graphics.ImageBuffer;
 import lime.graphics.RenderContext;
 import lime.graphics.RenderContextAttributes;
 import lime.math.Rectangle;
 import lime.system.Display;
 import lime.system.DisplayMode;
+import lime.utils.UInt8Array;
 #if (js && html5)
 import js.html.Element;
 #end
@@ -27,6 +30,7 @@ typedef Stage = Dynamic;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(lime.ui.DragData)
 @:access(lime.ui.Menu)
 class Window
 {
@@ -38,6 +42,20 @@ class Window
 	 * to the application instead (see `Application.supportsMenu`).
 	**/
 	public static var supportsMenu(get, never):Bool;
+
+	/**
+		Whether the system shows a keyboard on the screen for text input, where
+		turning on `textInputEnabled` shows it: on Android and iOS, and on HTML5
+		in browsers whose pointer is coarse, as on phones and tablets. Desktops
+		have none, as SDL reports, except where SDL finds one, as on a Steam
+		Deck.
+
+		On native targets it can be read once the `Application` is made, which
+		starts SDL's video: in a subclass of `Application`, after `super()` in
+		its constructor. Before then it is `false` on Android and iOS. On HTML5
+		it can be read at any time.
+	**/
+	public static var supportsScreenKeyboard(get, never):Bool;
 
 	public var application(default, null):Application;
 	/**
@@ -67,8 +85,34 @@ class Window
 		The display mode the window uses in fullscreen. Setting a mode makes fullscreen
 		exclusive at that mode, and setting `null` returns it to desktop (borderless)
 		fullscreen, which is not minimized when another window takes focus.
+
+		On HTML5 fullscreen is the browser's, at the display's own mode, and a mode
+		set here is not applied.
 	**/
 	public var displayMode(get, set):DisplayMode;
+
+	/**
+		Whether the window takes drags from other windows and applications,
+		dispatching `onDragEnter`, `onDragOver`, `onDragLeave` and `onDrop`.
+
+		Off by default, when files dropped on the window still go to
+		`onDropFile` as before. While on, a drop is taken only when the
+		listeners set `dropAction`, and it is then also dispatched with
+		`onDropStart`, `onDropFile` or `onDropText`, and `onDropEnd`.
+
+		Supported where `DragData.isSupported` is `true`: Windows, macOS and
+		Linux on X11, and HTML5. Setting it elsewhere leaves it `false`.
+	**/
+	public var dropTarget(get, set):Bool;
+
+	/**
+		The action a drop on the window takes. Listeners of `onDragEnter` and
+		`onDragOver` set it to one of the drag's `allowedActions` to accept the
+		drag, or to `NONE` to refuse it, and the system shows the pointer for
+		it. It is reset to `NONE` as each drag enters, and `onDrop` listeners
+		can read it.
+	**/
+	public var dropAction:DropAction = NONE;
 	#if (!lime_doc_gen || (js && html5))
 	public var element(default, null):#if (js && html5) Element #else Dynamic #end;
 	#end
@@ -83,9 +127,11 @@ class Window
 	 * pacing to the display, and with `VSyncMode.AUTO` and no vertical sync, a
 	 * cap above the refresh rate is held to it.
 	 *
-	 * On HTML5, a frame rate of 0, or of 60 or greater, renders on each
-	 * animation frame of the browser, which will perform more quickly on
-	 * displays with a higher refresh rate.
+	 * On HTML5, a frame rate of 0 renders on each animation frame of the
+	 * browser, which will perform more quickly on displays with a higher
+	 * refresh rate. Any other rate is a cap on the animation frames, so one at
+	 * or above the display's refresh rate renders on each of them, and one
+	 * below renders on as many as the rate allows.
 	**/
 	public var frameRate(get, set):Float;
 
@@ -122,6 +168,24 @@ class Window
 	public var minHeight(get, set):Int;
 	public var minimized(get, set):Bool;
 	public var minWidth(get, set):Int;
+
+	/**
+		Whether the window minimizes when it loses focus while it is in exclusive fullscreen, at a
+		display mode set with `displayMode`, which gives the display back its own mode. `true` by
+		default. Set it to `false` to keep the window in fullscreen while another window, perhaps on
+		another display, has focus. Borderless fullscreen windows never minimize when they lose
+		focus. Desktop native targets only.
+	**/
+	public var minimizeOnFocusLoss(get, set):Bool;
+
+	/**
+		Whether the mouse is locked to the window. While it is, the cursor is hidden and stays
+		where it was, and `onMouseMoveRelative` reports how far the mouse moves.
+
+		On HTML5 this is the browser's pointer lock, which browsers only grant from a user input
+		event, such as a mouse button press, and which the user can leave with Escape. The browser
+		grants it after the event, so `mouseLock` reads `true` once the pointer is locked.
+	**/
 	public var mouseLock(get, set):Bool;
 
 	/**
@@ -163,7 +227,59 @@ class Window
 	public var onActivate(default, null) = new Event<Void->Void>();
 	public var onClose(default, null) = new Event<Void->Void>();
 	public var onDeactivate(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched as a drag enters the window, with its data and the position
+		in the window, while `dropTarget` is on. Set `dropAction` to accept it.
+		The data can only be read while the listener runs.
+	**/
+	public var onDragEnter(default, null) = new Event<DragData->Float->Float->Void>();
+
+	/**
+		Dispatched as a drag leaves the window without dropping, or is
+		canceled.
+	**/
+	public var onDragLeave(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched as a drag moves over the window, with its position. Setting
+		`dropAction` changes the action, such as for the part of the window
+		under the pointer.
+	**/
+	public var onDragOver(default, null) = new Event<Float->Float->Void>();
+
+	/**
+		Dispatched as a drag the window accepted is dropped on it, with its
+		data and position. `dropAction` holds the action the drop takes, and
+		the data can only be read while the listener runs.
+	**/
+	public var onDrop(default, null) = new Event<DragData->Float->Float->Void>();
 	public var onDropFile(default, null) = new Event<String->Void>();
+
+	/**
+		Dispatched after everything dropped on the window at once has been
+		dispatched, so files dropped together can be handled as one group.
+
+		Dispatched on native desktop targets and HTML5.
+	**/
+	public var onDropEnd(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched when something is dropped on the window, before the files
+		or text it holds are dispatched with `onDropFile` and `onDropText`.
+
+		Dispatched on native desktop targets and HTML5.
+	**/
+	public var onDropStart(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched with text dropped on the window, such as a selection dragged
+		from another application.
+
+		Dispatched on macOS, Linux and HTML5. SDL only takes files dropped on a
+		window on Windows.
+	**/
+	public var onDropText(default, null) = new Event<String->Void>();
 	public var onEnter(default, null) = new Event<Void->Void>();
 	public var onExpose(default, null) = new Event<Void->Void>();
 	public var onFocusIn(default, null) = new Event<Void->Void>();
@@ -230,17 +346,38 @@ class Window
 	public var onResize(default, null) = new Event<Int->Int->Void>();
 
 	public var onRestore(default, null) = new Event<Void->Void>();
+	/**
+		Dispatched as the keyboard on the screen over the window is hidden, when
+		`screenKeyboardShown` is `false` and `screenKeyboardRect` is empty again.
+	**/
+	public var onScreenKeyboardHide(default, null) = new Event<Void->Void>();
+
+	/**
+		Dispatched as the keyboard on the screen is shown over the window, and
+		again as the area it covers changes while it is shown, as when the
+		system switches to another keyboard. `screenKeyboardRect` holds the
+		area.
+
+		Dispatched on Android, iOS and HTML5.
+	**/
+	public var onScreenKeyboardShow(default, null) = new Event<Void->Void>();
 	public var onShow(default, null) = new Event<Void->Void>();
 	public var onTextEdit(default, null) = new Event<String->Int->Int->Void>();
 	public var onTextInput(default, null) = new Event<String->Void>();
 
 	/**
 		Fired when `scale` changes, as when the window moves to a display with
-		another scale, or the display's scale is changed. On native targets it can
-		be left out with `lime_disable_window_scale_change`.
+		another scale, or the display's scale is changed. It is left out with
+		`lime_disable_window_scale_change`, which the tools define for projects that
+		use OpenFL 9.5.2 or earlier, unless `lime_window_scale_change` is defined.
 	**/
 	public var onDisplayScaleChange(default, null) = new Event<Void->Void>();
 
+	/**
+		The window's opacity, from 0, fully transparent, to 1. On HTML5 it is
+		always 1: the page decides how the window's element is shown, with its
+		CSS `opacity`.
+	**/
 	public var opacity(get, set):Float;
 	public var parameters:Dynamic;
 	public var resizable(get, set):Bool;
@@ -250,9 +387,38 @@ class Window
 		display it is on.
 	**/
 	public var scale(get, null):Float;
+	/**
+		The area of the window the keyboard on the screen covers while it is
+		shown, in window coordinates, or an empty rectangle while it is not.
+
+		It can reach past the edges of the window, as where the system made the
+		window smaller or moved it up to keep it clear of the keyboard. Android
+		gives a keyboard that floats over the window no area, so it is shown
+		with an empty one. A copy is returned, which changing leaves the
+		window's as it was.
+
+		It changes only as `onScreenKeyboardShow`, sent again for a new area
+		while the keyboard is shown, and `onScreenKeyboardHide` are dispatched,
+		so those are where to read it.
+	**/
+	public var screenKeyboardRect(get, never):Rectangle;
+
+	/**
+		Whether the keyboard on the screen is shown over the window.
+
+		On HTML5 it is read from the browser's VirtualKeyboard API, where the
+		browser has it, and otherwise from a visual viewport that is cut short
+		while text input is on.
+	**/
+	public var screenKeyboardShown(get, never):Bool;
 	#if (!lime_doc_gen || flash || openfl)
 	public var stage(default, null):Stage;
 	#end
+	/**
+		Whether the window takes text input, dispatching `onTextInput` and
+		`onTextEdit`. Where `supportsScreenKeyboard` is `true`, turning it on
+		shows the keyboard on the screen, and turning it off hides it.
+	**/
 	public var textInputEnabled(get, set):Bool;
 	public var title(get, set):String;
 	/**
@@ -290,6 +456,8 @@ class Window
 	@:noCompletion private var __minimized:Bool;
 	@:noCompletion private var __resizable:Bool;
 	@:noCompletion private var __scale:Float;
+	@:noCompletion private var __screenKeyboardRect:Rectangle = new Rectangle();
+	@:noCompletion private var __screenKeyboardShown:Bool = false;
 	@:noCompletion private var __title:String;
 	@:noCompletion private var __alwaysOnTop:Bool;
 	@:noCompletion private var __width:Int;
@@ -312,6 +480,7 @@ class Window
 				"cursor": {get: p.get_cursor, set: p.set_cursor},
 				"display": {get: p.get_display},
 				"displayMode": {get: p.get_displayMode, set: p.set_displayMode},
+				"dropTarget": {get: p.get_dropTarget, set: p.set_dropTarget},
 				"frameRate": {get: p.get_frameRate, set: p.set_frameRate},
 				"fullscreen": {get: p.get_fullscreen, set: p.set_fullscreen},
 				"height": {get: p.get_height, set: p.set_height},
@@ -323,6 +492,7 @@ class Window
 				"minHeight": {get: p.get_minHeight, set: p.set_minHeight},
 				"minimized": {get: p.get_minimized, set: p.set_minimized},
 				"minWidth": {get: p.get_minWidth, set: p.set_minWidth},
+				"minimizeOnFocusLoss": {get: p.get_minimizeOnFocusLoss, set: p.set_minimizeOnFocusLoss},
 				"mouseLock": {get: p.get_mouseLock, set: p.set_mouseLock},
 				"mouseRect": {get: p.get_mouseRect, set: p.set_mouseRect},
 				"nativeHandle": {get: p.get_nativeHandle},
@@ -330,6 +500,8 @@ class Window
 
 				"resizable": {get: p.get_resizable, set: p.set_resizable},
 				"scale": {get: p.get_scale},
+				"screenKeyboardRect": {get: p.get_screenKeyboardRect},
+				"screenKeyboardShown": {get: p.get_screenKeyboardShown},
 
 				"textInputEnabled": {get: p.get_textInputEnabled, set: p.set_textInputEnabled},
 				"title": {get: p.get_title, set: p.set_title},
@@ -337,8 +509,8 @@ class Window
 				"vsyncMode": {get: p.get_vsyncMode, set: p.set_vsyncMode},
 				"visible": {get: p.get_visible, set: p.set_visible},
 				"width": {get: p.get_width, set: p.set_width},
-				"x": {get: p.get_x, set: p.set_y},
-				"y": {get: p.get_x, set: p.set_y}
+				"x": {get: p.get_x, set: p.set_x},
+				"y": {get: p.get_y, set: p.set_y}
 			});
 	}
 	#end
@@ -2652,6 +2824,100 @@ class Window
 		__backend.focus();
 	}
 
+	/**
+		Puts this window just above `window`, without activating it. Returns
+		whether the system moved it.
+
+		Supported on Windows, macOS and X11. On X11 the window manager decides,
+		and may not do it. On macOS a window that is hidden or minimised is not
+		ordered, nor ordered against one that is, as the system would show it.
+	**/
+	public function orderAbove(window:Window):Bool
+	{
+		return window != null && window != this && __backend.orderRelative(window, true);
+	}
+
+	/**
+		Puts this window just below `window`, without activating it. Returns
+		whether the system moved it.
+
+		Supported on Windows, macOS and X11, as `orderAbove` describes.
+	**/
+	public function orderBelow(window:Window):Bool
+	{
+		return window != null && window != this && __backend.orderRelative(window, false);
+	}
+
+	/**
+		Puts this window behind the application's other windows and those of
+		other applications. Returns whether the system moved it.
+
+		Supported on Windows, macOS and X11. On macOS a window that is hidden or
+		minimised is not ordered, as `orderAbove` describes.
+	**/
+	public function orderToBack():Bool
+	{
+		return __backend.orderToBack();
+	}
+
+	/**
+		Moves the window with the pointer until the left button is released, as
+		dragging its title bar does, for a window without one or a custom title
+		bar. Call it from `onMouseDown`, while the button is down; it returns
+		`false` when the button is already up.
+
+		On Windows and macOS this returns once the button is released, and the
+		release is still dispatched. On X11 the window manager moves the window
+		after this returns.
+
+		Supported on Windows, macOS and X11.
+	**/
+	public function startMove():Bool
+	{
+		return __backend.startMoveResize(0);
+	}
+
+	/**
+		Resizes the window from `edge` with the pointer until the left button
+		is released, as dragging that edge or corner does. Call it from
+		`onMouseDown`, as `startMove` describes. macOS keeps the window within
+		its minimum and maximum size.
+
+		Supported on Windows, macOS and X11.
+	**/
+	public function startResize(edge:WindowEdge):Bool
+	{
+		return edge != 0 && __backend.startMoveResize(edge);
+	}
+
+	/**
+		Drags `data` out of the window, to another of its windows or another
+		application. Call it while the left mouse button is down, as from an
+		`onMouseDown` or `onMouseMove` listener.
+
+		Supported where `DragData.isSupported` is `true`. On HTML5 the browser
+		starts the drag as the mouse moves, and carries text, HTML and URLs
+		only; call it from `onMouseDown` there. `image` and the offsets are used
+		where the browser allows.
+
+		On Windows the system runs the drag in a loop of its own, so this call
+		returns once the drag has ended. Frames
+		and timers go on during the drag, as they do while a window is resized.
+
+		@param data The data to drag, made with `new DragData()`.
+		@param image What follows the pointer, or `null` for the system's own.
+		@param offsetX Where the pointer is in `image`, from its left.
+		@param offsetY Where the pointer is in `image`, from its top.
+		@param actions The actions a drop target may take, as `DropAction` flags.
+		@return The action the drop took, or `NONE` when the drag was canceled,
+		refused, or could not start.
+	**/
+	public function doDragDrop(data:DragData, image:Image = null, offsetX:Int = 0, offsetY:Int = 0, actions:DropAction = COPY):Future<DropAction>
+	{
+		if (data == null || data.__items == null) return Future.withValue(DropAction.NONE);
+		return __backend.doDragDrop(data, image, offsetX, offsetY, actions);
+	}
+
 	public function move(x:Int, y:Int):Void
 	{
 		__backend.move(x, y);
@@ -2659,6 +2925,13 @@ class Window
 		__y = y;
 	}
 
+	/**
+		Reads the window's pixels, or those of `rect` within it, as an RGBA image.
+
+		A Vulkan window gives the frame its `VKRenderer` last presented, drawn once more. A Vulkan window drawn with
+		its own `VKSwapchain` gives an empty image, as an image can't be read once it is presented: copy it to a buffer
+		before presenting it instead.
+	**/
 	public function readPixels(rect:Rectangle = null):Image
 	{
 		return __backend.readPixels(rect);
@@ -2720,6 +2993,37 @@ class Window
 			return;
 		}
 		__backend.setIcon(image);
+	}
+
+	/**
+		Shows an image as the mouse cursor. On native targets the cursor is one
+		for the application, shown over each of its windows, whichever window
+		set it. `cursor` is then `CUSTOM`, until it is set to another cursor;
+		setting it back to `CUSTOM` shows the last image set again.
+
+		Supported on native desktop targets and HTML5. Most platforms show a
+		cursor up to 32×32 pixels as it is, and may scale a larger one.
+		@param image The cursor's pixels.
+		@param hotSpotX The horizontal position, in the image, of the point that
+		clicks.
+		@param hotSpotY The vertical position, in the image, of the point that
+		clicks.
+		@return Whether the cursor could be made.
+	**/
+	public function setCustomCursor(image:Image, hotSpotX:Int = 0, hotSpotY:Int = 0):Bool
+	{
+		if (image == null || image.buffer == null || hotSpotX < 0 || hotSpotY < 0 || hotSpotX >= image.width || hotSpotY >= image.height)
+		{
+			return false;
+		}
+
+		// The image alone, where it is part of a larger buffer, as a cursor is made from a whole buffer
+		if (image.offsetX != 0 || image.offsetY != 0 || image.width != image.buffer.width || image.height != image.buffer.height)
+		{
+			image = new Image(new ImageBuffer(UInt8Array.fromBytes(image.getPixels(image.rect, RGBA32)), image.width, image.height, 32, RGBA32));
+		}
+
+		return __backend.setCustomCursor(image, hotSpotX, hotSpotY);
 	}
 
 	public function toString():String
@@ -2868,6 +3172,17 @@ class Window
 		#end
 	}
 
+	@:noCompletion private static function get_supportsScreenKeyboard():Bool
+	{
+		#if (lime_cffi && !macro)
+		return lime._internal.backend.native.NativeWindow.supportsScreenKeyboard();
+		#elseif (js && html5)
+		return lime._internal.backend.html5.HTML5Window.supportsScreenKeyboard();
+		#else
+		return false;
+		#end
+	}
+
 	@:noCompletion private function set_menu(value:Menu):Menu
 	{
 		if (value != __menu)
@@ -2915,6 +3230,16 @@ class Window
 		return __minWidth;
 	}
 
+	@:noCompletion private function get_minimizeOnFocusLoss():Bool
+	{
+		return __backend.getMinimizeOnFocusLoss();
+	}
+
+	@:noCompletion private function set_minimizeOnFocusLoss(value:Bool):Bool
+	{
+		return __backend.setMinimizeOnFocusLoss(value);
+	}
+
 	@:noCompletion private function get_mouseLock():Bool
 	{
 		return __backend.getMouseLock();
@@ -2940,6 +3265,16 @@ class Window
 	{
 		__backend.setMouseRect(value);
 		return value;
+	}
+
+	@:noCompletion private function get_dropTarget():Bool
+	{
+		return __backend.getDropTarget();
+	}
+
+	@:noCompletion private function set_dropTarget(value:Bool):Bool
+	{
+		return __backend.setDropTarget(value);
 	}
 
 	@:noCompletion private function get_keyboardGrab():Bool
@@ -2980,6 +3315,37 @@ class Window
 		return __scale;
 	}
 
+	@:noCompletion private function get_screenKeyboardRect():Rectangle
+	{
+		return __screenKeyboardRect.clone();
+	}
+
+	@:noCompletion private inline function get_screenKeyboardShown():Bool
+	{
+		return __screenKeyboardShown;
+	}
+
+	// The keyboard on the screen, as the backend reports it, dispatched where it changed
+	@:noCompletion private function __setScreenKeyboard(shown:Bool, x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var rect = __screenKeyboardRect;
+
+		if (shown)
+		{
+			if (__screenKeyboardShown && rect.x == x && rect.y == y && rect.width == width && rect.height == height) return;
+
+			__screenKeyboardShown = true;
+			rect.setTo(x, y, width, height);
+			onScreenKeyboardShow.dispatch();
+		}
+		else if (__screenKeyboardShown)
+		{
+			__screenKeyboardShown = false;
+			rect.setEmpty();
+			onScreenKeyboardHide.dispatch();
+		}
+	}
+
 	@:noCompletion private inline function get_textInputEnabled():Bool
 	{
 		return __backend.getTextInputEnabled();
@@ -2990,6 +3356,11 @@ class Window
 		return __backend.setTextInputEnabled(value);
 	}
 
+	/**
+		Tells the platform where text input is, in the window, so the input method
+		can show its candidates beside it. On HTML5 the browser places them by its
+		own input element, and the rectangle is only kept.
+	**/
 	public function setTextInputRect(value:Rectangle):Rectangle
 	{
 		return __backend.setTextInputRect(value);

@@ -4,6 +4,8 @@ import haxe.Int64;
 import haxe.io.Bytes;
 import lime._internal.backend.native.NativeCFFI;
 import lime.app.Application;
+import lime.app.Future;
+import lime.app.Promise;
 import lime.app.VSyncMode;
 import lime.graphics.cairo.Cairo;
 import lime.graphics.cairo.CairoFormat;
@@ -14,15 +16,20 @@ import lime.graphics.CairoRenderContext;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
 import lime.graphics.OpenGLRenderContext;
+import lime.graphics.PixelFormat;
 import lime.graphics.RenderContext;
+import lime.graphics.RenderContextAttributes;
 import lime.graphics.VulkanRenderContext;
 import lime.math.Rectangle;
 import lime.math.Vector2;
 import lime.system.CFFI;
+import lime.system.Clipboard;
 import lime.system.Display;
 import lime.system.DisplayMode;
 import lime.system.JNI;
 import lime.system.System;
+import lime.ui.DragData;
+import lime.ui.DropAction;
 import lime.ui.KeyCode;
 import lime.ui.KeyModifier;
 import lime.ui.Menu;
@@ -36,6 +43,7 @@ import lime.utils.UInt8Array;
 @:fileXml('tags="haxe,release"')
 @:noDebug
 #end
+@:access(lime._internal.backend.native.NativeApplication)
 @:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime.ui.WindowHandle)
 @:access(lime._internal.backend.native.NativeOpenGLRenderContext)
@@ -45,6 +53,7 @@ import lime.utils.UInt8Array;
 @:access(lime.graphics.OpenGLRenderContext)
 @:access(lime.graphics.RenderContext)
 @:access(lime.system.DisplayMode)
+@:access(lime.ui.DragData)
 @:access(lime.ui.MenuItem)
 @:access(lime.ui.Window)
 class NativeWindow
@@ -54,11 +63,23 @@ class NativeWindow
 	**/
 	public static var rendering:Window;
 
+	// Drags out that end after doDragDrop returns, as on macOS and X11, by ID
+	private static var dragPromises:Map<Int, Promise<DropAction>> = new Map();
+	private static var nextDragID:Int = 1;
+
 	public var handle:Dynamic;
 
 	private var closing:Bool;
+	// The attributes the window's context was made with, which a restored context is given again
+	private var contextAttributes:RenderContextAttributes;
 	private var cursor:MouseCursor;
 	private var displayMode:DisplayMode;
+
+	// Frames left that dispatch onExpose before rendering, after a change of fullscreen, as a window
+	// may not keep what was drawn while it changes, and an application that draws only when
+	// something changed would otherwise leave it blank
+	@:noCompletion public var __exposeFrames:Int = 0;
+	private var dropTarget:Bool = false;
 	private var frameRate:Float;
 	private var menuItems:Array<MenuItem>;
 	private var mouseLock:Bool;
@@ -76,7 +97,8 @@ class NativeWindow
 		cursor = DEFAULT;
 		displayMode = new DisplayMode(0, 0, 0, 0);
 		var attributes = parent.__attributes;
-		var contextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		var contextAttributes:RenderContextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		this.contextAttributes = contextAttributes;
 
 		var resolvedFrameRate = parent.application.__resolveFrameRate(attributes);
 		var resolvedVSyncMode = parent.application.__resolveVSyncMode(attributes);
@@ -120,6 +142,20 @@ class NativeWindow
 		if (transparent) flags |= cast WindowFlags.WINDOW_FLAG_TRANSPARENT;
 
 		if (Reflect.hasField(attributes, "hidden") && attributes.hidden) flags |= cast WindowFlags.WINDOW_FLAG_HIDDEN;
+
+		// A position is on the whole desktop. Without one, the window is centered on its display.
+		var x:Null<Int> = Reflect.hasField(attributes, "x") ? attributes.x : null;
+		var y:Null<Int> = Reflect.hasField(attributes, "y") ? attributes.y : null;
+		if (x != null) flags |= cast WindowFlags.WINDOW_FLAG_POSITION_X;
+		if (y != null) flags |= cast WindowFlags.WINDOW_FLAG_POSITION_Y;
+		var display:Null<Int> = Reflect.hasField(attributes, "display") ? attributes.display : null;
+
+		// A window to open in exclusive fullscreen is shown once its display mode is set, so the
+		// display changes mode once
+		var startDisplayMode:DisplayMode = Reflect.hasField(attributes, "displayMode") ? attributes.displayMode : null;
+		var showOnceModeIsSet = (startDisplayMode != null && (flags & cast WindowFlags.WINDOW_FLAG_FULLSCREEN) != 0
+			&& (flags & cast WindowFlags.WINDOW_FLAG_HIDDEN) == 0);
+		if (showOnceModeIsSet) flags |= cast WindowFlags.WINDOW_FLAG_HIDDEN;
 		if (Reflect.hasField(attributes, "maximized") && attributes.maximized) flags |= cast WindowFlags.WINDOW_FLAG_MAXIMIZED;
 		if (Reflect.hasField(attributes, "minimized") && attributes.minimized) flags |= cast WindowFlags.WINDOW_FLAG_MINIMIZED;
 
@@ -143,6 +179,13 @@ class NativeWindow
 		#if software_gl
 		flags |= cast WindowFlags.WINDOW_FLAG_SOFTWARE_OPENGL;
 		#end
+		#if lime_keep_compositor
+		flags |= cast WindowFlags.WINDOW_FLAG_KEEP_COMPOSITOR;
+		#end
+		// OpenGL ES 2.0 where the platform would give 3.0, as on Android (#1039)
+		#if gles2
+		flags |= cast WindowFlags.WINDOW_FLAG_GLES2;
+		#end
 
 		var width = Reflect.hasField(attributes, "width") ? attributes.width : #if desktop 800 #else 0 #end;
 
@@ -153,7 +196,8 @@ class NativeWindow
 		var mainWindow = getMainOpenGLWindow(parent.application, parent);
 		if (mainWindow != null) mainWindow.__backend.contextMakeCurrent();
 
-		handle = NativeCFFI.lime_window_create(parent.application.__backend.handle, width, height, flags, title);
+		handle = NativeCFFI.lime_window_create_at(parent.application.__backend.handle, width, height, flags, title, x != null ? x : 0, y != null ? y : 0,
+			display != null ? display : 0);
 
 		if (handle == null)
 		{
@@ -169,6 +213,7 @@ class NativeWindow
 		parent.__x = NativeCFFI.lime_window_get_x(handle);
 		parent.__y = NativeCFFI.lime_window_get_y(handle);
 		parent.__hidden = (Reflect.hasField(attributes, "hidden") && attributes.hidden);
+		parent.__fullscreen = (flags & cast WindowFlags.WINDOW_FLAG_FULLSCREEN) != 0;
 
 		parent.id = NativeCFFI.lime_window_get_id(handle);
 		parent.__scale = NativeCFFI.lime_window_get_scale(handle);
@@ -180,6 +225,59 @@ class NativeWindow
 		var contextType:String = CFFI.stringValue(NativeCFFI.lime_window_get_context_type(handle));
 		switch (contextType)
 
+		{
+			case "opengl", "vulkan":
+				__fillHardwareContext(context, contextType, contextAttributes);
+			default:
+				useHardware = false;
+
+				contextAttributes.hardware = false;
+				#if lime_cairo
+				context.cairo = cairo;
+				context.type = CAIRO;
+				context.version = "";
+				parent.context = context;
+				render();
+				#end
+
+				context.type = CAIRO;
+		}
+		contextAttributes.type = context.type;
+		context.attributes = contextAttributes;
+		parent.context = context;
+
+		restoreCurrentContext(parent.application, parent);
+
+		frameRate = resolvedFrameRate;
+
+		if (startDisplayMode != null)
+		{
+			setDisplayMode(startDisplayMode);
+			if (showOnceModeIsSet) NativeCFFI.lime_window_set_visible(handle, true);
+		}
+		#end
+		// SDL 2 enables text input events by default, but we want them only
+		// when requested. otherwise, we might get weird behavior like IME
+		// candidate windows appearing unexpectedly when holding down a key.
+		// See, for example: openfl/openfl#2697
+		// it appears that SDL 3 may behave differently, if we ever upgrade.
+		// SDL's text input is one for the process, so it is left on where another window has it, which opening a
+		// window stopped (#2578)
+		var othersOpen = false;
+		for (window in parent.application.windows)
+		{
+			if (window != parent) othersOpen = true;
+		}
+		if (!othersOpen || !getTextInputEnabled()) setTextInputEnabled(false);
+	}
+
+	// Fills a RenderContext for the window's OpenGL or Vulkan context, which is current, when the window is made and
+	// again once its context is restored
+	@:noCompletion private function __fillHardwareContext(context:RenderContext, contextType:String,
+			contextAttributes:RenderContextAttributes):Void
+	{
+		#if (!macro && lime_cffi)
+		switch (contextType)
 		{
 			case "opengl":
 				var gl = new NativeOpenGLRenderContext();
@@ -213,33 +311,35 @@ class NativeWindow
 				context.version = Reflect.hasField(contextAttributes, "version")
 					&& contextAttributes.version != null ? contextAttributes.version : "";
 			default:
-				useHardware = false;
-
-				contextAttributes.hardware = false;
-				#if lime_cairo
-				context.cairo = cairo;
-				context.type = CAIRO;
-				context.version = "";
-				parent.context = context;
-				render();
-				#end
-
-				context.type = CAIRO;
 		}
+		#end
+	}
+
+	/**
+		A RenderContext for the window's native context again, after a device reset dropped the one it had: the native
+		context survives the reset, and nothing made another, so onRenderContextRestored was given null and the window,
+		whose context stayed null, never rendered again (#2663).
+	**/
+	@:noCompletion private function __restoreRenderContext():RenderContext
+	{
+		#if (!macro && lime_cffi)
+		if (handle == null) return null;
+		if (parent.context != null) return parent.context;
+
+		var contextType:String = CFFI.stringValue(NativeCFFI.lime_window_get_context_type(handle));
+		if (contextType != "opengl" && contextType != "vulkan") return null;
+
+		contextMakeCurrent();
+		var context = new RenderContext();
+		context.window = parent;
+		__fillHardwareContext(context, contextType, contextAttributes);
 		contextAttributes.type = context.type;
 		context.attributes = contextAttributes;
 		parent.context = context;
-
-		restoreCurrentContext(parent.application, parent);
-
-		frameRate = resolvedFrameRate;
+		return context;
+		#else
+		return null;
 		#end
-		// SDL 2 enables text input events by default, but we want them only
-		// when requested. otherwise, we might get weird behavior like IME
-		// candidate windows appearing unexpectedly when holding down a key.
-		// See, for example: openfl/openfl#2697
-		// it appears that SDL 3 may behave differently, if we ever upgrade.
-		setTextInputEnabled(false);
 	}
 
 	public function alert(message:String, title:String):Void
@@ -263,6 +363,8 @@ class NativeWindow
 				if (handle != null)
 				{
 					#if (!macro && lime_cffi)
+					// The system keeps a drop target registered until it is given back
+					if (dropTarget) setDropTarget(false);
 					NativeCFFI.lime_window_close(handle);
 					#end
 
@@ -297,6 +399,31 @@ class NativeWindow
 		}
 		NativeCFFI.lime_window_context_flip(handle);
 		#end
+	}
+
+	public function orderRelative(other:Window, above:Bool):Bool
+	{
+		#if (!macro && lime_cffi)
+		var otherHandle:Dynamic = other != null ? other.__backend.handle : null;
+		if (handle != null && otherHandle != null) return NativeCFFI.lime_window_order_relative(handle, otherHandle, above);
+		#end
+		return false;
+	}
+
+	public function orderToBack():Bool
+	{
+		#if (!macro && lime_cffi)
+		if (handle != null) return NativeCFFI.lime_window_order_to_back(handle);
+		#end
+		return false;
+	}
+
+	public function startMoveResize(edges:Int):Bool
+	{
+		#if (!macro && lime_cffi)
+		if (handle != null) return NativeCFFI.lime_window_start_move_resize(handle, edges);
+		#end
+		return false;
 	}
 
 	public function focus():Void
@@ -366,6 +493,27 @@ class NativeWindow
 		return false;
 	}
 
+	public function getDropTarget():Bool
+	{
+		return dropTarget;
+	}
+
+	/**
+		Whether SDL has the window in fullscreen. SDL keeps a window's fullscreen while it is
+		minimized and gives it back on restore, and macOS enters fullscreen with a maximize, so the
+		window events read this rather than leaving fullscreen.
+	**/
+	public function getFullscreen():Bool
+	{
+		if (handle != null)
+		{
+			#if (!macro && lime_cffi)
+			return NativeCFFI.lime_window_get_fullscreen(handle);
+			#end
+		}
+		return parent.__fullscreen;
+	}
+
 	public function getKeyboardGrab():Bool
 	{
 		#if (!macro && lime_cffi)
@@ -402,6 +550,17 @@ class NativeWindow
 		}
 		#end
 		return null;
+	}
+
+	public function getMinimizeOnFocusLoss():Bool
+	{
+		if (handle != null)
+		{
+			#if (!macro && lime_cffi)
+			return NativeCFFI.lime_window_get_minimize_on_focus_loss(handle);
+			#end
+		}
+		return true;
 	}
 
 	public function getMouseLock():Bool
@@ -470,7 +629,21 @@ class NativeWindow
 			var items = [];
 			var data = NativeMenu.encode(menu, items);
 			var atCursor = (x == null || y == null);
-			var id = NativeCFFI.lime_window_popup_menu(handle, data, atCursor ? 0 : Std.int(x), atCursor ? 0 : Std.int(y), atCursor);
+			NativeMenu.setPopup(NativeMenu.SOURCE_WINDOW, parent.id, menu, items);
+			NativeApplication.popupDepth++;
+			var id = try
+			{
+				NativeCFFI.lime_window_popup_menu(handle, data, atCursor ? 0 : Std.int(x), atCursor ? 0 : Std.int(y), atCursor);
+			}
+			catch (exception:Dynamic)
+			{
+				NativeApplication.popupDepth--;
+				throw exception;
+			}
+			NativeApplication.popupDepth--;
+
+			// What onOpen threw while the menu was shown is thrown from popup(), as onSelect's is
+			NativeApplication.throwDeferredException(false);
 
 			var item = NativeMenu.getItem(items, id);
 			if (item != null) item.__select();
@@ -480,76 +653,29 @@ class NativeWindow
 
 	public function readPixels(rect:Rectangle):Image
 	{
+		// Nothing after close(), when the handle is gone (#2573)
+		if (handle == null) return null;
+
 		var imageBuffer:ImageBuffer = null;
 
-		switch (parent.context.type)
+		// Every context type is read natively: an OpenGL window in its own context and default framebuffer, which the
+		// read here took from whichever context and framebuffer were current (#2649)
+		#if (!macro && lime_cffi)
+		#if !cs
+		imageBuffer = NativeCFFI.lime_window_read_pixels(handle, rect, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
+		#else
+		var data:Dynamic = NativeCFFI.lime_window_read_pixels(handle, rect, null);
 
+		if (data != null)
 		{
-			case OPENGL, OPENGLES, WEBGL:
-				var gl = parent.context.webgl;
-				var windowWidth = Std.int(parent.__width * parent.__scale);
-
-				var windowHeight = Std.int(parent.__height * parent.__scale);
-				var x:Int;
-				var y:Int;
-
-				var width:Int;
-				var height:Int;
-				if (rect != null)
-				{
-					x = Std.int(rect.x);
-
-					y = Std.int((windowHeight - rect.y) - rect.height);
-					width = Std.int(rect.width);
-					height = Std.int(rect.height);
-				}
-				else
-				{
-					x = 0;
-
-					y = 0;
-					width = windowWidth;
-					height = windowHeight;
-				}
-				var data = new UInt8Array(width * height * 4);
-				gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-				#if !js // TODO
-				var rowLength = width * 4;
-				var srcPosition = (height - 1) * rowLength;
-				var destPosition = 0;
-
-				var temp = Bytes.alloc(rowLength);
-				var buffer = data.buffer;
-				var rows = Std.int(height / 2);
-				while (rows-- > 0)
-				{
-					temp.blit(0, buffer, destPosition, rowLength);
-					buffer.blit(destPosition, buffer, srcPosition, rowLength);
-					buffer.blit(srcPosition, temp, 0, rowLength);
-
-					destPosition += rowLength;
-					srcPosition -= rowLength;
-				}
-				#end
-				imageBuffer = new ImageBuffer(data, width, height, 32, RGBA32);
-			default:
-				#if (!macro && lime_cffi)
-				#if !cs
-				imageBuffer = NativeCFFI.lime_window_read_pixels(handle, rect, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
-				#else
-				var data:Dynamic = NativeCFFI.lime_window_read_pixels(handle, rect, null);
-
-				if (data != null)
-				{
-					imageBuffer = new ImageBuffer(new UInt8Array(@:privateAccess new Bytes(data.data.length, data.data.b)), data.width, data.height,
-						data.bitsPerPixel);
-				}
-				#end
-				#end
-				if (imageBuffer != null)
-				{
-					imageBuffer.format = RGBA32;
-				}
+			imageBuffer = new ImageBuffer(new UInt8Array(@:privateAccess new Bytes(data.data.length, data.data.b)), data.width, data.height,
+				data.bitsPerPixel);
+		}
+		#end
+		#end
+		if (imageBuffer != null)
+		{
+			imageBuffer.format = RGBA32;
 		}
 		if (imageBuffer != null)
 		{
@@ -687,7 +813,9 @@ class NativeWindow
 
 	public function setCursor(value:MouseCursor):MouseCursor
 	{
-		if (cursor != value)
+		// Every set reaches SDL, as the cursor shown is one for the application, which another window may have changed
+		// since this one last set it (#2567), and none after close(), when the handle is gone (#2573)
+		if (handle != null)
 		{
 			if (value == null)
 			{
@@ -712,6 +840,8 @@ class NativeWindow
 					case TEXT: TEXT;
 					case WAIT: WAIT;
 					case WAIT_ARROW: WAIT_ARROW;
+					case CUSTOM: CUSTOM;
+					case NOT_ALLOWED: NOT_ALLOWED;
 					default: DEFAULT;
 				}
 				#if (!macro && lime_cffi)
@@ -723,6 +853,30 @@ class NativeWindow
 		}
 
 		return cursor;
+	}
+
+	public function setCustomCursor(image:Image, hotSpotX:Int, hotSpotY:Int):Bool
+	{
+		if (handle != null)
+		{
+			#if (!macro && lime_cffi)
+			// the cursor is made from straight RGBA pixels
+			if (image.format != PixelFormat.RGBA32 || image.premultiplied)
+			{
+				image = image.clone();
+				image.format = RGBA32;
+				image.premultiplied = false;
+			}
+
+			if (NativeCFFI.lime_window_set_custom_cursor(handle, image.buffer, hotSpotX, hotSpotY))
+			{
+				cursor = MouseCursor.CUSTOM;
+				return true;
+			}
+			#end
+		}
+
+		return false;
 	}
 
 	public function setDisplayMode(value:DisplayMode):DisplayMode
@@ -743,6 +897,53 @@ class NativeWindow
 			#end
 		}
 		return displayMode;
+	}
+
+	public function doDragDrop(data:DragData, image:Image, offsetX:Int, offsetY:Int, actions:DropAction):Future<DropAction>
+	{
+		#if (!macro && lime_cffi)
+		if (handle != null)
+		{
+			var imageBytes:Bytes = null;
+
+			if (image != null)
+			{
+				var pixels = image.getPixels(image.rect, RGBA32);
+				imageBytes = Bytes.alloc(8 + pixels.length);
+				imageBytes.setInt32(0, image.width);
+				imageBytes.setInt32(4, image.height);
+				imageBytes.blit(8, pixels, 0, pixels.length);
+			}
+
+			var id = nextDragID++;
+			var promise = new Promise<DropAction>();
+			dragPromises.set(id, promise);
+
+			var result = NativeCFFI.lime_window_start_drag(handle, @:privateAccess Clipboard.__encodeItems(data.__items), imageBytes, offsetX, offsetY,
+				actions, id);
+
+			// -1 when the drag ends later, with a complete event carrying id
+			if (result >= 0)
+			{
+				dragPromises.remove(id);
+				promise.complete(result);
+			}
+
+			return promise.future;
+		}
+		#end
+		return Future.withValue(DropAction.NONE);
+	}
+
+	public function setDropTarget(value:Bool):Bool
+	{
+		#if (!macro && lime_cffi)
+		if (handle != null && value != dropTarget && NativeCFFI.lime_window_set_drag_target(handle, value))
+		{
+			dropTarget = value;
+		}
+		#end
+		return dropTarget;
 	}
 
 	public function setKeyboardGrab(value:Bool):Bool
@@ -774,16 +975,38 @@ class NativeWindow
 		#end
 	}
 
+	public function setMinimizeOnFocusLoss(value:Bool):Bool
+	{
+		if (handle != null)
+		{
+			#if (!macro && lime_cffi)
+			NativeCFFI.lime_window_set_minimize_on_focus_loss(handle, value);
+			#end
+		}
+		return value;
+	}
+
 	public function setMouseLock(value:Bool):Bool
 	{
-		if (mouseLock != value)
+		// SDL's relative mouse mode is one for the process, so a value that matches this window's last one may still
+		// change it, where another window had set it since (#2578), and none after close() (#2573)
+		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
 			NativeCFFI.lime_window_set_mouse_lock(handle, value);
 			#end
-			mouseLock = value;
 		}
+		mouseLock = value;
 		return mouseLock;
+	}
+
+	public static function supportsScreenKeyboard():Bool
+	{
+		#if (!macro && lime_cffi)
+		return NativeCFFI.lime_window_supports_screen_keyboard();
+		#else
+		return false;
+		#end
 	}
 
 	public function setTextInputEnabled(value:Bool):Bool
@@ -819,6 +1042,8 @@ class NativeWindow
 	{
 		if (handle != null)
 		{
+			var wasFullscreen = parent.__fullscreen;
+
 			#if (!macro && lime_cffi)
 			value = NativeCFFI.lime_window_set_fullscreen(handle, value);
 			parent.__width = NativeCFFI.lime_window_get_width(handle);
@@ -826,9 +1051,19 @@ class NativeWindow
 			parent.__x = NativeCFFI.lime_window_get_x(handle);
 			parent.__y = NativeCFFI.lime_window_get_y(handle);
 			#end
-			if (value)
+
+			// Set before the events, so their listeners read the new state
+			parent.__fullscreen = value;
+
+			if (value != wasFullscreen) __exposeFrames = 2;
+
+			if (value && !wasFullscreen)
 			{
 				parent.onFullscreen.dispatch();
+			}
+			else if (!value && wasFullscreen)
+			{
+				parent.onRestore.dispatch();
 			}
 		}
 		return value;
@@ -863,7 +1098,7 @@ class NativeWindow
 			#if (!macro && lime_cffi)
 			if (menu != null)
 			{
-				var items = [];
+				var items = NativeMenu.newItems(NativeMenu.SOURCE_WINDOW, parent.id, menu);
 				var data = NativeMenu.encode(menu, items);
 				menuItems = NativeCFFI.lime_window_set_menu(handle, data) ? items : null;
 			}
@@ -872,6 +1107,8 @@ class NativeWindow
 				NativeCFFI.lime_window_set_menu(handle, null);
 				menuItems = null;
 			}
+
+			NativeMenu.setInstalled(NativeMenu.SOURCE_WINDOW, parent.id, menuItems != null ? menu : null, menuItems);
 			#end
 		}
 	}
@@ -965,8 +1202,9 @@ class NativeWindow
 
 	public function warpMouse(x:Int, y:Int):Void
 	{
+		// Nothing after close(), when the handle is gone (#2573)
 		#if (!macro && lime_cffi)
-		NativeCFFI.lime_window_warp_mouse(handle, x, y);
+		if (handle != null) NativeCFFI.lime_window_warp_mouse(handle, x, y);
 		#end
 	}
 }
@@ -986,6 +1224,8 @@ class NativeWindow
 	var TEXT = 10;
 	var WAIT = 11;
 	var WAIT_ARROW = 12;
+	var CUSTOM = 13;
+	var NOT_ALLOWED = 14;
 }
 
 #if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract WindowFlags(Int)
@@ -1010,4 +1250,8 @@ class NativeWindow
 	var WINDOW_FLAG_VULKAN = 0x00020000;
 	var WINDOW_FLAG_TRANSPARENT = 0x00040000;
 	var WINDOW_FLAG_SOFTWARE_OPENGL = 0x00080000;
+	var WINDOW_FLAG_POSITION_X = 0x00100000;
+	var WINDOW_FLAG_POSITION_Y = 0x00200000;
+	var WINDOW_FLAG_KEEP_COMPOSITOR = 0x00400000;
+	var WINDOW_FLAG_GLES2 = 0x00800000;
 }

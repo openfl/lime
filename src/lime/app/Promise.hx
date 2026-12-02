@@ -97,38 +97,25 @@ class Promise<T>
 	}
 
 	/**
-		Resolves this `Promise` with a completion state
+		Resolves this `Promise` with a completion state. Only the first call to
+		`complete()` or `error()` settles it, on whichever thread, and later calls
+		are ignored. Called on another thread than the main one, it settles the
+		`Promise` at once, and its listeners run later, on the main thread.
 		@param	data	The completion value
 		@return	The current `Promise`
 	**/
 	public function complete(data:T):Promise<T>
 	{
-		if (!ThreadPool.isMainThread())
+		var onMainThread = __isMainThread();
+		if (!__settle(true, data, onMainThread)) return this;
+
+		if (onMainThread)
 		{
-			haxe.MainLoop.runInMainThread(complete.bind(data));
-			return this;
+			__notifyComplete();
 		}
-
-		if (!future.isError)
+		else
 		{
-			future.isComplete = true;
-			future.value = data;
-
-			if (jobID != -1)
-			{
-				FutureWork.cancelJob(jobID);
-				jobID = -1;
-			}
-
-			if (future.__completeListeners != null)
-			{
-				for (listener in future.__completeListeners)
-				{
-					listener(data);
-				}
-
-				future.__completeListeners = null;
-			}
+			haxe.MainLoop.runInMainThread(__notifyComplete);
 		}
 
 		return this;
@@ -189,69 +176,174 @@ class Promise<T>
 	}
 
 	/**
-		Resolves this `Promise` with an error state
+		Resolves this `Promise` with an error state. Only the first call to
+		`complete()` or `error()` settles it, on whichever thread, and later calls
+		are ignored. Called on another thread than the main one, it settles the
+		`Promise` at once, and its listeners run later, on the main thread.
 		@param	msg	The error value
 		@return	The current `Promise`
 	**/
 	public function error(msg:Dynamic):Promise<T>
 	{
-		if (!ThreadPool.isMainThread())
+		var onMainThread = __isMainThread();
+		if (!__settle(false, msg, onMainThread)) return this;
+
+		if (onMainThread)
 		{
-			haxe.MainLoop.runInMainThread(error.bind(msg));
-			return this;
+			__notifyError();
 		}
-
-		if (!future.isComplete)
+		else
 		{
-			future.isError = true;
-			future.error = msg;
-
-			if (jobID != -1)
-			{
-				FutureWork.cancelJob(jobID);
-				jobID = -1;
-			}
-
-			if (future.__errorListeners != null)
-			{
-				for (listener in future.__errorListeners)
-				{
-					listener(msg);
-				}
-
-				future.__errorListeners = null;
-			}
+			haxe.MainLoop.runInMainThread(__notifyError);
 		}
 
 		return this;
 	}
 
 	/**
-		Sends progress updates to the related `Future`
+		Sends progress updates to the related `Future`. Called on another thread
+		than the main one, its listeners run later, on the main thread, in the
+		order the updates were sent and before those of the completion or error
+		that follows them.
 		@param	progress	A progress value
 		@param	total	A total value. This should be equal or greater to the `progress` value
 		@return	The current `Promise`
 	**/
 	public function progress(progress:Int, total:Int):Promise<T>
 	{
-		if (!ThreadPool.isMainThread())
+		if (__isMainThread())
 		{
-			haxe.MainLoop.runInMainThread(this.progress.bind(progress, total));
-			return this;
-		}
-
-		if (!future.isError && !future.isComplete)
-		{
-			if (future.__progressListeners != null)
+			if (!future.isError && !future.isComplete)
 			{
-				for (listener in future.__progressListeners)
-				{
-					listener(progress, total);
-				}
+				__notifyProgress(progress, total);
 			}
+		}
+		else if (!__isSettled())
+		{
+			haxe.MainLoop.runInMainThread(__notifyQueuedProgress.bind(progress, total));
 		}
 
 		return this;
+	}
+
+	// In an HTML5 worker the promise is the worker's own, which the page can't reach, so it is settled there (#2531)
+	@:noCompletion private inline function __isMainThread():Bool
+	{
+		return #if html5 true #else ThreadPool.isMainThread() #end;
+	}
+
+	// Settles the future if nothing has yet. The outcome is seen at once on every thread, and its listeners wait
+	// for the main thread when this isn't it
+	@:noCompletion private function __settle(complete:Bool, outcome:Dynamic, onMainThread:Bool):Bool
+	{
+		#if (lime_threads && !html5)
+		Future.__mutex.acquire();
+		#end
+
+		var settles = !future.isComplete && !future.isError;
+		if (settles)
+		{
+			future.__listenersPending = !onMainThread;
+
+			if (complete)
+			{
+				future.value = outcome;
+				future.isComplete = true;
+			}
+			else
+			{
+				future.error = outcome;
+				future.isError = true;
+			}
+		}
+
+		#if (lime_threads && !html5)
+		Future.__mutex.release();
+		#end
+
+		return settles;
+	}
+
+	@:noCompletion private function __isSettled():Bool
+	{
+		#if (lime_threads && !html5)
+		Future.__mutex.acquire();
+		var settled = future.isComplete || future.isError;
+		Future.__mutex.release();
+		return settled;
+		#else
+		return future.isComplete || future.isError;
+		#end
+	}
+
+	@:noCompletion private function __notifyComplete():Void
+	{
+		future.__listenersPending = false;
+		__cancelJob();
+
+		if (future.__completeListeners != null)
+		{
+			for (listener in future.__completeListeners)
+			{
+				listener(future.value);
+			}
+
+			future.__completeListeners = null;
+		}
+	}
+
+	@:noCompletion private function __notifyError():Void
+	{
+		future.__listenersPending = false;
+		__cancelJob();
+
+		if (future.__errorListeners != null)
+		{
+			for (listener in future.__errorListeners)
+			{
+				listener(future.error);
+			}
+
+			future.__errorListeners = null;
+		}
+	}
+
+	@:noCompletion private function __notifyProgress(progress:Int, total:Int):Void
+	{
+		if (future.__progressListeners != null)
+		{
+			for (listener in future.__progressListeners)
+			{
+				listener(progress, total);
+			}
+		}
+	}
+
+	// Progress another thread sent before the outcome was settled goes to its listeners before the outcome's do
+	@:noCompletion private function __notifyQueuedProgress(progress:Int, total:Int):Void
+	{
+		#if (lime_threads && !html5)
+		Future.__mutex.acquire();
+		#end
+		var sentFirst = (!future.isComplete && !future.isError) || future.__listenersPending;
+		#if (lime_threads && !html5)
+		Future.__mutex.release();
+		#end
+
+		if (sentFirst)
+		{
+			__notifyProgress(progress, total);
+		}
+	}
+
+	// Runs on the main thread, as the job's pool isn't thread-safe
+	@:noCompletion private inline function __cancelJob():Void
+	{
+		if (jobID != -1)
+		{
+			FutureWork.cancelJob(jobID);
+			jobID = -1;
+		}
 	}
 
 	// Get & Set Methods

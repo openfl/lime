@@ -4,6 +4,8 @@ import haxe.Int64;
 
 /**
 	Memory requirements returned by Vulkan for buffers and images.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKMemoryRequirements
 {

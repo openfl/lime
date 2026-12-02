@@ -9,9 +9,19 @@
 	<!-- HighDPITest checks that Windows is told the application draws at each display's own resolution -->
 	<window allowHighDPI="true" />
 	<assets path="assets" rename="assets" />
+	<!-- VideoBytesTest opens a video embedded in the application, which has no file of its own -->
+	<assets path="assets/video.mp4" rename="embedded/video.mp4" embed="true" />
+	<!-- AudioBufferLoadTest loads a sound embedded in the application -->
+	<assets path="assets/tone.ogg" rename="embedded/tone.ogg" embed="true" unless="web" />
 
 	<haxelib name="lime" />
 	<haxelib name="utest" />
+	<!-- ImageHelperTest runs the command-line tools' image code, which uses hxp -->
+	<haxelib name="hxp" />
+	<!-- and IconHelperTest their App Store icon, which writes its PNG with format -->
+	<haxelib name="format" />
+	<!-- AudioStreamQueueTest reads what each stream queues through NativeAudioSource's test hooks -->
+	<haxedef name="lime_audio_test_hooks" />
 	<!-- Available before Lime's asset library has been initialized. -->
 	<haxeflag name="-resource" value="fixtures/tls_server.py@lime-test-tls-server" if="neko" />
 
@@ -19,6 +29,17 @@
 	<config:android>
 		<application android:usesCleartextTraffic="true" />
 	</config:android>
+
+	<!-- GeolocationTest reads the emulator's location, which mobile_run.py grants as it installs the tests. Listing a
+	permission replaces Lime's default ones, so they are listed too -->
+	<android permission="android.permission.WAKE_LOCK" />
+	<android permission="android.permission.INTERNET" />
+	<android permission="android.permission.VIBRATE" />
+	<android permission="android.permission.ACCESS_NETWORK_STATE" />
+	<android permission="android.permission.ACCESS_COARSE_LOCATION" />
+	<android permission="android.permission.ACCESS_FINE_LOCATION" />
+	<!-- and the simulator's, which iOS gives only to an application that says why it reads it -->
+	<config:ios location-usage-description="The tests read the simulator's location" />
 
 	<template path="templates" if="html5"/>
 </project>

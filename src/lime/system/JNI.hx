@@ -182,6 +182,13 @@ class JNI
 		#end
 	}
 
+	/**
+		The current thread's `JNIEnv` pointer, as a `lime.utils.DataPointer`, or
+		`null` where JNI isn't available. Native code reads the address back with
+		`DataPointerToAddress` from Lime's `utils/DataPointer.h`, as a plain cast
+		of the number would lose the tag that Android 11 and later put in the top
+		byte of a heap address on 64-bit devices.
+	**/
 	public static function getEnv():Dynamic
 	{
 		init();

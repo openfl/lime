@@ -107,7 +107,18 @@ class Main extends Application
 
 		if (decoder == null)
 		{
-			skip("there is no H.264 and AAC decoder for the test video");
+			// fromFile() gives null for every failure, not only a missing decoder, so where one is known to be there a
+			// clip that doesn't open is a failure (#2673)
+			// LIME_VIDEO_SMOKE_ALLOW_SKIP=1 takes it back to a skip, for a system that is expected to have one and doesn't,
+			// as a Windows N edition without the Media Feature Pack
+			if (decoderExpected() && Sys.getEnv("LIME_VIDEO_SMOKE_ALLOW_SKIP") != "1")
+			{
+				fail("the test video did not open, though this system has an H.264 and AAC decoder (LIME_VIDEO_SMOKE_ALLOW_SKIP=1 makes this a skip)");
+			}
+			else
+			{
+				skip("there is no H.264 and AAC decoder for the test video");
+			}
 			return;
 		}
 
@@ -476,6 +487,36 @@ class Main extends Application
 
 		gl.readPixels(Std.int(window.width * window.scale / 2), Std.int(window.height * window.scale / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
 		return [pixel[0], pixel[1], pixel[2]];
+	}
+
+	/**
+		Whether this system decodes H.264 and AAC: Media Foundation and AVFoundation always do, and GStreamer does
+		with its libav plugin, gstreamer1.0-libav, which CI installs
+	**/
+	private static function decoderExpected():Bool
+	{
+		#if (windows || mac)
+		return true;
+		#elseif linux
+		var directories = [];
+		for (variable in ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_PATH"])
+		{
+			var value = Sys.getEnv(variable);
+			if (value != null && value != "") directories = directories.concat(value.split(":"));
+		}
+		directories = directories.concat([
+			"/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/lib64/gstreamer-1.0",
+			"/usr/lib/gstreamer-1.0"
+		]);
+
+		for (directory in directories)
+		{
+			if (sys.FileSystem.exists(directory + "/libgstlibav.so")) return true;
+		}
+		return false;
+		#else
+		return false;
+		#end
 	}
 
 	private function skip(message:String):Void

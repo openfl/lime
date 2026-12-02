@@ -17,6 +17,16 @@
 namespace lime {
 
 
+	// Tests set LIME_TEST_VIDEO_FAULT to make a failure no test machine has, such as a hardware decoder failing.
+	// Unset, as it is outside the tests, nothing changes
+	static bool TestVideoFault (const char* name) {
+
+		const char* value = getenv ("LIME_TEST_VIDEO_FAULT");
+		return value && strcmp (value, name) == 0;
+
+	}
+
+
 	// GStreamer is loaded at runtime, so Lime has no build or link dependency
 	// on it. The few types and constants used here are declared by hand.
 
@@ -1121,7 +1131,9 @@ namespace lime {
 			double lastFrameTime;
 			double pixelAspectRatio;
 			bool planar;
+			double seekTime;
 			double skipUntil;
+			bool testFaultAfterSeek;
 			std::string uri;
 			GStreamerStream video;
 			GstCaps* videoCaps;
@@ -1137,6 +1149,7 @@ namespace lime {
 	GStreamerVideoBackend::GStreamerVideoBackend () {
 
 		audioChannels = 0;
+		testFaultAfterSeek = false;
 		audioPosition = 0;
 		audioSampleRate = 0;
 		colorMatrix = VIDEO_COLOR_MATRIX_BT709;
@@ -1148,6 +1161,7 @@ namespace lime {
 		lastFrameTime = -1;
 		pixelAspectRatio = 0;
 		planar = false;
+		seekTime = -1;
 		skipUntil = -1;
 		videoCaps = NULL;
 		memset (&videoMap, 0, sizeof (videoMap));
@@ -1187,6 +1201,7 @@ namespace lime {
 		lastFrameTime = -1;
 		pixelAspectRatio = 0;
 		planar = false;
+		seekTime = -1;
 		skipUntil = -1;
 		videoPosition = 0;
 		width = 0;
@@ -1236,6 +1251,17 @@ namespace lime {
 		while (true) {
 
 			result = video.Pull (&sample);
+
+			// The first frame after a seek fails as a hardware decoder's can, for the tests
+			if (testFaultAfterSeek && result == VIDEO_DECODE_OK) {
+
+				testFaultAfterSeek = false;
+				gst.gst_mini_object_unref (sample);
+				sample = NULL;
+				video.triedHardware = true;
+				result = VIDEO_DECODE_ERROR;
+
+			}
 
 			// A hardware decoder can fail on a stream it accepted, such as after a
 			// seek or a change of size, so decoding carries on in software
@@ -1526,11 +1552,16 @@ namespace lime {
 
 		}
 
-		// Decoding resumes from the keyframe before the last frame returned
+		// Decoding resumes from the keyframe before the last frame returned, or, when none has been since a seek, from
+		// where the seek went, as the audio did, not from the beginning (#2581)
 		if (lastFrameTime >= 0) {
 
 			video.Seek (lastFrameTime);
 			skipUntil = lastFrameTime;
+
+		} else if (seekTime >= 0) {
+
+			video.Seek (seekTime);
 
 		}
 
@@ -1555,7 +1586,9 @@ namespace lime {
 		}
 
 		lastFrameTime = -1;
+		seekTime = time;
 		skipUntil = -1;
+		testFaultAfterSeek = TestVideoFault ("hardware-after-seek");
 
 		bool success = true;
 

@@ -1,0 +1,8 @@
+# The tools tests built as tools/tools.hxml builds the tools, with Lime's native library, which they
+# load where it is found, so the tests that draw icons run. Without it those trace why and pass, as
+# they do in test.hxml. Neko finds the library through NEKOPATH, which must also keep Neko's own
+# folder, for example from tests/tools on Linux:
+#   NEKOPATH="$PWD/../../ndll/Linux64:$(dirname "$(command -v neko)")" haxe test-native.hxml
+test.hxml
+-D lime-cffi
+-D optional-cffi

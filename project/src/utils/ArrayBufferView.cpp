@@ -6,6 +6,7 @@ namespace lime {
 
 	static int id_buffer;
 	static int id_byteLength;
+	static int id_byteOffset;
 	static int id_length;
 	static bool init = false;
 
@@ -16,6 +17,7 @@ namespace lime {
 
 			id_buffer = val_id ("buffer");
 			id_byteLength = val_id ("byteLength");
+			id_byteOffset = val_id ("byteOffset");
 			id_length = val_id ("length");
 			init = true;
 
@@ -24,12 +26,15 @@ namespace lime {
 		if (!val_is_null (arrayBufferView)) {
 
 			buffer = new Bytes (val_field (arrayBufferView, id_buffer));
+			// Where the view starts in its buffer, which was left unset (#2642)
+			byteOffset = val_int (val_field (arrayBufferView, id_byteOffset));
 			byteLength = val_int (val_field (arrayBufferView, id_byteLength));
 			length = val_int (val_field (arrayBufferView, id_length));
 
 		} else {
 
 			buffer = new Bytes ();
+			byteOffset = 0;
 			byteLength = 0;
 			length = 0;
 
@@ -85,6 +90,38 @@ namespace lime {
 	}
 
 
+	value ArrayBufferView::Allocate (value arrayBufferView, int size) {
+
+		if (!init) {
+
+			id_buffer = val_id ("buffer");
+			id_byteLength = val_id ("byteLength");
+			id_byteOffset = val_id ("byteOffset");
+			id_length = val_id ("length");
+			init = true;
+
+		}
+
+		if (!buffer || val_is_null (arrayBufferView)) {
+
+			return 0;
+
+		}
+
+		value memory = buffer->Allocate (val_field (arrayBufferView, id_buffer), size);
+
+		if (memory) {
+
+			byteLength = buffer->length;
+			length = byteLength;
+
+		}
+
+		return memory;
+
+	}
+
+
 	value ArrayBufferView::Value () {
 
 		return Value (alloc_empty_object ());
@@ -98,6 +135,7 @@ namespace lime {
 
 			id_buffer = val_id ("buffer");
 			id_byteLength = val_id ("byteLength");
+			id_byteOffset = val_id ("byteOffset");
 			id_length = val_id ("length");
 			init = true;
 

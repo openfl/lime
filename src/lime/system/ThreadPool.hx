@@ -74,6 +74,7 @@ import haxe.Exception;
 #if !lime_debug
 @:fileXml('tags="haxe,release"')
 @:noDebug
+@:access(lime.app.Application)
 #end
 class ThreadPool extends WorkOutput
 {
@@ -320,8 +321,14 @@ class ThreadPool extends WorkOutput
 			{
 				__queuedExitEvents--;
 			}
+			else if (queuedEvent.event == WORK)
+			{
+				__queuedWorkEvents--;
+			}
 		}
-		__queuedWorkEvents = 0;
+		// A job a thread has taken, but whose `WORK` event hasn't arrived, is
+		// still counted: the event comes, and takes it off. Setting the count
+		// to 0 took it below 0, and `__update()` stopped while a job ran.
 
 		while (currentThreads > minThreads)
 		{
@@ -380,11 +387,22 @@ class ThreadPool extends WorkOutput
 		var job:JobData = __multiThreadedJobs.removeJob(jobID);
 		if (job != null)
 		{
+			#if lime_threads_deque
+			// A thread that takes the job's event from the shared queue after this passes it over
+			if (job.__workEvent != null)
+			{
+				job.__workEvent.canceled = true;
+				job.__workEvent = null;
+			}
+			#end
+
 			for (threadData in __threads)
 			{
 				if (threadData != null && threadData.jobID == jobID)
 				{
-					threadData.thread.sendMessage({event: IDLE});
+					// The thread may have moved on to another job, which this
+					// must not stop, so the message says which job it is for
+					threadData.thread.sendMessage({event: IDLE, jobID: jobID});
 					break;
 				}
 			}
@@ -461,7 +479,13 @@ class ThreadPool extends WorkOutput
 		if (Application.current != null && !Application.current.onUpdate.has(__update))
 		{
 			Application.current.onUpdate.add(__update);
+			Application.current.__onDeliver.add(__deliver);
 		}
+
+		// The pool's own work is done in updates: a job on the main thread is run there, and
+		// one for a thread may be handed to it there. With an idle frame rate the next may be
+		// a long way off, so it is asked to be done between frames.
+		if (Application.current != null) Application.current.__requestDelivery();
 
 		return job.id;
 	}
@@ -501,7 +525,8 @@ class ThreadPool extends WorkOutput
 		// marks it to be canceled later. (And "later" is now.)
 		if (event.event == WORK && event.threadID != null)
 		{
-			__threads[event.threadID].thread.sendMessage({event: IDLE});
+			// The thread may be on the next job by now: see `cancelJob()`
+			__threads[event.threadID].thread.sendMessage({event: IDLE, jobID: event.jobID});
 			__queuedWorkEvents--;
 		}
 		#end
@@ -714,14 +739,43 @@ class ThreadPool extends WorkOutput
 					continue;
 				}
 
+				#if lime_threads_deque
+				if (event.canceled == true)
+				{
+					// The job was canceled while it waited on the queue. The main thread still counts
+					// the event as queued until a thread reports taking it, so it is reported, unrun.
+					output.sendThreadEvent({event: WORK, jobID: event.jobID, threadID: args.threadID});
+					event = null;
+					continue;
+				}
+				#end
+
 				// Get to work.
 				output.activeJob = new JobData(event.doWork, event.state, event.jobID);
 
 				var interruption:ThreadEvent = null;
 				try
 				{
-					while (!output.__jobComplete.value && (interruption = Thread.readMessage(false)) == null)
+					while (!output.__jobComplete.value)
 					{
+						// Read here, not in a function of its own: on HTML5 this waits with
+						// `await`, which only this async function can do
+						interruption = Thread.readMessage(false);
+
+						if (interruption != null)
+						{
+							// The main thread learns which job a thread is on from its `WORK`
+							// event, so a cancel can come after the thread has moved on from
+							// the job it is for. Such a cancel names its job, and is dropped.
+							if (interruption.event == IDLE && interruption.jobID != null && interruption.jobID != event.jobID)
+							{
+								interruption = null;
+								continue;
+							}
+
+							break;
+						}
+
 						if (output.workIterations.value == 0)
 						{
 							output.sendThreadEvent({event: WORK, jobID: event.jobID, threadID: args.threadID});
@@ -805,12 +859,24 @@ class ThreadPool extends WorkOutput
 		__exitIdleThreads();
 		#end
 
+		// A job on the main thread is run a part at a time, an update after another
+		if (__singleThreadedJobs.length > 0 && Application.current != null) Application.current.__requestDelivery();
+
 		// Keep updating while idle threads wait out `idleTimeout`
 		if (activeJobs #if lime_threads + __queuedExitEvents #if lime_threads_deque + __queuedWorkEvents #end #end
 			<= 0 #if lime_threads && idleThreads <= minThreads #end && Application.current != null)
 		{
 			Application.current.onUpdate.remove(__update);
+			Application.current.__onDeliver.remove(__deliver);
 		}
+	}
+
+	/**
+		The same between frames, where they come at an idle rate.
+	**/
+	private function __deliver():Void
+	{
+		__update(0);
 	}
 
 	private function __runSingleThreadedJobs():Void
@@ -834,12 +900,13 @@ class ThreadPool extends WorkOutput
 		var jobStartTime:Float;
 		while (__singleThreadedJobs.length > 0 && (jobStartTime = timestamp()) < endTime)
 		{
-			activeJob = __singleThreadedJobs.first();
+			var job:JobData = __singleThreadedJobs.first();
+			activeJob = job;
 
-			if (!activeJob.started)
+			if (!job.started)
 			{
-				activeJob.startTime = jobStartTime;
-				onRun.dispatch(activeJob.state);
+				job.startTime = jobStartTime;
+				onRun.dispatch(job.state);
 			}
 
 			__jobComplete.value = false;
@@ -850,25 +917,27 @@ class ThreadPool extends WorkOutput
 				do
 				{
 					workIterations.value = workIterations.value + 1;
-					activeJob.doWork.dispatch(activeJob.state, this);
+					job.doWork.dispatch(job.state, this);
 				}
-				while (!__jobComplete.value && timestamp() < endTime);
+				// A listener may cancel the job, as a promise settled by its own job does
+				while (!__jobComplete.value && __singleThreadedJobs.first() == job && timestamp() < endTime);
 			}
 			catch (e:#if (haxe_ver >= 4.1) Exception #else Dynamic #end)
 			{
 				__jobComplete.value = true;
-				__dispatchJobOutput({event: UNCAUGHT_ERROR, message: e, jobID: activeJob.id});
+				__dispatchJobOutput({event: UNCAUGHT_ERROR, message: e, jobID: job.id});
 			}
 
 			var jobEndTime:Float = timestamp();
 
-			activeJob.duration += jobEndTime - jobStartTime;
+			job.duration += jobEndTime - jobStartTime;
 
 			activeJob = null;
 
 			if (__jobComplete.value)
 			{
-				__singleThreadedJobs.shift();
+				// By its ID: when a listener of its output already canceled it, the first job is the next one
+				__singleThreadedJobs.removeJob(job.id);
 				__singleThreadedJobRunning = __singleThreadedJobs.length > 0;
 			}
 		}
@@ -992,6 +1061,7 @@ class ThreadPool extends WorkOutput
 			};
 
 		#if lime_threads_deque
+		job.__workEvent = threadEvent;
 		__multiThreadedQueue.add(threadEvent);
 		__queuedWorkEvents++;
 		if (idleThreads <= __queuedWorkEvents && currentThreads < maxThreads)

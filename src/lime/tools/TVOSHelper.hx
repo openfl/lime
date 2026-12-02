@@ -97,7 +97,7 @@ class TVOSHelper
 		if (project.targetFlags.exists("simulator"))
 		{
 			commands.push("-arch");
-			commands.push("x86_64");
+			commands.push(IOSHelper.useArm64Simulator(project, true) ? "arm64" : "x86_64");
 		}
 
 		project.setenv("PLATFORM_NAME", platformName);
@@ -114,7 +114,7 @@ class TVOSHelper
 		if (project.targetFlags.exists("simulator"))
 		{
 			commands.push("-arch");
-			commands.push("x86_64");
+			commands.push(IOSHelper.useArm64Simulator(project, true) ? "arm64" : "x86_64");
 		}
 
 		commands.push("-project");

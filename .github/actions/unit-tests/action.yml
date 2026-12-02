@@ -1,0 +1,62 @@
+name: Run unit tests
+description: Runs Lime's unit tests on one target, and uploads what they printed as an artifact as soon as they end, which can be read while the job runs on, where the job's own log comes only once it ends
+
+inputs:
+  target:
+    description: The target and its flags, as lime test takes them, such as "neko" or "mac -arm64"
+    required: true
+  log:
+    description: The log's name, which names its artifact, unit-tests-<job>-<log>
+    required: true
+  args:
+    description: More arguments for lime test, such as the UTEST_PATTERN a narrowed run gives
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+
+    # Each run step keeps the tests' exit code rather than failing, so the log is uploaded after a failure too,
+    # where an upload that had to run after a failed step didn't, and the last step fails with the code
+    - name: Run the unit tests
+      id: bash
+      if: runner.os != 'Windows'
+      shell: bash
+      working-directory: tests/unit
+      run: |
+        mkdir -p logs
+        set +e
+        lime test ${{ inputs.target }} -release -verbose -nocolor ${{ inputs.args }} 2>&1 | tee "logs/${{ inputs.log }}.txt"
+        echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+    # lime is a batch file on Windows, which bash doesn't run
+    - name: Run the unit tests
+      id: pwsh
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: tests/unit
+      run: |
+        # What the tests write to stderr, as an uncaught exception, goes in the log too, as text. GitHub's wrapper
+        # stops at the first error record, which each line of stderr is here
+        $ErrorActionPreference = 'Continue'
+        New-Item -ItemType Directory -Force logs | Out-Null
+        lime test ${{ inputs.target }} -release -verbose -nocolor ${{ inputs.args }} 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath "logs/${{ inputs.log }}.txt"
+        "status=$LASTEXITCODE" >> $env:GITHUB_OUTPUT
+        exit 0
+
+    # A failed upload, as when the runner can't reach GitHub's artifact service, leaves the tests' result alone
+    - name: Upload the log
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: unit-tests-${{ github.job }}-${{ inputs.log }}
+        path: tests/unit/logs/${{ inputs.log }}.txt
+        if-no-files-found: ignore
+        retention-days: 14
+
+    - name: Fail where the tests failed
+      shell: bash
+      run: |
+        status="${{ steps.bash.outputs.status }}${{ steps.pwsh.outputs.status }}"
+        if [ "$status" != "0" ]; then echo "The unit tests ended with ${status:-no status}"; exit 1; fi

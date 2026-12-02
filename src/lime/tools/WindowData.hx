@@ -9,6 +9,7 @@ abstract WindowData({
 	@:optional var background:Null<Int>;
 	@:optional var parameters:String;
 	@:optional var fps:Int;
+	@:optional var backgroundFps:Int;
 	@:optional var hardware:Bool;
 	@:optional var display:Int;
 	@:optional var resizable:Bool;
@@ -33,6 +34,7 @@ abstract WindowData({
 	@:optional var minimized:Bool;
 	@:optional var maximized:Bool;
 	@:optional var hidden:Bool;
+	@:optional var preserveDrawingBuffer:Bool;
 }) from Dynamic
 {
 	@:noCompletion
@@ -45,6 +47,7 @@ abstract WindowData({
 			background: 0,
 			parameters: "",
 			fps: 0,
+			backgroundFps: 0,
 			hardware: false,
 			display: 0,
 			resizable: false,
@@ -68,6 +71,7 @@ abstract WindowData({
 			colorDepth: 0,
 			minimized: false,
 			maximized: false,
-			hidden: false
+			hidden: false,
+			preserveDrawingBuffer: false
 		};
 }

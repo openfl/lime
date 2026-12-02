@@ -6,6 +6,8 @@
 #include <system/CFFI.h>
 #include <system/System.h>
 #include <utils/Resource.h>
+#include <atomic>
+#include <string>
 
 #ifdef HX_WINDOWS
 #undef GetGlyphIndices
@@ -68,8 +70,16 @@ namespace lime {
 			int RenderGlyphs (const int* indices, int count, Bytes *bytes);
 			void SetSize (size_t size, size_t dpi);
 			bool SetVariation (int tag, double coordinate);
+			// The face's design coordinates as Cairo's font option variations,
+			// "wght=700,wdth=100", or empty for a font with no variation axes
+			std::string GetVariations ();
 			void SetStemDarkening (bool enable);
 			void SetStemDarkeningParameters (int params[]);
+
+			// The handle holds one reference, and anything else that reads
+			// the face, such as a HarfBuzz face made from it, holds another
+			void Retain ();
+			void Release ();
 
 			void* library;
 			void* face;
@@ -77,6 +87,7 @@ namespace lime {
 
 		private:
 
+			std::atomic<int> mReferences;
 			size_t mSize;
 
 	};

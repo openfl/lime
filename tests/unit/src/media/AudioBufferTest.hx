@@ -1,10 +1,13 @@
 package media;
 
 #if (lime_cffi && !macro)
+import haxe.crypto.Crc32;
 import haxe.io.Bytes;
 import haxe.io.BytesOutput;
+import lime.app.Future;
 import lime.media.AudioBuffer;
 import lime.media.AudioSource;
+import lime.utils.Bytes as LimeBytes;
 #end
 #if (lime_cffi && !macro && sys)
 import lime.system.System;
@@ -18,6 +21,16 @@ class AudioBufferTest extends Test
 {
 	#if (lime_cffi && !macro)
 	private static inline var SAMPLE_RATE = 22050;
+
+	// What today's native decoders give for the sound files in assets/: the format, and a CRC-32 of the
+	// samples. These pin current native output for the work on releasing the collector while sound
+	// decodes, so a change that is meant to change the output updates them in the same commit.
+	private static var DECODED:Array<{path:String, samples:String}> = [
+		{path: "assets/tone.wav", samples: "1 channels, 22050 Hz, 16-bit, 4410 bytes, crc 26551E63"},
+		// Vorbis decodes in floating point, so its samples can differ in the last bit between CPU architectures:
+		// only its format and length are pinned, and each way of decoding it must agree on this machine
+		{path: "assets/tone.ogg", samples: "1 channels, 22050 Hz, 16-bit, 4410 bytes"}
+	];
 	#end
 
 	public function new()
@@ -72,6 +85,188 @@ class AudioBufferTest extends Test
 	}
 	#end
 
+	public function testWAVFileKeepsItsDecodedSamples():Void
+	{
+		assertKeepsItsSamples(DECODED[0]);
+	}
+
+	public function testVorbisFileKeepsItsDecodedSamples():Void
+	{
+		assertKeepsItsSamples(DECODED[1]);
+	}
+
+	// Vorbis decodes were only pinned by their format and length, or checked against another decode from the same
+	// build, so one that gave silence, swapped bytes or samples from elsewhere in the stream passed as long as it did
+	// so each time (#2669). tone.ogg is tone.wav encoded, so each way of decoding it gives tone.wav's samples, near
+	// enough for a lossy codec: each is about 34 dB from it here, where silence is 0 dB and swapped bytes or
+	// misplaced samples are below that
+	public function testVorbisDecodesToTheToneItWasEncodedFrom():Void
+	{
+		var reference = AudioBuffer.fromFile("assets/tone.wav");
+		Assert.notNull(reference, "tone.wav did not decode");
+		if (reference == null) return;
+		var expected = reference.data.toBytes().sub(reference.data.byteOffset, reference.data.byteLength);
+
+		var decodes = [
+			"AudioBuffer.fromFile" => samplesOf(AudioBuffer.fromFile("assets/tone.ogg")),
+			"AudioBuffer.fromBytes" => samplesOf(AudioBuffer.fromBytes(LimeBytes.fromFile("assets/tone.ogg")))
+		];
+
+		var stream = AudioBuffer.fromFileStream("assets/tone.ogg");
+		#if (lime_sdl_sound || lime_vorbis)
+		// Where a stream decoder is built, one that doesn't open is a failure, not a decode left out (#2689)
+		Assert.notNull(stream, "assets/tone.ogg did not open as a stream");
+		#end
+		if (stream != null)
+		{
+			var read = Bytes.alloc(expected.length);
+			var frames = stream.readSamples(0, Std.int(expected.length / 2), read);
+			decodes.set("readSamples of a stream", read.sub(0, frames * 2));
+			stream.dispose();
+		}
+
+		#if lime_vorbis
+		var vorbisFile = lime.media.vorbis.VorbisFile.fromFile("assets/tone.ogg");
+		Assert.notNull(vorbisFile, "libvorbis did not open assets/tone.ogg");
+		if (vorbisFile != null)
+		{
+			var decoded = Bytes.alloc(expected.length);
+			var total = 0;
+			while (total < decoded.length)
+			{
+				var read = vorbisFile.read(decoded, total, decoded.length - total, false, 2, true);
+				if (read <= 0) break;
+				total += read;
+			}
+			decodes.set("libvorbis", decoded.sub(0, total));
+			vorbisFile.clear();
+		}
+		#end
+
+		for (name in decodes.keys())
+		{
+			var actual = decodes.get(name);
+			var snr = signalToNoise(expected, actual);
+			Assert.isTrue(snr >= 25, "tone.ogg through " + name + " was " + Math.round(snr * 10) / 10 + " dB from tone.wav, of "
+				+ (actual == null ? "no" : Std.string(actual.length)) + " bytes");
+		}
+	}
+
+	/** The buffer's samples, as 16-bit little-endian **/
+	private static function samplesOf(buffer:AudioBuffer):Bytes
+	{
+		return (buffer == null || buffer.data == null) ? null : buffer.data.toBytes().sub(buffer.data.byteOffset, buffer.data.byteLength);
+	}
+
+	/** The ratio of the expected samples' power to that of their difference from the actual ones, in decibels **/
+	private static function signalToNoise(expected:Bytes, actual:Bytes):Float
+	{
+		if (actual == null || actual.length != expected.length) return Math.NEGATIVE_INFINITY;
+
+		var signal = 0.0;
+		var noise = 0.0;
+		var i = 0;
+
+		while (i < expected.length)
+		{
+			var a = expected.getUInt16(i);
+			var b = actual.getUInt16(i);
+			if (a >= 0x8000) a -= 0x10000;
+			if (b >= 0x8000) b -= 0x10000;
+			signal += a * a;
+			noise += (a - b) * (a - b);
+			i += 2;
+		}
+
+		return noise == 0 ? Math.POSITIVE_INFINITY : 10 * Math.log(signal / noise) / Math.log(10);
+	}
+
+	public function testLoadFromFilesGivesTheSameSamplesWhileTheMainThreadCollects():Void
+	{
+		// AudioBuffer.loadFromFiles decodes on a worker thread, so collections here run alongside the decodes
+		var futures:Array<Future<AudioBuffer>> = [];
+		var expected = [];
+
+		for (round in 0...4)
+		{
+			for (sound in DECODED)
+			{
+				futures.push(AudioBuffer.loadFromFiles([sound.path]));
+				// The same file decoded on this thread, so the comparison is exact even where the pin isn't
+				expected.push({path: sound.path, samples: describeSamples(AudioBuffer.fromFile(sound.path))});
+			}
+		}
+
+		var deadline = haxe.Timer.stamp() + 10;
+		var waiting = firstUnfinished(futures);
+
+		while (waiting != null && haxe.Timer.stamp() < deadline)
+		{
+			var garbage = [for (i in 0...32) Bytes.alloc(4096)];
+			forceCollection();
+			// Takes in what the worker has finished, as the application's loop would
+			waiting.ready(0);
+			waiting = firstUnfinished(futures);
+		}
+
+		for (i in 0...futures.length)
+		{
+			var future = futures[i];
+			Assert.isTrue(future.isComplete, expected[i].path + " did not finish decoding");
+			if (future.isComplete) assertSamples(expected[i].samples, describeSamples(future.value), expected[i].path + ", load " + i);
+		}
+	}
+
+	private static function assertKeepsItsSamples(sound:{path:String, samples:String}, ?pos:haxe.PosInfos):Void
+	{
+		var bytes = LimeBytes.fromFile(sound.path);
+		Assert.notNull(bytes, sound.path + " is missing", pos);
+		if (bytes == null) return;
+
+		var fromFile = describeSamples(AudioBuffer.fromFile(sound.path));
+		assertSamples(sound.samples, fromFile, sound.path + " through AudioBuffer.fromFile", pos);
+		assertSamples(fromFile, describeSamples(AudioBuffer.fromBytes(bytes)), sound.path + " through AudioBuffer.fromBytes", pos);
+	}
+
+	private static function assertSamples(expected:String, actual:String, name:String, ?pos:haxe.PosInfos):Void
+	{
+		// A pin without a CRC is compared on its format and length alone
+		var compared = (expected.indexOf(", crc ") == -1 && actual.indexOf(", crc ") > -1) ? actual.substr(0, actual.indexOf(", crc ")) : actual;
+		Assert.equals(expected, compared, name + " gave " + actual + ", pinned " + expected, pos);
+	}
+
+	/** The buffer's format, and a CRC-32 of its samples **/
+	private static function describeSamples(buffer:AudioBuffer):String
+	{
+		if (buffer == null || buffer.data == null) return "null";
+
+		var data = buffer.data;
+		var samples = data.toBytes().sub(data.byteOffset, data.byteLength);
+		return buffer.channels + " channels, " + buffer.sampleRate + " Hz, " + buffer.bitsPerSample + "-bit, " + samples.length + " bytes, crc "
+			+ StringTools.hex(Crc32.make(samples), 8);
+	}
+
+	private static function firstUnfinished(futures:Array<Future<AudioBuffer>>):Future<AudioBuffer>
+	{
+		for (future in futures)
+		{
+			if (!future.isComplete && !future.isError) return future;
+		}
+
+		return null;
+	}
+
+	private static function forceCollection():Void
+	{
+		#if cpp
+		cpp.vm.Gc.run(true);
+		#elseif neko
+		neko.vm.Gc.run(true);
+		#elseif hl
+		hl.Gc.major();
+		#end
+	}
+
 	#if lime_sdl_sound
 	public function testWAVBytesThatEndQuietlyStreamAsWAV():Void
 	{
@@ -116,6 +311,30 @@ class AudioBufferTest extends Test
 		Assert.equals(-1, firstDifference);
 		source.dispose();
 	}
+
+	#if sys
+	public function testAStreamNeverAsksForPartOfASampleFrame():Void
+	{
+		// Vorbis decodes to float and the stream is read as 16-bit, so SDL_sound converts it; a request for part of a
+		// frame made the conversion fail, which ended the stream with an error. tone.ogg is mono, 2 bytes a frame.
+		var buffer = AudioBuffer.fromBytesStream(File.getBytes("assets/tone.ogg"));
+		Assert.notNull(buffer);
+		if (buffer == null) return;
+
+		var source = new AudioSource(buffer);
+		var backend = @:privateAccess source.__backend;
+
+		// The stream's own requests are whole frames: what's left near its end can be less than one
+		Assert.equals(0, @:privateAccess backend.alignStreamRequestLength(1));
+		Assert.equals(2, @:privateAccess backend.alignStreamRequestLength(3));
+
+		// Less than a frame reads nothing, and the stream reads on afterwards
+		Assert.equals(0, @:privateAccess backend.readSDLSoundBuffer(1));
+		Assert.isTrue(@:privateAccess backend.readSDLSoundBuffer(4096) > 0, "the stream stopped after a request for part of a frame");
+
+		source.dispose();
+	}
+	#end
 
 	private static function collectAndReuse(length:Int):Void
 	{

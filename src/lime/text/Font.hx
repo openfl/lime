@@ -22,6 +22,12 @@ import js.Browser;
 #if (lime_cffi && !macro)
 import haxe.io.Path;
 #end
+#if (android && lime_cffi && !macro)
+import lime._internal.text.AndroidFontList;
+import lime.system.Locale;
+import sys.FileSystem;
+import sys.io.File;
+#end
 
 #if !lime_debug
 @:fileXml('tags="haxe,release"')
@@ -196,6 +202,7 @@ class Font
 
 	@:noCompletion private var __fontID:String;
 	@:noCompletion private var __fontPath:String;
+	@:noCompletion private var __fontFaceIndex:Int = 0;
 	#if lime_cffi
 	@:noCompletion private var __fontPathWithoutDirectory:String;
 	#end
@@ -250,19 +257,33 @@ class Font
 			}
 			else if (__fontPath != null)
 			{
-				__fromFile(__fontPath);
+				__fromFile(__fontPath, __fontFaceIndex);
 			}
 		}
 	}
 
 	/**
-	 * Decomposes the font into outline data.
+	 * Decomposes the font into outline data, with the glyph outlines auto-hinted.
 	 *
-	 * @param forceAutoHint When `true`, force auto-hinting for outline decomposition.
-	 * When `false`, preserve the unhinted glyph outlines.
 	 * @return An instance of `NativeFontData` that contains decomposed font outline information.
 	 */
-	public function decompose(forceAutoHint:Bool = true):NativeFontData
+	public function decompose():NativeFontData
+	{
+		return __decompose(true);
+	}
+
+	/**
+	 * Decomposes the font into outline data, keeping the glyph outlines unhinted, as
+	 * the font draws them.
+	 *
+	 * @return An instance of `NativeFontData` that contains decomposed font outline information.
+	 */
+	public function decomposeUnhinted():NativeFontData
+	{
+		return __decompose(false);
+	}
+
+	@:noCompletion private function __decompose(forceAutoHint:Bool):NativeFontData
 	{
 		#if (lime_cffi && !macro)
 		if (src == null) throw "Uninitialized font handle.";
@@ -271,8 +292,9 @@ class Font
 		#if hl
 		if (data != null)
 		{
-			data.family_name = @:privateAccess String.fromUCS2(data.family_name);
-			data.style_name = @:privateAccess String.fromUTF8(data.style_name);
+			data.family_name = data.family_name != null ? @:privateAccess String.fromUTF8(data.family_name) : null;
+			// Null for a font with no style name, which String.fromUTF8 can't take (#2596)
+			data.style_name = data.style_name != null ? @:privateAccess String.fromUTF8(data.style_name) : null;
 		}
 		#end
 		return data;
@@ -305,20 +327,139 @@ class Font
 	 * Creates a Font instance from a file path.
 	 *
 	 * @param path The file path of the font.
+	 * @param faceIndex Which font of a collection to load, such as a `.ttc` file holds several of, from 0.
 	 * @return A `Font` instance.
 	 */
-	public static function fromFile(path:String):Font
+	public static function fromFile(path:String, faceIndex:Int = 0):Font
 	{
 		if (path == null) return null;
 
 		var font = new Font();
-		font.__fromFile(path);
+		font.__fromFile(path, faceIndex);
 
 		#if (lime_cffi && !macro)
 		return (font.src != null) ? font : null;
 		#else
 		return font;
 		#end
+	}
+
+	/**
+		Loads the installed font of the system's family `name`, such as `"Arial"`
+		or `"Noto Sans"`, found by any of the family's names. `bold` and `italic`
+		choose the face of the family closest to them.
+
+		The names `"_sans"`, `"_serif"` and `"_typewriter"`, which are Flash's
+		device fonts, give the system's usual font of each kind: Arial, Times New
+		Roman and Courier New on Windows, Helvetica, Times and Courier on macOS
+		and iOS, and the `sans-serif`, `serif` and `monospace` families on Linux
+		and Android.
+
+		Native targets ask the system: DirectWrite on Windows, Core Text on macOS
+		and iOS, fontconfig on Linux, and the font list of Android. Each call loads
+		the font again, so an application that asks often should keep it.
+
+		@param name The family name of the font.
+		@param bold Whether to choose the family's bold face.
+		@param italic Whether to choose the family's italic face.
+		@return A `Font` instance, or `null` where no installed family has the
+		name, and on HTML5 and Flash, which draw device fonts by name themselves.
+	**/
+	public static function fromSystem(name:String, bold:Bool = false, italic:Bool = false):Font
+	{
+		if (name == null || name.length == 0) return null;
+
+		#if (lime_cffi && !macro)
+		for (family in __getSystemFamilies(name))
+		{
+			#if android
+			var font = __getAndroidFonts().find(family, bold, italic);
+			if (font != null) return fromFile(font.path, font.index);
+			#else
+			var font = __fromSystemMatch(CFFI.stringValue(NativeCFFI.lime_font_find_system_font(family, bold, italic)));
+			if (font != null) return font;
+			#end
+		}
+		#end
+
+		return null;
+	}
+
+	/**
+		Loads an installed font with glyphs for the start of `text`, chosen as
+		the system chooses one for text its fonts don't have, such as Chinese or
+		Japanese text in a font for Latin text. The font has a glyph for at
+		least the first character of `text`, so to draw text in a font that lacks
+		some of its characters, find a font for each run of characters it lacks.
+
+		@param text The text, whose first character the font must have.
+		@param name The family the text is in, from which the system's choice
+		starts, or `null` for the system's default. `"_sans"`, `"_serif"` and
+		`"_typewriter"` are as `fromSystem()` takes them.
+		@param bold Whether to choose a bold face.
+		@param italic Whether to choose an italic face.
+		@param language The language of the text, as a BCP 47 tag such as `"ja"`
+		or `"zh-Hans"`, which chooses among the fonts for Han characters, as
+		Chinese, Japanese and Korean draw them differently, or `null` for the
+		user's language.
+		@return A `Font` instance, or `null` where no installed font has the first
+		character, and on HTML5 and Flash, where the browser or player falls back
+		itself.
+	**/
+	public static function fromSystemFallback(text:String, name:String = null, bold:Bool = false, italic:Bool = false, language:String = null):Font
+	{
+		if (text == null || text.length == 0) return null;
+
+		#if (lime_cffi && !macro)
+		var family = name != null && name.length > 0 ? __getSystemFamilies(name)[0] : null;
+
+		#if android
+		var character = (text : UTF8String).charAt(0);
+		var loaded:Font = null;
+		var match = __getAndroidFonts().findFallback(family, bold, italic, language != null ? language : (Locale.currentLocale : String),
+			function(candidate)
+			{
+				loaded = fromFile(candidate.path, candidate.index);
+				return loaded != null && loaded.getGlyph(character) != 0;
+			});
+		return match != null ? loaded : null;
+		#else
+		return __fromSystemMatch(CFFI.stringValue(NativeCFFI.lime_font_find_system_fallback_font(text, family, bold, italic, language)));
+		#end
+		#else
+		return null;
+		#end
+	}
+
+	/**
+		The family names of the fonts installed on the system, sorted, as Flash's
+		`Font.enumerateFonts(true)` lists device fonts. Each one can be given to
+		`fromSystem()`.
+
+		@return The names, or an empty array on HTML5 and Flash.
+	**/
+	public static function getSystemFontNames():Array<String>
+	{
+		var names:Array<String> = [];
+
+		#if (lime_cffi && !macro)
+		#if android
+		names = __getAndroidFonts().getNames();
+		#else
+		var list = CFFI.stringValue(NativeCFFI.lime_font_get_system_font_names());
+
+		if (list != null)
+		{
+			for (name in list.split("\n"))
+			{
+				if (name.length > 0 && names.indexOf(name) == -1) names.push(name);
+			}
+		}
+		#end
+		#end
+
+		names.sort(function(a, b) return Reflect.compare(a.toLowerCase(), b.toLowerCase()));
+		return names;
 	}
 
 	/**
@@ -430,15 +571,16 @@ class Font
 	}
 
 	/**
-	 * Renders a specific glyph to an image.
+	 * Renders a specific glyph to an image, at 96 DPI. `renderGlyphWithLoadFlags()`
+	 * renders at another DPI.
 	 *
 	 * @param glyph The glyph to render.
 	 * @param fontSize The size to render the glyph at.
 	 * @return An `Image` instance representing the rendered glyph.
 	 */
-	public function renderGlyph(glyph:Glyph, fontSize:Int, dpi:Int = 96):Image
+	public function renderGlyph(glyph:Glyph, fontSize:Int):Image
 	{
-		return renderGlyphWithLoadFlags(glyph, fontSize, dpi);
+		return renderGlyphWithLoadFlags(glyph, fontSize, 96);
 	}
 
 	/**
@@ -582,6 +724,23 @@ class Font
 				height = bytes.getInt32(recordPosition + 8);
 				bytesPosition = recordPosition + GLYPH_IMAGE_SIZE + width * height * 4;
 
+				// A glyph wider than the atlas widens it, as a row running out of height makes it taller, where it was
+				// written across the atlas' rows and past its end (#2591)
+				if (width > bufferWidth)
+				{
+					while (width > bufferWidth)
+					{
+						bufferWidth *= 2;
+					}
+
+					offsetX = 0;
+					offsetY = 0;
+					maxRows = 0;
+					bytesPosition = 4;
+					i = 0;
+					continue;
+				}
+
 				if (offsetX + width > bufferWidth)
 				{
 					offsetY += maxRows + 1;
@@ -711,6 +870,7 @@ class Font
 
 			__fontID = other.__fontID;
 			__fontPath = other.__fontPath;
+			__fontFaceIndex = other.__fontFaceIndex;
 
 			#if lime_cffi
 			__fontPathWithoutDirectory = other.__fontPathWithoutDirectory;
@@ -733,18 +893,79 @@ class Font
 		#end
 	}
 
-	@:noCompletion private function __fromFile(path:String):Void
+	@:noCompletion private function __fromFile(path:String, faceIndex:Int = 0):Void
 	{
 		__fontPath = path;
+		__fontFaceIndex = faceIndex;
 
 		#if (lime_cffi && !macro)
 		__fontPathWithoutDirectory = Path.withoutDirectory(__fontPath);
 
-		src = NativeCFFI.lime_font_load_file(__fontPath);
+		src = faceIndex != 0 ? NativeCFFI.lime_font_load_file_face(__fontPath, faceIndex) : NativeCFFI.lime_font_load_file(__fontPath);
 
 		__initializeSource();
 		#end
 	}
+
+	// The families to look for, in order, for a name that may be one of Flash's device fonts
+	@:noCompletion private static function __getSystemFamilies(name:String):Array<String>
+	{
+		return switch (name)
+		{
+			#if windows
+			case "_sans": ["Arial", "Segoe UI"];
+			case "_serif": ["Times New Roman", "Georgia"];
+			case "_typewriter": ["Courier New", "Consolas"];
+			#elseif (mac || ios || tvos)
+			case "_sans": ["Helvetica", "Arial"];
+			case "_serif": ["Times", "Times New Roman"];
+			case "_typewriter": ["Courier", "Courier New"];
+			#else
+			case "_sans": ["sans-serif"];
+			case "_serif": ["serif"];
+			case "_typewriter": ["monospace"];
+			#end
+			default: [name];
+		}
+	}
+
+	#if (lime_cffi && !macro)
+	// A face as the native lookups give it: its index, 0x1F, then its file's path
+	@:noCompletion private static function __fromSystemMatch(match:String):Font
+	{
+		if (match == null) return null;
+
+		var separator = match.indexOf(String.fromCharCode(0x1F));
+		if (separator < 0) return null;
+
+		var index = Std.parseInt(match.substr(0, separator));
+		return fromFile(match.substr(separator + 1), index != null ? index : 0);
+	}
+	#end
+
+	#if (android && lime_cffi && !macro)
+	@:noCompletion private static var __androidFonts:AndroidFontList;
+
+	// Android 15 lists its fonts in font_fallback.xml, and keeps fonts.xml for applications that read it
+	@:noCompletion private static function __getAndroidFonts():AndroidFontList
+	{
+		if (__androidFonts == null)
+		{
+			var file = FileSystem.exists("/system/etc/font_fallback.xml") ? "/system/etc/font_fallback.xml" : "/system/etc/fonts.xml";
+			var xml = null;
+
+			try
+			{
+				xml = File.getContent(file);
+			}
+			catch (e:Dynamic) {}
+
+			__androidFonts = xml != null ? AndroidFontList.parse(xml, "/system/fonts") : new AndroidFontList();
+		}
+
+		return __androidFonts;
+	}
+	#end
 
 	@:noCompletion private function __initializeSource():Void
 	{
@@ -783,11 +1004,9 @@ class Font
 		#if (js && html5)
 		this.name = name;
 
-		var userAgent = Browser.navigator.userAgent.toLowerCase();
-		var isSafari = (userAgent.indexOf(" safari/") >= 0 && userAgent.indexOf(" chrome/") < 0);
-		var isUIWebView = ~/(iPhone|iPod|iPad).*AppleWebKit(?!.*Version)/i.match(userAgent);
-
-		if (!isSafari && !isUIWebView && untyped (Browser.document).fonts && untyped (Browser.document).fonts.load)
+		// The CSS Font Loading API, which Safari has had since version 10. Without it, the font is
+		// taken as loaded once text in it measures differently from the fallback fonts.
+		if (untyped (Browser.document).fonts && untyped (Browser.document).fonts.load)
 		{
 			untyped (Browser.document).fonts.load("1em '" + name + "'").then(function(_)
 			{

@@ -152,7 +152,24 @@ class WorkOutput
 		}
 		else
 		#end
-		__jobOutput.add(event);
+		{
+			__jobOutput.add(event);
+			__requestDelivery(event);
+		}
+	}
+
+	// What a job reports is handed over in the application's next update. An idle frame rate
+	// may have put that a long way off, so it is asked to be handed over between frames: what
+	// a listener is to hear, and a thread that is free for the next job, and not a thread
+	// saying that it has started or has ended. From any thread.
+	private static inline function __requestDelivery(event:ThreadEvent):Void
+	{
+		#if !macro
+		if (event.event != EXIT && event.event != WORK && lime.app.Application.current != null)
+		{
+			@:privateAccess lime.app.Application.current.__requestDelivery();
+		}
+		#end
 	}
 
 	private inline function resetJobProgress():Void
@@ -170,6 +187,7 @@ class WorkOutput
 		thread.onMessage.add(function(event:ThreadEvent)
 		{
 			__jobOutput.add(event);
+			__requestDelivery(event);
 		});
 		#end
 
@@ -318,6 +336,12 @@ class JobData
 	@:allow(lime.system.WorkOutput)
 	private var startTime:Float = -1;
 
+	#if lime_threads_deque
+	// The job's event on the threads' shared queue, marked there when the job is canceled before a thread takes it
+	@:allow(lime.system.ThreadPool)
+	private var __workEvent:ThreadEvent;
+	#end
+
 	@:allow(lime.system.WorkOutput)
 	private inline function new(doWork:WorkFunction<State->WorkOutput->Void>, state:State, ?id:Int)
 	{
@@ -365,6 +389,13 @@ typedef ThreadEvent =
 	// Only for WORK events sent by the main thread to a worker
 	@:optional var doWork:WorkFunction<State->WorkOutput->Void>;
 	@:optional var state:State;
+
+	/**
+		Set by the main thread on a `WORK` event still waiting on the threads'
+		shared queue when its job is canceled, so the thread that takes it
+		reports it without running the job.
+	**/
+	@:optional var canceled:Bool;
 }
 
 class JSAsync

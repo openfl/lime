@@ -192,8 +192,26 @@ class ImageCanvasUtil
 				buffer.__srcCanvas.setAttribute("moz-opaque", "true");
 			}
 
-			buffer.__srcContext = buffer.__srcCanvas.getContext("2d", {alpha: image.transparent});
+			buffer.__srcContext = buffer.__srcCanvas.getContext("2d", {alpha: image.transparent, willReadFrequently: image.willReadFrequently});
 		}
+		#end
+	}
+
+	/**
+		Makes an image's canvas again, with the same pixels, as a canvas takes
+		`willReadFrequently` only as its context is made
+	**/
+	public static function remakeCanvas(image:Image):Void
+	{
+		#if (js && html5)
+		var buffer = image.buffer;
+		if (buffer == null || buffer.__srcCanvas == null) return;
+
+		var canvas = buffer.__srcCanvas;
+		buffer.__srcCanvas = null;
+		buffer.__srcContext = null;
+		createCanvas(image, canvas.width, canvas.height);
+		buffer.__srcContext.drawImage(canvas, 0, 0);
 		#end
 	}
 
@@ -288,11 +306,11 @@ class ImageCanvasUtil
 		return ImageDataUtil.getPixel32(image, x, y, format);
 	}
 
-	public static function getPixels(image:Image, rect:Rectangle, format:PixelFormat):Bytes
+	public static function getPixels(image:Image, rect:Rectangle, format:PixelFormat, endian:Endian = null):Bytes
 	{
 		convertToData(image);
 
-		return ImageDataUtil.getPixels(image, rect, format);
+		return ImageDataUtil.getPixels(image, rect, format, endian);
 	}
 
 	public static function merge(image:Image, sourceImage:Image, sourceRect:Rectangle, destPoint:Vector2, redMultiplier:Int, greenMultiplier:Int,

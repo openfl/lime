@@ -4,6 +4,7 @@ import haxe.rtti.Meta;
 import hxp.*;
 import lime.tools.AssetHelper;
 import lime.tools.CommandHelper;
+import lime.tools.SourceWatcher;
 import sys.FileSystem;
 import sys.io.File;
 
@@ -194,8 +195,11 @@ class PlatformTarget
 			return (!Path.startsWith(dir, outputPath));
 		});
 
-		var command = ProjectHelper.getCurrentCommand();
-		System.watch(command, dirs);
+		// hxp's System.watch runs a Node.js script that Lime no longer bundles. The command is
+		// run with its arguments apart, as a project's path may have spaces in it
+		var args = ProjectHelper.getCurrentCommandArgs();
+		var command = args.shift();
+		SourceWatcher.watch(command, args, dirs);
 	}
 
 	// Common functionality used by subclasses
@@ -226,8 +230,11 @@ class PlatformTarget
 		@param assetDirectory The root directory for non-template assets. If not
 		an absolute path, interpreted relative to `outputDirectory`. If null,
 		defaults to `outputDirectory`.
+		@param context What template assets are filled in with: the platform's
+		own context, so they see the same values as its other templates. If
+		null, the project's is built once, when the first template asset needs it.
 	**/
-	private function copyProjectAssets(outputDirectory:String, assetDirectory:String = null)
+	private function copyProjectAssets(outputDirectory:String, assetDirectory:String = null, context:Dynamic = null)
 	{
 		if (assetDirectory == null)
 		{
@@ -240,13 +247,18 @@ class PlatformTarget
 
 		for (asset in project.assets)
 		{
+			// An asset packed into its library's pack has no file of its own
+			if (asset.targetPath == null) continue;
+
 			var path = Path.combine(assetDirectory, asset.targetPath);
 
 			if (asset.type == AssetType.TEMPLATE)
 			{
 				path = Path.combine(outputDirectory, asset.targetPath);
 				System.mkdir(Path.directory(path));
-				AssetHelper.copyAsset(asset, path, project.templateContext);
+				// Building the project's context opens every font asset for its name
+				if (context == null) context = project.templateContext;
+				AssetHelper.copyAsset(asset, path, context);
 			}
 			else if (asset.embed == true)
 			{

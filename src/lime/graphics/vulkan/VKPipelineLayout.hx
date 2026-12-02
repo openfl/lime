@@ -5,6 +5,11 @@ import haxe.Int64;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
+/**
+	A Vulkan pipeline layout, the descriptor set layouts a pipeline uses.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 @:access(lime.graphics.VulkanRenderContext)
 @:access(lime._internal.backend.native.NativeCFFI)
 class VKPipelineLayout

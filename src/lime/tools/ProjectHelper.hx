@@ -21,6 +21,8 @@ class ProjectHelper
 
 		if (FileSystem.exists(path))
 		{
+			NativeSourcesHelper.checkLibrary(path);
+
 			var targetPath = Path.combine(targetDirectory, namePrefix + ndll.name);
 
 			if (targetSuffix != null)
@@ -55,6 +57,30 @@ class ProjectHelper
 		else
 		{
 			Log.error("Source path \"" + path + "\" does not exist");
+		}
+	}
+
+	/**
+		The running command without `-watch`, as the program and then each of its
+		arguments, for `-watch` to run again. Unlike `getCurrentCommand`, an
+		argument with spaces in it, such as the project's path, stays one argument.
+	**/
+	public static function getCurrentCommandArgs(args:Array<String> = null):Array<String>
+	{
+		args = (args != null ? args : Sys.args()).copy();
+		args.remove("-watch");
+
+		if (Haxelib.pathOverrides.exists("lime-tools"))
+		{
+			var tools = Haxelib.pathOverrides.get("lime-tools");
+
+			return ["neko", tools + "/tools.n"].concat(args);
+		}
+		else
+		{
+			args.pop();
+
+			return ["lime"].concat(args);
 		}
 	}
 
@@ -142,28 +168,28 @@ class ProjectHelper
 				index = substring.indexOf("<=");
 				value = ProjectHelper.replaceVariable(project, substring.substr(0, index));
 
-				return Std.string(value <= substring.substr(index + 2));
+				return Std.string(compareValues(value, substring.substr(index + 2)) <= 0);
 			}
 			else if (substring.indexOf("<") > -1)
 			{
 				index = substring.indexOf("<");
 				value = ProjectHelper.replaceVariable(project, substring.substr(0, index));
 
-				return Std.string(value < substring.substr(index + 1));
+				return Std.string(compareValues(value, substring.substr(index + 1)) < 0);
 			}
 			else if (substring.indexOf(">=") > -1)
 			{
 				index = substring.indexOf(">=");
 				value = ProjectHelper.replaceVariable(project, substring.substr(0, index));
 
-				return Std.string(value >= substring.substr(index + 2));
+				return Std.string(compareValues(value, substring.substr(index + 2)) >= 0);
 			}
 			else if (substring.indexOf(">") > -1)
 			{
 				index = substring.indexOf(">");
 				value = ProjectHelper.replaceVariable(project, substring.substr(0, index));
 
-				return Std.string(value > substring.substr(index + 1));
+				return Std.string(compareValues(value, substring.substr(index + 1)) > 0);
 			}
 			else if (substring.indexOf(".") > -1)
 			{
@@ -184,6 +210,125 @@ class ProjectHelper
 		}
 
 		return string;
+	}
+
+	/**
+		Keeps each window's scale as it was created, with `lime_disable_window_scale_change`,
+		for a project that uses OpenFL 9.5.2 or earlier. Those versions read the scale once,
+		so a window that followed a change of the display's scale would be drawn at the old
+		one. A project can define `lime_window_scale_change` to follow it anyway.
+	**/
+	public static function keepWindowScaleForOlderOpenFL(project:HXProject):Void
+	{
+		for (define in project.haxedefs.keys())
+		{
+			// Haxe reads dashes in a define's name as underscores, so lime-window-scale-change is the same define
+			var name = StringTools.replace(define, "-", "_");
+
+			if (name == "lime_disable_window_scale_change" || name == "lime_window_scale_change")
+			{
+				return;
+			}
+		}
+
+		for (haxelib in project.haxelibs)
+		{
+			if (haxelib.name == "openfl")
+			{
+				var version:Version = Haxelib.getVersion(haxelib);
+
+				if (version != null && version < ("9.5.3" : Version))
+				{
+					project.haxedefs.set("lime_disable_window_scale_change", "1");
+				}
+
+				return;
+			}
+		}
+	}
+
+	/**
+		Compares two values of a condition: numbers as numbers, dotted versions such as
+		10.0.0 part by part, and anything else as text. A number with at most one dot,
+		such as `haxe_ver`'s 4.307, is a decimal number, so 4.005 comes before 4.1.
+		A version may have a pre-release and build metadata, as in semver: 10.0.0-alpha.1
+		comes after 9.5.0 and before 10.0.0, and what follows a + doesn't order versions.
+	**/
+	public static function compareValues(a:String, b:String):Int
+	{
+		var version = ~/^([0-9]+(\.[0-9]+)*)(-([0-9A-Za-z.-]+))?(\+[0-9A-Za-z.-]*)?$/;
+
+		if (!version.match(a))
+		{
+			return compareText(a, b);
+		}
+
+		var aCore = version.matched(1);
+		var aPre = version.matched(4);
+
+		if (!version.match(b))
+		{
+			return compareText(a, b);
+		}
+
+		var bCore = version.matched(1);
+		var bPre = version.matched(4);
+
+		var aParts = aCore.split(".");
+		var bParts = bCore.split(".");
+
+		if (aParts.length <= 2 && bParts.length <= 2 && aPre == null && bPre == null)
+		{
+			var aValue = Std.parseFloat(aCore);
+			var bValue = Std.parseFloat(bCore);
+			return (aValue < bValue) ? -1 : (aValue > bValue ? 1 : 0);
+		}
+
+		for (i in 0...Std.int(Math.max(aParts.length, bParts.length)))
+		{
+			var aPart = (i < aParts.length) ? Std.parseFloat(aParts[i]) : 0;
+			var bPart = (i < bParts.length) ? Std.parseFloat(bParts[i]) : 0;
+			if (aPart != bPart) return (aPart < bPart) ? -1 : 1;
+		}
+
+		// A pre-release comes before its release
+		if (aPre == null || bPre == null)
+		{
+			return (aPre == bPre) ? 0 : (aPre == null ? 1 : -1);
+		}
+
+		var aIDs = aPre.split(".");
+		var bIDs = bPre.split(".");
+		var numeric = ~/^[0-9]+$/;
+
+		for (i in 0...Std.int(Math.min(aIDs.length, bIDs.length)))
+		{
+			var aNumeric = numeric.match(aIDs[i]);
+			var bNumeric = numeric.match(bIDs[i]);
+
+			if (aNumeric && bNumeric)
+			{
+				var aValue = Std.parseFloat(aIDs[i]);
+				var bValue = Std.parseFloat(bIDs[i]);
+				if (aValue != bValue) return (aValue < bValue) ? -1 : 1;
+			}
+			else if (aNumeric != bNumeric)
+			{
+				// A numeric identifier comes before a named one
+				return aNumeric ? -1 : 1;
+			}
+			else if (aIDs[i] != bIDs[i])
+			{
+				return compareText(aIDs[i], bIDs[i]);
+			}
+		}
+
+		return (aIDs.length == bIDs.length) ? 0 : (aIDs.length < bIDs.length ? -1 : 1);
+	}
+
+	private static inline function compareText(a:String, b:String):Int
+	{
+		return (a < b) ? -1 : (a > b ? 1 : 0);
 	}
 
 	public static function substitutePath(project:HXProject, path:String):String

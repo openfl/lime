@@ -34,6 +34,15 @@ class HTML5WebSocket
 	{
 		if (socket == null) return;
 
+		// A connection not yet open closes at once. The browser would report it as one that failed,
+		// where the application's own close is no failure, as on native targets
+		if (socket.readyState == BrowserWebSocket.CONNECTING)
+		{
+			release();
+			parent.onClose.dispatch(code, reason != null ? reason : "");
+			return;
+		}
+
 		try
 		{
 			// A browser takes 1000 and 3000 to 4999 from a page, and no other
@@ -75,7 +84,7 @@ class HTML5WebSocket
 		};
 		socket.onmessage = function(event:MessageEvent)
 		{
-			if (Std.isOfType(event.data, String))
+			if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event.data, String))
 			{
 				parent.onText.dispatch(event.data);
 			}

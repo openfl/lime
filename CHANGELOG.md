@@ -4,33 +4,123 @@ Changelog
 8.4.0 (??/??/2026)
 ------------------
 
-- Added an experimental Vulkan renderer for native Windows, Linux, and Android targets.
+Highlights:
+
+- Rendering: an experimental Vulkan renderer and Haxe Vulkan bindings on Windows, Linux, Android, macOS and iOS, ANGLE's OpenGL ES 3.0 on Windows and macOS, and the `software-gl` define, which falls back to OpenGL drawn in software.
+- Frame timing: `FrameProfile`, `FrameOptions` and `VSyncMode` for how the loop paces frames, and `Application.requestFrame()` with an idle frame rate, for applications that draw only when something changes.
+- Video: `VideoSource` and `VideoDecoder` play video on Windows, macOS, iOS, Android, Linux and HTML5, into a texture or into pixels, with HDR tone mapping, gapless loops and network streams.
+- Audio: SDL_sound decoding and streaming, including sounds that play from a URL as they download, choosing and following output devices, `AudioInput` for the microphone and `CameraInput` for the camera.
+- Windows and input: native menu bars, context menus, tray icons and the macOS Dock (`Menu`, `TrayIcon`, `DockIcon`), `WebView`, drag and drop, transparent and always-on-top windows, custom cursors, and gamepad motion sensors, touchpads and trigger rumble.
+- The on-screen keyboard: `Window.screenKeyboardShown`, `screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide` on Android, iOS and HTML5, and a keyboard for text input in HTML5 applications in Android's System WebView, as in in-app browsers.
+- Networking: `WebSocket` and `WebSocketServer` for `ws://` and `wss://`, `LocalSocket` and `LocalServer` between processes, `NetworkInterface`, and HTTPS requests that check the server's certificate.
+- Device and system: `Geolocation` on Android, iOS, macOS and HTML5, and `SecureStorage`, values the system encrypts in its keychain or keystore, as AIR's `EncryptedLocalStore`.
+- Files, text and the clipboard: clipboard formats for HTML, images and file lists, installed fonts with `Font.fromSystem()`, variable fonts, `StorageVolume`, `System.moveToTrash()`, and GIF decoding on native targets.
+- Platforms: the UIScene life cycle and privacy manifest that current iOS builds need, arm64 iOS simulators, Android adaptive icons and support for Gradle 9, HashLink/C on Apple silicon Macs, and libhxcpp's incremental collector.
+- Tools: `lime test html5` served by the tools themselves, with no bundled Node.js, `lime diagnose`, `-noupdate`, and `&&`, `!` and parentheses in project.xml conditions.
+
+Changes in behavior:
+
+- Every application now has Lime's new haxelib dependencies on its class path, native-desktop, native-ipc, StageWebView and wsproto, which add the top-level packages `desktop` (native-desktop), `stagewebview` and `webview` (StageWebView) and `wsproto`; native-ipc adds none. With an OpenFL before 9.7, StageWebView's macro also adds `openfl.media.StageWebView`, `openfl.events.LocationChangeEvent` and `openfl.events.WebViewDrawEvent`. Haxelib installs them with Lime; rename a module of your own that has the same path as one of theirs.
+- `lime setup` installs libhxcpp and points the `hxcpp` haxelib at it, for every project on the machine. Run `haxelib run libhxcpp off` to go back to stock hxcpp.
+- Native HTTPS requests check the server's certificate. Set `HTTPRequest.verifyCertificates` to `false`, or define `lime-insecure-https`, for servers with self-signed certificates.
+- `allowHighDPI` on Windows draws at each display's own resolution, rather than stretched from 96 DPI. Size what you draw by `Window.scale`, or turn `allowHighDPI` off to keep the old size.
+- `Window.scale` follows changes to the display scale. Projects on OpenFL 9.5.2 or earlier keep the scale a window was created with; define `lime_disable_window_scale_change` to keep it elsewhere.
+- Native desktop applications update and render at no more than 30 frames a second while every window is minimised or hidden. Set `FrameOptions.backgroundFrameRate`, or `<window background-fps="0" />`, to keep the full rate.
+- A quit request on the desktop, such as Ctrl+C, SIGTERM or Cmd+Q, is a close request on every window, so a `Window.onClose` listener that cancels it now keeps the application running. Let the close through when the application should quit.
+- Android builds target SDK 36, with Android Gradle plugin 8.9.1 and Gradle 8.11.1, and iOS builds target iOS 15.0. Set `<config:android target-sdk-version="..." />` or `<config:ios deployment="..." />` to keep older ones.
+- `lime test html5` serves the build on `127.0.0.1`, so a phone on the same network can't reach it. Add `--host=0.0.0.0` to test on other devices.
+- `-terser` needs Node.js installed, as Lime no longer bundles it. `-watch` doesn't: the tools watch the source themselves.
+- Embedded assets are no longer copied to the output folder. Load them as assets rather than as files beside the application.
+- The synchronous `Assets` getters throw, through `Log.error`, for an asset that exists but fails to decode, where they gave `null`. Catch the error where a bad asset is expected.
+- A repeating `Timer` on native targets that falls behind makes up one missed run at most, where it ran once for every missed period. Read `Timer.stamp()` to keep time, rather than counting runs.
+- A `Promise` completed or failed on a worker thread calls its listeners on the main thread, and an exception thrown in a `Future.then()` callback becomes the chained future's error. Handle it with `onError()` on the future `then()` returns.
+- `BackgroundWorker` delivers every message that has arrived each frame, where it delivered one. A listener that counted on one message a frame has to allow for several.
+- Windows HashLink release builds hide the console window. Set the `SHOW_CONSOLE` environment variable, or `<setenv name="SHOW_CONSOLE" />`, to keep it.
+- OpenAL Soft's HRTF is off by default. Set `hrtf` in an `alsoft.ini` or `alsoft.conf` to turn it on.
+- The native libraries build zlib-ng in place of zlib, which compresses to different bytes at the same level. Compare decompressed data, not compressed bytes.
+- `Image.getPixels()` gives only the part of the rectangle inside the image. Read the result by the rectangle's intersection with the image.
+- `System.openURL()` on desktop targets opens only `http`, `https` and `mailto` URLs. Open other schemes with the platform's own tools.
+- `CURL.perform()` hands the body to the write function as it arrives, where it held all of it until the transfer ended. Append each piece rather than taking the first as the whole body.
+- `ColorMatrix.concat()` multiplies the two matrices, where 8.3.2 added their multipliers and ignored the second's offsets. Build the summed matrix yourself where that was relied on.
+- `Matrix4.createPerspective()` takes the field of view in degrees, as its documentation said. Pass degrees where radians were passed.
+- `UTF8String` is a type of its own on Haxe 4, where it was a typedef of `UnicodeString`. It converts to and from `String` and `UnicodeString`, but arrays, maps and function types of one don't take the other: convert explicitly where they mix. On Neko it counts code points, where it counted bytes.
+- `RenderContextType.VULKAN`, `MouseCursor.NOT_ALLOWED` and `SensorType.GYROSCOPE` are new values. A `switch` that gives a value over one of these types needs a case or a `default`.
+- The `angle` define on Windows takes ANGLE from the new `lime-angle` haxelib, which Lime doesn't install, where 8.3 carried its DLLs. Run `haxelib install lime-angle` before building with it; the tools say so where it is missing.
+- Windows C++ builds give the executable its icon through `ApplicationMain.rc`. A project's own copy of that template from 8.3 needs the `ICON` line the tools print.
+- `CURLOption.COOKIE`, `CONNECT_TO` and `IGNORE_CONTENT_LENGTH`, and `CURLInfo.CONTENT_LENGTH_UPLOAD_T`, have curl's own values, and `URIParser` ends the authority at the first `/`, `?` or `#` and reads IPv6 hosts. Drop any workaround for the old values or parse.
+- `PlatformTarget.clean()` deletes the target directory, where in 8.3.2 it did nothing. A tools extension that calls the base `clean()` has to expect that.
+
+All changes:
+
+- Added an experimental Vulkan renderer for native Windows, Linux, Android, macOS, and iOS targets.
+- Added Vulkan on macOS and iOS through MoltenVK, which the `vulkan` define takes from the new `lime-moltenvk` haxelib, into the bundle's Frameworks folder on macOS and as an embedded framework on iOS. Set `SDL_VULKAN_LIBRARY` to use another Vulkan library on macOS. On the iOS simulator, where MoltenVK's Metal argument buffers don't work, Lime sets `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0` unless the environment already sets it.
+- Added `<dependency path="...dylib" />` on macOS, which copies a library from the `Mac64` or `MacArm64` folder that matches the build into the bundle's Frameworks folder, for libraries an application opens by itself.
+- Added `<dependency path="...framework" />` on macOS, which copies a framework the application opens by itself into the bundle's Frameworks folder, keeping its symbolic links. One given in both the `Mac64` and `MacArm64` folders is taken from the folder that matches the build. No rpath is added, so a framework the executable links against with an `@rpath` install name doesn't load from there (#1693).
 - Added `VulkanRenderContext` and Haxe Vulkan bindings for instance, device, swapchain, command, descriptor, memory, and pipeline helpers.
 - Added Vulkan bootstrap logging, error details, MSAA resolve support, mapped memory helpers, and descriptor helpers.
 - Added the `vulkan` define, which makes Vulkan the default for windows that name no context type, and the `no-vulkan` define to build without Vulkan. Where Vulkan is not available, the window uses OpenGL.
 - Added the `software-gl` define, which falls back to OpenGL drawn in software, before Cairo, on Windows, macOS and Linux. Set `LIME_SOFTWARE_GL=1` to test it. OpenGL contexts drawn in software report `attributes.hardware` as `false`.
+- Added the `angle` define on macOS, where ANGLE gives an OpenGL ES 3.0 context on Metal in place of Apple's deprecated OpenGL. ANGLE comes from the `lime-angle` haxelib, for Apple silicon and Intel Macs, and needs macOS 13 or later. Its libraries go in the application bundle's `Contents/Frameworks`, as the tools now copy a `.dylib` dependency in an `ndll/Mac64` or `ndll/MacArm64` folder for the build's architecture there.
 - Added `<config:android vulkan-required="false" />` to let Vulkan applications install on devices without Vulkan, and `<config:android vulkan-version="..." />`.
 - Added configurable application frame timing with `FrameProfile`, `FrameOptions`, `VSyncMode`, busy-wait, time precision, and uncap controls.
-- Added `AudioInput` and audio input device APIs with native OpenAL, HTML5, and Flash backends.
+- Added `Application.requestFrame()` and `FrameOptions.idleFrameRate`, for applications that draw only when something changes. With an idle frame rate, frames come that seldom until one is asked for, from any thread, and a frame that is asked for comes as soon as the frame rate allows. Timers still fire on time, and loads, thread pools, WebSockets and web views still deliver when they have something, without bringing a frame: a listener that changes what is drawn asks for one.
+- Added `Application.frameDeltaTime`, the time between updates in milliseconds with its fractions, where `onUpdate` gives whole milliseconds.
+- Added `AudioInput` and audio input device APIs with native OpenAL, HTML5, and Flash backends. On native targets `onDisconnect` reports a microphone that is lost where OpenAL has `ALC_EXT_disconnect`, as OpenAL Soft and MojoAL do.
 - Added `<config:ios microphone-usage-description="..." />` and `<config:mac microphone-usage-description="..." />` for applications that use the microphone.
+- Added `AudioInput.permissionStatus`, `AudioInput.requestPermission()` and `AudioInput.onPermission`, with the `PermissionStatus` type, on HTML5, Android, iOS, macOS and Flash. HTML5 now reports a refused microphone instead of leaving `running` false.
+- Added `CameraInput`, `CameraInputDevice` and `CameraPosition`, capturing camera frames into `VideoFrame` on Windows, macOS, iOS, Android, Linux and HTML5, with the `camera-usage-description` config for iOS and macOS.
+- Added `Geolocation`, with `GeolocationPosition`, `GeolocationOptions`, `GeolocationAccuracy` and `GeolocationError`, which reports the device's location on Android (`LocationManager`), iOS and macOS (CoreLocation) and HTML5 (`navigator.geolocation`), with `permissionStatus`, `requestPermission()` and `onPermission` as for the camera, for OpenFL's `Geolocation`. iOS and macOS give the location only with `<config:ios location-usage-description="..." />` or `<config:mac location-usage-description="..." />`, and an iOS application links CoreLocation only when it has one. Android needs `<android permission="android.permission.ACCESS_FINE_LOCATION" />` or `ACCESS_COARSE_LOCATION`, and `GameActivity.requestPermission()` now asks for permissions separated by commas in one dialog. Windows and Linux report no location.
+- Added `AudioInput.echoCancellation`, `noiseSuppression` and `autoGain`, through the platform's voice processing on HTML5, Windows, macOS, iOS, Android and Flash, each reading whether it was applied once the input is running.
+- Added `CADisableMinimumFrameDurationOnPhone` to the iOS Info.plist when a window asks for more than 60 frames a second, so ProMotion iPhones reach it, and `<config:ios high-frame-rate="true|false" />` to decide.
+- Added a privacy manifest to iOS applications, which App Store Connect requires, declaring the required reason APIs Lime uses, and `<config:ios privacy-accessed-api="TYPE REASON..." />` for an application's own.
+- Added the UIScene life cycle on iOS 13 and later, which apps built with iOS 27's SDK need to launch, by porting SDL 3.4's scene support to Lime's copy of SDL 2. iOS applications get Activate and Deactivate events again after they leave the foreground, and keep their landscape layout when they return from the background.
 - Added SDL_sound decoding and streaming, including inline stream playback, streams with unknown length, and loop counts.
 - Added `AudioBuffer.fromFileStream()`, `AudioBuffer.fromFilesStream()`, `AudioBuffer.fromBytesStream()`, `AudioBuffer.loadFromFileStream()`, and `AudioBuffer.loadFromFilesStream()`, which stream through SDL_sound, or Ogg Vorbis without it.
 - Added `Assets.getAudioBufferStream()` and `Assets.loadAudioBufferStream()` for streamed sound assets.
+- Added progressive streaming of URLs to `AudioBuffer.loadFromFileStream()` on native targets with SDL_sound: the sound is given once enough of it has arrived and plays while the rest downloads, and a source that catches up with the download waits for more. Until all of it has arrived, `duration` is 0 and sources seek no further than they have reached. Disposing the buffer stops the download. A source played before any of the sound can be decoded starts once there is data to play, also with `AudioSource.playTogether()` (#2750).
+- Added `AudioBuffer.readSamples()`, which reads PCM from any position of a decoded buffer, and of a streamed one on native targets.
+- Added `AudioBuffer.duration`, the length of a sound in milliseconds, decoded or streamed, on every target, where the length had to be worked out from the buffer's data or read from each backend's own object.
+- Changed streamed sounds on HTML5 (`AudioBuffer.fromFileStream()`, `fromFilesStream()`, `loadFromFileStream()`, `loadFromFilesStream()`, and so `Assets.getAudioBufferStream()`) to play through an audio element, which starts once enough of the file has downloaded and holds no decoded samples, where they were downloaded and decoded whole first, as other sounds are. They have no stereo position, loop with a short gap, and start in turn with `playTogether()`.
 - Added recovery of OpenAL Soft audio after its output device changes or is disconnected.
-- Added `AudioSource.playTogether()`, which starts several sources in the same mixer update on native targets, for tracks that must stay aligned.
+- Added `AudioManager.outputDevices`, `AudioManager.currentOutputDevice` and `AudioManager.setOutputDevice()`, with the `AudioOutputDevice` type, to list the audio outputs and choose the one sound plays through on native targets, and `AudioManager.onOutputDeviceChange` and `onOutputDevicesChange`. A chosen device that is lost leaves sound on the default output until it returns. Where OpenAL can't move its device to another output, as MojoAL can't, the sound gets a new context there, or on the old output where OpenAL refuses to close it and no other can be used, as with SDL's dummy and disk drivers. MojoAL keeps an old output it moved from open, with the buffers it would not let go of (#2755).
+- Added `AudioManager.playbackMode`, with the `AudioPlaybackMode` type, and the `lime-audio-playback-mode` define, which choose the iOS audio session category: whether the application's sound stops other applications' audio, and whether the Ring/Silent switch silences it. The define applies it before the output opens, so `ambient` keeps the user's music playing from the start.
+- Added `SensorType.GYROSCOPE`, how fast the device turns in radians a second, on Android and iOS through SDL's sensors and on HTML5 through `devicemotion`, and `Sensor.enabled`. A gyroscope starts disabled, as a sensor that reports uses power and wakes an application waiting for input; disabling the accelerometer on Android and iOS stops it too.
+- Added `AudioSource.playTogether()`, which starts several sources in the same mixer update on native targets, and on the same Web Audio time on HTML5, for tracks that must stay aligned.
 - Added `Window.alwaysOnTop` and transparent window support.
+- Added `Window.orderToBack()`, `orderAbove()`, `orderBelow()`, `startMove()` and `startResize()`, with `WindowEdge`, on Windows, macOS and X11.
+- Added `Window.onDropStart`, `onDropText` and `onDropEnd`, so files dropped together can be handled as one group, and text drops on macOS, Linux and HTML5.
+- Added drag and drop in and out of windows: `Window.dropTarget`, `onDragEnter`, `onDragOver`, `onDragLeave`, `onDrop`, `dropAction` and `doDragDrop()`, with `DragData` in the clipboard's formats and `DropAction`, on Windows, macOS, Linux on X11 and HTML5.
 - Added `Window.nativeHandle`, the system's own window and display, for native code that works with them directly.
 - Added input event timestamps without changing listener signatures.
+- Added the platform's input time to mouse and touch event timestamps on native targets, as key and gamepad events already had.
 - Added `Promise.completeAsync()`.
-- Added explicit font rendering flags, DPI-aware glyph rendering, unhinted font decomposition, and HarfBuzz FT font change notifications.
+- Added `System.getFreeSpace()` and `System.isSymbolicLink()` on native targets.
+- Added `System.moveToTrash()` and `System.moveToTrashAsync()` on Windows, macOS and Linux.
+- Added `StorageVolume`, with the mounted volumes and `onMount` and `onUnmount` events, on Windows, macOS and Linux.
+- Added `System.cacheDirectory`, a folder of the application's own beside the system's other caches, as Adobe AIR's `File.cacheDirectory`, on native targets.
+- Added `System.privateMemory`, the memory of the whole process that belongs to it alone as the system counts it, with what native libraries hold, as Adobe AIR's `System.privateMemory`, on native targets.
+- Added `System.userIdleTime`, the time since the user last gave input, as Adobe AIR's `NativeApplication.timeSinceLastUserInput`. Windows and macOS count input to any application, as Linux under X11 does while `System.allowScreenTimeout` is `true`; elsewhere input to the application counts.
+- Added `SecureStorage`, values kept by key for the application's package name and encrypted by the system, as Adobe AIR's `EncryptedLocalStore`: in the Keychain on macOS and iOS, with DPAPI on Windows, in the Secret Service through libsecret on Linux, and with an AES key in the Android Keystore on Android 6.0 and later. `SecureStorage.isSupported` is `false` where there is no such store, as on HTML5 and on Linux without a keyring.
+- Added `NetworkInterface`, with the network interfaces and their addresses and an `onChange` event, on Windows, macOS, Linux, iOS and Android, and `onChange` on HTML5.
+- Added explicit font rendering flags and DPI-aware glyph rendering with `Font.renderGlyphWithLoadFlags()`, unhinted font decomposition with `Font.decomposeUnhinted()`, and HarfBuzz FT font change notifications.
 - Added `Font.isBold` and `Font.isItalic`.
 - Added `Font.setVariation()` to set the axes of variable fonts.
 - Added `Font.stemDarkening` and `Font.stemDarkeningParameters` to make text more readable.
 - Added a subpixel offset to `Font.renderGlyphWithLoadFlags()`.
+- Added `Font.fromSystem()`, which loads an installed font by its family name, or Flash's device fonts `_sans`, `_serif` and `_typewriter` as the system's usual font of each kind, `Font.fromSystemFallback()`, which loads the installed font the system falls back on for text a font lacks, such as Chinese or Japanese text, and `Font.getSystemFontNames()`, on native targets. They use DirectWrite on Windows, Core Text on macOS and iOS, fontconfig on Linux, and the font list of Android.
+- Added a `faceIndex` argument to `Font.fromFile()`, for a collection such as a `.ttc` file, which holds several fonts.
+- Added `Cairo.getClipExtents()`, `getFillExtents()` and `getStrokeExtents()`, which give the extents as a `Rectangle`. `clipExtents()`, `fillExtents()` and `strokeExtents()` couldn't give their results and are deprecated.
 - Added project.xml support for Android manifest tags and Gradle plugin entries.
+- Added Android adaptive icons, which launchers on Android 8 and later mask to their own shape: the project's icon on a background color, with `<config:android adaptive-icon-background="#RRGGBB" />`, or layers given with `<icon path="" adaptive="foreground" />`, `background` and `monochrome`.
 - Added AIR options for Android App Bundles, Android Studio output, and shared runtime deployment.
 - Added VAO support on macOS.
 - Added `GL.copyImageSubData()` for desktop OpenGL 4.3 and `ARB_copy_image`.
+- Added `GL.bindVertexBuffer()`, `vertexAttribFormat()`, `vertexAttribIFormat()`, `vertexAttribLFormat()`, `vertexAttribBinding()` and `vertexBindingDivisor()` for desktop OpenGL 4.3 and `ARB_vertex_attrib_binding` on Windows and Linux. They do nothing where the context doesn't have them (#2206).
+- Added `GL.pointSize()` for desktop OpenGL, the size of points drawn while `VERTEX_PROGRAM_POINT_SIZE` is disabled (#1211).
+- Added `GL.polygonMode()`, for wireframes on desktop OpenGL, with `GL.supportsPolygonMode` and the `POINT`, `LINE`, `FILL` and `POLYGON_MODE` constants.
+- Added an `endian` argument to `Image.getPixels()`, as `setPixels()` has, so pixels can be read in the order `setPixels()` writes them back.
+- Added GIF decoding to `Image.fromBytes()`, `Image.fromFile()` and image assets on native targets, which decoded only PNG and JPEG there. The first frame is decoded, as Flash's `Loader` shows a GIF, with what it doesn't cover left transparent.
+- Added `Image.willReadFrequently`, which on HTML5 gives the image's canvas the option of that name, so reading its pixels with `getPixel()`, `getPixels()` or `copyPixels()` is much faster and drawing the canvas slower. Set on an image that has a canvas, it makes the canvas again with the same pixels. Other targets keep an image's pixels in memory already, so it stays `false` there (#1994).
 - Added support for libhxcpp's incremental collector. With `HXCPP_GC_INCREMENTAL`, native C++ builds use it and advance a collection in the time left before a frame, unless `no-idle-gc` is defined.
 - Windows builds tell hxcpp where the application runs (`HXCPP_PGO_RUN_DIR`), so libhxcpp's profile-guided optimisation (`HXCPP_PGO`) works on the application in its own folder.
 - Added `VideoSource` and `VideoDecoder` for native video playback, with Media Foundation, AVFoundation, MediaCodec, and GStreamer backends.
@@ -38,49 +128,91 @@ Changelog
 - Added `VideoSource` playback on HTML5 through the browser's `<video>` element.
 - Added `VideoSource.loadFromFile()`, and `VideoDecoder.videoUnsupported` and `VideoDecoder.audioUnsupported` for streams of codecs that cannot be decoded.
 - Added `VideoSource.rate`, to play videos at 0.25 to 4 times normal speed.
-- Added the Vorbis sound of Matroska and WebM videos on Windows, which Media Foundation has no decoder for, read with libwebm and decoded with libvorbis.
+- Added `VideoSource.onReady`, `onSeek` and `onBuffering`, and `VideoSource.frameRate`, `bytesLoaded` and `bytesTotal`.
+- Added `VideoSource.fromBytes()`, `VideoSource.openBytes()`, `VideoDecoder.fromBytes()` and `VideoDecoder.openBytes()`. Embedded video assets now play, and URLs play on macOS and iOS, downloaded before they open.
+- Added the Vorbis sound of Matroska and WebM videos on Windows, which Media Foundation has no decoder for, read with libwebm and decoded with libvorbis. It works for local files only, not URLs, and plays the file's first audio track where that track is Vorbis.
 - Added `Window.flash()`, `Window.mouseRect`, and `Window.keyboardGrab`.
 - Added `Window.preciseMouseWheel` for smooth scrolling on touchpads and smooth wheels.
+- Added `Window.mouseLock` on HTML5, through the browser's pointer lock, with `onMouseMoveRelative` reporting the mouse's movement while it is locked.
 - Added `Window.appearance` and `Window.effectiveAppearance` to prefer light or dark window decorations.
 - Added `Window.onDisplayScaleChange`.
+- Added `Window.screenKeyboardShown`, `Window.screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide`, which report the keyboard that text input shows on the screen and the area of the window it covers, on Android, iOS and HTML5, and `Window.supportsScreenKeyboard`, for OpenFL's soft keyboard events and `Stage.softKeyboardRect`.
 - Added `Display.onConnect`, `Display.onDisconnect`, and `Display.onMove`.
+- Added `WindowAttributes.display`, to open a window centered on a chosen display, which `<window display="1" />` in project.xml now sets, and `WindowAttributes.displayMode`, to open a window in exclusive fullscreen at a display mode.
+- Added `Window.minimizeOnFocusLoss`, to keep a window in exclusive fullscreen while another window has focus.
 - Added `Gamepad.type`, motion sensors, touchpad events, trigger rumble, and light color.
 - Added AIR externs for `air.net.WebSocket` and `flash.events.WebSocketEvent`.
 - Added `Locale.preferredLocales`.
 - Added `ThreadPool.idleTimeout`, so idle threads wait for more work before they exit.
 - Added `CURL.versionInfo()` values for the library's age, version number, and features.
+- Added a `level` argument to `Bytes.compress()`, from 0 to 9, for each algorithm. Without it, compression is unchanged.
 - Added `HTTPRequest.verifyCertificates`.
 - Added `Menu`, `MenuItem`, `TrayIcon`, and `DockIcon` for native menu bars, context menus, system tray icons, and the macOS Dock, through the new native-desktop dependency.
 - Added the default macOS menu bar to `Application.menu`, which starts as a copy of it whose About, Hide, Services, Quit, and Window items keep working when items are added.
 - Added menu bars and context menus on HTML5, drawn in the page, for `Window.menu`, `Application.menu`, and `Menu.popup()`.
+- Added `FileDialog.open()` on HTML5, through the browser's file picker. Call it from a user input event, as browsers require.
+- Added `Clipboard.hasFormat()`, `getData()`, `setData()` and `clear()`, with `ClipboardFormat`, for HTML, rich text, URLs, file lists and images on Windows, macOS and Linux with GTK, and text, HTML and images on HTML5.
+- Added `TrayIcon.onMouseDown`, `onMouseUp` and `onDoubleClick`, and the pointer's screen position on `TrayIcon.onClick` and `onRightClick`, on Windows and macOS.
+- Added `Menu.onOpen`, dispatched before a menu is shown so its items can still change, and `Menu.onClose`, including for context menus closed without a selection.
 - Added `LocalServer` and `LocalSocket` for connections between processes of the same user, through the new native-ipc dependency.
+- Added `LocalServer` and `LocalSocket` on HTML5, between pages of the same origin, with `BroadcastChannel`.
 - Added `WebView`, a web page in a window on Windows, Linux, macOS, iOS, Android, AIR and in browsers, through the new StageWebView dependency. The `no-webview` define leaves the webview engine out of native and Android applications.
+- Added a `FocusDirection` to `WebView.focus()`, to enter the page at its first or last element, as tabbing does. `focus()` no longer enters it at the last element on Windows.
 - Added `WebSocket` and `WebSocketServer` for `ws://` and `wss://` clients and servers, through the new wsproto dependency, which CrossByte's WebSocket also runs on. Native targets need Haxe 4 for them.
+- Added `WebSocketError.CERTIFICATE_REJECTED`, dispatched on native targets when a `wss://` server's certificate does not verify.
 - Added `AL.getSourcedvSOFT()` for OpenAL Soft's source latency extension.
 - Added `ALC.getStringList()` to list every audio output and input device.
 - Added `ALC.isExtensionPresent()`.
+- Added `ALC.captureOpenDevice()`, `captureStart()`, `captureStop()`, `captureSamples()` and `captureCloseDevice()`, to capture samples from an input device through OpenAL. `captureSamples()` refuses a buffer too short for the frames asked for in the format the device was opened with, as well as no buffer, a negative count and a device `captureOpenDevice()` didn't open, and `ALC.getError()` then gives `ALC.INVALID_VALUE` (#2748).
+- Added `AL.deleteAux()`, `AL.deleteEffect()` and `AL.deleteFilter()` to free the effect slots, effects and filters that `AL.createAux()`, `AL.createEffect()` and `AL.createFilter()` make.
+- Added `ALC.reopenDevice()` and `ALC.eventIsSupported()` for OpenAL Soft's reopen-device and system-event extensions.
 - Added window icons on Linux.
 - Added the `-noupdate` flag to `lime build` and `lime test` to skip the update step.
-- Added the `-arm64` flag to build HashLink/C applications for Apple Silicon on macOS, with binaries from `lime rebuild hl -arm64`. HashLink's JIT does not run on Apple Silicon yet.
+- Added the `-arm64` flag to build HashLink/C applications for Apple Silicon on macOS, with binaries from `lime rebuild hl -arm64`. HashLink's JIT does not run on Apple Silicon yet. The HashLink runtime the haxelib carries for it needs macOS 15 or later, as do the Homebrew libraries it carries.
 - Added running Windows builds through Wine with `lime test` on other platforms.
+- Added arm64 iOS simulator builds, which the simulator runs on Apple silicon Macs without Rosetta. They are made there, or with `-arm64`, when the hxcpp that builds the libraries can make them, as libhxcpp can, and `-x86_64` still makes an x86_64 one. `lime rebuild ios` adds the arm64 simulator libraries.
 - Added the `lime_skip_invisible_windows` define to stop rendering windows that are hidden.
+- Added `&&`, `!` and parentheses to project.xml `if` and `unless` conditions, read as in Haxe's `#if`, and a warning for a condition that can't be read, which is false.
+- Added a warning to native builds and `lime rebuild` when the `hxcpp` haxelib is not libhxcpp while Lime is a git checkout or libhxcpp is installed, with the command that switches it, `haxelib run libhxcpp setup`.
+- Added a record of the sources `lime rebuild` built each native library from in a git checkout (`lime.ndll.sources` beside `lime.ndll`: the git tree of `project` and any submodules not at their pinned commits), and a warning in native builds that use a library built from older native sources, naming the `lime rebuild` command that builds it again. Haxelib releases and libraries without a record are not checked.
+- Added a warning to `lime rebuild` when submodules are not at the commits the checkout pins, naming `git submodule update --init --recursive`.
+- Added `lime diagnose`, which prints the Haxe, Lime, OpenFL and libhxcpp versions, with git commits for git checkouts, the folder `haxelib path hxcpp` gives, the C++ compiler hxcpp picks, the host and what Lime's native libraries were built from, to paste into a bug report.
+- Added `<window preserve-drawing-buffer="true" />` and the `preserveDrawingBuffer` option of `lime.embed()`, so an HTML5 application's main window can keep its drawing buffer for `readPixels()` and `toDataURL()`.
+- Added deprecation warnings to the command-line tools for what Lime 9 removes: the YUI Compressor (`-yui`), the armv5 and armv6 Android architectures, and Haxe 3.
+- Added embedding of dynamic iOS frameworks: `<dependency path="MyFramework.framework" embed="true" />` copies a dynamic framework or `.xcframework` into the application and signs it, as a framework holding Swift code needs. A static framework is linked as before.
+- Added an `alphaOnly` argument to `ImageDataUtil.gaussianBlur()`, which blurs the alpha alone and leaves the other channels at 0, for glows and drop shadows.
+- Added `Window.setCustomCursor()`, to show an image as the mouse cursor. Building Lime on Linux now needs Xcursor's headers, such as `libxcursor-dev`.
+- Added `System.isHidden()`, whether a file or folder is hidden: on Windows by its hidden attribute, elsewhere by a name that starts with a dot, and on macOS and iOS also by the hidden flag.
+- Added a warning to Windows builds made on Linux or macOS that use Neko, whose executable Windows can't start, naming `-cpp` (MinGW-w64) and `-hl` to build with instead.
+- Added the `lime-keep-compositor` define, so windows on Linux with X11 no longer ask the compositor to bypass them, which KWin does by suspending compositing for the whole desktop while the window is open.
+- Added the `electron-external-links` define, which opens the web and `mailto:` links an Electron application opens in a new window, with `System.openURL()`, `window.open()` or `target="_blank"`, in the system's browser or mail application instead of a new Electron window.
+- Added a `useCache` argument to `Assets.getBytes()`, `getText()`, `loadBytes()` and `loadText()`, which keeps bytes and text in `Assets.cache` as images, sounds and fonts are kept. Without it, they are not cached, as before.
 - Changed native streamed audio to refill from a thread of its own, so a stall on the main thread no longer drains a stream's buffers and drops its sound. Define `lime_audio_no_stream_thread` to refill from the main thread as before.
 - Changed native audio loading to decode through SDL_sound first, then Lime's own WAV and Ogg Vorbis decoders.
 - Changed asset copying and embedding to behave consistently across targets.
-- Changed OpenAL Soft HRTF to be disabled by default.
+- Changed OpenAL Soft HRTF to be disabled by default, where OpenAL Soft turns it on by itself for headphones. An OpenAL Soft configuration file (`alsoft.ini` or `alsoft.conf`) that sets `hrtf` or `stereo-encoding` still decides, and an application's own `AudioContext` keeps what its context asks for. `AudioSource` sounds of more than one channel play each channel to its matching output directly, without HRTF.
+- Changed OpenAL output device recovery with OpenAL Soft to move the device to the new output in place, holding every sound through the loss and carrying on from where it was, and to follow the system's default output as it changes where OpenAL Soft reports that.
 - Changed `allowHighDPI` on Windows to draw at each display's own resolution, rather than stretched from 96 DPI.
 - Changed `Window.alert()` to also request attention on macOS and Linux.
 - Changed Windows to show input methods' own composition and candidate windows.
 - Changed `FrameProfile.UNCAPPED` to uncap the frame loop.
+- Changed a repeating `Timer` on native targets that falls more than a period behind, as each does while the main thread is busy, to make up one of the runs it missed at most. It ran again for every period it had missed, one at each turn of the timers, so after a stall every repeating timer ran in a burst, and an application at an idle frame rate stayed awake until they had. A timer shorter than the frame period still runs with every update. Code that counts a timer's runs to keep time should read `Timer.stamp()` instead.
+- Changed native desktop applications to update and render at no more than 30 frames a second while every window is minimised or hidden. Timers still run on time, other than where macOS slows the whole application. Set `FrameOptions.backgroundFrameRate`, or `<window background-fps="" />` in project.xml, to another rate, or to `0` to keep the full rate.
+- Changed HTML5 asset URLs to carry a version made from each asset's content, so a build that only changes code or other assets leaves an asset's URL, and the browser's cached copy, as they were. `lime-assets-version` still gives every asset the same version, and `lime-disable-assets-version` none.
+- Changed libraries made from asset bundles to decode images, sounds and fonts when they are first asked for, or at `load()` when marked to preload, and to stream music from the bundle. Reading a bundle lets go of each compressed file once it is inflated.
+- Changed the default Android target SDK to 36, which Google Play requires, with Android Gradle plugin 8.9.1 and Gradle 8.11.1. On Android 16, the back gesture and back key still reach the application as `APP_CONTROL_BACK`, and an Android application is a game by default (`android:appCategory="game"`), so it keeps its orientation on large screens.
+- Changed icons the tools scale down from larger images to average the pixels each one covers, rather than read four of them, so small icons come out smooth.
+- Added support for Android Gradle plugin 9 and Gradle 9, which removed `applicationVariants` and Groovy's SwingBuilder.
 - Changed native HTTP requests to look up names on a thread of their own on every platform.
 - Changed native HTTPS requests to check the server's certificate, against the system's trusted certificates (Mozilla's on iOS and tvOS). Set `HTTPRequest.verifyCertificates` to `false`, or define `lime-insecure-https`, for servers with self-signed certificates.
 - Changed static builds to use Lime's own mbedTLS rather than the one bundled with hxcpp.
 - Changed asset library load errors to say which bundle or manifest failed to load, and why.
-- Changed Windows HashLink builds to hide the console window. Set the `SHOW_CONSOLE` environment variable, or `<setenv name="SHOW_CONSOLE" />`, to keep it.
+- Changed Windows HashLink release builds to hide the console window. Debug builds keep it, so `trace` output and uncaught errors reach the terminal they run from. Set the `SHOW_CONSOLE` environment variable, or `<setenv name="SHOW_CONSOLE" />`, to keep it in release builds.
 - Changed HTML5 on iOS Safari to pause and resume with the page's visibility, rather than window focus.
+- Changed `Font.loadFromName()` on HTML5 to use the browser's CSS Font Loading API in Safari, as in other browsers, rather than measuring text for up to three seconds.
 - Changed HTML5 applications with a frame rate of 0 to update on every animation frame.
 - Changed the error when the main class isn't found to also mention a missing `<source />` path.
-- Changed `Window.scale` to follow changes to the display scale, which `Window.onDisplayScaleChange` reports. Define `lime_disable_window_scale_change` to keep the scale a window was created with.
+- Changed `Window.scale` to follow changes to the display scale, which `Window.onDisplayScaleChange` reports. Define `lime_disable_window_scale_change` to keep the scale a window was created with, as projects that use OpenFL 9.5.2 or earlier do, since those versions read it only once. Define `lime_window_scale_change` to follow it with them anyway.
 - Changed SDL to name the application after its first window, as Linux shows it while it plays sound or keeps the screen awake.
 - Changed native windows to share OpenGL textures, buffers, and shaders with the main window, and to keep the main window's context current outside of rendering, rather than the last window created or rendered.
 - Changed desktop builds to include SDL's virtual joystick driver, as SDL does by default.
@@ -90,13 +222,66 @@ Changelog
 - Changed the HTML5, Flash and WebAssembly test server to CrossByte's `HTTPServer`, run by the command-line tools, rather than http-server on a bundled Node.js, which made the haxelib too large to publish. CrossByte was chosen over snake-server because it answers range requests, which audio and video need to seek. The server listens on `127.0.0.1` unless `--host=0.0.0.0` lets other devices reach it. Building the tools now needs Haxe 4.3 or later, as does serving with `-eval`.
 - Changed desktop applications to take a quit request, such as Ctrl+C, SIGTERM or Cmd+Q, as a close request on every window, so `Window.onClose` runs and can cancel it, and `Application.onExit` follows.
 - Changed `-terser` to run terser through the system's `npx`, as `-npx` did, since Lime no longer bundles Node.js. It needs Node.js installed, and says so when it is not.
+- Changed `-watch` to watch the project's Haxe source from the command-line tools, rather than through a script on the bundled Node.js, which Lime no longer has. A change to a `.hx` file in a class path stops the run still going, with what it started, and runs the command again.
+- Changed `lime setup` to install libhxcpp, the continuation of hxcpp, in place of hxcpp, and to run its setup, which points the `hxcpp` haxelib at it so the compiler and every library that asks for hxcpp use it. Stock hxcpp, if installed, is left in place, and `haxelib run libhxcpp off` goes back to it. An `hxcpp` set with `haxelib dev` to a folder of your own is left as it is.
+- Changed the default iOS deployment target to 15.0, the oldest current Xcode versions build for.
+- Changed PNG and JPEG encoding and decoding on native targets to let the garbage collector run while they work, so an image encoded or decoded on another thread no longer holds up every collection until it finishes.
+- Changed native audio decoding to let the garbage collector run while SDL_sound and libvorbis decode a sound, refill a stream or read for `VorbisFile.read()`, and while SDL_sound rewinds or seeks a stream, so decoding on another thread no longer holds up every collection until it finishes.
+- Changed `Bytes.compress()` and `Bytes.decompress()` on native targets to let the garbage collector run while zlib and LZMA work, so compressing or decompressing on another thread no longer holds up every collection until it finishes, and to decompress straight into a result that doubles as it grows, rather than growing it by one chunk at a time.
+- Changed native windows to let the garbage collector run while a buffer swap waits for the display, so a collection started on another thread no longer waits for the swap to finish.
+- Changed Windows file dialogs to open on a worker thread again, as on the other platforms, so the application keeps drawing while one is open, and a dialog over a borderless fullscreen window no longer stays hidden behind it.
+- Changed native OpenGL windows to ask for a 24-bit depth buffer, rather than at least 8 bits.
+- Changed an OpenGL window whose pixel format the driver refuses, as over Remote Desktop, to try again with a basic one, and an application whose first window still can't be made to show why in a message box and exit, rather than run on with nothing on screen.
+- Changed setting `Window.frameRate` to the rate it already has to do nothing, and setting a new rate to keep the next frame's time rather than draw a frame at once.
+- Changed live resizing on Windows to draw each size the window takes, rather than stretch the last frame.
+- Changed native frame timing to use the performance counter in every profile, so a frame starts when it is due rather than on the next whole millisecond. `TimePrecision.MILLISECOND` keeps whole milliseconds.
+- Changed Windows applications that are waiting for a frame to be woken by mouse moves, touches and raw input at most once every 2 milliseconds, or every 8 with `FrameProfile.LOW_ENERGY`, so a mouse that reports thousands of times a second no longer wakes them for every report. A key or a mouse button still wakes them at once, every event is still handled before the next frame, and `FrameProfile.PRECISION` is woken as input comes.
+- Changed the frame after one that started a whole frame period late to come a whole period after it, as on HTML5, rather than part of a period after it.
+- Fixed frames coming at a fraction of the frame rate on macOS while the application is not in front. A window that can be seen keeps its frame rate; with every window minimised or hidden, macOS may still slow the application below `FrameOptions.backgroundFrameRate`, unless that is `0`.
 - Updated pixman and platform config for LLVM assembly fixes, ARM NEON, Android NDKs, and Apple platforms.
 - Updated MojoAL and gamepad mappings.
 - Updated SDL submodule to version 2.32.10.
-- Updated mbedTLS to 3.6.7 and curl to 8.23.0, adding TLS 1.3 to native HTTP requests.
+- Updated OpenAL Soft submodule to version 1.25.2, with upstream's compiler fixes made after it (up to 7f9c6de1). Building Lime's native libraries from source now needs a C++20 compiler (GCC 12 or later on Linux), Android NDK r26 or later, and an hxcpp with the `cxx_standard` attribute, such as libhxcpp or hxcpp 4.3.135 and later.
+- Updated mbedTLS to 3.6.8 and curl to 8.23.0, adding TLS 1.3 to native HTTP requests. mbedTLS 3.6.8 fixes a set of security advisories, most of them in TLS 1.3.
+- Updated Cairo to 1.18.6 and pixman to 0.46.4. Cairo rejects FreeType glyph bitmaps too large to allocate and fixes a clipping crash, and pixman fixes a crash on arm64 drawing an image with a negative stride.
+- Updated libogg to 1.3.6, which handles failed allocations better and fixes undefined behaviour that UBSan found.
 - Updated the bundled CA certificates to Mozilla's 2026-10-20 list, which drops three eMudhra roots.
+- Updated FreeType to 2.14.3, libpng to 1.6.59, HarfBuzz to 14.6.0, libjpeg-turbo to 2.1.5.1 and libwebm to 1.0.0.32, for security fixes in reading fonts, images and WebM files. FreeType's auto-hinter and hinting changed between versions, so some hinted glyphs and auto-hinted outlines can differ by a few pixels.
+- Changed the native libraries to build zlib-ng 2.3.3, in its zlib-compatible mode, in place of zlib. zlib-ng compresses to different bytes than zlib at the same level, so the output of `Bytes.compress()`, PNG encoding and the other native compression differs from 8.3.2's, though it decompresses to the same data. A project that hashes or compares compressed bytes, rather than what they decompress to, has to expect new values.
+- Changed `ColorMatrix.concat()` to multiply the two matrices, mapping the second matrix's offsets through the first, where 8.3.2 added their multipliers and ignored the second's offsets. Code that relied on the sum has to build that matrix itself.
+- Changed `Image.getPixels()` to give only the part of the rectangle inside the image, so a rectangle that goes past an edge gives fewer bytes than its size implies. Code that reads the result by the rectangle's own size has to use the intersection with the image.
+- Changed `Matrix4.createPerspective()` to take the vertical field of view in degrees, as its documentation said. A caller that passed radians gets a different projection, and has to pass degrees.
+- Changed `BackgroundWorker` to deliver every message that has arrived each frame, where it delivered one a frame, so a worker that sends often no longer falls behind. A listener that counted on one message a frame has to allow for several.
+- Changed the first `deltaTime` after a mobile application returns to the foreground to leave out the time spent in the background, which made the first update after a long pause leap ahead.
+- Changed a `Promise` completed or failed on a worker thread to call its listeners later, on the main thread, where it called them at once on the worker. Its outcome is settled at once, by the first call on any thread, so `isComplete`, `value` and `result()` see it. Listeners that touch the display or other main thread state are safe there now; one that expected to run on the worker, before `complete()` returned, no longer does.
+- Changed an exception thrown in a `Future.then()` callback to become the chained future's error, where it escaped from the callback. Handle it with `onError()` on the future `then()` returns.
+- Changed the synchronous `Assets` getters to throw, through `Log.error`, for an asset that exists but fails to decode, where they gave null with no error. Libraries made from asset bundles, as OpenFL 9.5 makes, decode an asset when it is first asked for, so that is where a bad asset now throws.
+- Changed Windows C++ builds to give the executable its icon through `ApplicationMain.rc`, with no `bin/icon.ico` written beside it. A project with its own `ApplicationMain.rc` template, as one made from 8.3's, needs an `ICON` line, and the tools warn when it has none.
+- Changed `PlatformTarget.clean()` to delete the target directory, where in 8.3.2 it did nothing. A tools extension that subclasses `PlatformTarget` and calls the base `clean()` now has that directory removed.
+- Changed `ImageDataUtil`'s native image operations to pass their arguments to the native library as plain values, without building objects on every call, which makes small operations on many images faster. These flat primitives are used on hxcpp (C++) only: Neko and HashLink keep the older calls, so the speed-up is C++ only. Define `lime_disable_flat_cffi` to use the older calls on C++ too. They compile with `-D scriptable`, which lets cppia scripts call compiled code (#2744).
+- Changed `CURL.perform()` to hand the body to the write function as it arrives, where it held all of it until the transfer ended.
+- Changed `System.openURL()` on desktop targets to open only `http`, `https` and `mailto` URLs, so a URL that came from outside the application can't start a program. Other schemes have to be opened with the platform's own tools.
+- Changed native builds for x86 to include libpng's SSE2 row filters, as ARM builds include its NEON ones, which undo the Sub, Average and Paeth filters of RGB and RGBA PNGs faster while decoding.
+- Changed `lime test ios -simulator` to run on an iOS simulator that is already running, as one opened in the Simulator app, when no device is named on the command line. An iPad is still used when one is asked for.
+- Changed `Image.getColorBoundsRect()` to read the rows in the order the buffer holds them, and between the first and last rows that match, so trimming an image that is mostly empty around its content reads far fewer pixels. With a mask of the alpha alone, it compares the alpha byte, so a premultiplied image is not unmultiplied.
+- Changed the Android Gradle templates to assign `namespace`, `ndkPath`, `ndkVersion` and `signingConfig` with `=`, which Gradle 10 requires.
+- Changed Cairo's `fill()`, `fillPreserve()`, `stroke()`, `strokePreserve()`, `paint()`, `paintWithAlpha()`, `mask()` and `maskSurface()` on native targets to let the garbage collector run while they draw, so drawing on another thread no longer holds up every collection until it finishes.
+- Changed Android apps that target API 30 or later to run with heap pointer tagging on, as Android intends, now that a `DataPointer` keeps a tagged address. A project whose own native code can't take tagged addresses can set `android:allowNativeHeapPointerTagging="false"` on `<application />` in `<config:android>`.
 - Updated HashLink to 1.16.
+- Updated ANGLE, which the `angle` define uses on Windows, from a 2015 build to Chrome 158's, with only its Direct3D 11 back end, and it now gives an OpenGL ES 3.0 context, with `gles3` and `webgl2`, where it gave 2.0. The DLLs come from the new `lime-angle` haxelib, for 32-bit and 64-bit Windows, and are copied from the folder for the build's architecture, where Lime carried only 32-bit ones, which a 64-bit application could not load. A project that defines `angle` installs it with `haxelib install lime-angle`, as the tools now say where it is missing, and where `lime-mesa` or `lime-moltenvk` is missing for `software-gl` or `vulkan`. Shaders compile with the `d3dcompiler_47.dll` that Windows 10 and later have, so it is no longer copied beside the executable. Where ANGLE can't give OpenGL ES 3.0, as on GPUs with an older Direct3D feature level, windows get 2.0.
+- Updated the macOS `webify`, which converts fonts for HTML5, to 0.1.10.0, and `ios-deploy` to 1.12.2, each with an arm64 build alongside x86_64, so neither needs Rosetta on Apple silicon Macs, and removed the unused `fruitstrap`.
 - Fixed an asset embedding regression.
+- Fixed `lime rebuild tvos` failing on Apple silicon Macs. It ran a build for an i386 simulator, which never existed, that named no architecture, so hxcpp took the host's arm64 while the tvOS simulator's toolchain compiled x86_64. That build is gone, and with it the update's i386 library folder (#2749).
+- Fixed HTML5 applications in an Android System WebView, as in Telegram's in-app browser, getting no keyboard for text input, as every touch was cancelled and a WebView takes the system's focus only from a tap it was left. There a touch is left to the WebView while text input is on, the mouse events the browser then sends for it are not heard again, and the touch element's `touch-action` is `none`. The WebView is told by the `; wv)` token of its user agent, so one whose host application replaces the user agent keeps the old behaviour, as do other browsers (#1941).
+- Fixed `ALC.makeContextCurrent(null)` on Neko and C++, which kept the context that was current where it should leave none (#2754).
+- Fixed `AL.genBuffers()` and `AL.genSources()` giving null on Neko and C++ when no context is current, where HashLink gave an empty array (#2751).
+- Fixed `AL.isExtensionPresent()` giving false for every name where OpenAL is not OpenAL Soft: on iOS, tvOS, WebAssembly and `-static` desktop builds (#2753).
+- Fixed `AudioSource.currentTime` of a sound that is not streamed reading twice the time it had played, and a seek landing at half the time set, for 16-bit sound on MojoAL, which `-static` desktop, Switch and WinRT builds use (#2756).
+- Fixed `ALC.closeDevice()` forgetting a device OpenAL refused to close, as MojoAL does one with a buffer still on it, so the device of its context was then one Lime didn't know (#2755).
+- Fixed `Font.decompose()`, `getGlyphs()` and `getGlyphMetrics()`, and on HashLink the glyph renders and a HarfBuzz buffer's glyph infos and positions, reading a font or buffer that a collection inside the call had freed, when nothing else held it, as in `Font.fromFile(path).decompose()` (#2758).
+- Fixed HTML5 builds whose application path has backslashes, as an IDE's `--app-path` or `<app path>` gives on Windows, leaving embedded fonts without their `@font-face` rule in `index.html`, so they never loaded (#2747).
+- Fixed `lime test` on Linux stopping with an xdg-open error instead of opening the browser, after starting the test server or for projects with an `app.url`. xdg-open now runs in the background.
+- Fixed HashLink on macOS boxing a `false` returned by a native function as `true`, as in a `Future` result: Lime's HashLink runtime clears the upper bits of a `Bool` before boxing it, as HashLink's newer JIT does.
 - Fixed Windows cpp icon resource handling when no icon is generated.
 - Fixed GL cleanup and desktop GL object collection.
 - Fixed native and HashLink `AudioBuffer` layout mismatches.
@@ -104,8 +289,14 @@ Changelog
 - Fixed perspective camera matrix calculation.
 - Fixed Tizen `appinfo.json` templating.
 - Fixed Android architecture parsing for `x86_64` and `x86_32`.
+- Fixed `VideoDecoder` leaking a texture each time a `TEXTURE` video was read with another window's context current.
+- Fixed collected `GLSync` and `GLTransformFeedback` objects never being deleted.
+- Fixed collected framebuffers, vertex arrays, transform feedbacks and queries being deleted in whichever window's OpenGL context was current, and found by name in another window's.
+- Fixed 64-bit Android libraries built with NDK r27 or older and hxcpp 4.3.2 not being aligned for devices with 16 KB pages.
 - Fixed `::ANDROID_INSTALL_LOCATION::` in Android manifest templates copied from Lime 8.3 and earlier.
 - Fixed HTML5 gamepad connect and disconnect events.
+- Fixed a `ThreadPool` job started in an HTML5 application's constructor with `lime-threads`, whose worker looked for `undefined.js` and never ran it.
+- Fixed HTML5 gamepads in browsers that leave a disconnected pad out of `navigator.getGamepads()`, which never reported the disconnect, and a pad that connected again at the same index.
 - Fixed `projectFilePath` for HXP projects.
 - Fixed HTML5 transparent docs generation.
 - Fixed native HTTP requests freezing the application during slow name lookups (#1769).
@@ -113,14 +304,17 @@ Changelog
 - Fixed `Future.ready()` and `Future.result()` never seeing threaded work complete.
 - Fixed single-threaded `ThreadPool` work running past its share of a frame while waiting.
 - Fixed `Font.renderGlyphs()` reading glyphs in an outdated layout, and on HashLink.
+- Fixed `Font.decompose()` on HashLink giving kerning pairs with no values: their array was made for 32-bit integers, which the collector doesn't scan and the pairs overran.
 - Fixed `getVertexAttribOffset()` and `getBufferPointerv()` writing through a null pointer, and `mapBufferRange()`, `unmapBuffer()`, and `getBufferPointerv()` doing nothing on desktop OpenGL.
 - Fixed compositions longer than 31 bytes being cut short in input methods.
 - Fixed `AudioBuffer.fromBytes()`, `AudioBuffer.fromBytesStream()`, and WAV files without a `.wav` extension decoding as MP3, such as sounds that fade out to near silence.
 - Fixed WAV files with an odd-sized chunk before their samples, or a format chunk longer than 16 bytes, failing to decode.
 - Fixed `System.getTimer()`, `Timer`, and `Timer.stamp()` stopping after 24.8 days of uptime.
+- Fixed `System.openFile()` and `System.openURL()` on Windows showing a console window for a moment. They open through the shell rather than `cmd`.
 - Fixed the main loop freezing on Linux when the system clock changes.
 - Fixed SDL frame timing and event handling, and input and window pacing on Windows.
 - Fixed HTML5 frame pacing at 60 fps.
+- Fixed HTML5 `onUpdate` cutting the fraction off the time it gives, so its times added up to less than the time that passed, as little as 960 ms a second at 60 fps. It is rounded to whole milliseconds, carrying what it rounds off to the next update, as on native targets.
 - Fixed a crash in `HTML5Window` when the display scale differs at startup.
 - Fixed a crash when a native window is closed while it renders, and leaving no OpenGL context current when the window whose context was current is closed.
 - Fixed compressed 3D textures staying empty on desktop OpenGL.
@@ -128,9 +322,11 @@ Changelog
 - Fixed a crash opening compressed assets as files on Android.
 - Fixed OpenAL bindings returning uninitialized values, and `AL.sourceUnqueueBuffers()` returning buffers it didn't unqueue.
 - Fixed OpenAL objects deadlocking the collector when finalized, leaking buffers collected before their sources, and deleting the objects of a replacement device.
+- Fixed `AL.isFilter()` telling whether a source had the filter's name instead of whether it was a filter.
 - Fixed exceptions thrown in event listeners losing their original call site.
 - Fixed `Event` skipping a listener, or calling one again, when a listener adds or removes listeners while it runs.
 - Fixed constructing `Bytes` with no arguments on HashLink.
+- Fixed `Bytes.compress()` and `Bytes.decompress()` with LZMA on HTML5, and `Bytes.decompress()` on HTML5 accepting truncated ZLIB, GZIP and DEFLATE data, ZLIB data as GZIP and GZIP as ZLIB, and reading only the first member of a GZIP file.
 - Fixed `FileDialog` wildcard filters.
 - Fixed the Windows icon resource not being rebuilt when the icon changes.
 - Fixed template assets failing to copy when their destination directory doesn't exist.
@@ -139,11 +335,152 @@ Changelog
 - Fixed HashLink/C builds on macOS with newer Xcode versions.
 - Fixed WebAssembly builds with newer Emscripten versions.
 - Fixed loading an `HTTPRequest` again using a curl handle that had been freed, so the load never reached the server, or changed another request.
+- Fixed `CURLOption.ERRORBUFFER` handing libcurl a string to write errors to, which corrupted memory when a transfer failed. The handle now has a buffer of its own, read with `CURL.getErrorBuffer()`.
 - Fixed a `VorbisFile` opened from bytes reading them after they were collected.
 - Fixed a small memory leak for each `VorbisFile`.
+- Fixed `VorbisFile.read()`, `info()` and the methods that give a position or a length giving another thread's result when two threads used VorbisFiles at once, as a streamed sound does while the main thread plays or seeks another.
 - Fixed `Font` glyph lookups for characters beyond U+FFFF, such as emoji, and for UTF-8 led by the bytes 0xE0, 0xED, and 0xF0, such as Devanagari and Thai.
 - Fixed `Window.maxWidth` setting the minimum size.
+- Fixed `Window.maximized` staying `true` after the system restores a maximized window, from its title bar or a keyboard shortcut.
+- Fixed `WindowAttributes.x` and `y`, and `<window x="" y="" />`, which native windows ignored, and `Window.x` and `y` on CommonJS builds, which used each other's accessors.
+- Fixed a window staying black after it entered or left fullscreen until something drew it again. `onExpose` is now dispatched for the first frames after the change.
 - Fixed the AIR `DNSResolverEvent` extern giving `bubbles` a String default, which failed builds that use it.
+- Fixed Android windows that aren't fullscreen drawing under the status and navigation bars on Android 15 and later, which draw applications that target API 35 or later edge to edge.
+- Fixed natively decoded PNG and JPEG images always being marked as transparent, JPEGs included, so OpenFL drew opaque bitmaps with blending.
+- Fixed a leak when a PNG fails to decode, and JPEG decoding reading past the end of its data when a marker claims more than is left.
+- Fixed PNG and JPEG `encode()` of an image that is part of a larger buffer encoding more than the image, and BMP `encode()` leaving 24-bit rows unpadded and writing ICO masks a byte per pixel.
+- Fixed `Image.resize()` truncating its colours, and wrapping the right and bottom edges' colours onto the left and top when scaling up.
+- Fixed `Image.getPixels()` and `setPixels()` without a format not using RGBA32 on every target.
+- Fixed `Image.copyPixels()` and `fillRect()` taking whole-image shortcuts where they give a different result.
+- Fixed `Image.merge()`, `copyChannel()` and `threshold()` with a destination point or rectangle past an edge shifting pixels and changing their arguments, and `copyPixels()` reading the alpha image from the wrong point.
+- Fixed `Image.floodFill()` not filling a lone pixel, reading a start point outside the image, and filling past an image that is part of a larger buffer.
+- Fixed `Image.threshold()` comparing the masked pixel with the whole threshold, and comparing colours byte by byte rather than as ARGB numbers.
+- Fixed `ImageDataUtil.gaussianBlur()` ignoring its strength, so OpenFL's glows and drop shadows drawn in software came out as the same faint halo whatever their strength.
+- Fixed writing a premultiplied colour changing the caller's colour, and native code premultiplying with different rounding.
+- Fixed `ARGB.readUInt8()` reading some formats' bytes into the wrong channels.
+- Fixed `ImageBuffer.clone()` on Flash sharing the original's pixel data.
+- Fixed `Image.scroll()` on Flash and AIR adding the image's offset in its bitmap to the amounts, and scrolling the whole bitmap for an image that is part of a larger one.
+- Fixed `Font.renderGlyph()` and `renderGlyphs()` rendering a font's embedded bitmaps as LCD.
+- Fixed `Font.fromFile()` returning null on Windows for paths with characters outside the system's code page, such as a user name in it.
+- Fixed fonts without a full name having no family name, and font names freed the wrong way.
+- Fixed `CairoImageSurface.fromImage()` of an image that is part of a larger buffer drawing into the buffer's top left, `CairoImageSurface.data` on HashLink, `Cairo.showText(null)` ending the process on HashLink, `Cairo.fontOptions` always being null, and colour stops on patterns that aren't gradients.
+- Fixed a HarfBuzz font made from a `Font` reading its face after the `Font` was collected, `HBBlob.data` giving 0 on C++, and HarfBuzz getters that gave the wrong value.
+- Fixed `Matrix3.transformRect()` placing its result at the wrong position.
+- Fixed `Matrix4.appendRotation()` and `prependRotation()` not turning about the pivot point, and `pointAt()`, `deltaTransformVector()` and `interpolate()` not doing what Flash's `Matrix3D` does.
+- Fixed `Vector4.angleBetween()` giving NaN for parallel and opposite vectors.
+- Fixed typed arrays on native targets throwing when made from another type, copying past the view, writing `set()` at the wrong offset, and taking `subarray()` indices outside the view, and `UInt8ClampedArray` not clamping negative values to 0 on every CPU. Element access outside a view is ignored in debug builds.
+- Fixed the `WebGL2RenderContext` overloads that take `srcOffset`, `srcLength` or `length` counting bytes rather than elements on native targets.
+- Fixed `GL.getUniform()` on native targets reading another uniform, or with the wrong type, where the driver's locations differ from the indices.
+- Fixed `GL.getActiveAttrib()` and `GL.getActiveUniform()` on native targets sizing the name's buffer from a GL constant rather than the longest name the program has, and leaking the name on HashLink.
+- Fixed a crash when OpenGL objects are made or deleted while another thread collects.
+- Fixed `Bytes.decompress()` on native targets accepting truncated ZLIB, GZIP and DEFLATE data and reading only the first member of a GZIP file, and LZMA ending the process for empty or short data and failing on streams of unknown size.
+- Fixed the HTML5 LZMA library failing with "Cannot set properties of undefined (setting 'LZMA_WORKER')" when the application's script runs as a JavaScript module.
+- Fixed `GZip.compress()` and `decompress()` on Flash, and empty streams, concatenated GZIP members and data after the last member on Flash and AIR.
+- Fixed `Bytes` made in native code having a trailing zero on Neko, and `Bytes.fromFile()` giving null for an empty file.
+- Fixed `UTF8String` counting bytes rather than code points on Neko with Haxe 4, where it was a typedef of `UnicodeString`, which counts bytes there. On Haxe 4 it is now a type of its own on every target, which converts to and from `String` and `UnicodeString`, over `UnicodeString` where that counts code points and over `String` with Neko's own `neko.Utf8` on Neko, so an application that calls its methods, as OpenFL's text does, isn't warned that `haxe.Utf8` is deprecated.
+- Fixed `HTTPRequest.timeout` being ignored on native targets, so a server that never answered, or stopped partway, was waited on for good. It is how long a request may go without receiving or sending data, as OpenFL's `URLRequest.idleTimeout`, which sets it, so a download or upload still under way carries on past it.
+- Fixed `HTTPRequest.cancel()` not stopping the transfer, and a redirect that turns a request into a GET keeping its content.
+- Fixed loading a local file again with a native `HTTPRequest` before its last load finished, which could complete the new load with the earlier file.
+- Fixed loading an HTML5 `HTTPRequest` again before its last load finished, which held one of the page's 17 places for loads under way for good, so that once they were all held every load waited forever. The earlier load is dropped, as on native targets.
+- Fixed HTML5 `HTTPRequest.cancel()` not stopping a load that waited its turn behind the page's other loads, and a cancelled load reporting an error with status 0. Nothing more is reported for it, as on native targets and with `URLLoader.close()`.
+- Fixed `HTTPRequest` error statuses losing the response body, text responses keeping a BOM, and `responseHeaders` coming from an earlier response of a redirect and splitting values at every colon.
+- Fixed the last progress report of a native `HTTPRequest` missing the end of the body, and a new request waiting up to a second while others waited on their servers.
+- Fixed a PUT without data reading its body from standard input, and text POST and PUT bodies, such as OpenFL's `URLLoader` sends by default, going out chunked and with their line endings changed outside Windows.
+- Fixed native `HTTPRequest` sending no body for PATCH, DELETE, OPTIONS and other methods besides POST and PUT, so a server saw their data, or their form data, as empty.
+- Fixed `CURL.getInfo()` with string and 64-bit infos, cookies not being kept between requests on HashLink, `CURL.escape()` and `unescape()` with UTF-8, `CURLOption` and `CURLInfo` values that didn't match curl's, cloned handles sharing their original's headers and data, and `POSTFIELDS` freed before the transfer.
+- Fixed races between threads using CURL multi handles, and finalizing CURL handles deadlocking the collector.
+- Fixed `AL.getString()` with an unknown name ending the process on HashLink, refused vector queries giving uninitialized values, the three-value getters filling the wrong elements, and creating buffers and sources clearing an error the application hadn't read.
+- Fixed Ogg Vorbis decoding writing past its buffer.
+- Fixed `VorbisFile.readFloat()` doing nothing on native targets. It now decodes into the given bytes as interleaved 32-bit floats.
+- Fixed `AudioBuffer.dispose()` keeping the decoded samples and their OpenAL buffer on native targets.
+- Fixed a streamed `AudioSource` seeked before it plays replaying its first buffers, a seek starting it early, a `currentTime` set before `play()` being lost, and `currentTime` jumping to 0 at the end of a sound.
+- Fixed an `AudioSource` on native targets, streamed or not, being stopped, and completing, a few milliseconds before OpenAL had played its end, as its completion timer keeps to the clock, which is ahead of the output. It completes once OpenAL has stopped it, and one with a `length` that ends before its sound does stops at that length, as before (#838).
+- Fixed sources playing one `AudioBuffer.fromVorbisFile()` buffer at once, as OpenFL's music does on two channels, reading and seeking one decoder between them, so each skipped what the others read and a seek moved them all.
+- Fixed asset libraries not preloading again on `load()` after `unload()`, `isLocal()` and `Assets.list()` giving ids that don't work, a corrupt manifest or bundle ending the application rather than failing `loadLibrary()`, `AssetManifest.parse()` losing the version and absolute paths, `AssetBundle.fromFile()` with a file it can't read, and `PackedAssetLibrary` `unload()`, `loadText()` with zip packs, loaders run before the pack loads, `isLocal()` giving every id, and getters and loaders throwing for an id the pack doesn't hold.
+- Fixed `<`, `<=`, `>` and `>=` in project.xml `${...}` comparisons comparing versions and numbers as text, so 9.2.0 came after 10.0.0.
+- Fixed project.xml `<haxelib path>` not being relative to its file, nested `<assets>` directories and `<binary>` and `<text>` types, `<window>` x, y and display, `if` and `unless` inside `<config>`, included files being read more than once, and an included file's defines not replacing earlier ones.
+- Fixed asset include and exclude patterns matching part of a file name, `if="js"` being false in HTML5 builds, WebAssembly embedding assets not marked to embed, project windows sharing their settings, and gzip packs.
+- Fixed titles and meta values with `&`, `<` or quotes breaking generated files, Android Gradle plugin versions of 10 and later, merged config lists losing values, and SVG icons sized only by a viewBox.
+- Fixed a haxelib with a path of its own, such as Lime in a local haxelib repository or one given with `--haxelib-NAME=`, leaving out its `extraParams.hxml`, which broke embedded sounds.
+- Fixed defining `AIR_SDK` with `-D` or `<define>` crashing the tools unless the environment variable was set too.
+- Fixed `-static` desktop builds failing to link.
+- Fixed `Future.ofEvents()` forwarding only the first progress update, and a second `Promise.complete()` or `error()` replacing the first.
+- Fixed a `once` listener still being a listener while it runs.
+- Fixed `ObjectPool.release()` corrupting the pool in release builds for an object that isn't active in it.
+- Fixed `URIParser` with an `@` after the host, and with IPv6 hosts.
+- Fixed `ThreadPool.cancelJob()` cancelling another job, and jobs taken before `cancel()` going uncounted.
+- Fixed dropped files reaching every window's `onDropFile`, cloned mouse events naming window 0, `Window.onFullscreen` listeners reading `fullscreen` as `false`, and each window resize being dispatched twice on macOS, Linux and mobile.
+- Fixed setting the desktop's own display mode making every later fullscreen exclusive.
+- Fixed leaving fullscreen on Windows giving back a window larger than the display, which Windows then took for a fullscreen window and kept the taskbar behind. It is now made to fit, with the same shape.
+- Fixed `vsync="adaptive"` and `vsync="auto"` in project.xml asking for plain vertical sync.
+- Fixed HashLink leaking the text of each text input event and dropped file path, and `sys.io.Process` failing for every command on HashLink on Windows.
+- Fixed the tools opening a console window titled with the address on Windows, rather than the browser, for a project's `<app url>` and `lime setup`'s download pages, and `<command open>` doing the same for a path.
+- Fixed iOS and tvOS applications built with libhxcpp not linking Security.framework, which libhxcpp's TLS (`sys.ssl`, HTTPS through `haxe.Http`, `WebSocket` over `wss://`) uses there to check certificates. Lime links it only when the hxcpp in use asks for it, so builds with hxcpp 4.3 are unchanged.
+- Fixed `FileSystem.fullPath()` on HashLink for Windows giving only the first half of each name in its case on disk.
+- Fixed decoding sounds from bytes on macOS and iOS crashing when SDL_sound's Core Audio decoder tries them, as it does for M4A, AAC and CAF data and for bytes that aren't a sound.
+- Fixed HTML5 `-minify` and `-final` builds minifying the embedded JavaScript libraries along with the application, so libraries such as howler.min.js were minified a second time. Only the application is minified now, and the embedded libraries are added as they are.
+- Fixed the `Assets` getters giving null with no error when an asset exists but fails to load, such as an Ogg file the decoder can't read, or throwing an unclear cache error for a sound or image. They now report it with `Log.error`, as for a missing asset, and leave it out of the cache.
+- Fixed `Assets` loaders keeping an image, sound or font in `Assets.cache` that finished loading after its library was unloaded or replaced, so the next library of that name was given the old one's, or after the cache was disabled.
+- Fixed C++ builds with the build folder outside the project running hxcpp from the global haxelib repository, rather than the project's local repository.
+- Fixed `lime run` and `lime test` not accepting `--args` as they do `-args` and `--`, reading the arguments after it as a project path rather than passing them at launch.
+- Fixed the iOS App Store icon keeping its transparency and alpha channel, which App Store Connect rejects. It is now drawn over white and written without an alpha channel.
+- Fixed iOS builds failing to sign with a distribution provisioning profile, as the entitlements always set `get-task-allow` to true. The provisioning profile now sets it, as in projects Xcode makes, so development builds can still be debugged.
+- Fixed Cairo clipping thick strokes under a matrix that stretches one axis and shrinks the other by about the same factor.
+- Fixed `System.desktopDirectory` and `System.documentsDirectory` on Linux always giving `~/Desktop` and `~/Documents`, rather than the folders the desktop's user-dirs.dirs file names, such as `~/Bureau` in French.
+- Fixed `window.displayMode.refreshRate` reading 0 where SDL has no refresh rate for the window's mode, as on Linux: it now gives the display's current rate.
+- Fixed documentation builds that define `doc_gen` without `lime-doc-gen`, as flixel-doc's does, failing for HashLink on `GLShader.fromInt`.
+- Fixed `Window.fullscreen` reading `false` while a window is still fullscreen: after it is minimized and restored, as with Alt+Tab, when macOS enters fullscreen with a maximize, and when a maximized window goes fullscreen. It now reads SDL's own state at those events.
+- Fixed iOS simulators whose names hold parentheses, such as "iPad Air 11-inch (M2)", getting the wrong ID and name, so `lime test ios -simulator` could not start them.
+- Fixed a `DataPointer` on 64-bit Android dropping the low bits of an address the heap tags in its top byte, which handed OpenGL, Cairo, HarfBuzz and `Bytes` the wrong address.
+- Fixed `JNI.getEnv()` on 64-bit Android 11 and later rounding the `JNIEnv` pointer, which the heap tags in its top byte. It is now a `DataPointer`, which native code reads back with `DataPointerToAddress`.
+- Fixed a Java exception from a JNI member method being left pending, which ended a debuggable Android application at the next JNI call. It is thrown to Haxe, as one from a static method is, and a static call that throws no longer keeps its local references.
+- Fixed `System.openFile()` opening nothing on Android 7 and later, which refuse the `file://` URI it gave the viewer. The file is given through a content provider that Lime's Android manifest template declares, which a manifest template copied from an earlier Lime needs too.
+- Fixed `Display.safeArea` on Android keeping the insets of the rotation it was first read in.
+- Fixed the iOS and tvOS OpenGL ES 3 check keeping its context, with renderbuffers the size of the screen, for the life of the application.
+- Fixed native HTTP requests not loading a `file:` URL, as AIR's `File.url` gives, whether written `file:///path`, `file:/path` or `file://localhost/path`.
+- Fixed `Image.colorTransform()` on native targets giving the wrong colors when two threads transform images at once.
+- Fixed a native window's size and position reading uninitialised memory when SDL can't read the window.
+- Fixed an iOS project without assets failing to build with Xcode 27, as the assets folder its Xcode project names wasn't made. tvOS projects get the folder too.
+- Fixed HashLink keeping the memory of each `Bytes` that native code filled, as compressing and decoding do, after the `Bytes` itself was collected, and crashing when native code resized a `Bytes` that already had memory.
+- Fixed HTML5 on macOS and iOS never dispatching `onKeyUp` for a key released while Command is held, as the browser sends no keyup for it. The key comes up when Command is released.
+- Fixed packed asset libraries (`type="pak"`, `deflate`, `zip` or `gzip`) failing to build when an asset was given as text rather than a file, as a library handler can add, or when one of their files was newer than the output folder, which the tools then tried to copy it onto.
+- Fixed `<library name="..." embed="true" />` not embedding the library's asset manifest, which is now embedded in the application as the default library's is on HTML5. The library is registered when the application starts, so loading it from an HTML5 preloader no longer waits for its manifest while the default library's assets load first, and with `preload="true"` it is preloaded with the default library rather than after it.
+- Fixed `-watch` failing with "Could not run Lime tools from this directory" for a project whose path has a space in it, as the command it runs again split the path in two.
+- Fixed a `once` listener that adds itself again while it runs being called again in the same dispatch.
+- Fixed a `ThreadPool` job canceled while it waited on the threads' queue still running, and a main thread job canceled by its own output holding up the next one.
+- Fixed a canceled `BackgroundWorker` run being heard as the next run, as runs shared their messages and canceled flag.
+- Fixed removing the default asset library leaving what it cached under its bare IDs, a load started before `unload()` going on reporting to the library, so it didn't load again, and an asset a packed library doesn't hold whole, or that doesn't decompress, not failing its load.
+- Fixed the page keeping every message its HTML5 workers send after `onMessage` heard them, the HTML5 cursor setters throwing on a window with no element, and an HTML5 frame rate within 2 ms of a faster display's refresh not being capped.
+- Fixed the tools' version conditions not ordering pre-release versions as semver does and not ignoring build metadata, the application title not being escaped in Apple Info.plist files and Xcode projects, and a haxelib given a path of its own leaving out its dependencies' class paths.
+- Fixed tvOS builds setting `get-task-allow`, which belongs to the provisioning profile, having no privacy manifest, and mixing arm64 simulator libraries with device ones, as iOS builds don't.
+- Fixed Android builds copying packed assets out beside their pack.
+- Fixed `OpenALAudioContext.getSourcefv()` not passing its count, so OpenAL could write past the array, `VorbisFile.crosslap()` giving null on Neko, and `AudioManager.shutdown()` leaving the OpenAL cleanup timer running, with each `init()` starting another.
+- Fixed a stream looped from its stream timer not replacing the timer, a libvorbis stream's length being 0, and a looping stream's position, buffer order and loop count.
+- Fixed Lime's own WAV decoder reading a chunk past the end of the data, offsets overflowing in large files, and 24-bit sound, which it now gives as 16-bit.
+- Fixed `HTTPRequest` with a null URI throwing on HashLink and Neko rather than failing, a URL with an upper case `HTTP://` scheme not loading and other schemes reaching curl, loading again leaving the replaced transfer open, redirects being followed to `ftp://` and `ftps://`, a redirect's Referer keeping the user, password and fragment, a response cut off in its headers counting as complete, transfers that end together losing each other's cookies, and the last progress report going back when the upload is larger than the response.
+- Fixed `CURL`'s `*_LARGE` options being passed to curl as doubles, and a header function that calls `cleanup()` reading the header list it had freed.
+- Fixed `System.openFile()` and `openURL()` on HashLink, `openFile()` on Linux waiting for the program it opens with, and strings beyond ASCII reaching native file opening, Vorbis, the OpenAL device, Cairo text and shader sources as UTF-16 on C++.
+- Fixed reading the clipboard's text on Linux replacing the clipboard and losing its other formats, and leaking each read on HashLink.
+- Fixed `Image.copyPixels()` with an alpha image and no `alphaPoint` reading it from the wrong place after clipping, image operations on a view that starts partway into its buffer, `resize()` of an image that is a window into a larger buffer changing the larger buffer, `setPixels()` with too few bytes reading past them on native targets, `setPixel()` and `merge()` offsets on Flash, `ColorMatrix`'s native colour tables giving one less for some multipliers, and a PNG or JPEG too large for its size to fit an int writing past its buffer.
+- Fixed Cairo crashing as wrappers were made and collected on several threads, `popGroup()` leaking every popped group's pattern and surface, `textPath(null)` on HashLink, `setFontSize()` and a font's variation being ignored once Cairo had seen the font, Pixman sharing one fast path cache between every thread drawing on Windows, and HarfBuzz faces and fonts not being safe to use and collect across threads.
+- Fixed `Font.decompose()` crashing for a font with no style name, `Font.renderGlyphs()` writing a glyph wider than its atlas past the atlas' end, and `HB.shape()` with features crashing on C++, with `HBFeature` given its tag, value, start and end.
+- Fixed the OpenGL ES 3 calls, such as queries, transform feedback, syncs, `bindBufferBase()` and `uniform*ui`, doing nothing on Windows, macOS and Android, which now say once when the context lacks one, `getAttachedShaders()`, `getFramebufferAttachmentParameter(OBJECT_NAME)`, `transformFeedbackVaryings()` and `getTransformFeedbackVarying()` on native targets, and the WebGL 2 getters, such as `getQueryParameter()` and `getSyncParameter()`, giving null or 0 there.
+- Fixed `Window.readPixels()` on OpenGL windows reading whichever context and framebuffer were current, and `onRenderContextRestored` giving the null context the loss left, after which the window never rendered again.
+- Fixed `Window.cursor`, `mouseLock`, `warpMouse()` and `readPixels()` after `close()`, a cursor or mouse lock set on one window being skipped after another changed it, as SDL keeps one for the process, a new window turning off text input in the others, OpenGL attributes carrying over from earlier windows, a window closed from `onRender` making the next one miss its frame, a collected window being deleted from the collector's thread, and timers made on another thread being lost.
+- Fixed the macOS safe area insets of a display index past the screens raising `NSRangeException`, as after a display was unplugged.
+- Fixed `Clipboard.setData()` with data of the wrong type for its format throwing, and every later `setData()` throwing until `clear()`. It returns `false` and keeps nothing, as `DragData.setData()` does.
+- Fixed `FileWatcher` never being freed, with its thread, and `addDirectory()` ending the process on HashLink. A watcher that watches no folder can be collected, and the new `dispose()` stops one.
+- Fixed `Window.setIcon()` keeping an icon, one USER and three GDI objects, each time it was called on Windows, until no window, cursor or icon could be made. The icon it replaces is destroyed, and the last is destroyed with its window.
+- Fixed `VideoDecoder.readAudio()` with a range outside its buffer marking the decoder in error and ending the video's sound. It returns 0 and leaves the decoder as it was.
+- Fixed `AudioSource.playTogether(null)` throwing. It does nothing, as `playTogether([])` does.
+- Fixed a 16-bit FLAC decoding a step off on ARM, and a sound decoding to slightly different samples on different processors, as SDL's sample converters round on x86 and cut on ARM. Lime makes the samples SDL_sound decodes 16-bit itself.
+- Fixed a web view's message waiting, with an idle frame rate, for whatever woke the application next on Linux and macOS. It is heard within a frame period, and on Linux the loop gives GTK time every 16 ms while a web view is open.
+- Fixed a web view keeping three handles after it was closed on Windows, with StageWebView 1.1.2.
+- Fixed an application with an idle frame rate waking each frame period, for as long as the system took to time out a WebSocket connect that was given up on.
+- Fixed a throw while a native `HTTPRequest` read a local file ending the application, where it fails that request.
+- Fixed `angle` builds drawing with the GPU driver's own OpenGL instead of ANGLE, as SDL turned WGL on for a feature Lime's SDL configuration defined as 0.
+- Fixed `getBufferSubData()` reading nothing on OpenGL ES 3 contexts, as on iOS and with `angle`, which now read the buffer through a mapping, as WebGL 2 does over OpenGL ES.
+- Fixed texture frames from `VideoDecoder` on Windows losing the frame at which Direct3D couldn't convert them and decoding went on in memory, the first frame where Direct3D runs in software, as on Microsoft's Basic Render Driver.
 
 8.3.2 (05/13/2026)
 ------------------

@@ -25,6 +25,7 @@ import flash.media.Sound;
 	@:noCompletion private var id:String;
 	@:noCompletion private var lengths = new Map<String, Int>();
 	@:noCompletion private var packedData:Bytes;
+	@:noCompletion private var packWaiters:Array<Dynamic->Void>;
 	@:noCompletion private var positions = new Map<String, Int>();
 	@:noCompletion private var type:String;
 	@:noCompletion private var rootPath:String;
@@ -64,12 +65,38 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return AudioBuffer.fromBytes(bytes);
+			var bytes = __unpack(id);
+			return bytes == null ? null : AudioBuffer.fromBytes(bytes);
 		}
+		#end
+	}
+
+	/**
+		Gets the sound `id` for streaming: its bytes are unpacked from the pack,
+		and an `AudioSource` decodes them as it plays rather than all at once. A
+		sound this library has cached, decoded, is given instead. Returns `null`
+		when the pack hasn't loaded or doesn't hold it. On HTML5 it is read as
+		`AssetLibrary` reads it.
+	**/
+	public override function getAudioBufferStream(id:String):AudioBuffer
+	{
+		#if (js && html5)
+		return super.getAudioBufferStream(id);
+		#else
+		if (cachedAudioBuffers.exists(id))
+		{
+			var cachedBuffer = cachedAudioBuffers.get(id);
+
+			if (AssetLibrary.__isValidAudioBuffer(cachedBuffer))
+			{
+				return cachedBuffer;
+			}
+
+			cachedAudioBuffers.remove(id);
+		}
+
+		var bytes = __unpack(id);
+		return bytes == null ? null : AudioBuffer.fromBytesStream(bytes);
 		#end
 	}
 
@@ -87,11 +114,7 @@ import flash.media.Sound;
 		}
 		else
 		{
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return bytes;
+			return __unpack(id);
 		}
 	}
 
@@ -107,11 +130,8 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Font.fromBytes(bytes);
+			var bytes = __unpack(id);
+			return bytes == null ? null : Font.fromBytes(bytes);
 		}
 		#end
 	}
@@ -125,11 +145,8 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Image.fromBytes(bytes);
+			var bytes = __unpack(id);
+			return bytes == null ? null : Image.fromBytes(bytes);
 		}
 	}
 
@@ -139,23 +156,22 @@ import flash.media.Sound;
 		{
 			return cachedText.get(id);
 		}
-		else if (type == "gzip" || type == "zip" || type == "deflate")
-		{
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return bytes.getString(0, bytes.length);
-		}
 		else
 		{
-			return packedData.getString(positions[id], lengths[id]);
+			var bytes = __unpack(id);
+			return bytes == null ? null : bytes.getString(0, bytes.length);
 		}
 	}
 
 	public override function isLocal(id:String, type:String):Bool
 	{
-		return true;
+		// What the pack holds is read at once, but only while the pack is loaded
+		if (positions.exists(id))
+		{
+			return packedData != null && exists(id, type);
+		}
+
+		return super.isLocal(id, type);
 	}
 
 	public override function load():Future<AssetLibrary>
@@ -168,6 +184,9 @@ import flash.media.Sound;
 		if (promise == null)
 		{
 			promise = new Promise<AssetLibrary>();
+			// What this load starts reports to it only while it is the library's load, not after unload()
+			var loading = promise;
+			bytesLoaded = 0;
 			bytesLoadedCache = new Map();
 
 			// TODO: Handle `preload` for individual assets
@@ -190,9 +209,9 @@ import flash.media.Sound;
 						assetsTotal++;
 
 						var future = loadAudioBuffer(id);
-						future.onProgress(load_onProgress.bind(id));
-						future.onError(loadAudioBuffer_onError.bind(id));
-						future.onComplete(loadAudioBuffer_onComplete.bind(id));
+						future.onProgress(__ifLoadingProgress(loading, load_onProgress.bind(id)));
+						future.onError(__ifLoading(loading, loadAudioBuffer_onError.bind(id)));
+						future.onComplete(__ifLoading(loading, loadAudioBuffer_onComplete.bind(id)));
 
 					default:
 				}
@@ -200,8 +219,11 @@ import flash.media.Sound;
 
 			var packedData_onComplete = function(data:Bytes)
 			{
+				if (promise != loading) return;
+
 				cachedBytes.set(id, data);
 				packedData = data;
+				__packLoaded(null);
 
 				__assetLoaded(this.id);
 
@@ -215,29 +237,29 @@ import flash.media.Sound;
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadBytes(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadBytes_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadBytes_onComplete.bind(id)));
 
 						case FONT:
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadFont(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadFont_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadFont_onComplete.bind(id)));
 
 						case IMAGE:
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadImage(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadImage_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadImage_onComplete.bind(id)));
 
 						case TEXT:
 							Log.verbose("Preloading asset: " + id + " [" + types.get(id) + "]");
 							var future = loadText(id);
 							// future.onProgress (load_onProgress.bind (id));
-							future.onError(load_onError.bind(id));
-							future.onComplete(loadText_onComplete.bind(id));
+							future.onError(__ifLoading(loading, load_onError.bind(id)));
+							future.onComplete(__ifLoading(loading, loadText_onComplete.bind(id)));
 
 						default:
 					}
@@ -259,11 +281,17 @@ import flash.media.Sound;
 				var path = Path.join([basePath, libPath]);
 				path = __cacheBreak(path);
 
-				var packedData_onProgress = load_onProgress.bind(this.id);
+				var packedData_onProgress = __ifLoadingProgress(loading, load_onProgress.bind(this.id));
 
 				Bytes.loadFromFile(path)
 					.onProgress(packedData_onProgress)
-					.onError(promise.error)
+					.onError(function(error)
+					{
+						if (promise != loading) return;
+
+						__packLoaded(error);
+						promise.error(error);
+					})
 					.onComplete(packedData_onComplete);
 			}
 		}
@@ -283,12 +311,34 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method, use `loadFromBytes` method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Future.withValue(AudioBuffer.fromBytes(bytes));
+			return __whenPacked(id, function(bytes) return Future.withValue(AudioBuffer.fromBytes(bytes)));
 		}
+		#end
+	}
+
+	/**
+		Loads the sound `id` for streaming, as `getAudioBufferStream` gets it,
+		once the pack has loaded. It fails when the pack doesn't hold it. On HTML5
+		it is loaded as `AssetLibrary` loads it.
+	**/
+	public override function loadAudioBufferStream(id:String):Future<AudioBuffer>
+	{
+		#if (js && html5)
+		return super.loadAudioBufferStream(id);
+		#else
+		if (cachedAudioBuffers.exists(id))
+		{
+			var cachedBuffer = cachedAudioBuffers.get(id);
+
+			if (AssetLibrary.__isValidAudioBuffer(cachedBuffer))
+			{
+				return Future.withValue(cachedBuffer);
+			}
+
+			cachedAudioBuffers.remove(id);
+		}
+
+		return __whenPacked(id, function(bytes) return Future.withValue(AudioBuffer.fromBytesStream(bytes)));
 		#end
 	}
 
@@ -301,11 +351,7 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Future.withValue(bytes);
+			return __whenPacked(id, function(bytes) return Future.withValue(bytes));
 		}
 	}
 
@@ -321,11 +367,7 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Font.loadFromBytes(bytes);
+			return __whenPacked(id, Font.loadFromBytes);
 		}
 		#end
 	}
@@ -366,11 +408,7 @@ import flash.media.Sound;
 		else
 		{
 			// TODO: More efficient method
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Image.loadFromBytes(bytes);
+			return __whenPacked(id, Image.loadFromBytes);
 		}
 	}
 
@@ -395,21 +433,117 @@ import flash.media.Sound;
 				return Future.withValue(text);
 			}
 		}
-		else if (type == "gzip" || type == "deflate")
-		{
-			var bytes = Bytes.alloc(lengths[id]);
-			bytes.blit(0, packedData, positions[id], lengths[id]);
-			if (type == "gzip") bytes = bytes.decompress(GZIP);
-			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
-			return Future.withValue(bytes.getString(0, bytes.length));
-		}
 		else
 		{
-			return Future.withValue(packedData.getString(positions[id], lengths[id]));
+			// Decompressed for every compressed type, "zip" included, as getText() does
+			return __whenPacked(id, function(bytes) return Future.withValue(bytes.getString(0, bytes.length)));
 		}
 	}
 
-	public override function unload():Void {}
+	public override function unload():Void
+	{
+		super.unload();
+
+		// The pack is released too, and read again by the next load()
+		__packLoaded("The library was unloaded");
+		packedData = null;
+		loaded = false;
+		promise = null;
+	}
+
+	// Tells what waits on the pack that it has loaded, or why it failed to
+	@:noCompletion private function __packLoaded(error:Dynamic):Void
+	{
+		var waiters = packWaiters;
+		packWaiters = null;
+
+		if (waiters != null)
+		{
+			for (waiter in waiters)
+			{
+				waiter(error);
+			}
+		}
+	}
+
+	// The asset's bytes from the pack, decompressed, or null while there is no
+	// pack, before load() has read it or after unload(), for an id it doesn't hold,
+	// and for one the pack doesn't hold all of, as a pack cut short or older than its
+	// manifest gives, or that doesn't decompress
+	@:noCompletion private function __unpack(id:String):Bytes
+	{
+		if (packedData == null || !positions.exists(id) || !lengths.exists(id)) return null;
+
+		var position:Int = positions[id];
+		var length:Int = lengths[id];
+		if (position < 0 || length < 0 || position > packedData.length - length) return null;
+
+		var bytes = Bytes.alloc(length);
+		bytes.blit(0, packedData, position, length);
+
+		try
+		{
+			if (type == "gzip") bytes = bytes.decompress(GZIP);
+			else if (type == "zip" || type == "deflate") bytes = bytes.decompress(DEFLATE);
+		}
+		catch (e:Dynamic)
+		{
+			return null;
+		}
+
+		return bytes;
+	}
+
+	// Reads the asset from the pack, or fails when the pack doesn't hold it whole
+	@:noCompletion private function __readUnpacked<T>(id:String, read:Bytes->Future<T>):Future<T>
+	{
+		var bytes = __unpack(id);
+
+		if (bytes == null)
+		{
+			return cast Future.withError("The pack doesn't hold all of asset \"" + id + "\", or it doesn't decompress");
+		}
+
+		return read(bytes);
+	}
+
+	// Reads the asset once the pack has loaded. While load() is reading the pack
+	// it waits for it, and before load() is called it fails rather than throwing,
+	// as it does for an id the pack doesn't hold.
+	@:noCompletion private function __whenPacked<T>(id:String, read:Bytes->Future<T>):Future<T>
+	{
+		if (!positions.exists(id) || !lengths.exists(id))
+		{
+			return cast Future.withError("There is no asset with an ID of \"" + id + "\" in the pack");
+		}
+
+		if (packedData != null)
+		{
+			return __readUnpacked(id, read);
+		}
+
+		if (promise == null)
+		{
+			return cast Future.withError("Cannot load asset \"" + id + "\" before its library is loaded");
+		}
+
+		var result = new Promise<T>();
+		if (packWaiters == null) packWaiters = [];
+
+		packWaiters.push(function(error:Dynamic)
+		{
+			if (error != null)
+			{
+				result.error(error);
+			}
+			else
+			{
+				result.completeWith(__readUnpacked(id, read));
+			}
+		});
+
+		return result.future;
+	}
 
 	@:noCompletion private override function __fromManifest(manifest:AssetManifest):Void
 	{

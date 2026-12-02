@@ -92,7 +92,8 @@ class HTML5Platform extends PlatformTarget
 
 		for (i in 1...project.windows.length)
 		{
-			defaults.windows.push(defaults.window);
+			// A copy each, as merge() copies each project window into its own default
+			defaults.windows.push(hxp.ObjectTools.copyFields(defaults.window, {}));
 		}
 
 		defaults.merge(project);
@@ -148,6 +149,12 @@ class HTML5Platform extends PlatformTarget
 				ModuleHelper.patchFile(outputFile);
 			}
 
+			// Minify the application alone, before the embedded libraries are added to it
+			if (project.targetFlags.exists("minify") || type == "final")
+			{
+				HTML5Helper.minify(project, targetDirectory + "/bin/" + project.app.file + ".js");
+			}
+
 			if (FileSystem.exists(outputFile))
 			{
 				var context = project.templateContext;
@@ -168,11 +175,6 @@ class HTML5Platform extends PlatformTarget
 				}
 
 				System.copyFileTemplate(project.templatePaths, "html5/output.js", outputFile, context);
-			}
-
-			if (project.targetFlags.exists("minify") || type == "final")
-			{
-				HTML5Helper.minify(project, targetDirectory + "/bin/" + project.app.file + ".js");
 			}
 		}
 	}
@@ -405,7 +407,7 @@ class HTML5Platform extends PlatformTarget
 
 		var icons = project.icons;
 
-		if (icons.length == 0)
+		if (!IconHelper.hasIcons(icons))
 		{
 			icons = [new Icon(System.findTemplate(project.templatePaths, "default/icon.svg"))];
 		}
@@ -446,6 +448,9 @@ class HTML5Platform extends PlatformTarget
 
 		for (asset in project.assets)
 		{
+			// An asset packed into its library's pack has no file of its own
+			if (asset.targetPath == null) continue;
+
 			var path = Path.combine(destination, asset.targetPath);
 
 			if (asset.type != AssetType.TEMPLATE)
@@ -488,10 +493,13 @@ class HTML5Platform extends PlatformTarget
 						if (embedded) shouldEmbedFont = true;
 					}
 
+					// The template's copy of the path is standardized, and the font's may have the backslashes of an
+					// application path given on Windows, which left the font without its @font-face rule (#2747)
+					var sourcePath = Path.standardize(asset.sourcePath);
 					var embeddedAssets:Array<Dynamic> = cast context.assets;
 					for (embeddedAsset in embeddedAssets)
 					{
-						if (embeddedAsset.type == "font" && embeddedAsset.sourcePath == asset.sourcePath)
+						if (embeddedAsset.type == "font" && Path.standardize(embeddedAsset.sourcePath) == sourcePath)
 						{
 							#if lime
 							var font = Font.fromFile(asset.sourcePath);

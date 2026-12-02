@@ -119,6 +119,10 @@ class Gamepad
 
 	/**
 		Whether the gamepad has a light whose color can be set with `setLED()`.
+
+		Lime builds SDL without its HIDAPI drivers, which most controllers need for
+		sensors, lights and trigger rumble, so this works only where the platform's
+		own driver gives it, which on Windows and macOS is rarely.
 	**/
 	public function hasLED():Bool
 	{
@@ -131,6 +135,10 @@ class Gamepad
 
 	/**
 		Whether the gamepad has the motion sensor given.
+
+		Lime builds SDL without its HIDAPI drivers, which most controllers need for
+		sensors, lights and trigger rumble, so this works only where the platform's
+		own driver gives it, which on Windows and macOS is rarely.
 	**/
 	public function hasSensor(sensor:GamepadSensorType):Bool
 	{
@@ -144,6 +152,10 @@ class Gamepad
 	/**
 		Whether the gamepad has rumble motors in its triggers, for
 		`rumbleTriggers()`, as Xbox One controllers do.
+
+		Lime builds SDL without its HIDAPI drivers, which most controllers need for
+		sensors, lights and trigger rumble, so this works only where the platform's
+		own driver gives it, which on Windows and macOS is rarely.
 	**/
 	public function hasTriggerRumble():Bool
 	{
@@ -164,6 +176,10 @@ class Gamepad
 		@param	rightRumble	The intensity of the right trigger's motor, from 0 to 1.
 		@param	duration	How long to rumble, in milliseconds.
 		@return	Whether the triggers could rumble.
+
+		Lime builds SDL without its HIDAPI drivers, which most controllers need for
+		sensors, lights and trigger rumble, so this works only where the platform's
+		own driver gives it, which on Windows and macOS is rarely.
 	**/
 	public function rumbleTriggers(leftRumble:Float, rightRumble:Float, duration:Int):Bool
 	{
@@ -190,6 +206,10 @@ class Gamepad
 		Sets the color of the gamepad's light, as on PlayStation controllers.
 		@param	color	The color, as `0xRRGGBB`.
 		@return	Whether the light could be set.
+
+		Lime builds SDL without its HIDAPI drivers, which most controllers need for
+		sensors, lights and trigger rumble, so this works only where the platform's
+		own driver gives it, which on Windows and macOS is rarely.
 	**/
 	public function setLED(color:Int):Bool
 	{
@@ -204,6 +224,10 @@ class Gamepad
 		Turns a motion sensor on or off. While it is on, its readings are
 		dispatched with `onSensorUpdate`.
 		@return	Whether the sensor could be turned on or off.
+
+		Lime builds SDL without its HIDAPI drivers, which most controllers need for
+		sensors, lights and trigger rumble, so this works only where the platform's
+		own driver gives it, which on Windows and macOS is rarely.
 	**/
 	public function setSensorEnabled(sensor:GamepadSensorType, enabled:Bool):Bool
 	{

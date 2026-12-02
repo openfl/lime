@@ -2,6 +2,11 @@
 #include <system/CFFI.h>
 #include <system/CFFIPointer.h>
 #include <utils/Bytes.h>
+#include <system/System.h>
+#include <string.h>
+#include <atomic>
+#include <mutex>
+#include <vector>
 
 
 namespace lime {
@@ -17,18 +22,13 @@ namespace lime {
 	static int id_rate;
 	static int id_returnValue;
 	static int id_version;
-	static value infoValue;
-	static value int64Value;
-	static value readValue;
-	static vdynamic *hl_infoValue;
-	static vdynamic *hl_int64Value;
-	static vdynamic *hl_readValue;
-	static bool init = false;
+	static std::once_flag init;
 
 
+	// Streams are decoded on a thread of their own, so each call gives an object of its own
 	inline void _initializeVorbis () {
 
-		if (!init) {
+		std::call_once (init, [] () {
 
 			id_bitrateUpper = val_id ("bitrateUpper");
 			id_bitrateNominal = val_id ("bitrateNominal");
@@ -41,29 +41,14 @@ namespace lime {
 			id_returnValue = val_id ("returnValue");
 			id_version = val_id ("version");
 
-			infoValue = alloc_empty_object ();
-			int64Value = alloc_empty_object ();
-			readValue = alloc_empty_object ();
-
-			value* root = alloc_root ();
-			*root = infoValue;
-
-			value* root2 = alloc_root ();
-			*root2 = int64Value;
-
-			value* root3 = alloc_root ();
-			*root3 = readValue;
-
-			init = true;
-
-		}
+		});
 
 	}
 
 
 	inline void _hl_initializeVorbis () {
 
-		if (!init) {
+		std::call_once (init, [] () {
 
 			id_bitrateUpper = hl_hash_utf8 ("bitrateUpper");
 			id_bitrateNominal = hl_hash_utf8 ("bitrateNominal");
@@ -76,17 +61,7 @@ namespace lime {
 			id_returnValue = hl_hash_utf8 ("returnValue");
 			id_version = hl_hash_utf8 ("version");
 
-			hl_infoValue = (vdynamic*)hl_alloc_dynobj();
-			hl_int64Value = (vdynamic*)hl_alloc_dynobj();
-			hl_readValue = (vdynamic*)hl_alloc_dynobj();
-
-			hl_add_root(&hl_infoValue);
-			hl_add_root(&hl_int64Value);
-			hl_add_root(&hl_readValue);
-
-			init = true;
-
-		}
+		});
 
 	}
 
@@ -98,6 +73,7 @@ namespace lime {
 
 		_initializeVorbis ();
 
+		value int64Value = alloc_empty_object ();
 		alloc_field (int64Value, id_low, alloc_int (low));
 		alloc_field (int64Value, id_high, alloc_int (high));
 
@@ -113,6 +89,7 @@ namespace lime {
 
 		_hl_initializeVorbis ();
 
+		vdynamic* hl_int64Value = (vdynamic*)hl_alloc_dynobj ();
 		hl_dyn_seti (hl_int64Value, id_low, &hlt_i32, low);
 		hl_dyn_seti (hl_int64Value, id_high, &hlt_i32, high);
 
@@ -121,11 +98,17 @@ namespace lime {
 	}
 
 
+	// The native files a VorbisFile holds, made and not yet freed by its finalizer, which the tests read to see
+	// that dropped files are freed (#2685)
+	static std::atomic<int> liveVorbisFiles (0);
+
+
 	void gc_vorbis_file (value vorbisFile) {
 
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
 		ov_clear (file);
 		delete file;
+		liveVorbisFiles--;
 
 	}
 
@@ -134,6 +117,7 @@ namespace lime {
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)vorbisFile->ptr;
 		ov_clear (file);
 		delete file;
+		liveVorbisFiles--;
 
 	}
 
@@ -236,6 +220,7 @@ namespace lime {
 
 			_initializeVorbis ();
 
+			value infoValue = alloc_empty_object ();
 			alloc_field (infoValue, id_version, alloc_int (info->version));
 			alloc_field (infoValue, id_channels, alloc_int (info->channels));
 			alloc_field (infoValue, id_rate, alloc_int (info->rate));
@@ -261,6 +246,7 @@ namespace lime {
 
 			_hl_initializeVorbis ();
 
+			vdynamic* hl_infoValue = (vdynamic*)hl_alloc_dynobj ();
 			hl_dyn_seti (hl_infoValue, id_version, &hlt_i32, info->version);
 			hl_dyn_seti (hl_infoValue, id_channels, &hlt_i32, info->channels);
 			hl_dyn_seti (hl_infoValue, id_rate, &hlt_i32, info->rate);
@@ -286,6 +272,7 @@ namespace lime {
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return CFFIPointer ((void*)(uintptr_t)vorbisFile, gc_vorbis_file);
 
 		}
@@ -301,6 +288,7 @@ namespace lime {
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return HLCFFIPointer ((void*)(uintptr_t)vorbisFile, (hl_finalizer)hl_gc_vorbis_file);
 
 		}
@@ -312,10 +300,11 @@ namespace lime {
 
 	value lime_vorbis_file_from_file (HxString path) {
 
-		OggVorbis_File* vorbisFile = VorbisFile::FromFile (path.c_str ());
+		OggVorbis_File* vorbisFile = VorbisFile::FromFile (hxs_utf8 (path, nullptr));
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return CFFIPointer ((void*)(uintptr_t)vorbisFile, gc_vorbis_file);
 
 		}
@@ -331,6 +320,7 @@ namespace lime {
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return HLCFFIPointer ((void*)(uintptr_t)vorbisFile, (hl_finalizer)hl_gc_vorbis_file);
 
 		}
@@ -512,6 +502,39 @@ namespace lime {
 	}
 
 
+	// Decodes aside, so that the collector can run while libvorbis works, and
+	// then copies into out, which is Haxe memory
+	static long ReadAside (OggVorbis_File* file, unsigned char* out, int length, bool bigendianp, int word, bool sgned, int* bitstream) {
+
+		static thread_local std::vector<char> scratch;
+
+		if (length <= 0) {
+
+			return ov_read (file, (char*)out, length, bigendianp, word, sgned, bitstream);
+
+		}
+
+		if ((int)scratch.size () < length) {
+
+			scratch.resize (length);
+
+		}
+
+		System::GCEnterBlocking ();
+		long result = ov_read (file, scratch.data (), length, bigendianp, word, sgned, bitstream);
+		System::GCExitBlocking ();
+
+		if (result > 0) {
+
+			memcpy (out, scratch.data (), result);
+
+		}
+
+		return result;
+
+	}
+
+
 	value lime_vorbis_file_read (value vorbisFile, value buffer, int position, int length, bool bigendianp, int word, bool sgned) {
 
 		if (val_is_null (buffer)) {
@@ -526,10 +549,11 @@ namespace lime {
 		int bitstream;
 
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
-		long result = ov_read (file, (char*)bytes.b + position, length, bigendianp, word, sgned, &bitstream);
+		long result = ReadAside (file, bytes.b + position, length, bigendianp, word, sgned, &bitstream);
 
 		_initializeVorbis ();
 
+		value readValue = alloc_empty_object ();
 		alloc_field (readValue, id_bitstream, alloc_int (bitstream));
 		alloc_field (readValue, id_returnValue, alloc_int (result));
 
@@ -549,10 +573,11 @@ namespace lime {
 		int bitstream;
 
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)vorbisFile->ptr;
-		long result = ov_read (file, (char*)buffer->b + position, length, bigendianp, word, sgned, &bitstream);
+		long result = ReadAside (file, buffer->b + position, length, bigendianp, word, sgned, &bitstream);
 
 		_hl_initializeVorbis ();
 
+		vdynamic* hl_readValue = (vdynamic*)hl_alloc_dynobj ();
 		hl_dyn_seti (hl_readValue, id_bitstream, &hlt_i32, bitstream);
 		hl_dyn_seti (hl_readValue, id_returnValue, &hlt_i32, result);
 
@@ -561,29 +586,93 @@ namespace lime {
 	}
 
 
+	// Reads up to samples frames into data as interleaved floats, as many as fit in its length.
+	// ov_read_float gives the samples of the link it read from, whose channels it may change to.
+	static long ReadFloat (OggVorbis_File* file, unsigned char* data, int length, int samples, int* bitstream) {
+
+		vorbis_info* info = ov_info (file, -1);
+		if (!info || info->channels <= 0) return OV_EINVAL;
+
+		int capacity = length / (int)(sizeof (float) * info->channels);
+		if (samples > capacity) samples = capacity;
+		if (samples <= 0) return 0;
+
+		float** pcm = NULL;
+		long result = ov_read_float (file, &pcm, samples, bitstream);
+
+		if (result > 0) {
+
+			info = ov_info (file, -1);
+			int channels = info ? info->channels : 0;
+			if (channels <= 0) return OV_EINVAL;
+
+			long fit = length / (long)(sizeof (float) * channels);
+			if (result > fit) result = fit;
+
+			for (long i = 0; i < result; i++) {
+
+				for (int channel = 0; channel < channels; channel++) {
+
+					memcpy (data + (i * channels + channel) * sizeof (float), &pcm[channel][i], sizeof (float));
+
+				}
+
+			}
+
+		}
+
+		return result;
+
+	}
+
+
 	value lime_vorbis_file_read_float (value vorbisFile, value pcmChannels, int samples) {
 
-		//Bytes bytes;
-		//bytes.Set (pcmChannels);
-		//
-		//int bitstream;
-		//
-		//OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
-		//long result = ov_read_float (file, (char*)bytes.Data (), samples, &bitstream);
-		//
-		//alloc_field (readValue, id_bitstream, alloc_int (bitstream));
-		//alloc_field (readValue, id_returnValue, alloc_int (result));
-		//
-		//return readValue;
+		if (val_is_null (pcmChannels)) {
 
-		return alloc_null ();
+			return alloc_null ();
+
+		}
+
+		Bytes bytes;
+		bytes.Set (pcmChannels);
+
+		int bitstream = 0;
+
+		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
+		long result = ReadFloat (file, bytes.b, bytes.length, samples, &bitstream);
+
+		_initializeVorbis ();
+
+		value readValue = alloc_empty_object ();
+		alloc_field (readValue, id_bitstream, alloc_int (bitstream));
+		alloc_field (readValue, id_returnValue, alloc_int (result));
+
+		return readValue;
 
 	}
 
 
 	HL_PRIM vdynamic* HL_NAME(hl_vorbis_file_read_float) (HL_CFFIPointer* vorbisFile, Bytes* pcmChannels, int samples) {
 
-		return NULL;
+		if (!pcmChannels) {
+
+			return NULL;
+
+		}
+
+		int bitstream = 0;
+
+		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)vorbisFile->ptr;
+		long result = ReadFloat (file, pcmChannels->b, pcmChannels->length, samples, &bitstream);
+
+		_hl_initializeVorbis ();
+
+		vdynamic* hl_readValue = (vdynamic*)hl_alloc_dynobj ();
+		hl_dyn_seti (hl_readValue, id_bitstream, &hlt_i32, bitstream);
+		hl_dyn_seti (hl_readValue, id_returnValue, &hlt_i32, result);
+
+		return hl_readValue;
 
 	}
 
@@ -620,10 +709,24 @@ namespace lime {
 	}
 
 
+	int lime_vorbis_file_test_live_count () {
+
+		return liveVorbisFiles;
+
+	}
+
+
 	int lime_vorbis_file_streams (value vorbisFile) {
 
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
 		return ov_streams (file);
+
+	}
+
+
+	HL_PRIM int HL_NAME(hl_vorbis_file_test_live_count) () {
+
+		return liveVorbisFiles;
 
 	}
 
@@ -736,7 +839,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_vorbis_file_bitrate_instant);
 	DEFINE_PRIME1v (lime_vorbis_file_clear);
 	DEFINE_PRIME2 (lime_vorbis_file_comment);
-	DEFINE_PRIME2v (lime_vorbis_file_crosslap);
+	DEFINE_PRIME2 (lime_vorbis_file_crosslap);
 	DEFINE_PRIME1 (lime_vorbis_file_from_bytes);
 	DEFINE_PRIME1 (lime_vorbis_file_from_file);
 	DEFINE_PRIME2 (lime_vorbis_file_info);
@@ -755,6 +858,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_vorbis_file_seekable);
 	DEFINE_PRIME2 (lime_vorbis_file_serial_number);
 	DEFINE_PRIME1 (lime_vorbis_file_streams);
+	DEFINE_PRIME0 (lime_vorbis_file_test_live_count);
 	DEFINE_PRIME2 (lime_vorbis_file_time_seek);
 	DEFINE_PRIME2 (lime_vorbis_file_time_seek_lap);
 	DEFINE_PRIME2 (lime_vorbis_file_time_seek_page);
@@ -789,6 +893,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_BOOL,         hl_vorbis_file_seekable,           _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_serial_number,      _TCFFIPOINTER _I32);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_streams,            _TCFFIPOINTER);
+	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_test_live_count,    _NO_ARG);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_time_seek,          _TCFFIPOINTER _F64);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_time_seek_lap,      _TCFFIPOINTER _F64);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_time_seek_page,     _TCFFIPOINTER _F64);

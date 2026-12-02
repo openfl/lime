@@ -87,6 +87,16 @@ class JPEG
 			image.format = RGBA32;
 		}
 
+		var view = image.buffer.data;
+		if (image.offsetX != 0 || image.offsetY != 0 || image.width != image.buffer.width || image.height != image.buffer.height
+			|| (view != null && view.buffer != null && (view.byteOffset != 0 || view.byteLength != view.buffer.byteLength)))
+		{
+			// The encoders write the whole buffer, from its start, so give them one holding only this image
+			var buffer = new ImageBuffer(UInt8Array.fromBytes(image.getPixels(image.rect, RGBA32)), image.width, image.height);
+			buffer.transparent = image.transparent;
+			image = new Image(buffer);
+		}
+
 		#if java
 		#elseif (sys && lime_cffi && (!disable_cffi || !format) && !macro)
 		if (CFFI.enabled)

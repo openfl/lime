@@ -19,11 +19,16 @@ namespace lime {
 		Bytes (value bytes);
 		~Bytes ();
 
-		void ReadFile (const char* path);
+		// Whether the file could be read, which an empty one can
+		bool ReadFile (const char* path);
 		bool TryResize (int size);
 		void Resize (int size);
 		void Set (value bytes);
 		void Set (const QuickVec<unsigned char> data);
+		// Gives the Haxe Bytes new memory from the Haxe heap, which this then borrows
+		// as Set (value) does, so Value (bytes) has nothing to copy. Returns the value
+		// that holds the memory, or 0 without one. Not inside a blocking region.
+		value Allocate (value bytes, int size);
 		value Value (value bytes);
 		value Value ();
 

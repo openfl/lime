@@ -17,11 +17,14 @@ import lime.tools.Asset;
 import lime.tools.AssetHelper;
 import lime.tools.AssetType;
 import lime.tools.CPPHelper;
+import lime.tools.Dependency;
 import lime.tools.DeploymentHelper;
 import lime.tools.HXProject;
 import lime.tools.Icon;
 import lime.tools.IconHelper;
+import lime.tools.IOSHelper;
 import lime.tools.Keystore;
+import lime.tools.NativeSourcesHelper;
 import lime.tools.Orientation;
 import lime.tools.Platform;
 import lime.tools.PlatformTarget;
@@ -97,7 +100,8 @@ class TVOSPlatform extends PlatformTarget
 
 		for (i in 1...project.windows.length)
 		{
-			defaults.windows.push(defaults.window);
+			// A copy each, as merge() copies each project window into its own default
+			defaults.windows.push(hxp.ObjectTools.copyFields(defaults.window, {}));
 		}
 
 		defaults.merge(project);
@@ -233,8 +237,6 @@ class TVOSPlatform extends PlatformTarget
 
 		context.CURRENT_ARCHS = "( " + valid_archs.join(",") + ") ";
 
-		valid_archs.push("i386");
-
 		context.VALID_ARCHS = valid_archs.join(" ");
 		context.THUMB_SUPPORT = "";
 
@@ -285,7 +287,17 @@ class TVOSPlatform extends PlatformTarget
 
 		context.frameworkSearchPaths = [];
 
-		for (dependency in project.dependencies)
+		var dependencies = project.dependencies.copy();
+
+		// libhxcpp's TLS checks certificates with the system's trust store, and leaves
+		// Security.framework to the app's link
+		if (IOSHelper.linksSecurityFramework(project.config.getString("cpp.buildLibrary", "hxcpp"))
+			&& !Lambda.exists(dependencies, function(dependency) return dependency.name == "Security.framework"))
+		{
+			dependencies.push(new Dependency("Security.framework", null));
+		}
+
+		for (dependency in dependencies)
 		{
 			var name:String = null;
 			var path:String = null;
@@ -331,6 +343,9 @@ class TVOSPlatform extends PlatformTarget
 				context.ADDL_PBX_FRAMEWORK_GROUP += "				" + fileID + " /* " + name + " */,\n";
 			}
 		}
+
+		// The privacy manifest gives App Store Connect a reason for each required reason API the application calls
+		context.IOS_PRIVACY_ACCESSED_API_TYPES = IOSHelper.privacyAccessedAPITypes(project, "tvos");
 
 		context.HXML_PATH = System.findTemplate(project.templatePaths, "tvos/PROJ/haxe/Build.hxml");
 		context.PRERENDERED_ICON = project.config.getBool("tvos.prerenderedIcon", false);
@@ -378,10 +393,23 @@ class TVOSPlatform extends PlatformTarget
 
 	public override function rebuild():Void
 	{
+		CPPHelper.rebuild(project, getRebuildCommands());
+	}
+
+	/**
+		The native builds `rebuild()` runs, each for one platform and the one architecture that goes with it: arm64
+		for appletvos, and x86_64 for appletvsim, whose toolchain compiles x86_64, or arm64 only where the hxcpp makes
+		arm64 tvOS simulator libraries. There was a build for an i386 simulator, which never existed, that named no
+		architecture, so hxcpp took the host's, arm64 on an Apple silicon Mac, and compiled arm64 code as x86_64 (#2749).
+	**/
+	public function getRebuildCommands():Array<Array<String>>
+	{
 		var arm64 = (command == "rebuild"
 			|| (project.architectures.indexOf(Architecture.ARM64) > -1 && !project.targetFlags.exists("simulator")));
-		var i386 = (command == "rebuild" || project.targetFlags.exists("simulator"));
 		var x86_64 = (command == "rebuild" || project.targetFlags.exists("simulator"));
+		// The arm64 simulator is a platform of its own, apart from arm64 devices
+		var arm64Simulator = (command == "rebuild" && IOSHelper.buildsArm64Simulator(project.config.getString("cpp.buildLibrary", "hxcpp"), true))
+			|| (project.targetFlags.exists("simulator") && IOSHelper.useArm64Simulator(project, true));
 
 		var commands:Array<Array<String>> = [];
 
@@ -390,14 +418,6 @@ class TVOSPlatform extends PlatformTarget
 			"-Dappletvos",
 			"-DHXCPP_CPP11",
 			"-DHXCPP_ARM64",
-			"-DOBJC_ARC",
-			"-DENABLE_BITCODE"
-		]);
-		if (i386) commands.push([
-			"-Dtvos",
-			"-Dappletvsim",
-			"-Dsimulator",
-			"-DHXCPP_CPP11",
 			"-DOBJC_ARC",
 			"-DENABLE_BITCODE"
 		]);
@@ -410,8 +430,17 @@ class TVOSPlatform extends PlatformTarget
 			"-DOBJC_ARC",
 			"-DENABLE_BITCODE"
 		]);
+		if (arm64Simulator) commands.push([
+			"-Dtvos",
+			"-Dappletvsim",
+			"-Dsimulator",
+			"-DHXCPP_ARM64",
+			"-DHXCPP_CPP11",
+			"-DOBJC_ARC",
+			"-DENABLE_BITCODE"
+		]);
 
-		CPPHelper.rebuild(project, commands);
+		return commands;
 	}
 
 	public override function run():Void
@@ -470,7 +499,7 @@ class TVOSPlatform extends PlatformTarget
 
 		var icons = project.icons;
 
-		if (icons.length == 0)
+		if (!IconHelper.hasIcons(icons))
 		{
 			icons = [new Icon(System.findTemplate(project.templatePaths, "default/icon.svg"))];
 		}
@@ -545,6 +574,7 @@ class TVOSPlatform extends PlatformTarget
 			+ project.app.file
 			+ "-Entitlements.plist",
 			context);
+		System.copyFileTemplate(project.templatePaths, "tvos/PROJ/PrivacyInfo.xcprivacy", projectDirectory + "/PrivacyInfo.xcprivacy", context);
 		System.copyFileTemplate(project.templatePaths, "tvos/PROJ/PROJ-Info.plist", projectDirectory + "/" + project.app.file + "-Info.plist", context);
 		System.copyFileTemplate(project.templatePaths, "tvos/PROJ/PROJ-Prefix.pch", projectDirectory + "/" + project.app.file + "-Prefix.pch", context);
 		ProjectHelper.recursiveSmartCopyTemplate(project, "tvos/PROJ.xcodeproj", targetDirectory + "/" + project.app.file + ".xcodeproj", context);
@@ -555,11 +585,14 @@ class TVOSPlatform extends PlatformTarget
 
 		for (archID in 0...3)
 		{
-			var arch = ["arm64", "i386", "x86_64"][archID];
+			var arch = ["arm64", "x86_64", "arm64-simulator"][archID];
 
 			if (arch == "arm64" && !context.ARM64) continue;
 
-			var libExt = [".appletvos-64.a", ".appletvsim.a", ".appletvsim-64.a"][archID];
+			// Only where the simulator build is for arm64, as there is no other library to fall back to
+			if (arch == "arm64-simulator" && !(project.targetFlags.exists("simulator") && IOSHelper.useArm64Simulator(project, true))) continue;
+
+			var libExt = [".appletvos-64.a", ".appletvsim-64.a", ".appletvsim-arm64.a"][archID];
 
 			System.mkdir(projectDirectory + "/lib/" + arch);
 			System.mkdir(projectDirectory + "/lib/" + arch + "-debug");
@@ -582,10 +615,12 @@ class TVOSPlatform extends PlatformTarget
 					debugLib = NDLL.getLibraryPath(ndll, "AppleTV", "lib", ".appletvos-64.a", true);
 				}
 
+				NativeSourcesHelper.checkLibrary(releaseLib);
 				System.copyIfNewer(releaseLib, releaseDest);
 
 				if (FileSystem.exists(debugLib) && debugLib != releaseLib)
 				{
+					NativeSourcesHelper.checkLibrary(debugLib);
 					System.copyIfNewer(debugLib, debugDest);
 				}
 				else if (FileSystem.exists(debugDest))
@@ -612,7 +647,10 @@ class TVOSPlatform extends PlatformTarget
 			}
 		}
 
-		copyProjectAssets(projectDirectory, "assets");
+		// The Xcode project names the assets folder among its resources, and Xcode 27 fails a build
+		// whose folder isn't there, which it isn't with no assets to copy
+		System.mkdir(Path.combine(projectDirectory, "assets"));
+		copyProjectAssets(projectDirectory, "assets", context);
 
 		if (project.targetFlags.exists("xcode") && System.hostPlatform == MAC && command == "update")
 		{

@@ -136,15 +136,25 @@ class FinalizerTest extends Test
 		assertAVorbisFileOpens();
 	}
 
+	// A VorbisFile of bytes holds no handle of the system's, so running out of them, as the file-backed test would,
+	// can't show its finalizer never ran: the 1,200 decoders would only take more memory (#2685). The native side
+	// counts the files it has made and not yet freed, which is back near where it started once they are collected.
+	// A conservative collector may still see a few on the stack, so less than one round's worth may be left
 	public function testDroppedVorbisFilesOfBytesAreCollected():Void
 	{
 		var bytes = File.getBytes(VORBIS_PATH);
+		collect();
+		var before = NativeCFFI.lime_vorbis_file_test_live_count();
 
 		for (round in 0...ROUNDS)
 		{
 			Assert.equals(HANDLES, openVorbisFiles(VorbisFile.fromBytes.bind(bytes), false));
 			collect();
 		}
+
+		collect();
+		var left = NativeCFFI.lime_vorbis_file_test_live_count() - before;
+		Assert.isTrue(left < HANDLES, left + " of the " + (HANDLES * ROUNDS) + " dropped Vorbis files of bytes were never freed");
 
 		assertAVorbisFileOpens();
 	}

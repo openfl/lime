@@ -17,7 +17,17 @@ namespace lime {
 
 		if (@available(macOS 12, *)) {
 
-			NSScreen * screen = [[NSScreen screens] objectAtIndex: displayIndex];
+			// None for an index past the screens, as for a display unplugged since
+			// start-up, where objectAtIndex raised NSRangeException (#2583)
+			NSArray * screens = [NSScreen screens];
+			if (displayIndex < 0 || (NSUInteger)displayIndex >= [screens count]) {
+
+				rect->SetTo (0, 0, 0, 0);
+				return;
+
+			}
+
+			NSScreen * screen = [screens objectAtIndex: displayIndex];
 			NSEdgeInsets safeAreaInsets = [screen safeAreaInsets];
 			rect->SetTo(safeAreaInsets.left,
 					safeAreaInsets.top,

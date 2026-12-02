@@ -92,29 +92,87 @@ class EventMacro
 					var listeners = __listeners;
 					var repeat = __repeat;
 					var i = 0;
+					// Once listeners that added themselves again, with how many copies they added
+					var readded:Array<Dynamic> = null;
+					var readdedCopies:Array<Int> = null;
 
 					while (i < listeners.length)
 					{
 						var listener = listeners[i];
+
+						// A once listener that adds itself again asks for the next dispatch, not this one
+						if (readded != null && __takeCopy(readded, readdedCopies, cast listener))
+						{
+							i++;
+							continue;
+						}
+
+						var once = !repeat[i];
+						var previous = null;
+						var next = null;
+						var priority = 0;
+						var copies = 0;
+
+						// A once listener stops being a listener before it is called, so neither a
+						// dispatch from inside it nor an exception from it can reach it again
+						if (once)
+						{
+							previous = (i > 0) ? listeners[i - 1] : null;
+							priority = __priorities[i];
+							__removeAt(i);
+							next = (i < listeners.length) ? listeners[i] : null;
+							copies = __countOf(cast listener);
+						}
+
 						var edits = __edits;
 
 						listener($a{argNames});
 
-						// The listener may have added or removed listeners, which moves it
-						var index = (__edits == edits) ? i : __indexOf(cast listener, i);
-
-						// When it was removed, the listener after it has already moved into its place
-						if (index >= 0)
+						if (__edits == edits)
 						{
-							if (!repeat[index])
+							// A once listener's place has already been taken by the one after it
+							if (!once) i++;
+						}
+						else if (once)
+						{
+							var added = __countOf(cast listener) - copies;
+
+							if (added > 0)
 							{
-								this.remove(cast listener);
-								i = index;
+								if (readded == null)
+								{
+									readded = [];
+									readdedCopies = [];
+								}
+
+								readded.push(listener);
+								readdedCopies.push(added);
 							}
-							else
+
+							// The listener added or removed listeners: carry on from the one that was
+							// after it, or after the one that was before it
+							var index = (next != null) ? __indexOf(cast next, i) : -1;
+
+							if (index < 0 && previous != null)
 							{
-								i = index + 1;
+								index = __indexOf(cast previous, i);
+								if (index >= 0) index++;
 							}
+
+							if (index < 0)
+							{
+								// Neither is left: skip those added ahead of it, which have a higher priority
+								index = 0;
+								while (index < listeners.length && __priorities[index] > priority) index++;
+							}
+
+							i = index;
+						}
+						else
+						{
+							// When it was removed, the listener after it has already moved into its place
+							var index = __indexOf(cast listener, i);
+							if (index >= 0) i = index + 1;
 						}
 
 						if (canceled)

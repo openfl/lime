@@ -16,7 +16,8 @@ namespace lime {
 		DESKTOP,
 		DOCUMENTS,
 		FONTS,
-		USER
+		USER,
+		CACHE
 
 	};
 
@@ -28,12 +29,22 @@ namespace lime {
 
 			static void GCEnterBlocking ();
 			static void GCExitBlocking ();
+			// Leave the blocking region this thread is in, however deep, to read Haxe
+			// objects or allocate on the Haxe heap, then return to it at that depth
+			static int GCLeaveBlocking ();
+			static void GCReturnBlocking (int depth);
 			static void GCTryEnterBlocking ();
 			static void GCTryExitBlocking ();
+			#ifdef LIME_HASHLINK
+			// Memory of HashLink's collector that holds no pointers, for the buffer of a
+			// HashLink object, or null where the collector can't be asked for it
+			static void* GCAllocateBytes (int size);
+			#endif
 			static bool GetAllowScreenTimeout ();
 			static std::wstring* GetDeviceModel ();
 			static std::wstring* GetDeviceVendor ();
 			static std::wstring* GetDirectory (SystemDirectory type, const char* company, const char* title);
+			static double GetAvailableSpace (const char* path);
 			static void* GetDisplay (bool useCFFIValue, int id);
 			#ifdef IPHONE
 			static std::wstring* GetIOSDirectory (SystemDirectory type);
@@ -41,17 +52,36 @@ namespace lime {
 			#endif
 			static int GetNumDisplays ();
 			static int GetDeviceOrientation ();
+			// The resident memory that belongs to this process alone, in bytes, or -1
+			// where the platform doesn't report it
+			static double GetPrivateMemory ();
 			static bool GetSecureRandomBytes (unsigned char* data, int length);
 			static std::wstring* GetPlatformLabel ();
 			static std::wstring* GetPlatformName ();
 			static std::wstring* GetPlatformVersion ();
 			static double GetTimer ();
+			// Milliseconds since the user last used any keyboard, mouse or other input of
+			// this system, or -1 where the platform doesn't report it
+			static double GetUserIdleTime ();
 			#if defined(HX_WINDOWS) && !defined (HX_WINRT)
 			static int GetWindowsConsoleMode (int handleType);
 			#endif
+			static bool IsHidden (const char* path);
+			static bool IsSymbolicLink (const char* path);
+			// Through native-desktop, where Lime has it; any thread may call it
+			static bool MoveToTrash (const char* path);
+			// Through native-desktop, where Lime has it. Each volume is its root directory, name, file system type,
+			// drive, and 1 or 0 for removable and writable, separated by 0x1F, with 0x1E after each volume.
+			static bool GetStorageVolumes (std::string* volumes);
+			// Records that the user gave this application input, for GetUserIdleTime where
+			// the platform doesn't report the system's idle time
+			static void NoteUserInput ();
 			static void OpenFile (const char* path);
 			static void OpenURL (const char* url, const char* target);
 			static bool SetAllowScreenTimeout (bool allow);
+			#ifdef IPHONE
+			static bool SetIOSAudioPlaybackMode (int mode);
+			#endif
 			#if defined(HX_WINDOWS) && !defined (HX_WINRT)
 			static bool SetWindowsConsoleMode (int handleType, int mode);
 			#endif

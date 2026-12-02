@@ -530,7 +530,11 @@ class VideoInputTest extends Test
 		Assert.equals(2, handovers, "the next loops did not take over");
 		Assert.isTrue(Math.abs(frames - 45) <= 3 + skipped, "showed " + frames + " frames of three loops of 15, with "
 			+ Math.round(stalls.total * 1000) + " ms stalled");
-		Assert.isTrue(elapsed > 2.7 && elapsed < 3.6, "three loops of a second played in " + elapsed + " s");
+		// A stall of the whole process lengthens playback by as long, so the time the loop lost to stalls is taken off it,
+		// except where soak.py builds with lime_strict_timing. A pause in the picture at a loop is the longest gap's to find
+		var played = StrictTiming.ENABLED ? elapsed : elapsed - stalls.total;
+		Assert.isTrue(elapsed > 2.7 && played < 3.6, "three loops of a second played in " + elapsed + " s, with " + Math.round(stalls.total * 1000)
+			+ " ms stalled");
 		Assert.isTrue(longestGap < 0.2, "frames stopped for " + Math.round(longestGap * 1000) + " ms, besides "
 			+ Math.round(stalls.total * 1000) + " ms that the whole process stalled");
 	}

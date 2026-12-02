@@ -9,6 +9,8 @@
 #endif
 #include <windows.h>
 #include <wincrypt.h>
+#include <set>
+#include <vector>
 #elif defined (__APPLE__)
 #include <TargetConditionals.h>
 #if TARGET_OS_OSX
@@ -57,6 +59,89 @@ namespace lime {
 		}
 
 	}
+
+
+	#if defined (_WIN32)
+	// What Windows distrusts, as it revokes a certificate by putting it in
+	// the Disallowed store, by its encoding
+	static std::set<std::string> GetDisallowed () {
+
+		std::set<std::string> disallowed;
+		HCERTSTORE store = CertOpenSystemStoreA (0, "Disallowed");
+
+		if (store) {
+
+			PCCERT_CONTEXT context = NULL;
+
+			while ((context = CertEnumCertificatesInStore (store, context)) != NULL) {
+
+				disallowed.insert (std::string ((const char*)context->pbCertEncoded, context->cbCertEncoded));
+
+			}
+
+			CertCloseStore (store, 0);
+
+		}
+
+		return disallowed;
+
+	}
+
+
+	// Whether Windows takes a root for server authentication: the purposes
+	// set on it in the store and those its own extension names, where none
+	// at all means every purpose
+	static bool IsServerRoot (PCCERT_CONTEXT context) {
+
+		DWORD size = 0;
+		if (!CertGetEnhancedKeyUsage (context, 0, NULL, &size)) return GetLastError () == CRYPT_E_NOT_FOUND;
+
+		std::vector<BYTE> buffer (size);
+		PCERT_ENHKEY_USAGE usage = (PCERT_ENHKEY_USAGE)&buffer[0];
+		if (!CertGetEnhancedKeyUsage (context, 0, usage, &size)) return GetLastError () == CRYPT_E_NOT_FOUND;
+
+		// No purposes is every purpose when none were set, and none when the
+		// ones set leave nothing in common
+		if (usage->cUsageIdentifier == 0) return GetLastError () == CRYPT_E_NOT_FOUND;
+
+		for (DWORD i = 0; i < usage->cUsageIdentifier; i++) {
+
+			if (strcmp (usage->rgpszUsageIdentifier[i], szOID_PKIX_KP_SERVER_AUTH) == 0) return true;
+
+		}
+
+		return false;
+
+	}
+
+
+	// The bundled roots that Windows doesn't distrust
+	static void AppendBundled (std::string& pem, const std::set<std::string>& disallowed) {
+
+		for (size_t i = 0; i < sizeof (lime_ca_certificates) / sizeof (lime_ca_certificates[0]); i++) {
+
+			const char* block = lime_ca_certificates[i];
+			DWORD length = 0;
+
+			if (!disallowed.empty () && CryptStringToBinaryA (block, 0, CRYPT_STRING_BASE64HEADER, NULL, &length, NULL, NULL)) {
+
+				std::string der (length, '\0');
+
+				if (CryptStringToBinaryA (block, 0, CRYPT_STRING_BASE64HEADER, (BYTE*)&der[0], &length, NULL, NULL)) {
+
+					der.resize (length);
+					if (disallowed.count (der)) continue;
+
+				}
+
+			}
+
+			pem.append (block);
+
+		}
+
+	}
+	#endif
 
 
 	#if defined (__APPLE__) && TARGET_OS_OSX
@@ -208,7 +293,13 @@ namespace lime {
 
 		#if defined (_WIN32)
 
-		// Windows adds some roots to its store only when it first needs them
+		// As Windows decides itself, a root it distrusts, or that it doesn't
+		// take for server authentication, is left out, where every root in its
+		// store and every bundled one was trusted (#2600)
+		std::set<std::string> disallowed = GetDisallowed ();
+
+		// Windows adds some roots to its store only when it first needs them,
+		// which the bundled roots stand in for
 		HCERTSTORE store = CertOpenSystemStoreA (0, "ROOT");
 
 		if (store) {
@@ -216,6 +307,9 @@ namespace lime {
 			PCCERT_CONTEXT context = NULL;
 
 			while ((context = CertEnumCertificatesInStore (store, context)) != NULL) {
+
+				if (disallowed.count (std::string ((const char*)context->pbCertEncoded, context->cbCertEncoded))) continue;
+				if (!IsServerRoot (context)) continue;
 
 				DWORD length = 0;
 
@@ -237,7 +331,7 @@ namespace lime {
 
 		}
 
-		AppendBundled (pem);
+		AppendBundled (pem, disallowed);
 
 		#elif defined (__APPLE__) && TARGET_OS_OSX
 
@@ -349,9 +443,17 @@ namespace lime {
 	}
 
 
-	void CURL_SetCertificates (CURL* curl) {
+	const std::string& CURL_GetCertificates () {
 
 		static std::string pem = LoadCertificates ();
+		return pem;
+
+	}
+
+
+	void CURL_SetCertificates (CURL* curl) {
+
+		const std::string& pem = CURL_GetCertificates ();
 
 		if (pem.empty ()) return;
 

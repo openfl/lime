@@ -5,11 +5,13 @@ import haxe.Int64;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A Vulkan fence used for CPU/GPU synchronization.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKFence
 {
 	public var device(default, null):VKDevice;
@@ -57,7 +59,12 @@ class VKFence
 		return false;
 	}
 
-	public function wait(timeout:Int64):Bool
+	/**
+		Waits up to `timeout` nanoseconds for the fence to be signalled, and gives `VK.SUCCESS` once it is,
+		`VK.TIMEOUT` if it isn't yet, which leaves `VK.getLastError()` as it was, or a negative `VkResult` when the
+		wait failed, as with a lost device.
+	**/
+	public function wait(timeout:Int64):Int
 	{
 		#if (!macro && lime_cffi && lime_vulkan)
 		if (isValid() && device != null && device.isValid())
@@ -67,11 +74,12 @@ class VKFence
 		}
 		#end
 
-		return false;
+		return VK.ERROR_INITIALIZATION_FAILED;
 	}
 
+	/** Waits until the fence is signalled, and gives whether it was, or false when the wait failed. **/
 	public function waitForever():Bool
 	{
-		return wait(Int64.make(-1, -1));
+		return wait(Int64.make(-1, -1)) == VK.SUCCESS;
 	}
 }

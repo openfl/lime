@@ -2,11 +2,18 @@
 #define LIME_GRAPHICS_OPENGL_OPENGL_H
 
 
-#if defined (ANDROID)  || defined (RASPBERRYPI)
+#if defined (ANDROID)
+
+// Every Android Lime supports has the ES 3 library, from API 18, and its
+// calls were left out, so they did nothing there (#2675)
+#define LIME_GLES
+#define LIME_GLES3_API
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+
+#elif defined (RASPBERRYPI)
 
 #define LIME_GLES
-//#include <GLES3/gl3.h>
-//#define __gl2_h_
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 
@@ -44,6 +51,22 @@
 #include <SDL_opengl.h>
 #include <SDL_opengl_glext.h>
 #define FORCE_NON_PO2
+
+#elif defined (HX_MACOS) && defined (NATIVE_TOOLKIT_SDL_ANGLE)
+
+// ANGLE's own headers, from the lime-angle haxelib, as on Windows. Every
+// function is loaded from the context, so none is declared here.
+#define LIME_GLES
+#define LIME_GLES3_API
+#define NEED_EXTENSIONS
+#define DYNAMIC_OGL
+#define GL_GLES_PROTOTYPES 0
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+// Declares the loaded functions, as windows.h and Apple's headers define it elsewhere
+#ifndef APIENTRY
+#define APIENTRY GL_APIENTRY
+#endif
 
 #elif defined (HX_MACOS)
 
@@ -85,9 +108,18 @@
 
 #ifdef NATIVE_TOOLKIT_SDL_ANGLE
 #define LIME_GLES
+#ifndef HX_WINRT
+#define LIME_GLES3_API
+#endif
 #endif
 
-#ifdef NATIVE_TOOLKIT_SDL_ANGLE
+#if defined (NATIVE_TOOLKIT_SDL_ANGLE) && !defined (HX_WINRT)
+// ANGLE's own headers, from the lime-angle haxelib. Every function is loaded
+// from the context, as for desktop OpenGL, so none is declared here.
+#define GL_GLES_PROTOTYPES 0
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#elif defined (NATIVE_TOOLKIT_SDL_ANGLE)
 #include <SDL_opengles2.h>
 #else
 #define GL_GLEXT_PROTOTYPES
