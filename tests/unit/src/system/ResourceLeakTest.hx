@@ -34,6 +34,10 @@ class ResourceLeakTest extends Test
 	// How many times the primary display's ICC profile is read, as SDL reads it for each window
 	private static inline var ICC_READS = 20;
 
+	// Rounds of videos, each ending with all of them let go of, and what a count may rise by from the second to the last
+	private static inline var VIDEO_ROUNDS = 5;
+	private static inline var ROUND_SLACK = 12;
+
 	public function new()
 	{
 		super();
@@ -262,7 +266,9 @@ class ResourceLeakTest extends Test
 	}
 
 	// A video that is opened, played and let go of ends its decoding and sound threads and closes its reader, as an
-	// application that plays a clip between levels does each time
+	// application that plays a clip between levels does each time. Each round ends with every video let go of, so the
+	// media framework the last one started may be shut down; one that keeps something each time it starts again, as
+	// Media Foundation on Windows kept a thread pool, about 22 handles, rises round after round (#2760)
 	public function testVideosOpenedAndDisposedKeepNothing(async:Async):Void
 	{
 		if (!lime.media.VideoSource.isSupported || !canDecode())
@@ -275,29 +281,29 @@ class ResourceLeakTest extends Test
 
 		var frame = new lime.media.VideoFrame();
 
-		measure(async, [
+		measureRounds(async, {
+			what: "opening, playing and disposing of videos",
+			warmup: 4,
+			rounds: VIDEO_ROUNDS,
+			perRound: 3,
+			megabytes: 48,
+			settle: 2,
+			action: function(i)
 			{
-				what: "opening, playing and disposing of a video",
-				warmup: 4,
-				count: 15,
-				megabytes: 48,
-				settle: 2,
-				action: function(i)
+				var video = new lime.media.VideoSource(VIDEO);
+				video.play();
+				var end = haxe.Timer.stamp() + 0.5;
+				while (!video.readFrame(frame) && haxe.Timer.stamp() < end)
 				{
-					var video = new lime.media.VideoSource(VIDEO);
-					video.play();
-					var end = haxe.Timer.stamp() + 0.5;
-					while (!video.readFrame(frame) && haxe.Timer.stamp() < end)
-					{
-						Sys.sleep(0.005);
-					}
-					video.dispose();
+					Sys.sleep(0.005);
 				}
+				video.dispose();
 			}
-		]);
+		});
 	}
 
-	// A decoder that is opened and closed again ends its thread and closes its file
+	// A decoder that is opened and closed again ends its thread and closes its file, and with the last one closed, the
+	// media framework it started can be started again without keeping anything (#2760)
 	public function testVideoDecodersOpenedAndClosedKeepNothing(async:Async):Void
 	{
 		if (!canDecode())
@@ -310,26 +316,62 @@ class ResourceLeakTest extends Test
 
 		var frame = new lime.media.VideoFrame();
 
-		measure(async, [
+		measureRounds(async, {
+			what: "opening, reading and closing video decoders",
+			warmup: 4,
+			rounds: VIDEO_ROUNDS,
+			perRound: 3,
+			megabytes: 48,
+			settle: 2,
+			action: function(i)
 			{
-				what: "opening, reading and closing a video decoder",
-				warmup: 4,
-				count: 20,
-				megabytes: 48,
-				settle: 2,
-				action: function(i)
+				var decoder = lime.media.VideoDecoder.fromFile(VIDEO);
+				if (decoder == null) return;
+				var end = haxe.Timer.stamp() + 0.5;
+				while (!decoder.readFrame(frame) && haxe.Timer.stamp() < end)
 				{
-					var decoder = lime.media.VideoDecoder.fromFile(VIDEO);
-					if (decoder == null) return;
-					var end = haxe.Timer.stamp() + 0.5;
-					while (!decoder.readFrame(frame) && haxe.Timer.stamp() < end)
-					{
-						Sys.sleep(0.005);
-					}
-					decoder.close();
+					Sys.sleep(0.005);
 				}
+				decoder.close();
 			}
-		]);
+		});
+	}
+
+	// A camera that is started, read and let go of stops its capture, and the media framework each capture starts and
+	// shuts down keeps nothing from one to the next, as Media Foundation on Windows did for videos (#2760). It opens the
+	// camera, so it runs only where LIME_TEST_CAMERA is 1, as CameraInputTest's do
+	public function testCamerasStartedAndDisposedKeepNothing(async:Async):Void
+	{
+		if (Sys.getEnv("LIME_TEST_CAMERA") != "1" || !lime.media.CameraInput.isSupported || lime.media.CameraInput.devices.length == 0)
+		{
+			trace("LIME_TEST_CAMERA is not 1, or there is no camera here, so what a capture keeps was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var frame = new lime.media.VideoFrame();
+
+		measureRounds(async, {
+			what: "starting, reading and disposing of a camera",
+			warmup: 2,
+			rounds: VIDEO_ROUNDS,
+			perRound: 2,
+			megabytes: 48,
+			settle: 2,
+			action: function(i)
+			{
+				var camera = new lime.media.CameraInput();
+				camera.start();
+				var end = haxe.Timer.stamp() + 2;
+				while (!camera.readFrame(frame) && haxe.Timer.stamp() < end)
+				{
+					Sys.sleep(0.005);
+				}
+				camera.stop();
+				camera.dispose();
+			}
+		});
 	}
 
 	// A streamed sound that is played and let go of closes its file and decoder, and the thread that refills streams
@@ -753,6 +795,68 @@ class ResourceLeakTest extends Test
 		next();
 	}
 
+	/**
+		Does `action` `warmup` times, then `rounds` rounds of `perRound` times, each followed by `settle` seconds and a
+		sample, and fails where a count rose from the second round's sample to the last's: what is kept once a round, as
+		by a subsystem that is shut down when the last thing using it goes and started again by the next, which
+		`measure()` takes for a constant and cancels (#2760). Handles and USER and GDI objects may rise by `ROUND_SLACK`,
+		threads by two, and private memory by `megabytes` where given.
+	**/
+	private static function measureRounds(async:Async, m:RoundsMeasurement):Void
+	{
+		async.setTimeout(120000);
+
+		if (!ProcessResources.supported)
+		{
+			trace("The process's resources can't be read here, so what " + m.what + " keeps was not measured");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		var settle = m.settle != null ? m.settle : 0.25;
+		var samples:Array<ProcessResources> = [];
+		var done = m.warmup;
+
+		function round():Void
+		{
+			repeat(m.action, done, m.perRound, settle, function()
+			{
+				done += m.perRound;
+				samples.push(ProcessResources.sample());
+
+				if (samples.length < m.rounds)
+				{
+					round();
+					return;
+				}
+
+				var second = samples[1];
+				var last = samples[samples.length - 1];
+				var rose = [];
+				if (last.handles - second.handles > ROUND_SLACK) rose.push("handles");
+				if (last.threads - second.threads > 2) rose.push("threads");
+				if (last.userObjects - second.userObjects > ROUND_SLACK) rose.push("USER objects");
+				if (last.gdiObjects - second.gdiObjects > ROUND_SLACK) rose.push("GDI objects");
+				if (m.megabytes != null && last.privateBytes - second.privateBytes > m.megabytes * 1048576) rose.push("private memory");
+
+				var message = m.what + ", " + m.perRound + " a round, kept something each round: handles after each round "
+					+ [for (sample in samples) sample.handles].join(", ") + ", threads " + [for (sample in samples) sample.threads].join(", ")
+					+ ", and from the second round to the last " + last.since(second);
+
+				for (name in rose)
+				{
+					Assert.fail(name + ": " + message);
+				}
+
+				if (rose.length == 0) Assert.pass();
+				async.done();
+			});
+		}
+
+		repeat(m.action, 0, m.warmup, settle, round);
+	}
+
 	/** Calls `action` `count` times from the application's updates, then `done` `settle` seconds after the last **/
 	private static function repeat(action:Int->Void, first:Int, count:Int, settle:Float, done:Void->Void):Void
 	{
@@ -871,5 +975,16 @@ private typedef Measurement =
 
 	// Handles the system keeps each time, which are allowed beyond the slack
 	@:optional var handlesEach:Null<Int>;
+}
+
+private typedef RoundsMeasurement =
+{
+	var what:String;
+	var warmup:Int;
+	var rounds:Int;
+	var perRound:Int;
+	var action:Int->Void;
+	@:optional var megabytes:Null<Float>;
+	@:optional var settle:Null<Float>;
 }
 #end
