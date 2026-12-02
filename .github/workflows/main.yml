@@ -1094,7 +1094,7 @@ jobs:
           exit $failed
 
       - name: Run software OpenGL tests
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/unit
         timeout-minutes: 10
         env:
@@ -1109,7 +1109,7 @@ jobs:
           lime test mac -arm64 -release -verbose -nocolor -Dsoftware-gl -DUTEST_PATTERN=OpenGLTest -Dlime_test_require_opengl
 
       - name: Run video smoke test
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/video-smoke
         timeout-minutes: 10
         run: |
@@ -1118,7 +1118,7 @@ jobs:
       # macOS runs Vulkan on Metal through MoltenVK, which the vulkan define copies into the bundle's Frameworks
       # folder from the lime-moltenvk haxelib
       - name: Run Vulkan smoke test app through MoltenVK
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/vulkan-smoke
         timeout-minutes: 15
         env:
@@ -1129,7 +1129,7 @@ jobs:
 
       # native-desktop has a backend of its own here, which the integration check left out (#2641)
       - name: Check native desktop integration through SDL
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/native-desktop
         timeout-minutes: 10
         run: lime test mac -arm64 -release -verbose -nocolor
@@ -1143,7 +1143,7 @@ jobs:
         run: haxe test.hxml
 
       - name: Build a HashLink/C sample for Apple silicon
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         timeout-minutes: 20
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
@@ -1151,7 +1151,7 @@ jobs:
           lime build HelloWorld hlc -arm64 -release -verbose -nocolor
 
       - name: Install samples
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           haxelib git lime-samples https://github.com/openfl/lime-samples --quiet
 
@@ -1161,19 +1161,19 @@ jobs:
       #     lime build HelloWorld macos -release -verbose -nocolor
 
       - name: Build SimpleImage sample
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleImage -verbose -nocolor
           lime build SimpleImage macos -arm64 -release -verbose -nocolor
 
       - name: Build SimpleAudio sample
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleAudio -verbose -nocolor
           lime build SimpleAudio macos -arm64 -release -verbose -nocolor
 
       - name: Build SimpleVideo sample
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         run: |
           lime create SimpleVideo -verbose -nocolor
           lime build SimpleVideo macos -arm64 -release -verbose -nocolor
@@ -1181,7 +1181,7 @@ jobs:
       # Rebuilds Lime's natives from clean with the define, as hxcpp reuses objects
       # built without it, so it comes after everything that uses the usual ones
       - name: Run ANGLE tests
-        if: ${{ !inputs.tests }}
+        if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/unit
         timeout-minutes: 90
         env:
