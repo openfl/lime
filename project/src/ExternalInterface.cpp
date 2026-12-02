@@ -1460,6 +1460,28 @@ namespace lime {
 	}
 
 
+	// Holds a font for the length of a binding that allocates Haxe values and then reads the font: a collection started
+	// by one of those allocations runs finalizers on this thread, inside the call, and the font's would free it when
+	// nothing else holds it, as with Font.fromFile (path).decompose () (#2758)
+	struct FontHold {
+
+		Font* font;
+
+		FontHold (Font* font) : font (font) {
+
+			if (font) font->Retain ();
+
+		}
+
+		~FontHold () {
+
+			if (font) font->Release ();
+
+		}
+
+	};
+
+
 	void gc_tray_icon (value handle) {
 
 		TrayIcon* trayIcon = (TrayIcon*)val_data (handle);
@@ -3174,6 +3196,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)val_data (fontHandle);
+		FontHold hold (font);
 		return (value)font->GetGlyphIndices (true, hxs_utf8 (characters, nullptr));
 		#else
 		return alloc_null ();
@@ -3186,6 +3209,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		FontHold hold (font);
 		return (hl_varray*)font->GetGlyphIndices (false, characters ? (char*)hl_to_utf8 ((const uchar*)characters->bytes) : NULL);
 		#else
 		return 0;
@@ -3198,6 +3222,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)val_data (fontHandle);
+		FontHold hold (font);
 		return (value)font->GetGlyphMetrics (true, index);
 		#else
 		return alloc_null ();
@@ -3210,6 +3235,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		FontHold hold (font);
 		return (vdynamic*)font->GetGlyphMetrics (false, index);
 		#else
 		return 0;
@@ -3731,6 +3757,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)val_data (fontHandle);
+		FontHold hold (font);
 		return (value)font->Decompose (true, size);
 		#else
 		return alloc_null ();
@@ -3743,6 +3770,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)val_data (fontHandle);
+		FontHold hold (font);
 		return (value)font->Decompose (true, size, false);
 		#else
 		return alloc_null ();
@@ -3755,6 +3783,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		FontHold hold (font);
 		return (vdynamic*)font->Decompose (false, size);
 		#else
 		return 0;
@@ -3767,6 +3796,7 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		FontHold hold (font);
 		return (vdynamic*)font->Decompose (false, size, false);
 		#else
 		return 0;
@@ -3834,6 +3864,8 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		// Resizing the bytes allocates on HashLink
+		FontHold hold (font);
 
 		if (font->RenderGlyph (index, data)) {
 
@@ -3851,6 +3883,8 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		// Resizing the bytes allocates on HashLink
+		FontHold hold (font);
 
 		if (font->RenderGlyphWithFlags (index, loadFlags, data)) {
 
@@ -3868,6 +3902,8 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		// Resizing the bytes allocates on HashLink
+		FontHold hold (font);
 
 		if (loadFlags < 0 ? font->RenderGlyph (index, data, 0, subpixelX) : font->RenderGlyphWithFlags (index, loadFlags, data, 0, subpixelX)) {
 
@@ -3903,6 +3939,8 @@ namespace lime {
 
 		#ifdef LIME_FREETYPE
 		Font *font = (Font*)fontHandle->ptr;
+		// Resizing the bytes allocates on HashLink
+		FontHold hold (font);
 
 		if (font->RenderGlyphs (indices, data)) {
 

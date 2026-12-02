@@ -518,8 +518,12 @@ namespace lime {
 
 	HL_PRIM Bytes* HL_NAME(hl_hb_buffer_get_glyph_infos) (HL_CFFIPointer* buffer, Bytes* bytes) {
 
+		// Resizing the bytes allocates on HashLink, and a collection started there can run the buffer's finalizer
+		// inside this call when nothing else holds it, so the buffer is held until its glyphs are copied (#2758)
+		hb_buffer_t* hbBuffer = hb_buffer_reference ((hb_buffer_t*)buffer->ptr);
 		unsigned int length = 0;
-		hb_glyph_info_t* info = hb_buffer_get_glyph_infos ((hb_buffer_t*)buffer->ptr, &length);
+		hb_glyph_info_t* info = hb_buffer_get_glyph_infos (hbBuffer, &length);
+		Bytes* result = NULL;
 
 		if (length > 0) {
 
@@ -535,13 +539,12 @@ namespace lime {
 
 			}
 
-			return bytes;
-
-		} else {
-
-			return NULL;
+			result = bytes;
 
 		}
+
+		hb_buffer_destroy (hbBuffer);
+		return result;
 
 	}
 
@@ -580,8 +583,11 @@ namespace lime {
 
 	HL_PRIM Bytes* HL_NAME(hl_hb_buffer_get_glyph_positions) (HL_CFFIPointer* buffer, Bytes* bytes) {
 
+		// Held as in hl_hb_buffer_get_glyph_infos (#2758)
+		hb_buffer_t* hbBuffer = hb_buffer_reference ((hb_buffer_t*)buffer->ptr);
 		unsigned int length = 0;
-		hb_glyph_position_t* positions = hb_buffer_get_glyph_positions ((hb_buffer_t*)buffer->ptr, &length);
+		hb_glyph_position_t* positions = hb_buffer_get_glyph_positions (hbBuffer, &length);
+		Bytes* result = NULL;
 
 		if (length > 0) {
 
@@ -598,13 +604,12 @@ namespace lime {
 
 			}
 
-			return bytes;
-
-		} else {
-
-			return NULL;
+			result = bytes;
 
 		}
+
+		hb_buffer_destroy (hbBuffer);
+		return result;
 
 	}
 
