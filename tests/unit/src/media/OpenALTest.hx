@@ -686,6 +686,27 @@ class OpenALTest extends Test
 		deleteSource(source);
 	}
 
+	/**
+		With no context made current, `ALC.getCurrentContext()` gives null,
+		and the context that was current can be made current again. On Neko
+		the binding read a context out of null, which OpenAL refused, keeping
+		the one it had (#2754)
+	**/
+	public function testNoContextCanBeMadeCurrentAndTheLastOneAgain():Void
+	{
+		if (!hasContext()) return;
+
+		var context = ALC.getCurrentContext();
+		var cleared = ALC.makeContextCurrent(null);
+		var none = ALC.getCurrentContext();
+		var restored = ALC.makeContextCurrent(context);
+
+		Assert.isTrue(cleared, "ALC.makeContextCurrent(null) gave false");
+		Assert.isNull(none, "a context was still current after ALC.makeContextCurrent(null)");
+		Assert.isTrue(restored, "the context could not be made current again");
+		Assert.isTrue(ALC.getCurrentContext() == context, "the context current again is not the one that was");
+	}
+
 	public function testReopeningNoDeviceFails():Void
 	{
 		Assert.isFalse(ALC.reopenDevice(null));
