@@ -175,6 +175,21 @@ class WorkflowTest extends Test
 		Assert.isTrue(~/lime build\b[^\n]*\bhlc\b[^\n]*-arm64/.match(workflow), "no sample is built with lime build hlc -arm64");
 	}
 
+	// A native crash on the Android emulator left a tombstone of raw offsets in the stripped library the APK carries,
+	// and no artifact had the unstripped one, so the function that faulted could not be named (#2758). The run
+	// symbolizes a crash with the NDK's ndk-stack against the build's unstripped library, and the job keeps both
+	public function testAnAndroidEmulatorCrashIsSymbolizedAndKept():Void
+	{
+		var android = job("android");
+		var script = read(Path.combine(LimeRepo.path(), "tests/unit/mobile_run.py"));
+
+		Assert.isTrue(~/mobile_run\.py android[^\n]*--ndk /.match(android), "the emulator run isn't given the NDK to symbolize a crash with");
+		Assert.isTrue(script.indexOf("\"-sym\"") > -1 && script.indexOf("bin/android/obj/libApplicationMain") > -1,
+			"mobile_run.py doesn't run ndk-stack against the unstripped library in bin/android/obj");
+		Assert.isTrue(~/upload-artifact[\s\S]*?path: tests\/unit\/bin\/android\/crash\//.match(android),
+			"the android job doesn't keep the library and the log of a run that crashed");
+	}
+
 	// The HashLink runtime for Apple silicon carries the Homebrew libraries it loads, whose names the tools change,
 	// which left their signatures invalid, and Apple silicon loads no arm64 code with an invalid signature; nothing
 	// ran that runtime to see it. Those libraries also set the oldest macOS it loads on, and `brew install` on the
