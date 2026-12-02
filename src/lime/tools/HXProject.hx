@@ -410,10 +410,28 @@ class HXProject extends Script
 
 		for (i in 0...parts.length)
 		{
-			parts[i] = EReg.escape(parts[i]);
+			parts[i] = escapePattern(parts[i]);
 		}
 
 		return new EReg("^" + parts.join(".*") + "$", "i").match(text);
+	}
+
+	/**
+		`text` with each character a regular expression gives a meaning to escaped, so it matches only itself. Not
+		`EReg.escape()`, which Haxe 3 doesn't have, as a .hxp project compiles this class with the project's Haxe
+	**/
+	private static function escapePattern(text:String):String
+	{
+		var escaped = new StringBuf();
+
+		for (i in 0...text.length)
+		{
+			var char = text.charAt(i);
+			if ("[]{}()*+?.\\^$|".indexOf(char) > -1) escaped.add("\\");
+			escaped.add(char);
+		}
+
+		return escaped.toString();
 	}
 
 	public static function fromFile(projectFile:String, userDefines:Map<String, Dynamic> = null, includePaths:Array<String> = null):HXProject
