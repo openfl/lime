@@ -397,6 +397,7 @@ class TestMain extends Application
 		runner.addCase(new text.FontGlyphOutputTest());
 		runner.addCase(new text.FontTest());
 		runner.addCase(new text.FontRenderTest());
+		runner.addCase(new text.FontReleasedDuringACallTest());
 		runner.addCase(new text.HarfBuzzBufferTest());
 		runner.addCase(new text.HarfBuzzFontTest());
 		runner.addCase(new text.HarfBuzzSetTest());
