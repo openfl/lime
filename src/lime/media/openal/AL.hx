@@ -578,8 +578,9 @@ class AL
 	{
 		#if (lime_cffi && lime_openal && !macro)
 		var result = NativeCFFI.lime_al_gen_sources(n);
-		#if hl
+		// With no context current OpenAL makes nothing, and the bindings give null
 		if (result == null) return [];
+		#if hl
 		var _result = [];
 		for (i in 0...result.length)
 			_result[i] = result[i];
@@ -605,8 +606,9 @@ class AL
 	{
 		#if (lime_cffi && lime_openal && !macro)
 		var result = NativeCFFI.lime_al_gen_buffers(n);
-		#if hl
+		// With no context current OpenAL makes nothing, and the bindings give null
 		if (result == null) return [];
+		#if hl
 		var _result = [];
 		for (i in 0...result.length)
 			_result[i] = result[i];
