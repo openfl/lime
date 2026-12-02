@@ -163,6 +163,34 @@ class AudioSourceTest extends Test
 		source.dispose();
 	}
 
+	// A sound that isn't streamed plays from the time it was set to, and reports how far it has played. Lime sets and
+	// reads AL_BYTE_OFFSET against the length of the data it gave OpenAL, which OpenAL Soft counts in the data's own
+	// format and MojoAL in the 32-bit floats it mixes in, so there a 16-bit sound started at half the time set and
+	// reported twice as far as it had played
+	public function testASoundThatIsNotStreamedPlaysFromTheTimeSetAndReportsHowFarItHasPlayed():Void
+	{
+		if (!hasOutput("the times of a sound that isn't streamed")) return;
+
+		// 4 s of 16-bit mono at 22050 Hz
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 4))));
+		source.currentTime = 500;
+		var set = source.currentTime;
+
+		var started = Timer.stamp();
+		source.play();
+		Sys.sleep(0.5);
+		var time = source.currentTime;
+		var played = Std.int((Timer.stamp() - started) * 1000);
+		source.dispose();
+
+		Assert.equals(500, set, "a time set to 500 ms read back as " + set + " ms");
+
+		// As far again as it played, give or take how far ahead the output mixes and how late it started
+		var low = 500 + played - 250;
+		var high = 500 + played + 150;
+		Assert.isTrue(time >= low && time <= high, "a sound played from 500 ms for " + played + " ms is at " + time + " ms");
+	}
+
 	// A source whose length ends before its sound does, as part of a sound or an audio sprite plays, stops and
 	// completes at that length on the clock, as OpenAL would play on to the end of the sound. Waiting for OpenAL to
 	// stop it, as a sound that plays to its end is waited for (#838), played it on past its length for up to a second
