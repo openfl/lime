@@ -1550,11 +1550,18 @@ class NativeAudioSource
 		// OpenAL can unexpectedly stop playback if the buffers run out
 		// of data, which happens if the feeding falls behind (or, without
 		// a feeding thread, the main thread freezes).
-		// If AL is supposed to be playing but isn't, restart it here.
-		if (restartStarved && playing && handle != null && queuedBufferCount > 0 && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.STOPPED)
+		// If AL is supposed to be playing but isn't, restart it here. A
+		// stream that had nothing to queue when it played wasn't started,
+		// and starts here once it has (#2750).
+		if (restartStarved && playing && handle != null && queuedBufferCount > 0)
 		{
-			AL.sourcePlay(handle);
-			#if lime_audio_test_hooks if (onTestStart != null) onTestStart(parent, "starved"); #end
+			var state = AL.__getSourceInt(handle, AL.SOURCE_STATE);
+
+			if (state == AL.STOPPED || state == AL.INITIAL)
+			{
+				AL.sourcePlay(handle);
+				#if lime_audio_test_hooks if (onTestStart != null) onTestStart(parent, "starved"); #end
+			}
 		}
 
 		unlockState();
@@ -1736,8 +1743,13 @@ class NativeAudioSource
 			if (stream)
 			{
 				// A stream whose last buffer OpenAL has played stops with its offset back at 0, a moment before the refill
-				// timer marks it completed; it has played to the end
-				if (playing && streamExhausted && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.STOPPED) return getLength();
+				// timer marks it completed; it has played to the end. So has one played where nothing was left to queue,
+				// which isn't started, and which MojoAL leaves in AL.INITIAL, as it doesn't stop a source never played
+				if (playing && streamExhausted)
+				{
+					var state = AL.__getSourceInt(handle, AL.SOURCE_STATE);
+					if (state == AL.STOPPED || (state == AL.INITIAL && queuedBufferCount == 0)) return getLength();
+				}
 
 				// The blocks hold the start times of the last buffers read, the newest last; the source plays the oldest
 				// one still queued, which is no longer the first block once the stream has run out and the queue shrinks
@@ -1842,7 +1854,10 @@ class NativeAudioSource
 
 				refillBuffersLocked(buffers, false);
 
-				if (playing)
+				// A stream with nothing it can decode yet, as a download whose data hasn't arrived, is started by the
+				// refill that queues some, and can't join AudioSource.playTogether's start: MojoAL keeps a source
+				// started with nothing queued playing nothing, where OpenAL Soft stops it (#2750)
+				if (playing && queuedBufferCount > 0)
 				{
 					startSource();
 				}
