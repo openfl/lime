@@ -229,6 +229,25 @@ class WebSocketTest extends Test
 		Assert.isTrue(pump(function() return !connection.__hasTimeoutPotential), "no pong came back");
 	}
 
+	public function testAPongIsSent():Void
+	{
+		var server = echoServer();
+		var peer:WebSocket = null;
+		server.onConnect.add(function(socket) peer = socket);
+		var client = track(new WebSocket());
+		var connected = false;
+		client.onConnect.add(function() connected = true);
+		client.connect("ws://127.0.0.1:" + server.localPort + "/");
+		Assert.isTrue(pump(function() return connected && peer != null));
+
+		// The server's end hears from the client again when the pong arrives
+		var native:lime._internal.backend.native.NativeWebSocket = peer.__backend;
+		var connection = native.connection;
+		connection.__hasTimeoutPotential = true;
+		client.pong(Bytes.ofString("still here"));
+		Assert.isTrue(pump(function() return !connection.__hasTimeoutPotential), "no pong arrived");
+	}
+
 	public function testAMessageTooLongClosesWith1009():Void
 	{
 		var server = new WebSocketServer();

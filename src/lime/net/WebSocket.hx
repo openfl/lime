@@ -206,6 +206,18 @@ class WebSocket
 	}
 
 	/**
+		Sends a pong nobody asked for, carrying `data` (at most 125 bytes, none
+		by default): a heartbeat in one direction, which RFC 6455 allows and the
+		other end does not answer. A ping is answered without this. Native
+		targets only: a browser sends pongs as it sees fit.
+	**/
+	public function pong(data:Bytes = null):Void
+	{
+		if (data != null && data.length > 125) return;
+		__backend.pong(data);
+	}
+
+	/**
 		Sends `length` bytes of `data` from `offset` (the rest of it, for a
 		`length` of `-1`) as one binary message, without waiting. Returns
 		`false` if the connection is not open, or if the message took

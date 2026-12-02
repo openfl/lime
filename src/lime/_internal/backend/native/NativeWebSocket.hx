@@ -204,6 +204,13 @@ class NativeWebSocket
 		#end
 	}
 
+	public function pong(data:Bytes):Void
+	{
+		#if (haxe4 && (cpp || hl || neko))
+		if (connection != null && connection.connected) connection.pong(data);
+		#end
+	}
+
 	public function send(data:Bytes, offset:Int, length:Int):Bool
 	{
 		#if (haxe4 && (cpp || hl || neko))
