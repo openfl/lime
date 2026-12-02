@@ -117,8 +117,11 @@ namespace lime {
 	}
 
 
-	// Returns false if the object is still there, as a buffer is while a source holds it
-	bool delete_al_object (ALObject& object) {
+	// Returns false if the object is still there, as a buffer is while a source holds it. The check
+	// whether it is gone can record an error of its own, as MojoAL records INVALID_NAME for a name
+	// that is gone, so that is dropped, and error is given the first error the delete left, which is
+	// one the application hadn't read or the delete's own
+	bool delete_al_object (ALObject& object, ALenum* error = NULL) {
 
 		#ifdef LIME_OPENAL_DELETION_DELAY
 		if (!object.deleted) {
@@ -140,33 +143,46 @@ namespace lime {
 		}
 		#endif
 
+		ALenum deleteError = AL_NO_ERROR;
+		bool deleted = true;
+
 		switch (object.type) {
 
 			case AL_OBJECT_SOURCE:
 
 				alDeleteSources (1, &object.id);
-				return !alIsSource (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsSource (object.id);
+				break;
 
 			case AL_OBJECT_BUFFER:
 
 				alDeleteBuffers (1, &object.id);
-				return !alIsBuffer (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsBuffer (object.id);
+				break;
 
 			#ifdef LIME_OPENALSOFT
 			case AL_OBJECT_AUXILIARY_EFFECT_SLOT:
 
 				alDeleteAuxiliaryEffectSlots (1, &object.id);
-				return !alIsAuxiliaryEffectSlot (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsAuxiliaryEffectSlot (object.id);
+				break;
 
 			case AL_OBJECT_EFFECT:
 
 				alDeleteEffects (1, &object.id);
-				return !alIsEffect (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsEffect (object.id);
+				break;
 
 			case AL_OBJECT_FILTER:
 
 				alDeleteFilters (1, &object.id);
-				return !alIsFilter (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsFilter (object.id);
+				break;
 			#endif
 
 			default:
@@ -174,6 +190,16 @@ namespace lime {
 				return true;
 
 		}
+
+		alGetError ();
+
+		if (error) {
+
+			*error = deleteError;
+
+		}
+
+		return deleted;
 
 	}
 
@@ -577,7 +603,15 @@ namespace lime {
 
 		}
 
-		bool deleted = delete_al_object (object->second);
+		// The application reads what its delete left, or an error it hadn't read, through AL.getError
+		ALenum error = AL_NO_ERROR;
+		bool deleted = delete_al_object (object->second, &error);
+
+		if (alHeldError == AL_NO_ERROR) {
+
+			alHeldError = error;
+
+		}
 
 		#ifdef LIME_OPENAL_DELETION_DELAY
 		alUnreleased.push_back (object->second);

@@ -228,6 +228,7 @@ Changelog
 - Fixed `ALC.makeContextCurrent(null)` on Neko and C++, which kept the context that was current where it should leave none (#2754).
 - Fixed `AL.genBuffers()` and `AL.genSources()` giving null on Neko and C++ when no context is current, where HashLink gave an empty array (#2751).
 - Fixed `AL.isExtensionPresent()` and `ALC.isExtensionPresent()` giving false for every name where OpenAL is not OpenAL Soft: on iOS, tvOS, WebAssembly and `-static` desktop builds. There `AudioInput` now reports a microphone that is lost, where the OpenAL has `ALC_EXT_disconnect`, as MojoAL does (#2753).
+- Fixed each delete of an OpenAL source or buffer, through `AL` or by disposing an `AudioSource`, leaving `AL.INVALID_NAME` for `AL.getError()` on MojoAL, which `-static` desktop, Switch and WinRT builds use (#2752).
 - Fixed HTML5 builds whose application path has backslashes, as an IDE's `--app-path` or `<app path>` gives on Windows, leaving embedded fonts without their `@font-face` rule in `index.html`, so they never loaded (#2747).
 - Fixed C++ builds with `-D scriptable`, which lets cppia scripts call compiled code, failing to compile, as Haxe gave the raw pointer helpers of the native `ImageDataUtil` operations cppia wrappers that don't compile (#2744).
 - Fixed `lime test` on Linux stopping with an xdg-open error instead of opening the browser, after starting the test server or for projects with an `app.url`. xdg-open now runs in the background.
