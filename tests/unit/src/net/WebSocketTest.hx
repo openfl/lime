@@ -146,14 +146,30 @@ class WebSocketTest extends Test
 		var client = track(new WebSocket());
 		var errors:Array<WebSocketError> = [];
 		var closed = -1;
-		client.onError.add(function(error, _) errors.push(error));
-		client.onClose.add(function(code, _) closed = code);
 		var started = Timer.stamp();
+		var erredAfter = -1;
+		client.onError.add(function(error, _)
+		{
+			errors.push(error);
+			if (erredAfter < 0) erredAfter = Math.round((Timer.stamp() - started) * 1000);
+		});
+		client.onClose.add(function(code, _) closed = code);
 		client.connect("ws://10.255.255.1:81/", null, 300);
 		Assert.isTrue(pump(function() return closed != -1, 5), "the connect did not time out");
+
+		// A network can answer for the address at once that it can't be reached, as an Intel macOS runner's did in
+		// 67 ms, before the timeout could have run, and the client says so. Nothing waited there, so the timeout
+		// isn't tested. A failure that comes once the timeout has passed still fails the test
+		if (errors.length == 1 && errors[0] == WebSocketError.CONNECT_FAILED && erredAfter < 250)
+		{
+			trace("The network refused 10.255.255.1 after " + erredAfter + " ms, so the connect's timeout wasn't tested here");
+			Assert.pass();
+			return;
+		}
+
 		Assert.equals(1006, closed);
 		Assert.equals(1, errors.length);
-		Assert.equals(WebSocketError.TIMEOUT, errors[0]);
+		Assert.equals(WebSocketError.TIMEOUT, errors[0], "the connect ended with error " + errors[0] + " after " + erredAfter + " ms");
 		Assert.isTrue(Timer.stamp() - started < 3, "took " + (Timer.stamp() - started) + " s");
 
 		#if (lime_cffi && !macro && (cpp || hl || neko))
