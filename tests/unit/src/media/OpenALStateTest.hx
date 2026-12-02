@@ -258,6 +258,29 @@ class OpenALStateTest extends Test
 		OpenALSandbox.error(AL.NO_ERROR);
 	}
 
+	/**
+		Each extension a device lists, and each listed with no device, is
+		present through `ALC.isExtensionPresent`, as AL's are above. Lime's
+		binding gave false for every name where OpenAL isn't OpenAL Soft (#2753)
+	**/
+	public function testEveryDeviceExtensionListedIsPresent():Void
+	{
+		if (!hasContext()) return;
+
+		for (device in [sandbox.device, null])
+		{
+			var what = device != null ? "for the device" : "without a device";
+			var extensions = ALC.getString(device, ALC.EXTENSIONS);
+			Assert.notNull(extensions, "no extensions were listed " + what);
+			if (extensions == null) continue;
+
+			var missing = [for (name in extensions.split(" ")) if (name.length > 0 && !ALC.isExtensionPresent(device, name)) name];
+			Assert.equals("", missing.join(" "), "listed " + what + " but not present: " + missing.join(" "));
+		}
+
+		Assert.isFalse(ALC.isExtensionPresent(sandbox.device, "ALC_LIME_not_an_extension"));
+	}
+
 	public function testTheStringOfAnUnknownNameIsNull():Void
 	{
 		if (!hasContext()) return;
