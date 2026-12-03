@@ -83,6 +83,12 @@ class HTML5Window
 	private var canvasScale:Float;
 	// Reports changes of the element's size, where the browser has it, so the size isn't read every frame
 	private var elementSizeChanged:Bool;
+	// Set to true once the elemnt size observer detected the size change
+	private var isObservedSizeValid:Bool;
+	// The element width in pixels detected by elementSizeObserver
+	private var observedWidth:Int;
+	// The element height in pixels detected by elementSizeObserver
+	private var observedHeight:Int;
 	// Whether the application wants the pointer locked, which a lock the browser grants later is held to
 	private var mouseLockWanted:Bool;
 	private var mouseLockListening:Bool;
@@ -227,6 +233,7 @@ class HTML5Window
 		// Reading an element's size makes the browser finish layout first, which is every frame in pages
 		// whose DOM changes every frame, so the size is read when the browser reports a change. The
 		// report comes after layout, so a change made between frames reaches the window a frame later.
+		isObservedSizeValid = false;
 		if (element != null && untyped Browser.window.ResizeObserver != null)
 		{
 			// Browsers report the size after the frame's animation callbacks, just before the page is
@@ -355,16 +362,17 @@ class HTML5Window
 		}
 	}
 
-	var observedWidth: Int;
-	var observedHeight: Int;
-
+	/**
+		Fired when the elementSizeObserver detects the element size change.
+		Sets `elementSizeChanged` and `isObservedSizeValid` to true and requests frame from the parent application.
+		@param width Reported element width in pixels
+		@param height Reported element height in pixels
+	**/
 	function onResizeObserved(width: Int, height: Int): Void {
-		observerWidth = width;
-		observerHeight = height;
-		trace("Observed "+width+" x "+height);
+		observedWidth = width;
+		observedHeight = height;
 		elementSizeChanged = true;
-		//trace("size changed: " + elementSizeObserver + " - " + Reflect.fields(elementSizeObserver) + " - "+element);
-		//js.Syntax.code("console.log('size changed: ' + JSON.stringify(element));");
+		isObservedSizeValid = true;
 		if (parent.application != null) parent.application.requestFrame();
 	}
 
@@ -386,6 +394,7 @@ class HTML5Window
 
 		if (elementSizeObserver != null)
 		{
+			isObservedSizeValid = false;
 			elementSizeObserver.disconnect();
 			elementSizeObserver = null;
 		}
@@ -2186,9 +2195,13 @@ class HTML5Window
 						{
 							if (parent.element != cast canvas)
 							{
-								trace("upd size "+elementWidth+" x "+elementHeight);
-								canvas.width = Math.floor(elementWidth * scale);
-								canvas.height = Math.floor(elementHeight * scale);
+								if (isObservedSizeValid) {
+									canvas.width = observedWidth;
+									canvas.height = observedHeight;
+								} else {
+									canvas.width = Math.floor(elementWidth * scale);
+									canvas.height = Math.floor(elementHeight * scale);
+								}
 								canvasScale = scale;
 
 								canvas.style.width = elementWidth + "px";
@@ -2260,8 +2273,14 @@ class HTML5Window
 		if (canvas == null || canvasScale == scale) return;
 
 		canvasScale = scale;
-		canvas.width = Math.round(parent.__width * scale);
-		canvas.height = Math.round(parent.__height * scale);
+
+		if (isObservedSizeValid) {
+			canvas.width = observedWidth;
+			canvas.height = observedHeight;
+		} else {
+			canvas.width = Math.round(parent.__width * scale);
+			canvas.height = Math.round(parent.__height * scale);
+		}
 
 		parent.onResize.dispatch(parent.__width, parent.__height);
 
