@@ -1,5 +1,6 @@
 package lime._internal.backend.html5;
 
+import haxe.Json;
 import haxe.Timer;
 import js.html.webgl.RenderingContext;
 import js.html.CanvasElement;
@@ -82,6 +83,12 @@ class HTML5Window
 	private var canvasScale:Float;
 	// Reports changes of the element's size, where the browser has it, so the size isn't read every frame
 	private var elementSizeChanged:Bool;
+	// Set to true once the elemnt size observer detected the size change
+	private var isObservedSizeValid:Bool;
+	// The element width in pixels detected by elementSizeObserver
+	private var observedWidth:Int;
+	// The element height in pixels detected by elementSizeObserver
+	private var observedHeight:Int;
 	// Whether the application wants the pointer locked, which a lock the browser grants later is held to
 	private var mouseLockWanted:Bool;
 	private var mouseLockListening:Bool;
@@ -226,15 +233,24 @@ class HTML5Window
 		// Reading an element's size makes the browser finish layout first, which is every frame in pages
 		// whose DOM changes every frame, so the size is read when the browser reports a change. The
 		// report comes after layout, so a change made between frames reaches the window a frame later.
+		isObservedSizeValid = false;
 		if (element != null && untyped Browser.window.ResizeObserver != null)
 		{
 			// Browsers report the size after the frame's animation callbacks, just before the page is
 			// painted, and a new size clears the canvas, so it is taken at the start of the next frame
-			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_)
-			{
-				elementSizeChanged = true;
-				if (parent.application != null) parent.application.requestFrame();
-			});
+			var observeF: Int->Int->Void = onResizeObserved;
+			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end 
+			("
+				new ResizeObserver((entries) => {
+					if (entries[0] !== undefined && entries[0].devicePixelContentBoxSize?.[0]) {
+						observeF(
+							entries[0].devicePixelContentBoxSize[0].inlineSize,
+							entries[0].devicePixelContentBoxSize[0].blockSize
+						);
+					}
+				});
+			");
+
 			try
 			{
 				// The border box, as the client size also changes with the padding
@@ -346,6 +362,20 @@ class HTML5Window
 		}
 	}
 
+	/**
+		Fired when the elementSizeObserver detects the element size change.
+		Sets `elementSizeChanged` and `isObservedSizeValid` to true and requests frame from the parent application.
+		@param width Reported element width in pixels
+		@param height Reported element height in pixels
+	**/
+	function onResizeObserved(width: Int, height: Int): Void {
+		observedWidth = width;
+		observedHeight = height;
+		elementSizeChanged = true;
+		isObservedSizeValid = true;
+		if (parent.application != null) parent.application.requestFrame();
+	}
+
 	public function alert(message:String, title:String):Void
 	{
 		if (message != null)
@@ -364,6 +394,7 @@ class HTML5Window
 
 		if (elementSizeObserver != null)
 		{
+			isObservedSizeValid = false;
 			elementSizeObserver.disconnect();
 			elementSizeObserver = null;
 		}
@@ -1614,8 +1645,8 @@ class HTML5Window
 			if (rect.width > 0 && rect.height > 0)
 			{
 				var canvas2:CanvasElement = cast Browser.document.createElement("canvas");
-				canvas2.width = Std.int(rect.width);
-				canvas2.height = Std.int(rect.height);
+				canvas2.width = Math.floor(rect.width);
+				canvas2.height = Math.floor(rect.height);
 
 				var context = canvas2.getContext("2d");
 				context.drawImage(canvas, -rect.x, -rect.y);
@@ -2164,8 +2195,13 @@ class HTML5Window
 						{
 							if (parent.element != cast canvas)
 							{
-								canvas.width = Math.round(elementWidth * scale);
-								canvas.height = Math.round(elementHeight * scale);
+								if (isObservedSizeValid) {
+									canvas.width = observedWidth;
+									canvas.height = observedHeight;
+								} else {
+									canvas.width = Math.floor(elementWidth * scale);
+									canvas.height = Math.floor(elementHeight * scale);
+								}
 								canvasScale = scale;
 
 								canvas.style.width = elementWidth + "px";
@@ -2196,13 +2232,13 @@ class HTML5Window
 
 					if (scaleX < scaleY)
 					{
-						targetHeight = Math.floor(setHeight * scaleX);
-						marginTop = Math.floor((elementHeight - targetHeight) / 2);
+						targetHeight = Math.ceil(setHeight * scaleX);
+						marginTop = Math.ceil((elementHeight - targetHeight) / 2);
 					}
 					else
 					{
-						targetWidth = Math.floor(setWidth * scaleY);
-						marginLeft = Math.floor((elementWidth - targetWidth) / 2);
+						targetWidth = Math.ceil(setWidth * scaleY);
+						marginLeft = Math.ceil((elementWidth - targetWidth) / 2);
 					}
 
 					if (canvas != null)
@@ -2237,8 +2273,14 @@ class HTML5Window
 		if (canvas == null || canvasScale == scale) return;
 
 		canvasScale = scale;
-		canvas.width = Math.round(parent.__width * scale);
-		canvas.height = Math.round(parent.__height * scale);
+
+		if (isObservedSizeValid) {
+			canvas.width = observedWidth;
+			canvas.height = observedHeight;
+		} else {
+			canvas.width = Math.round(parent.__width * scale);
+			canvas.height = Math.round(parent.__height * scale);
+		}
 
 		parent.onResize.dispatch(parent.__width, parent.__height);
 
