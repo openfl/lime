@@ -148,6 +148,34 @@ class StorageVolumeTest extends Test
 		#end
 	}
 
+	// Listening to onMount or onUnmount started a poll of every volume once a second that nothing stopped, so
+	// an application that listened at all, even for the few seconds a file dialog is open, queried every
+	// volume until it exited (#2635). The poll stops once neither event has a listener
+	@:timeout(10000)
+	public function testPollingStopsOnceNothingListens(async:Async):Void
+	{
+		if (!canList())
+		{
+			async.done();
+			return;
+		}
+
+		var listener = function(volume:StorageVolume) {};
+		StorageVolume.onMount.add(listener);
+		StorageVolume.onUnmount.add(listener);
+		Assert.notNull(@:privateAccess StorageVolume.__timer, "listening didn't start the poll");
+
+		StorageVolume.onMount.remove(listener);
+		StorageVolume.onUnmount.remove(listener);
+
+		// The poll after the last listener goes may be the one that stops it
+		haxe.Timer.delay(function()
+		{
+			Assert.isNull(@:privateAccess StorageVolume.__timer, "the volumes are still polled once a second with nothing listening");
+			async.done();
+		}, 2500);
+	}
+
 	#if windows
 	@:timeout(20000)
 	public function testASubstDriveMountsAndUnmounts(async:Async):Void

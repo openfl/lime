@@ -68,6 +68,8 @@ class WindowDisplayTest extends Test
 			Assert.equals(index, window.display != null ? window.display.id : -1, "the display of a window asking for display " + index);
 			assertCentered(window, bounds, "on display " + index);
 		}
+
+		saySingleDisplay("a window asking for a display other than the primary one");
 	}
 
 	public function testAWindowOnADisplayThatIsNotConnectedOpensOnThePrimaryOne():Void
@@ -82,6 +84,8 @@ class WindowDisplayTest extends Test
 			Assert.equals(0, window.display != null ? window.display.id : -1, "the display of a window asking for display " + index);
 			assertCentered(window, System.getDisplay(0).bounds, "asking for display " + index);
 		}
+
+		saySingleDisplay("falling back from a display that isn't connected to a primary one that isn't the default");
 	}
 
 	public function testAWindowOpensWhereXAndYSay():Void
@@ -130,8 +134,13 @@ class WindowDisplayTest extends Test
 			Assert.isTrue(window.fullscreen, "a window created fullscreen on display " + index + " says it is not");
 			Assert.equals(index, window.display != null ? window.display.id : -1, "the display of a fullscreen window asking for display " + index);
 		}
+
+		saySingleDisplay("a fullscreen window on a display other than the primary one");
 	}
 
+	// In desktop fullscreen, SDL gives the display's desktop mode as the window's, which is what currentMode is, so
+	// comparing the modes passed with displayMode ignored (#2637). The window is also in exclusive fullscreen, read
+	// from SDL's flags for it: SDL_WINDOW_FULLSCREEN is 0x1, and desktop fullscreen adds 0x1000
 	public function testAWindowCreatedFullscreenAtADisplayModeUsesIt():Void
 	{
 		if (!hasDisplays()) return;
@@ -140,7 +149,8 @@ class WindowDisplayTest extends Test
 		var mode = System.getDisplay(0).currentMode;
 		if (mode == null)
 		{
-			Assert.pass("the display gives no current mode here");
+			trace("The display gives no current mode here, so a fullscreen window at a display mode was not tested");
+			Assert.pass();
 			return;
 		}
 
@@ -149,6 +159,12 @@ class WindowDisplayTest extends Test
 
 		Assert.isTrue(window.fullscreen, "a window created fullscreen at a display mode says it is not fullscreen");
 		Assert.equals(describe(mode), describe(window.displayMode), "the window's display mode");
+
+		#if (lime_cffi && !macro)
+		var flags:Int = @:privateAccess lime._internal.backend.native.NativeCFFI.lime_application_test_window_flags(window.id);
+		Assert.equals(0x1, flags & 0x1001, "a window created fullscreen at a display mode isn't in exclusive fullscreen: SDL's flags for it are 0x"
+			+ StringTools.hex(flags));
+		#end
 	}
 
 	public function testADisplayModeWithoutFullscreenIsTheModeForFullscreen():Void
@@ -161,6 +177,7 @@ class WindowDisplayTest extends Test
 		var mode = otherMode(display);
 		if (mode == null)
 		{
+			trace("the display supports only the mode it is in here, so there is no other mode to ask for");
 			Assert.pass("the display supports only the mode it is in here, so there is no other mode to ask for");
 			return;
 		}
@@ -326,8 +343,18 @@ class WindowDisplayTest extends Test
 		if (System.numDisplays > 0) return true;
 
 		// Without a display, as on the Linux runners, there is nowhere to open a window
+		trace("there is no display here");
 		Assert.pass("there is no display here");
 		return false;
+	}
+
+	/**
+		On one display, a window opens on display 0 whatever its display attribute says, so the test passed with the
+		attribute ignored and said nothing (#2637). It says so in the output where only one display is connected
+	**/
+	private static function saySingleDisplay(what:String):Void
+	{
+		if (System.numDisplays < 2) trace("Only one display is connected here, so " + what + " was not tested");
 	}
 
 	private static function assertCentered(window:Window, bounds:lime.math.Rectangle, label:String, ?pos:haxe.PosInfos):Void
@@ -352,12 +379,22 @@ class WindowDisplayTest extends Test
 
 		if (mode == null)
 		{
+			trace("the window's display gives no current mode here");
 			Assert.pass("the window's display gives no current mode here");
 			return null;
 		}
 
 		if (mode.refreshRate <= 0)
 		{
+			// The tests skipped this way under Xvfb, on the one platform the fallback of #2474 is for, so they couldn't
+			// fail there (#2672). Where LIME_TEST_DISPLAY_REFRESH is 1, as where CI gives Linux a display whose modes
+			// have rates, a mode without one is a failure
+			if (Sys.getEnv("LIME_TEST_DISPLAY_REFRESH") == "1")
+			{
+				Assert.fail("SDL gives no refresh rate for the display's mode, " + describe(mode) + ", though LIME_TEST_DISPLAY_REFRESH says it has one");
+				return null;
+			}
+
 			// utest takes a warning as a failure, so the test passes, saying why
 			trace("SDL gives no refresh rate for the display's mode here, " + describe(mode) + ", so a window's was not compared with it");
 			Assert.pass();

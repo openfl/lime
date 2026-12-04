@@ -2,6 +2,8 @@ package lime.graphics.vulkan;
 
 /**
 	Result metadata from `vkAcquireNextImageKHR`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKAcquireResult
 {

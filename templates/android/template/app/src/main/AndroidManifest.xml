@@ -20,6 +20,10 @@
 		::elseif (WIN_ORIENTATION=="landscape")::
 		<meta-data android:name="SDL_ENV.SDL_IOS_ORIENTATIONS" android:value="LandscapeLeft LandscapeRight" />
 		::end::
+
+		<!-- The files System.openFile() gives another application to read -->
+		<provider android:name="org.haxe.lime.OpenFileProvider" android:authorities="${applicationId}.lime.files" android:exported="false" android:grantUriPermissions="true" />
+
 		::foreach ANDROID_APPLICATION_CHILDREN::::__current__::
 		::end::
 

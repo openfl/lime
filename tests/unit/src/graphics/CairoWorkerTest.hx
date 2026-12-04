@@ -2,6 +2,9 @@ package graphics;
 
 #if ((cpp || hl) && lime_cffi && lime_cairo && !macro)
 import graphics.CairoFixture.*;
+import lime.graphics.cairo.Cairo;
+import lime.graphics.cairo.CairoFormat;
+import lime.graphics.cairo.CairoImageSurface;
 import lime.graphics.cairo.CairoPattern;
 import system.CollectorWait;
 #end
@@ -71,6 +74,69 @@ class CairoWorkerTest extends Test
 
 		assertCollectorRan(result, "Filling a path on a worker");
 		fixture.assertPixel(GREEN, SIZE >> 1, SIZE >> 1, 0, "inside the star");
+	}
+
+	// Each lookup of a Cairo pointer's wrapper read cairoObjects without its lock, while another thread's insert or
+	// a finalizer's erase could change the map under it (#2571). Workers make contexts and look up their target,
+	// source and group target while this thread collects, so finalizers erase entries as they go. A lookup that
+	// meets a change can give null, as on Windows C++ with four workers and not with one, or crash, so the test
+	// runs in a copy of the application. It is a race: a copy that comes through shows only that it wasn't seen
+	public function testWrapperLookupsOnSeveralThreadsWhileTheCollectorFinalizes():Void
+	{
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testWrapperLookupsOnSeveralThreadsWhileTheCollectorFinalizes");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+
+		var workers = 4;
+		var end = haxe.Timer.stamp() + 3;
+		var finished = new sys.thread.Deque<{error:String}>();
+
+		for (i in 0...workers)
+		{
+			sys.thread.Thread.create(function()
+			{
+				var error:String = null;
+				try
+				{
+					while (error == null && haxe.Timer.stamp() < end)
+					{
+						var cairo = new Cairo(new CairoImageSurface(CairoFormat.ARGB32, 8, 8));
+
+						for (j in 0...20)
+						{
+							cairo.pushGroup();
+							if (cairo.target == null) error = "target gave null";
+							else if (cairo.source == null) error = "source gave null";
+							else if (cairo.groupTarget == null) error = "groupTarget gave null";
+							cairo.popGroup();
+						}
+					}
+				}
+				catch (e:Dynamic)
+				{
+					error = Std.string(e);
+				}
+				finished.add({error: error});
+			});
+		}
+
+		var errors = [];
+		var count = 0;
+		while (count < workers)
+		{
+			CairoFixture.collect();
+			var result = finished.pop(false);
+			if (result != null)
+			{
+				count++;
+				if (result.error != null) errors.push(result.error);
+			}
+		}
+
+		Assert.equals(0, errors.length, "the workers' lookups: " + errors.join("; "));
 	}
 
 	private static function assertCollectorRan(result:CollectorWaitResult, what:String):Void

@@ -2,6 +2,7 @@ package graphics;
 
 import graphics.ImageFixture.*;
 import lime.graphics.Image;
+import lime.graphics.ImageFileFormat;
 import lime.graphics.PixelFormat;
 import lime.math.ColorMatrix;
 import lime.math.Rectangle;
@@ -433,6 +434,98 @@ class ImageFillTest extends Test
 			for (i in [5, 6, 9, 10]) expected[i] = 0xFF405030;
 			assertPixels(expected, whole, 0, formatName(format));
 		}
+	}
+
+	// A buffer's data can be a view that starts partway into its ArrayBuffer, and the native operations read and
+	// wrote from the start of the ArrayBuffer instead (#2642). The bytes ahead of the view stay as they were
+	public function testOperationsOnAViewIntoALargerBufferStayInTheView():Void
+	{
+		var whole = new lime.utils.UInt8Array(16 + 2 * 2 * 4);
+		var view = new lime.utils.UInt8Array(whole.buffer, 16, 2 * 2 * 4);
+		var image = new Image(new lime.graphics.ImageBuffer(view, 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+
+		image.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+		var matrix = new ColorMatrix();
+		matrix.redOffset = 16;
+		image.colorTransform(new Rectangle(0, 0, 2, 2), matrix);
+
+		utest.Assert.same([for (i in 0...16) 0], [for (i in 0...16) whole[i]], "bytes ahead of the view were written");
+		utest.Assert.equals(hex(0xFF436699), hex(image.getPixel32(1, 1, ARGB32)), "the view doesn't hold the filled and transformed color");
+	}
+
+	// The operations that read the view from #2642 on take it through ImagePixels, but the native resize reads the
+	// buffer itself, from its start, and Image.resize() only gives an image its own buffer where it is a window by its
+	// offsets or size, not by its view. So the image was scaled from the bytes ahead of its view
+	public function testResizingAnImageOnAViewIntoALargerBufferScalesItsOwnPixels():Void
+	{
+		var whole = new lime.utils.UInt8Array(16 + 2 * 2 * 4);
+		var view = new lime.utils.UInt8Array(whole.buffer, 16, 2 * 2 * 4);
+		var image = new Image(new lime.graphics.ImageBuffer(view, 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+
+		image.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+		image.resize(4, 4);
+
+		assertPixels([for (i in 0...16) 0xFF336699], image, 0, "resized from a view into a larger buffer");
+	}
+
+	// So do the PNG and JPEG encoders, which Image.encode() hands the whole buffer where the image isn't a window by
+	// its offsets or size, so the file held the bytes ahead of the view. The encoders without Lime's native library,
+	// as on AIR, read the view's buffer from its start. What it encodes to is what the same pixels on a buffer of
+	// their own encode to: HTML5 and Flash have no decoder that gives the pixels back at once
+	public function testEncodingAnImageOnAViewIntoALargerBufferEncodesItsOwnPixels():Void
+	{
+		var whole = new lime.utils.UInt8Array(16 + 2 * 2 * 4);
+		var view = new lime.utils.UInt8Array(whole.buffer, 16, 2 * 2 * 4);
+		var image = new Image(new lime.graphics.ImageBuffer(view, 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+		image.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+
+		var own = new Image(new lime.graphics.ImageBuffer(new lime.utils.UInt8Array(2 * 2 * 4), 2, 2, 32, RGBA32), 0, 0, 2, 2, null, DATA);
+		own.fillRect(new Rectangle(0, 0, 2, 2), 0xFF336699, ARGB32);
+
+		for (format in [PNG, JPEG])
+		{
+			var name = format == PNG ? "PNG" : "JPEG";
+			var bytes = image.encode(format);
+			var expected = own.encode(format);
+			utest.Assert.notNull(bytes, "the image didn't encode to " + name);
+			utest.Assert.notNull(expected, "the same pixels on a buffer of their own didn't encode to " + name);
+			if (bytes == null || expected == null) continue;
+
+			utest.Assert.equals(expected.toHex(), bytes.toHex(), "the " + name + " of the image on a view isn't the " + name + " of its pixels");
+		}
+	}
+
+	// colorTransform builds its tables in Haxe with ColorMatrix's get*Table() and natively with GetDataTable, which
+	// truncated a single-precision product where Haxe floors a double with an allowance, so 0.53 maps 100 to 52
+	// natively and 53 in Haxe (#2661). What colorTransform gives is what ColorMatrix's tables give, with no offset and
+	// with one of 16, as the issue's figures have
+	public function testColorTransformGivesWhatColorMatrixTablesGive():Void
+	{
+		var mismatches = [];
+
+		for (offset in [0, 16]) for (multiplier in [0.42, 0.52, 0.53, 0.59, 0.65, 0.78, 1.04, 1.05, 1.3])
+		{
+			var image = create(256, 1, 0);
+			for (x in 0...256) poke(image, x, 0, 0xFF000000 | (x << 16) | (x << 8) | x);
+
+			var matrix = new ColorMatrix();
+			matrix.redMultiplier = multiplier;
+			matrix.redOffset = offset;
+			image.colorTransform(image.rect, matrix);
+
+			var table = matrix.getRedTable();
+			for (x in 0...256)
+			{
+				var red = (image.getPixel32(x, 0, ARGB32) >> 16) & 0xFF;
+				if (red != table[x])
+				{
+					mismatches.push(multiplier + " offset " + offset + ": " + x + " gave " + red + " where the table has " + table[x]);
+					break;
+				}
+			}
+		}
+
+		utest.Assert.same([], mismatches);
 	}
 
 	private static function inside(rect:Rectangle, x:Int, y:Int):Bool

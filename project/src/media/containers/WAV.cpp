@@ -1,218 +1,193 @@
 #include <media/containers/WAV.h>
 #include <system/System.h>
+#include <limits.h>
+#include <stdint.h>
+#include <string.h>
 
 
 namespace lime {
 
 
 	// RIFF pads a chunk with an odd size to an even length
-	inline size_t paddedChunkSize (unsigned int size) {
+	inline uint64_t paddedChunkSize (unsigned int size) {
 
-		return (size_t)size + (size & 1);
-
-	}
-
-
-	template<typename T>
-	inline const char* readStruct (T& dest, const char*& ptr) {
-
-		const char* ret;
-		memcpy (&dest, ptr, sizeof (T));
-		ptr += sizeof (WAVE_Data);
-		ret = ptr;
-		ptr += paddedChunkSize (dest.subChunkSize);
-		return ret;
+		return (uint64_t)size + (size & 1);
 
 	}
 
 
-	const char* find_chunk (const char* start, const char* end, const char* chunkID) {
+	inline bool isChunk (const char* id, const char* name) {
 
-		WAVE_Data chunk;
-		const char* ptr = start;
+		return id[0] == name[0] && id[1] == name[1] && id[2] == name[2] && id[3] == name[3];
 
-		while (ptr < (end - sizeof(WAVE_Data))) {
+	}
 
-			memcpy (&chunk, ptr, sizeof (WAVE_Data));
 
-			if (chunk.subChunkID[0] == chunkID[0] && chunk.subChunkID[1] == chunkID[1] && chunk.subChunkID[2] == chunkID[2] && chunk.subChunkID[3] == chunkID[3]) {
+	// Where the WAV is read from, a file or bytes, read at an offset only within its size
+	class WAVSource {
 
-				return ptr;
+		public:
+
+			WAVSource (Resource* resource) : bytes (NULL), file (NULL), size (0) {
+
+				if (resource->path) {
+
+					file = lime::fopen (resource->path, "rb");
+
+					if (file && lime::fseek (file, 0, SEEK_END) == 0) {
+
+						long int end = lime::ftell (file);
+						size = (end > 0) ? (uint64_t)end : 0;
+
+					}
+
+				} else if (resource->data && resource->data->b) {
+
+					bytes = resource->data->b;
+					size = (uint64_t)resource->data->length;
+
+				}
 
 			}
 
-			ptr += sizeof (WAVE_Data) + paddedChunkSize (chunk.subChunkSize);
+			~WAVSource () {
+
+				if (file) lime::fclose (file);
+
+			}
+
+			bool Read (uint64_t offset, void* dest, uint64_t length) {
+
+				if (offset > size || length > size - offset) return false;
+
+				if (bytes) {
+
+					memcpy (dest, bytes + offset, (size_t)length);
+					return true;
+
+				}
+
+				if (!file || offset > (uint64_t)LONG_MAX) return false;
+				if (lime::fseek (file, (long int)offset, SEEK_SET) != 0) return false;
+				return length == 0 || lime::fread (dest, (size_t)length, 1, file) == 1;
+
+			}
+
+			unsigned char* bytes;
+			FILE_HANDLE* file;
+			uint64_t size;
+
+	};
+
+
+	// Takes the top 16 bits of each 24-bit sample, as no OpenAL format plays 24-bit (#2532)
+	static void convert24To16 (unsigned char* data, uint64_t samples) {
+
+		for (uint64_t i = 0; i < samples; i++) {
+
+			data[i * 2] = data[i * 3 + 1];
+			data[i * 2 + 1] = data[i * 3 + 2];
 
 		}
-
-		return 0;
 
 	}
 
 
+	// Each chunk's size is checked against what is left, with offsets of 64 bits, so a damaged or cut off WAV
+	// fails to decode, and nothing is read, or made room for, past its end (#2535)
 	bool WAV::Decode (Resource *resource, AudioBuffer *audioBuffer) {
 
-		WAVE_Format wave_format;
+		WAVSource source (resource);
 		RIFF_Header riff_header;
-		WAVE_Data wave_data;
-		unsigned char* data;
+		WAVE_Format wave_format;
+		WAVE_Data chunk;
 
-		FILE_HANDLE *file = NULL;
+		if (!source.Read (0, &riff_header, sizeof (RIFF_Header)) || !isChunk (riff_header.chunkID, "RIFF") || !isChunk (riff_header.format, "WAVE")) {
 
-		if (resource->path) {
-
-			file = lime::fopen (resource->path, "rb");
-
-			if (!file) {
-
-				return false;
-
-			}
-
-			int result = lime::fread (&riff_header, sizeof (RIFF_Header), 1, file);
-
-			if ((riff_header.chunkID[0] != 'R' || riff_header.chunkID[1] != 'I' || riff_header.chunkID[2] != 'F' || riff_header.chunkID[3] != 'F') || (riff_header.format[0] != 'W' || riff_header.format[1] != 'A' || riff_header.format[2] != 'V' || riff_header.format[3] != 'E')) {
-
-				lime::fclose (file);
-				return false;
-
-			}
-
-			long int currentHead = 0;
-			bool foundFormat = false;
-
-			while (!foundFormat) {
-
-				currentHead = lime::ftell (file);
-				result = lime::fread (&wave_format, sizeof (WAVE_Format), 1, file);
-
-				if (result != 1) {
-
-					LOG_SOUND ("Invalid Wave Format!\n");
-					lime::fclose (file);
-					return false;
-
-				}
-
-				// The format chunk can be longer than WAVE_Format, so every chunk is skipped by its size
-				lime::fseek (file, currentHead + sizeof (WAVE_Data) + paddedChunkSize (wave_format.subChunkSize), SEEK_SET);
-
-				if (wave_format.subChunkID[0] == 'f' && wave_format.subChunkID[1] == 'm' && wave_format.subChunkID[2] == 't' && wave_format.subChunkID[3] == ' ') {
-
-					foundFormat = true;
-
-				}
-
-			}
-
-			bool foundData = false;
-
-			while (!foundData) {
-
-				currentHead = lime::ftell (file);
-				result = lime::fread (&wave_data, sizeof (WAVE_Data), 1, file);
-
-				if (result != 1) {
-
-					LOG_SOUND ("Invalid Wav Data Header!\n");
-					lime::fclose (file);
-					return false;
-
-				}
-
-				if (wave_data.subChunkID[0] != 'd' || wave_data.subChunkID[1] != 'a' || wave_data.subChunkID[2] != 't' || wave_data.subChunkID[3] != 'a') {
-
-					lime::fseek (file, currentHead + sizeof (WAVE_Data) + paddedChunkSize (wave_data.subChunkSize), SEEK_SET);
-
-				} else {
-
-					foundData = true;
-
-				}
-
-			}
-
-			audioBuffer->data->Resize (wave_data.subChunkSize);
-
-			if (!lime::fread (audioBuffer->data->buffer->b, wave_data.subChunkSize, 1, file)) {
-
-				LOG_SOUND ("error loading WAVE data into struct!\n");
-				lime::fclose (file);
-				return false;
-
-			}
-
-			lime::fclose (file);
-
-		} else {
-
-			const char* start = (const char*)resource->data->b;
-			const char* end = start + resource->data->length;
-			const char* ptr = start;
-
-			memcpy (&riff_header, ptr, sizeof (RIFF_Header));
-			ptr += sizeof (RIFF_Header);
-
-			if ((riff_header.chunkID[0] != 'R' || riff_header.chunkID[1] != 'I' || riff_header.chunkID[2] != 'F' || riff_header.chunkID[3] != 'F') || (riff_header.format[0] != 'W' || riff_header.format[1] != 'A' || riff_header.format[2] != 'V' || riff_header.format[3] != 'E')) {
-
-				return false;
-
-			}
-
-			ptr = find_chunk (ptr, end, "fmt ");
-
-			if (!ptr) {
-
-				return false;
-
-			}
-
-			readStruct (wave_format, ptr);
-
-			if (wave_format.subChunkID[0] != 'f' || wave_format.subChunkID[1] != 'm' || wave_format.subChunkID[2] != 't' || wave_format.subChunkID[3] != ' ') {
-
-				LOG_SOUND ("Invalid Wave Format!\n");
-				return false;
-
-			}
-
-			ptr = find_chunk (ptr, end, "data");
-
-			if (!ptr) {
-
-				return false;
-
-			}
-
-			const char* base = readStruct (wave_data, ptr);
-
-			if (wave_data.subChunkID[0] != 'd' || wave_data.subChunkID[1] != 'a' || wave_data.subChunkID[2] != 't' || wave_data.subChunkID[3] != 'a') {
-
-				LOG_SOUND ("Invalid Wav Data Header!\n");
-				return false;
-
-			}
-
-			audioBuffer->data->Resize (wave_data.subChunkSize);
-
-			size_t size = wave_data.subChunkSize;
-
-			if (size > (end - base)) {
-
-				return false;
-
-			}
-
-			unsigned char* bytes = audioBuffer->data->buffer->b;
-			memcpy (bytes, base, size);
+			return false;
 
 		}
 
-		audioBuffer->sampleRate = (int)wave_format.sampleRate;
-		audioBuffer->channels = wave_format.numChannels;
-		audioBuffer->bitsPerSample = wave_format.bitsPerSample;
+		uint64_t position = sizeof (RIFF_Header);
+		bool foundFormat = false;
 
-		return true;
+		while (source.Read (position, &chunk, sizeof (WAVE_Data))) {
+
+			uint64_t body = position + sizeof (WAVE_Data);
+
+			if (isChunk (chunk.subChunkID, "fmt ")) {
+
+				// The format chunk can be longer than WAVE_Format, never shorter
+				if (chunk.subChunkSize < sizeof (WAVE_Format) - sizeof (WAVE_Data) || !source.Read (position, &wave_format, sizeof (WAVE_Format))) {
+
+					LOG_SOUND ("Invalid Wave Format!\n");
+					return false;
+
+				}
+
+				foundFormat = true;
+
+			} else if (isChunk (chunk.subChunkID, "data")) {
+
+				if (!foundFormat) {
+
+					LOG_SOUND ("Invalid Wav Data Header!\n");
+					return false;
+
+				}
+
+				int channels = wave_format.numChannels;
+				int bits = wave_format.bitsPerSample;
+
+				if (channels <= 0 || bits <= 0 || bits % 8 != 0 || wave_format.sampleRate == 0) {
+
+					return false;
+
+				}
+
+				// A data chunk said to be longer than the file, as a recording cut short leaves, is what is there
+				uint64_t length = chunk.subChunkSize;
+				if (length > source.size - body) length = source.size - body;
+
+				// Whole frames only
+				uint64_t frameSize = (uint64_t)channels * (bits / 8);
+				length -= length % frameSize;
+
+				if (length > (uint64_t)INT_MAX || !audioBuffer->data->TryResize ((int)length)) {
+
+					return false;
+
+				}
+
+				if (!source.Read (body, audioBuffer->data->buffer->b, length)) {
+
+					LOG_SOUND ("error loading WAVE data into struct!\n");
+					return false;
+
+				}
+
+				if (bits == 24) {
+
+					uint64_t samples = length / 3;
+					convert24To16 (audioBuffer->data->buffer->b, samples);
+					audioBuffer->data->Resize ((int)(samples * 2));
+					bits = 16;
+
+				}
+
+				audioBuffer->sampleRate = (int)wave_format.sampleRate;
+				audioBuffer->channels = channels;
+				audioBuffer->bitsPerSample = bits;
+				return true;
+
+			}
+
+			// Always forward, as the size is unsigned and the offset 64 bits
+			position = body + paddedChunkSize (chunk.subChunkSize);
+
+		}
+
+		return false;
 
 	}
 

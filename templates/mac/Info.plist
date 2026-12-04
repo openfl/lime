@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>::APP_TITLE::</string>
+	<string>::APP_TITLE_HTML::</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -32,5 +32,9 @@
 	<string>::MAC_CAMERA_USAGE_DESCRIPTION::</string>::end::
 	::if (MAC_MICROPHONE_USAGE_DESCRIPTION != null)::<key>NSMicrophoneUsageDescription</key>
 	<string>::MAC_MICROPHONE_USAGE_DESCRIPTION::</string>::end::
+	::if (MAC_LOCATION_USAGE_DESCRIPTION != null)::<key>NSLocationUsageDescription</key>
+	<string>::MAC_LOCATION_USAGE_DESCRIPTION::</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>::MAC_LOCATION_USAGE_DESCRIPTION::</string>::end::
 </dict>
 </plist>

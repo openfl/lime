@@ -117,8 +117,11 @@ namespace lime {
 	}
 
 
-	// Returns false if the object is still there, as a buffer is while a source holds it
-	bool delete_al_object (ALObject& object) {
+	// Returns false if the object is still there, as a buffer is while a source holds it. The check
+	// whether it is gone can record an error of its own, as MojoAL records INVALID_NAME for a name
+	// that is gone, so that is dropped, and error is given the first error the delete left, which is
+	// one the application hadn't read or the delete's own
+	bool delete_al_object (ALObject& object, ALenum* error = NULL) {
 
 		#ifdef LIME_OPENAL_DELETION_DELAY
 		if (!object.deleted) {
@@ -140,33 +143,46 @@ namespace lime {
 		}
 		#endif
 
+		ALenum deleteError = AL_NO_ERROR;
+		bool deleted = true;
+
 		switch (object.type) {
 
 			case AL_OBJECT_SOURCE:
 
 				alDeleteSources (1, &object.id);
-				return !alIsSource (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsSource (object.id);
+				break;
 
 			case AL_OBJECT_BUFFER:
 
 				alDeleteBuffers (1, &object.id);
-				return !alIsBuffer (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsBuffer (object.id);
+				break;
 
 			#ifdef LIME_OPENALSOFT
 			case AL_OBJECT_AUXILIARY_EFFECT_SLOT:
 
 				alDeleteAuxiliaryEffectSlots (1, &object.id);
-				return !alIsAuxiliaryEffectSlot (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsAuxiliaryEffectSlot (object.id);
+				break;
 
 			case AL_OBJECT_EFFECT:
 
 				alDeleteEffects (1, &object.id);
-				return !alIsEffect (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsEffect (object.id);
+				break;
 
 			case AL_OBJECT_FILTER:
 
 				alDeleteFilters (1, &object.id);
-				return !alIsFilter (object.id);
+				deleteError = alGetError ();
+				deleted = !alIsFilter (object.id);
+				break;
 			#endif
 
 			default:
@@ -174,6 +190,16 @@ namespace lime {
 				return true;
 
 		}
+
+		alGetError ();
+
+		if (error) {
+
+			*error = deleteError;
+
+		}
+
+		return deleted;
 
 	}
 
@@ -577,7 +603,15 @@ namespace lime {
 
 		}
 
-		bool deleted = delete_al_object (object->second);
+		// The application reads what its delete left, or an error it hadn't read, through AL.getError
+		ALenum error = AL_NO_ERROR;
+		bool deleted = delete_al_object (object->second, &error);
+
+		if (alHeldError == AL_NO_ERROR) {
+
+			alHeldError = error;
+
+		}
 
 		#ifdef LIME_OPENAL_DELETION_DELAY
 		alUnreleased.push_back (object->second);
@@ -640,6 +674,27 @@ namespace lime {
 		forget_al_objects (device, 0);
 		alcObjects.erase (device);
 		al_gc_mutex.Unlock ();
+
+	}
+
+
+	// Lime forgets a device and what was made on it only once OpenAL has closed it. OpenAL may refuse, as MojoAL does
+	// for a device with a buffer still on it, and the device is then still open, with its objects (#2755)
+	bool close_alc_device (ALCdevice* device) {
+
+		lock_al_gc ();
+		release_finalized_al ();
+		bool closed = alcCloseDevice (device);
+
+		if (closed) {
+
+			forget_al_objects (device, 0);
+			alcObjects.erase (device);
+
+		}
+
+		al_gc_mutex.Unlock ();
+		return closed;
 
 	}
 
@@ -2602,46 +2657,31 @@ namespace lime {
 
 	bool lime_al_is_extension_present (HxString extname) {
 
-		#ifdef LIME_OPENALSOFT
-		return alIsExtensionPresent (extname.__s);
-		#else
-		return false;
-		#endif
+		// Every OpenAL library has it, and MojoAL's compares the name it is given without checking for null
+		return extname.__s ? alIsExtensionPresent (extname.__s) : false;
 
 	}
 
 
 	HL_PRIM bool HL_NAME(hl_al_is_extension_present) (hl_vstring* extname) {
 
-		#ifdef LIME_OPENALSOFT
-		return alIsExtensionPresent (extname ? hl_to_utf8 (extname->bytes) : NULL);
-		#else
-		return false;
-		#endif
+		return extname ? alIsExtensionPresent (hl_to_utf8 (extname->bytes)) : false;
 
 	}
 
 
 	bool lime_alc_is_extension_present (value device, HxString extname) {
 
-		#ifdef LIME_OPENALSOFT
 		ALCdevice* alcDevice = val_is_null (device) ? NULL : (ALCdevice*)val_data (device);
 		return extname.__s ? alcIsExtensionPresent (alcDevice, extname.__s) : false;
-		#else
-		return false;
-		#endif
 
 	}
 
 
 	HL_PRIM bool HL_NAME(hl_alc_is_extension_present) (HL_CFFIPointer* device, hl_vstring* extname) {
 
-		#ifdef LIME_OPENALSOFT
 		ALCdevice* alcDevice = device ? (ALCdevice*)device->ptr : NULL;
 		return extname ? alcIsExtensionPresent (alcDevice, hl_to_utf8 (extname->bytes)) : false;
-		#else
-		return false;
-		#endif
 
 	}
 
@@ -3443,9 +3483,7 @@ namespace lime {
 	bool lime_alc_close_device (value device) {
 
 		ALCdevice* alcDevice = (ALCdevice*)val_data (device);
-		forget_alc_device (alcDevice);
-
-		return alcCloseDevice (alcDevice);
+		return close_alc_device (alcDevice);
 
 	}
 
@@ -3453,9 +3491,7 @@ namespace lime {
 	HL_PRIM bool HL_NAME(hl_alc_close_device) (HL_CFFIPointer* device) {
 
 		ALCdevice* alcDevice = (ALCdevice*)device->ptr;
-		forget_alc_device (alcDevice);
-
-		return alcCloseDevice (alcDevice);
+		return close_alc_device (alcDevice);
 
 	}
 
@@ -3678,7 +3714,7 @@ namespace lime {
 
 	bool lime_alc_make_context_current (value context) {
 
-		ALCcontext* alcContext = (ALCcontext*)val_data (context);
+		ALCcontext* alcContext = val_is_null (context) ? NULL : (ALCcontext*)val_data (context);
 		return alcMakeContextCurrent (alcContext);
 
 	}
@@ -3694,7 +3730,7 @@ namespace lime {
 
 	value lime_alc_open_device (HxString devicename) {
 
-		ALCdevice* alcDevice = alcOpenDevice (devicename.__s);
+		ALCdevice* alcDevice = alcOpenDevice (hxs_utf8 (devicename, nullptr));
 		//TODO: Can we work out our own cleanup for openal?
 		//atexit (lime_al_atexit);
 
@@ -3791,7 +3827,7 @@ namespace lime {
 
 		}
 
-		return alcReopenDeviceSOFT (alcDevice, devicename.__s, list.empty () ? NULL : &list[0]);
+		return alcReopenDeviceSOFT (alcDevice, hxs_utf8 (devicename, nullptr), list.empty () ? NULL : &list[0]);
 		#else
 		return false;
 		#endif
@@ -3980,7 +4016,7 @@ namespace lime {
 
 	value lime_alc_capture_open_device (HxString devicename, int frequency, int format, int buffersize) {
 
-		ALCdevice* alcDevice = alcCaptureOpenDevice (devicename.__s, frequency, format, buffersize);
+		ALCdevice* alcDevice = alcCaptureOpenDevice (hxs_utf8 (devicename, nullptr), frequency, format, buffersize);
 
 		return alc_object (alcDevice);
 

@@ -589,6 +589,47 @@ class HTML5OutputTest extends Test
 		return {};
 	}
 
+	// Each embedded font gets an @font-face rule in index.html, which the browser loads it by. Where the application's
+	// path has backslashes, as an IDE's --app-path or <app path> gives on Windows, the font's path under the output
+	// folder kept them, the template's copy of it was standardized, and the two were matched with ==, so the rule was
+	// left out and the font never loaded (#2747)
+	public function testAnEmbeddedFontHasAFontFaceRuleWhereTheAppPathHasBackslashes():Void
+	{
+		if (hxp.System.hostPlatform != WINDOWS)
+		{
+			Assert.pass("Backslashes separate folders only on Windows");
+			return;
+		}
+
+		Assert.equals(1, fontFaceRules("out\\bin"), "@font-face rules in index.html, with the application's path out\\bin");
+	}
+
+	public function testAnEmbeddedFontHasAFontFaceRuleWhereTheAppPathHasSlashes():Void
+	{
+		Assert.equals(1, fontFaceRules("out/bin"), "@font-face rules in index.html, with the application's path out/bin");
+	}
+
+	/**
+		How many @font-face rules index.html has for a project with one TrueType font, whose application path is set
+		as the command line's --app-path sets it, from where the output goes. The font is a real one, as the tools
+		read its metrics with Lime's native library where they are built with it.
+	**/
+	private function fontFaceRules(appPath:String):Int
+	{
+		var font = hxp.Path.combine(fixture.directory, "assets/fonts/mono.ttf");
+		FileSystem.createDirectory(hxp.Path.directory(font));
+		sys.io.File.copy(hxp.Path.combine(LimeRepo.path(), "tests/unit/assets/mono.ttf"), font);
+
+		output.update('<project>
+			<meta title="My Application" package="com.example.app" />
+			<app main="Main" file="MyApplication" />
+			<assets path="assets/fonts" rename="fonts" />
+		</project>', function(project) project.app.path = appPath);
+
+		if (!output.exists("bin/index.html")) return -1;
+		return output.read("bin/index.html").split("@font-face").length - 1;
+	}
+
 	private function hxmlLines(hxml:String):Array<String>
 	{
 		return [for (line in hxml.split("\n")) StringTools.trim(line)];

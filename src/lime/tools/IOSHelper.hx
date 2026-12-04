@@ -15,9 +15,10 @@ class IOSHelper
 		silicon Mac without Rosetta, rather than x86_64. It is where the Mac is Apple
 		silicon, or `-arm64` asks for it, as long as the hxcpp that builds the
 		libraries can build them for the arm64 simulator and every native library has
-		an arm64 simulator build. `-x86_64` asks for an x86_64 build.
+		an arm64 simulator build. `-x86_64` asks for an x86_64 build. With `tvos`, for
+		the Apple TV simulator.
 	**/
-	public static function useArm64Simulator(project:HXProject):Bool
+	public static function useArm64Simulator(project:HXProject, tvos:Bool = false):Bool
 	{
 		if (project.targetFlags.exists("x86_64")
 			|| project.targetFlags.exists("i386")
@@ -32,7 +33,7 @@ class IOSHelper
 
 		var buildLibrary = project.config.getString("cpp.buildLibrary", "hxcpp");
 
-		if (!buildsArm64Simulator(buildLibrary))
+		if (!buildsArm64Simulator(buildLibrary, tvos))
 		{
 			if (asked) Log.warn("The " + buildLibrary + " haxelib can't build for the arm64 simulator, so the simulator build is for x86_64. libhxcpp can.");
 			return false;
@@ -40,7 +41,7 @@ class IOSHelper
 
 		for (ndll in project.ndlls)
 		{
-			if (!FileSystem.exists(NDLL.getLibraryPath(ndll, "iPhone", "lib", ".iphonesim-arm64.a")))
+			if (!FileSystem.exists(NDLL.getLibraryPath(ndll, tvos ? "AppleTV" : "iPhone", "lib", tvos ? ".appletvsim-arm64.a" : ".iphonesim-arm64.a")))
 			{
 				if (asked) Log.warn("\"" + ndll.name + "\" has no library for the arm64 simulator, so the simulator build is for x86_64");
 				return false;
@@ -62,9 +63,10 @@ class IOSHelper
 
 	/**
 		Whether the hxcpp at `buildLibrary` builds libraries for the arm64 simulator,
-		as libhxcpp does and hxcpp up to 4.3 does not.
+		as libhxcpp does and hxcpp up to 4.3 does not. With `tvos`, for the Apple TV
+		simulator.
 	**/
-	public static function buildsArm64Simulator(buildLibrary:String = "hxcpp"):Bool
+	public static function buildsArm64Simulator(buildLibrary:String = "hxcpp", tvos:Bool = false):Bool
 	{
 		try
 		{
@@ -72,7 +74,7 @@ class IOSHelper
 			if (path == null || path == "") return false;
 
 			var finishSetup = Path.combine(path, "toolchain/finish-setup.xml");
-			return FileSystem.exists(finishSetup) && sys.io.File.getContent(finishSetup).indexOf(".iphonesim-arm64") > -1;
+			return FileSystem.exists(finishSetup) && sys.io.File.getContent(finishSetup).indexOf(tvos ? ".appletvsim-arm64" : ".iphonesim-arm64") > -1;
 		}
 		catch (e:Dynamic)
 		{
@@ -138,6 +140,47 @@ class IOSHelper
 		}
 
 		return false;
+	}
+
+	/**
+		The required reason APIs an application's privacy manifest declares, with their
+		reasons: Lime's frame clock reads the system boot time, and hxcpp's sys.FileSystem
+		file timestamps. An application adds its own with
+		`<config:ios privacy-accessed-api="TYPE REASON..." />`, or `config:tvos`.
+	**/
+	public static function privacyAccessedAPITypes(project:HXProject, platform:String = "ios"):Array<{type:String, reasons:Array<String>}>
+	{
+		var privacyTypes:Array<{type:String, reasons:Array<String>}> = [
+			{type: "NSPrivacyAccessedAPICategorySystemBootTime", reasons: ["35F9.1"]},
+			{type: "NSPrivacyAccessedAPICategoryFileTimestamp", reasons: ["C617.1"]}
+		];
+
+		for (entry in project.config.getArrayString(platform + ".privacy-accessed-api"))
+		{
+			var words = [for (word in ~/\s+/g.split(StringTools.trim(entry))) if (word != "") word];
+			if (words.length < 2) continue;
+
+			var type = words.shift();
+			var existing = null;
+
+			for (privacyType in privacyTypes)
+			{
+				if (privacyType.type == type) existing = privacyType;
+			}
+
+			if (existing == null)
+			{
+				existing = {type: type, reasons: []};
+				privacyTypes.push(existing);
+			}
+
+			for (reason in words)
+			{
+				if (existing.reasons.indexOf(reason) == -1) existing.reasons.push(reason);
+			}
+		}
+
+		return privacyTypes;
 	}
 
 	private static var appleSiliconMac:Null<Bool>;

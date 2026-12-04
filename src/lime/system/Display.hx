@@ -16,7 +16,8 @@ class Display
 		IDs of other displays may change too. Read them again with
 		`System.getDisplay()`.
 
-		Dispatched on native desktop targets.
+		Dispatched on native desktop targets but macOS, where the list of displays
+		is the one read at start-up, so no display event is dispatched there.
 	**/
 	public static var onConnect(default, null) = new Event<Display->Void>();
 
@@ -27,7 +28,8 @@ class Display
 		IDs of other displays may change too. Read them again with
 		`System.getDisplay()`.
 
-		Dispatched on native desktop targets.
+		Dispatched on native desktop targets but macOS, where the list of displays
+		is the one read at start-up, so no display event is dispatched there.
 	**/
 	public static var onDisconnect(default, null) = new Event<Int->Void>();
 
@@ -36,12 +38,15 @@ class Display
 		or the primary display changes. Its `bounds` are then out of date; read it
 		again with `System.getDisplay()`.
 
-		Dispatched on native desktop targets.
+		Dispatched on native desktop targets but macOS, where the list of displays
+		is the one read at start-up, so no display event is dispatched there.
 	**/
 	public static var onMove(default, null) = new Event<Int->Void>();
 
 	/**
-	 * The desktop area represented by this display, with the upper-leftmost display at 0,0
+	 * The desktop area represented by this display, with the upper-leftmost display at 0,0,
+	 * in points, the unit window sizes and positions are in. With high DPI, as on Windows
+	 * and macOS, a point is `Window.scale` pixels, while `DisplayMode` sizes are in pixels.
 	**/
 	public var bounds(default, null):Rectangle;
 

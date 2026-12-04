@@ -5,6 +5,7 @@
 #include <system/System.h>
 #include <system/ValuePointer.h>
 #include <utils/Bytes.h>
+#include <limits.h>
 #include <string.h>
 #include <algorithm>
 #include <map>
@@ -56,9 +57,11 @@ namespace lime {
 	std::map<void*, ValuePointer*> readBytesRoot;
 	// TODO: Switch to structs
 	std::map<void*, char*> writeBuffers;
-	std::map<void*, int> writeBufferPosition;
-	std::map<void*, int> writeBufferSize;
+	std::map<void*, size_t> writeBufferPosition;
+	std::map<void*, size_t> writeBufferSize;
 	std::map<void*, Bytes*> writeBytes;
+	// The multi handle that each easy handle's perform() runs its transfers on
+	std::map<void*, CURLM*> performMultis;
 	std::map<void*, ValuePointer*> writeBytesRoot;
 	std::map<void*, ValuePointer*> writeCallbacks;
 	std::map<void*, ValuePointer*> xferInfoCallbacks;
@@ -95,6 +98,20 @@ namespace lime {
 			}
 
 		}
+
+	}
+
+
+	// What a flush does after a header function returns, with the lock held:
+	// stops, if it cleaned the handle up, leaves the rest of the lines, if it
+	// took itself away or set another, or goes on (#2592)
+	enum CURL_FlushNext { CURL_FLUSH_STOP, CURL_FLUSH_SKIP_HEADERS, CURL_FLUSH_CONTINUE };
+
+	CURL_FlushNext curl_flush_next (void* handle, ValuePointer* headerCallback) {
+
+		if (curlValid.find (handle) == curlValid.end ()) return CURL_FLUSH_STOP;
+		if (headerCallbacks.find (handle) == headerCallbacks.end () || headerCallbacks[handle] != headerCallback) return CURL_FLUSH_SKIP_HEADERS;
+		return CURL_FLUSH_CONTINUE;
 
 	}
 
@@ -246,6 +263,35 @@ namespace lime {
 	}
 
 
+	// The *_LARGE options take a curl_off_t, which a double passed in its
+	// place isn't, and Haxe gives an Int or a Float for them (#2609)
+	curl_off_t curl_off_value (value parameter) {
+
+		if (val_is_null (parameter)) return 0;
+		return (curl_off_t)val_number (parameter);
+
+	}
+
+
+	curl_off_t hl_curl_off_value (vdynamic* parameter) {
+
+		if (!parameter) return 0;
+
+		switch (parameter->t->kind) {
+
+			case HUI8: return parameter->v.ui8;
+			case HUI16: return parameter->v.ui16;
+			case HI32: return parameter->v.i;
+			case HI64: return parameter->v.i64;
+			case HF32: return (curl_off_t)parameter->v.f;
+			case HF64: return (curl_off_t)parameter->v.d;
+			default: return 0;
+
+		}
+
+	}
+
+
 	void release_curl (value handle, CURL* curl) {
 
 		if (curlMultiReferences.find (handle) != curlMultiReferences.end ()) {
@@ -290,6 +336,13 @@ namespace lime {
 			writeBuffers.erase (handle);
 			writeBufferPosition.erase (handle);
 			writeBufferSize.erase (handle);
+
+			if (performMultis.find (handle) != performMultis.end ()) {
+
+				curl_multi_cleanup (performMultis[handle]);
+				performMultis.erase (handle);
+
+			}
 
 		}
 
@@ -416,6 +469,13 @@ namespace lime {
 			writeBuffers.erase (handle);
 			writeBufferPosition.erase (handle);
 			writeBufferSize.erase (handle);
+
+			if (performMultis.find (handle) != performMultis.end ()) {
+
+				curl_multi_cleanup (performMultis[handle]);
+				performMultis.erase (handle);
+
+			}
 
 		}
 
@@ -938,31 +998,41 @@ namespace lime {
 
 		if (headerCallbacks.find (easy_handle) != headerCallbacks.end ()) {
 
+			// The lines are taken from the handle first, as a callback that
+			// calls cleanup() frees its list, and with it the callback (#2592)
+			std::vector<char*> lines;
+			lines.swap (*headerValues[easy_handle]);
 			ValuePointer* headerCallback = headerCallbacks[easy_handle];
-			std::vector<char*>* values = headerValues[easy_handle];
 
-			if (values->size () > 0) {
+			for (size_t i = 0; i < lines.size (); i++) {
 
-				for (std::vector<char*>::iterator it = values->begin (); it != values->end (); ++it) {
+				curl_gc_mutex.Unlock ();
+				headerCallback->Call (alloc_string (lines[i]));
+				lock_curl_gc ();
 
+				CURL_FlushNext next = curl_flush_next (easy_handle, headerCallback);
+
+				if (next == CURL_FLUSH_STOP) {
+
+					free_header_values (&lines);
 					curl_gc_mutex.Unlock ();
-					headerCallback->Call (alloc_string (*it));
-					lock_curl_gc ();
+					return;
 
 				}
 
-				free_header_values (values);
-				values->clear ();
+				if (next == CURL_FLUSH_SKIP_HEADERS) break;
 
 			}
+
+			free_header_values (&lines);
 
 		}
 
 		if (writeBuffers.find (easy_handle) != writeBuffers.end ()) {
 
 			char* buffer = writeBuffers[easy_handle];
-			int position = writeBufferPosition[easy_handle];
-			int length = writeBufferSize[easy_handle];
+			int position = (int)writeBufferPosition[easy_handle];
+			int length = (int)writeBufferSize[easy_handle];
 
 			if (buffer && position > 0) {
 
@@ -1043,34 +1113,44 @@ namespace lime {
 
 		if (headerCallbacks.find (easy_handle) != headerCallbacks.end ()) {
 
+			// The lines are taken from the handle first, as a callback that
+			// calls cleanup() frees its list, and with it the callback (#2592)
+			std::vector<char*> lines;
+			lines.swap (*headerValues[easy_handle]);
 			ValuePointer* headerCallback = headerCallbacks[easy_handle];
-			std::vector<char*>* values = headerValues[easy_handle];
 
-			if (values->size () > 0) {
+			for (size_t i = 0; i < lines.size (); i++) {
 
-				for (std::vector<char*>::iterator it = values->begin (); it != values->end (); ++it) {
+				vdynamic* bytes = hl_alloc_dynamic (&hlt_bytes);
+				bytes->v.bytes = (vbyte*)lines[i];
 
-					vdynamic* bytes = hl_alloc_dynamic (&hlt_bytes);
-					bytes->v.bytes = (vbyte*)*it;
+				curl_gc_mutex.Unlock ();
+				headerCallback->Call (bytes);
+				lock_curl_gc ();
 
+				CURL_FlushNext next = curl_flush_next (easy_handle, headerCallback);
+
+				if (next == CURL_FLUSH_STOP) {
+
+					free_header_values (&lines);
 					curl_gc_mutex.Unlock ();
-					headerCallback->Call (bytes);
-					lock_curl_gc ();
+					return;
 
 				}
 
-				free_header_values (values);
-				values->clear ();
+				if (next == CURL_FLUSH_SKIP_HEADERS) break;
 
 			}
+
+			free_header_values (&lines);
 
 		}
 
 		if (writeBuffers.find (easy_handle) != writeBuffers.end ()) {
 
 			char* buffer = writeBuffers[easy_handle];
-			int position = writeBufferPosition[easy_handle];
-			int length = writeBufferSize[easy_handle];
+			int position = (int)writeBufferPosition[easy_handle];
+			int length = (int)writeBufferSize[easy_handle];
 
 			if (buffer && position > 0) {
 
@@ -1597,34 +1677,96 @@ namespace lime {
 	}
 
 
+	// perform() runs the transfer on a multi handle of the easy handle's own,
+	// kept so its connections are used again, and flushes between rounds, so
+	// the data reaches the write function as it arrives, where
+	// curl_easy_perform held all of it until the transfer ended. A callback
+	// that cleans the handle up ends the transfer (#2605)
+	template<typename T> int curl_easy_perform_flushing (T easy_handle, CURL* curl, void (*flush) (T)) {
+
+		lock_curl_gc ();
+		CURLM* multi = NULL;
+
+		if (performMultis.find (easy_handle) != performMultis.end ()) {
+
+			multi = performMultis[easy_handle];
+
+		} else {
+
+			multi = curl_multi_init ();
+			if (multi) performMultis[easy_handle] = multi;
+
+		}
+
+		curl_gc_mutex.Unlock ();
+
+		// As curl_easy_perform, for a handle that is in a multi handle already
+		if (!multi || curl_multi_add_handle (multi, curl) != CURLM_OK) return CURLE_FAILED_INIT;
+
+		CURLcode result = CURLE_OK;
+
+		while (true) {
+
+			int running = 0;
+			bool done = false;
+
+			System::GCEnterBlocking ();
+			CURLMcode multiCode = curl_multi_perform (multi, &running);
+			System::GCExitBlocking ();
+
+			int queued = 0;
+			CURLMsg* message;
+
+			while ((message = curl_multi_info_read (multi, &queued))) {
+
+				if (message->msg == CURLMSG_DONE) {
+
+					result = message->data.result;
+					done = true;
+
+				}
+
+			}
+
+			if (multiCode != CURLM_OK) {
+
+				result = multiCode == CURLM_OUT_OF_MEMORY ? CURLE_OUT_OF_MEMORY : CURLE_FAILED_INIT;
+				done = true;
+
+			}
+
+			flush (easy_handle);
+
+			// Cleaning up took the handle from the multi handle and closed both
+			lock_curl_gc ();
+			bool live = curlValid.find (easy_handle) != curlValid.end ();
+			curl_gc_mutex.Unlock ();
+
+			if (!live) return CURLE_ABORTED_BY_CALLBACK;
+			if (done || running == 0) break;
+
+			System::GCEnterBlocking ();
+			curl_multi_poll (multi, NULL, 0, 1000, NULL);
+			System::GCExitBlocking ();
+
+		}
+
+		curl_multi_remove_handle (multi, curl);
+		return result;
+
+	}
+
+
 	int lime_curl_easy_perform (value easy_handle) {
 
-		int code;
-		System::GCEnterBlocking ();
-
-		code = curl_easy_perform ((CURL*)val_data(easy_handle));
-
-		System::GCExitBlocking ();
-
-		lime_curl_easy_flush (easy_handle);
-
-		return code;
+		return curl_easy_perform_flushing<value> (easy_handle, (CURL*)val_data (easy_handle), lime_curl_easy_flush);
 
 	}
 
 
 	HL_PRIM int HL_NAME(hl_curl_easy_perform) (HL_CFFIPointer* easy_handle) {
 
-		int code;
-		System::GCEnterBlocking ();
-
-		code = curl_easy_perform ((CURL*)easy_handle->ptr);
-
-		System::GCExitBlocking ();
-
-		lime_hl_curl_easy_flush (easy_handle);
-
-		return code;
+		return curl_easy_perform_flushing<HL_CFFIPointer*> (easy_handle, (CURL*)easy_handle->ptr, lime_hl_curl_easy_flush);
 
 	}
 
@@ -1717,38 +1859,35 @@ namespace lime {
 
 		}
 
+		// The data is held until the next flush hands it to the write function.
+		// A write can be larger than CURL_MAX_WRITE_SIZE, with a larger
+		// BUFFERSIZE or a decoded body, and the sizes are size_t, so the first
+		// block fits it, and an allocation that fails fails the transfer, with
+		// nothing written past a block (#2605)
 		CURL_MapLock lock;
 		char* buffer = writeBuffers[userp];
-		int writeSize = (size * nmemb);
+		size_t writeSize = size * nmemb;
+		size_t position = buffer ? writeBufferPosition[userp] : 0;
+		size_t currentSize = buffer ? writeBufferSize[userp] : 0;
 
-		if (!buffer) {
+		if (writeSize > (size_t)INT_MAX - position) return 0;
 
-			buffer = (char*)malloc (CURL_MAX_WRITE_SIZE);
-			memcpy (buffer, ptr, writeSize);
+		if (position + writeSize > currentSize) {
+
+			size_t newSize = currentSize > 0 ? currentSize : CURL_MAX_WRITE_SIZE;
+			while (newSize < position + writeSize) newSize += CURL_MAX_WRITE_SIZE;
+
+			char* grown = (char*)realloc (buffer, newSize);
+			if (!grown) return 0;
+
+			buffer = grown;
 			writeBuffers[userp] = buffer;
-			writeBufferPosition[userp] = writeSize;
-			writeBufferSize[userp] = CURL_MAX_WRITE_SIZE;
-
-		} else {
-
-			int position = writeBufferPosition[userp];
-			int currentSize = writeBufferSize[userp];
-
-			if (position + writeSize > currentSize) {
-
-				int newSize = currentSize;
-				while (newSize < position + writeSize) newSize += CURL_MAX_WRITE_SIZE;
-
-				buffer = (char*)realloc (buffer, newSize);
-				writeBufferSize[userp] = newSize;
-				writeBuffers[userp] = buffer;
-
-			}
-
-			memcpy (buffer + position, ptr, writeSize);
-			writeBufferPosition[userp] = position + writeSize;
+			writeBufferSize[userp] = newSize;
 
 		}
+
+		memcpy (buffer + position, ptr, writeSize);
+		writeBufferPosition[userp] = position + writeSize;
 
 		return writeSize;
 
@@ -1950,7 +2089,7 @@ namespace lime {
 			case CURLOPT_MAX_SEND_SPEED_LARGE:
 			case CURLOPT_MAX_RECV_SPEED_LARGE:
 
-				code = curl_easy_setopt (easy_handle, type, val_float (parameter));
+				code = curl_easy_setopt (easy_handle, type, curl_off_value (parameter));
 				break;
 
 			case CURLOPT_ERRORBUFFER:
@@ -2396,7 +2535,7 @@ namespace lime {
 			case CURLOPT_MAX_SEND_SPEED_LARGE:
 			case CURLOPT_MAX_RECV_SPEED_LARGE:
 
-				code = curl_easy_setopt (easy_handle, type, parameter->v.f);
+				code = curl_easy_setopt (easy_handle, type, hl_curl_off_value (parameter));
 				break;
 
 			case CURLOPT_ERRORBUFFER:
@@ -2846,40 +2985,6 @@ namespace lime {
 	HL_PRIM int HL_NAME(hl_curl_global_init) (int flags) {
 
 		return curl_global_init (flags);
-
-	}
-
-
-	int lime_curl_multi_cleanup (value multi_handle) {
-
-		if (!val_is_null (multi_handle)) {
-
-			lock_curl_gc ();
-			release_finalized_curl ();
-			release_curl_multi (multi_handle, (CURLM*)val_data (multi_handle));
-			val_gc (multi_handle, 0);
-			curl_gc_mutex.Unlock ();
-
-		}
-
-		return CURLM_OK;
-
-	}
-
-
-	HL_PRIM int HL_NAME(hl_curl_multi_cleanup) (HL_CFFIPointer* multi_handle) {
-
-		if (multi_handle) {
-
-			lock_curl_gc ();
-			hl_release_finalized_curl ();
-			hl_release_curl_multi (multi_handle, (CURLM*)multi_handle->ptr);
-			multi_handle->finalizer = NULL;
-			curl_gc_mutex.Unlock ();
-
-		}
-
-		return CURLM_OK;
 
 	}
 
@@ -3543,7 +3648,6 @@ namespace lime {
 	DEFINE_PRIME2 (lime_curl_getdate);
 	DEFINE_PRIME0v (lime_curl_global_cleanup);
 	DEFINE_PRIME1 (lime_curl_global_init);
-	DEFINE_PRIME1 (lime_curl_multi_cleanup);
 	DEFINE_PRIME0 (lime_curl_multi_init);
 	DEFINE_PRIME3 (lime_curl_multi_add_handle);
 	DEFINE_PRIME1 (lime_curl_multi_get_running_handles);
@@ -3580,7 +3684,6 @@ namespace lime {
 	DEFINE_HL_PRIM (_F64, hl_curl_getdate, _STRING _F64);
 	DEFINE_HL_PRIM (_VOID, hl_curl_global_cleanup, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_curl_global_init, _I32);
-	DEFINE_HL_PRIM (_I32, hl_curl_multi_cleanup, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_curl_multi_init, _NO_ARG);
 	DEFINE_HL_PRIM (_I32, hl_curl_multi_add_handle, _TCFFIPOINTER _DYN _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_I32, hl_curl_multi_get_running_handles, _TCFFIPOINTER);

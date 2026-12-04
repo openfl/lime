@@ -75,9 +75,11 @@ class HTML5Helper
 			Sys.command("chmod", ["+x", webify]);
 		}
 
+		// A font webify can't convert, or a webify that can't run, as the Linux one can't where libffi.so.6 is
+		// missing, is left to the browser as the font file, with or without -verbose
 		if (Log.verbose)
 		{
-			System.runCommand("", webify, [FileSystem.fullPath(font.sourcePath)]);
+			System.runCommand("", webify, [FileSystem.fullPath(font.sourcePath)], true, true);
 		}
 		else
 		{

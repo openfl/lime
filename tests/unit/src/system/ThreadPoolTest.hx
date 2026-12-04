@@ -179,6 +179,31 @@ class ThreadPoolTest extends Test
 		Assert.equals(0, pool.activeJobs);
 	}
 
+	public function testAJobCanceledWhileQueuedNeverRuns():Void
+	{
+		// With lime_threads_deque, run() puts every job on the threads' shared queue at once, where
+		// cancelJob() can't take it back off, so the thread took the canceled job when it was free and
+		// called its work function until the pool heard of it (#2549)
+		var pool = new ThreadPool(0, 1, MULTI_THREADED);
+		var completed = [];
+		pool.onComplete.add(function(message) completed.push(Std.string(message)));
+
+		var release = new sys.thread.Deque<Bool>();
+		var started = new sys.thread.Deque<Bool>();
+		pool.run(completeWhenReleased, {release: release, name: "first"});
+		var queued = pool.run(recordStart, {started: started});
+		Sys.sleep(0.2);
+
+		Assert.isTrue(pool.cancelJob(queued), "the queued job was not canceled");
+		release.add(true);
+		pumpUntil(pool, function() return completed.length > 0);
+		pumpFor(pool, 0.3);
+
+		Assert.equals("first", completed.join(","));
+		Assert.isNull(started.pop(false), "the work function of a job canceled before it started was called");
+		Assert.equals(0, pool.activeJobs);
+	}
+
 	public function testCancelingAJobLeavesTheJobAfterItRunning():Void
 	{
 		// The thread finishes the first job and takes the second before the
@@ -389,6 +414,12 @@ class ThreadPoolTest extends Test
 	{
 		Sys.sleep(0.005);
 		output.sendProgress(0);
+	}
+
+	private static function recordStart(state:Dynamic, output:WorkOutput):Void
+	{
+		(state.started : sys.thread.Deque<Bool>).add(true);
+		output.sendComplete("canceled");
 	}
 
 	private static function reportThread(state:Dynamic, output:WorkOutput):Void

@@ -31,7 +31,9 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_PATTERN = r"media\.(AudioSourceTest|VideoSourceTest|OpenALTest)"
+# Every class with a bound held only under lime_strict_timing (StrictTiming in src), besides the media tests that
+# flaked on CI. HTML5FrameRateTest's floor can't run here, as this runs native builds only
+DEFAULT_PATTERN = r"media\.(AudioSourceTest|VideoSourceTest|VideoInputTest|AudioBufferLoadTest|OpenALTest)|app\.FrameLoopTest|system\.TimerTest"
 
 
 def find_executable(target):
@@ -50,7 +52,8 @@ def find_executable(target):
 
 
 def build(target, pattern, extra):
-    command = ["lime", "build", target, "-release", "-nocolor", "-DUTEST_PATTERN=" + pattern] + extra
+    # lime_strict_timing turns on the checks of how quickly things come, which a CI run leaves out
+    command = ["lime", "build", target, "-release", "-nocolor", "-DUTEST_PATTERN=" + pattern, "-Dlime_strict_timing"] + extra
     print("Building: " + " ".join(command), flush=True)
 
     if sys.platform == "win32":

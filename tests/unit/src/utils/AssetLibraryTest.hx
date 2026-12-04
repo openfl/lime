@@ -506,4 +506,125 @@ class AssetLibraryTest extends Test
 		return AssetTestFiles.manifest(rootPath, [{id: "text", path: "a.txt", size: TEXT_SIZE, type: "TEXT"}]);
 	}
 	#end
+
+	// unload() set the library's promise to null, so the next load() preloads again, and left the loads load()
+	// had started running, so the first of them to report progress, fail or finish threw a null access from
+	// its handler (#2544). They are ignored now, and the library loads again
+	public function testUnloadingDuringALoadIgnoresTheLoadsItStarted():Void
+	{
+		#if target.threaded
+		// Where the report holds, the null access ends a C++ build, which can't catch it, so it runs in a copy of
+		// the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testUnloadingDuringALoadIgnoresTheLoadsItStarted", 20);
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
+		var library = new DeferredLibrary(["a", "b", "c"]);
+		library.load();
+		library.unload();
+
+		try
+		{
+			library.progress("a", 1, 2);
+			library.finish("a", "alpha");
+			library.fail("b", "failed");
+			library.finish("c", "gamma");
+			Assert.pass();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("a load that unload() left running threw as it ended: " + e);
+		}
+
+		var loaded = false;
+		library.load().onComplete(function(_) loaded = true);
+		for (id in ["a", "b", "c"]) library.finish(id, id);
+		Assert.isTrue(loaded, "the library didn't load again after unload()");
+	}
+
+	#if (js && html5)
+	// A bundle keeps its images as bytes and decodes one when it is asked for, and isLocal() reported an image
+	// local once its bytes were there. Image.fromBytes() decodes in the browser later, so the image a synchronous
+	// getter took was 0x0, and that empty image was cached (#2534). An image reported local once the library has
+	// loaded is one a getter can have, decoded: either it isn't reported local, or load() decoded it
+	@:timeout(5000)
+	public function testABundledImageReportedLocalIsDecoded(async:Async):Void
+	{
+		var manifest = new lime.utils.AssetManifest();
+		manifest.name = "bundle";
+		manifest.assets = [{id: "image", path: "image.png", size: 0, type: "IMAGE"}];
+
+		// A 1x1 PNG
+		var png = haxe.crypto.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+		var bundle = new lime.utils.AssetBundle();
+		bundle.data.set("library.json", haxe.io.Bytes.ofString(manifest.serialize()));
+		bundle.data.set("image.png", png);
+		bundle.paths = ["library.json", "image.png"];
+
+		var library = lime.utils.AssetLibrary.fromBundle(bundle);
+		Assert.notNull(library);
+		if (library == null)
+		{
+			async.done();
+			return;
+		}
+		Assert.isTrue(library.exists("image", "IMAGE"), "the bundle's library has no image");
+
+		library.load().onComplete(function(_)
+		{
+			var local = library.isLocal("image", "IMAGE");
+			var image = local ? library.getImage("image") : null;
+			var size = image != null ? image.width + "x" + image.height : "null";
+			Assert.isTrue(!local || size == "1x1", "an image reported local once the library loaded gave " + size + " where it is 1x1");
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("load() failed: " + error);
+			async.done();
+		});
+	}
+	#end
+}
+
+// A library of text assets to preload, whose loads report progress, fail or finish when the test says
+private class DeferredLibrary extends lime.utils.AssetLibrary
+{
+	private var loads:Map<String, lime.app.Promise<String>> = new Map();
+
+	public function new(ids:Array<String>)
+	{
+		super();
+
+		for (id in ids)
+		{
+			types.set(id, TEXT);
+			preload.set(id, true);
+		}
+	}
+
+	override public function loadText(id:String):lime.app.Future<String>
+	{
+		var promise = new lime.app.Promise<String>();
+		loads.set(id, promise);
+		return promise.future;
+	}
+
+	public function progress(id:String, loaded:Int, total:Int):Void
+	{
+		loads.get(id).progress(loaded, total);
+	}
+
+	public function finish(id:String, text:String):Void
+	{
+		loads.get(id).complete(text);
+	}
+
+	public function fail(id:String, error:String):Void
+	{
+		loads.get(id).error(error);
+	}
 }

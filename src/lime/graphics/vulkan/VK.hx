@@ -9,8 +9,6 @@ import lime.system.CFFI;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	Entry point for Lime's Vulkan API surface.
 
@@ -19,10 +17,14 @@ import lime._internal.backend.native.NativeCFFI;
 	around handles and lifecycle objects instead of GL-style global state.
 
 	Vulkan support is experimental: this API can change in a minor release.
-	It is available on native Windows, Linux and Android targets for windows
-	created with a `VULKAN` context type, or by default in applications built with
-	the `vulkan` define. They use OpenGL instead where Vulkan is not available.
+	It is available on native Windows, Linux, Android, macOS and iOS targets for
+	windows created with a `VULKAN` context type, or by default in applications
+	built with the `vulkan` define. They use OpenGL instead where Vulkan is not
+	available. macOS and iOS run it on Metal through MoltenVK, which implements
+	most of Vulkan but not all of it.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VK
 {
 	public static inline var SUCCESS = 0;
@@ -212,6 +214,15 @@ class VK
 	public static inline var PRIMITIVE_TOPOLOGY_TRIANGLE_LIST = 3;
 	public static inline var PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP = 4;
 	public static inline var PRIMITIVE_TOPOLOGY_TRIANGLE_FAN = 5;
+
+	/** A device feature for `VKPhysicalDevice.createDevice()`: anisotropic samplers (`samplerAnisotropy`). **/
+	public static inline var FEATURE_SAMPLER_ANISOTROPY = 1;
+
+	/** A device feature for `VKPhysicalDevice.createDevice()`: pipelines that draw lines or points (`fillModeNonSolid`). **/
+	public static inline var FEATURE_FILL_MODE_NON_SOLID = 2;
+
+	/** A device feature for `VKPhysicalDevice.createDevice()`: indirect draws of more than one draw (`multiDrawIndirect`). **/
+	public static inline var FEATURE_MULTI_DRAW_INDIRECT = 4;
 
 	public static inline var POLYGON_MODE_FILL = 0;
 	public static inline var POLYGON_MODE_LINE = 1;
@@ -485,4 +496,67 @@ class VK
 		score += device.queueFamilies.length;
 		return score;
 	}
+
+	// HashLink's natives take hl.NativeArray, which a Haxe array isn't, so the API didn't compile there (#2683)
+	// The arrays the natives give, which are hl.NativeArray on HashLink, where reading them as Haxe arrays failed (#2683)
+	@:noCompletion public static function __length(array:Dynamic):Int
+	{
+		#if hl
+		var native:hl.NativeArray<Dynamic> = cast array;
+		return native.length;
+		#else
+		return untyped array.length;
+		#end
+	}
+
+	@:noCompletion public static function __item(array:Dynamic, index:Int):Dynamic
+	{
+		#if hl
+		var native:hl.NativeArray<Dynamic> = cast array;
+		return native[index];
+		#else
+		return untyped array[index];
+		#end
+	}
+
+	#if hl
+	@:noCompletion public static function __strings(array:Array<String>):hl.NativeArray<String>
+	{
+		if (array == null) return null;
+		var native = new hl.NativeArray<String>(array.length);
+		for (i in 0...array.length) native[i] = array[i];
+		return native;
+	}
+
+	@:noCompletion public static function __ints(array:Array<Int>):hl.NativeArray<Int>
+	{
+		if (array == null) return null;
+		var native = new hl.NativeArray<Int>(array.length);
+		for (i in 0...array.length) native[i] = array[i];
+		return native;
+	}
+
+	@:noCompletion public static function __floats(array:Array<Float>):hl.NativeArray<Float>
+	{
+		if (array == null) return null;
+		var native = new hl.NativeArray<Float>(array.length);
+		for (i in 0...array.length) native[i] = array[i];
+		return native;
+	}
+	#else
+	@:noCompletion public static inline function __strings(array:Array<String>):Array<String>
+	{
+		return array;
+	}
+
+	@:noCompletion public static inline function __ints(array:Array<Int>):Array<Int>
+	{
+		return array;
+	}
+
+	@:noCompletion public static inline function __floats(array:Array<Float>):Array<Float>
+	{
+		return array;
+	}
+	#end
 }

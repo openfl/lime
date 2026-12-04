@@ -266,6 +266,82 @@ class AudioInputOptionsTest extends Test
 		});
 	}
 
+	// A disconnect kept the capture device and left disconnected set, so start() afterwards started the old device
+	// again and reported running, while isConnected() said no at once and nothing was ever captured (#2554). The
+	// device here is still there, as when a microphone is plugged back in, so starting again captures from it
+	@:timeout(15000)
+	public function testStartingAgainAfterADisconnectCaptures(async:Async):Void
+	{
+		if (!canCapture())
+		{
+			async.done();
+			return;
+		}
+
+		input = new AudioInput(null, 44100, 1, 16);
+		captureAfterADisconnect(async);
+	}
+
+	// The same through the platform's voice capture, which the options open where there is one, and which a lost
+	// microphone left as dead as OpenAL's device (#2554)
+	@:timeout(15000)
+	public function testStartingAgainAfterADisconnectCapturesWithTheOptions(async:Async):Void
+	{
+		if (!canCapture())
+		{
+			async.done();
+			return;
+		}
+
+		input = new AudioInput(null, 16000, 1, 16);
+		input.echoCancellation = true;
+		captureAfterADisconnect(async);
+	}
+
+	/**
+		Starts `input`, stands in for its device being lost, starts it again
+		and checks that it captures for two seconds, then finishes `async`.
+	**/
+	private function captureAfterADisconnect(async:Async):Void
+	{
+		var disconnects = 0;
+		input.onDisconnect.add(function() disconnects++);
+		input.start();
+		Assert.isTrue(input.running, "the input did not start");
+
+		// What a lost device leads to, from samplesAvailable or read
+		@:privateAccess input.__backend.setDisconnected();
+		Assert.equals(1, disconnects, "onDisconnect was not dispatched");
+		Assert.isFalse(input.running, "the input was running after its device was lost");
+
+		var lost = @:privateAccess input.__backend.handle;
+		// Compared as objects, since CFFIPointer's == does not find one equal to itself
+		var lostVoice:Dynamic = @:privateAccess input.__backend.voice;
+		input.start();
+		Assert.isTrue(input.running, "the input did not start again");
+		// Started again, the device is opened again, as a lost one would have to be, not only marked as connected
+		Assert.isFalse(lost != null && lost == @:privateAccess input.__backend.handle, "the input started again on the device it had lost");
+		Assert.isFalse(lostVoice != null && lostVoice == (@:privateAccess input.__backend.voice : Dynamic), "the input started again on the voice capture it had lost");
+
+		var sampleRate = input.sampleRate;
+		var buffer = Bytes.alloc(sampleRate * 2);
+		var frames = 0;
+		var end = Timer.stamp() + 2;
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			var available = input.samplesAvailable;
+			if (available > 0) frames += input.read(buffer, Std.int(Math.min(available, sampleRate)));
+
+			if (Timer.stamp() >= end)
+			{
+				timer.stop();
+				Assert.isTrue(frames > sampleRate / 2, "started again after a disconnect, the input captured " + frames + " frames in 2 seconds");
+				async.done();
+			}
+		};
+	}
+
 	/**
 		Starts `input`, reads what it captures for two seconds after a moment
 		to settle, calls `check` with the frames a second it read while still

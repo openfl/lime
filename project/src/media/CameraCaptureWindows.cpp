@@ -17,6 +17,7 @@
 #include <mfidl.h>
 #include <mferror.h>
 #include <mfreadwrite.h>
+#include <media/MediaFoundation.h>
 #include <atomic>
 #include <condition_variable>
 #include <functional>
@@ -108,6 +109,8 @@ namespace lime {
 		std::thread thread ([&work] {
 
 			HRESULT result = CoInitializeEx (NULL, COINIT_MULTITHREADED);
+			// Inside the startup the process keeps, so this shutdown doesn't shut Media Foundation down (#2760)
+			KeepMediaFoundationStarted (cameraMFStartup);
 			bool started = SUCCEEDED (cameraMFStartup (MF_VERSION, MFSTARTUP_LITE));
 			if (started) work ();
 			if (started) cameraMFShutdown ();
@@ -284,6 +287,7 @@ namespace lime {
 
 				HRESULT result = CoInitializeEx (NULL, COINIT_MULTITHREADED);
 				bool uninitialize = SUCCEEDED (result);
+				KeepMediaFoundationStarted (cameraMFStartup);
 				bool started = SUCCEEDED (cameraMFStartup (MF_VERSION, MFSTARTUP_LITE));
 
 				IMFActivate** devices = NULL;

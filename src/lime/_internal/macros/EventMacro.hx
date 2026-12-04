@@ -92,14 +92,26 @@ class EventMacro
 					var listeners = __listeners;
 					var repeat = __repeat;
 					var i = 0;
+					// Once listeners that added themselves again, with how many copies they added
+					var readded:Array<Dynamic> = null;
+					var readdedCopies:Array<Int> = null;
 
 					while (i < listeners.length)
 					{
 						var listener = listeners[i];
+
+						// A once listener that adds itself again asks for the next dispatch, not this one
+						if (readded != null && __takeCopy(readded, readdedCopies, cast listener))
+						{
+							i++;
+							continue;
+						}
+
 						var once = !repeat[i];
 						var previous = null;
 						var next = null;
 						var priority = 0;
+						var copies = 0;
 
 						// A once listener stops being a listener before it is called, so neither a
 						// dispatch from inside it nor an exception from it can reach it again
@@ -109,6 +121,7 @@ class EventMacro
 							priority = __priorities[i];
 							__removeAt(i);
 							next = (i < listeners.length) ? listeners[i] : null;
+							copies = __countOf(cast listener);
 						}
 
 						var edits = __edits;
@@ -122,6 +135,20 @@ class EventMacro
 						}
 						else if (once)
 						{
+							var added = __countOf(cast listener) - copies;
+
+							if (added > 0)
+							{
+								if (readded == null)
+								{
+									readded = [];
+									readdedCopies = [];
+								}
+
+								readded.push(listener);
+								readdedCopies.push(added);
+							}
+
 							// The listener added or removed listeners: carry on from the one that was
 							// after it, or after the one that was before it
 							var index = (next != null) ? __indexOf(cast next, i) : -1;

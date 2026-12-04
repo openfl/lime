@@ -67,7 +67,9 @@ class ApplicationTest extends Test
 				return;
 			}
 
-			var floor = #if mac 1 #else 10 #end;
+			// 10 where lime_strict_timing is set, and 5 elsewhere, as an Intel macOS runner gave 9 on HashLink. 5 still
+			// tells frames coming at a fraction of the cap from an application that got none or one
+			var floor = floorOf(Std.int(StrictTiming.atLeast(10, 5)), 1);
 			Assert.isTrue(count >= floor && count <= 40, "a minimised application asking for 120 frames a second updated " + count + " times in a second; window events:" + windowEvents);
 			async.done();
 		});
@@ -78,7 +80,9 @@ class ApplicationTest extends Test
 	{
 		countMinimisedUpdates(withBackgroundFrameRate(10), function(count)
 		{
-			var floor = #if mac 1 #else 4 #end;
+			// 4 where lime_strict_timing is set, and 2 elsewhere, in proportion to the default rate's floors: the Intel
+			// macOS runner's 9 of 30 would be 3 of 10
+			var floor = floorOf(Std.int(StrictTiming.atLeast(4, 2)), 1);
 			if (count >= 0) Assert.isTrue(count >= floor && count <= 14, "with a background frame rate of 10, a minimised application updated " + count + " times in a second; window events:" + windowEvents);
 			async.done();
 		});
@@ -93,7 +97,7 @@ class ApplicationTest extends Test
 			// own, and minimised Intel runners have given 79, 42, 31 and 30, so there the count can't tell no
 			// cap from the default one. It still shows that 0 isn't taken as a cap of its own: it is well
 			// above what testABackgroundFrameRateOfItsOwnIsKept allows a cap of 10.
-			var floor = #if mac 20 #else 36 #end;
+			var floor = floorOf(36, 20);
 			if (count >= 0) Assert.isTrue(count >= floor, "with a background frame rate of 0, a minimised application asking for 120 frames a second updated " + count + " times in a second");
 			async.done();
 		});
@@ -122,6 +126,26 @@ class ApplicationTest extends Test
 		});
 	}
 
+	/**
+		The least a test's count may be: `usual`, or on macOS, which slows an application nobody can
+		see on its own, `slowed`. Those floors couldn't tell a background frame rate of 0 from the
+		default cap, or a cap far below the one asked for (#2653), so where LIME_TEST_APP_NAP is "off",
+		as where CI turns App Nap off with NSAppSleepDisabled, macOS has the usual floors too.
+	**/
+	private static function floorOf(usual:Int, slowed:Int):Int
+	{
+		#if mac
+		if (Sys.getEnv("LIME_TEST_APP_NAP") == "off") return usual;
+		if (!saidAppNap) trace("LIME_TEST_APP_NAP is not off, so the background frame rates were held to macOS's lower floors");
+		saidAppNap = true;
+		return slowed;
+		#else
+		return usual;
+		#end
+	}
+
+	private static var saidAppNap = false;
+
 	private static function withBackgroundFrameRate(rate:Float):lime.app.FrameOptions
 	{
 		var options = Application.current.frameOptions;
@@ -137,6 +161,15 @@ class ApplicationTest extends Test
 	// window manager.
 	private function countMinimisedUpdates(options:lime.app.FrameOptions, done:Int->Void):Void
 	{
+		#if android
+		// Minimising the window goes to the home screen, which pauses the activity, and SDL holds the main loop
+		// until it is resumed, so there are no frames to count and nothing left running to bring it back
+		trace("On Android a minimised application gets no frames until it comes back, so the background frame rate was not tested");
+		Assert.pass();
+		done(-1);
+		return;
+		#end
+
 		var application = Application.current;
 		var backend = @:privateAccess application.__backend;
 		var windows = [for (window in application.windows) if (!window.hidden && !window.minimized) window];

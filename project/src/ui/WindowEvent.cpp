@@ -67,6 +67,14 @@ namespace lime {
 						alloc_field (object, id_height, alloc_int (event->height));
 						break;
 
+					case WINDOW_SCREEN_KEYBOARD_SHOW:
+
+						alloc_field (object, id_x, alloc_int (event->x));
+						alloc_field (object, id_y, alloc_int (event->y));
+						alloc_field (object, id_width, alloc_int (event->width));
+						alloc_field (object, id_height, alloc_int (event->height));
+						break;
+
 					default: break;
 
 				}
@@ -88,6 +96,14 @@ namespace lime {
 
 					case WINDOW_RESIZE:
 
+						eventObject->width = event->width;
+						eventObject->height = event->height;
+						break;
+
+					case WINDOW_SCREEN_KEYBOARD_SHOW:
+
+						eventObject->x = event->x;
+						eventObject->y = event->y;
 						eventObject->width = event->width;
 						eventObject->height = event->height;
 						break;

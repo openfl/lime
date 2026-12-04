@@ -347,6 +347,11 @@ class IOSPlatform extends PlatformTarget
 			context.IOS_MICROPHONE_USAGE_DESCRIPTION = StringTools.htmlEscape(project.config.getString("ios.microphone-usage-description"), true);
 		}
 
+		if (project.config.exists("ios.location-usage-description"))
+		{
+			context.IOS_LOCATION_USAGE_DESCRIPTION = StringTools.htmlEscape(project.config.getString("ios.location-usage-description"), true);
+		}
+
 		// ProMotion iPhones run Core Animation above 60 Hz only with this key, which iPads
 		// don't need. It is set when a window asks for more than 60 frames a second, so an
 		// application at 60 isn't woken at 120 for frames it skips.
@@ -359,41 +364,8 @@ class IOSPlatform extends PlatformTarget
 
 		context.IOS_HIGH_FRAME_RATE = project.config.getBool("ios.high-frame-rate", highFrameRate);
 
-		// The privacy manifest gives App Store Connect a reason for each required reason
-		// API the application calls: Lime's frame clock reads the system boot time, and
-		// hxcpp's sys.FileSystem file timestamps. An application adds its own with
-		// <config:ios privacy-accessed-api="TYPE REASON..." />.
-		var privacyTypes:Array<{type:String, reasons:Array<String>}> = [
-			{type: "NSPrivacyAccessedAPICategorySystemBootTime", reasons: ["35F9.1"]},
-			{type: "NSPrivacyAccessedAPICategoryFileTimestamp", reasons: ["C617.1"]}
-		];
-
-		for (entry in project.config.getArrayString("ios.privacy-accessed-api"))
-		{
-			var words = [for (word in ~/\s+/g.split(StringTools.trim(entry))) if (word != "") word];
-			if (words.length < 2) continue;
-
-			var type = words.shift();
-			var existing = null;
-
-			for (privacyType in privacyTypes)
-			{
-				if (privacyType.type == type) existing = privacyType;
-			}
-
-			if (existing == null)
-			{
-				existing = {type: type, reasons: []};
-				privacyTypes.push(existing);
-			}
-
-			for (reason in words)
-			{
-				if (existing.reasons.indexOf(reason) == -1) existing.reasons.push(reason);
-			}
-		}
-
-		context.IOS_PRIVACY_ACCESSED_API_TYPES = privacyTypes;
+		// The privacy manifest gives App Store Connect a reason for each required reason API the application calls
+		context.IOS_PRIVACY_ACCESSED_API_TYPES = IOSHelper.privacyAccessedAPITypes(project, "ios");
 
 		switch (project.window.orientation)
 		{
@@ -428,6 +400,14 @@ class IOSPlatform extends PlatformTarget
 			&& !Lambda.exists(dependencies, function(dependency) return dependency.name == "Security.framework"))
 		{
 			dependencies.push(new Dependency("Security.framework", null));
+		}
+
+		// Lime finds CoreLocation as the application runs, and App Store Connect asks an application that links the
+		// calls asking for the location to say why it reads it, so only one that says so links it
+		if (project.config.exists("ios.location-usage-description")
+			&& !Lambda.exists(dependencies, function(dependency) return dependency.name == "CoreLocation.framework"))
+		{
+			dependencies.push(new Dependency("CoreLocation.framework", null));
 		}
 
 		for (dependency in dependencies)
@@ -573,6 +553,16 @@ class IOSPlatform extends PlatformTarget
 
 	public override function rebuild():Void
 	{
+		CPPHelper.rebuild(project, getRebuildCommands());
+	}
+
+	/**
+		The native builds `rebuild()` runs, each for one platform and the one architecture that goes with it: an ARM
+		one for a device, and x86_64, or arm64 where the hxcpp makes arm64 simulator libraries, for the simulator
+		(#2749).
+	**/
+	public function getRebuildCommands():Array<Array<String>>
+	{
 		var armv6 = (project.architectures.indexOf(Architecture.ARMV6) > -1 && !project.targetFlags.exists("simulator"));
 		var armv7 = (project.architectures.indexOf(Architecture.ARMV7) > -1 && !project.targetFlags.exists("simulator"));
 		var armv7s = (project.architectures.indexOf(Architecture.ARMV7S) > -1 && !project.targetFlags.exists("simulator"));
@@ -612,7 +602,7 @@ class IOSPlatform extends PlatformTarget
 			command.push("-DIPHONE_VER=" + iphoneVer);
 		}
 
-		CPPHelper.rebuild(project, commands);
+		return commands;
 	}
 
 	public override function run():Void

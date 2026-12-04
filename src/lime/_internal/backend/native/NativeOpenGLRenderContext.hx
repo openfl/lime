@@ -1142,6 +1142,8 @@ class NativeOpenGLRenderContext
 	public function deleteFramebuffer(framebuffer:GLFramebuffer):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		// Made in another context, it is left for that one, where it was deleted in this context (#2639)
+		if (framebuffer != null && NativeCFFI.lime_gl_object_defer_delete(framebuffer)) return;
 		if (framebuffer != null) NativeCFFI.lime_gl_object_deregister(framebuffer);
 		NativeCFFI.lime_gl_delete_framebuffer(__getObjectID(framebuffer));
 		#end
@@ -1158,6 +1160,7 @@ class NativeOpenGLRenderContext
 	public function deleteQuery(query:GLQuery):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (query != null && NativeCFFI.lime_gl_object_defer_delete(query)) return;
 		if (query != null) NativeCFFI.lime_gl_object_deregister(query);
 		NativeCFFI.lime_gl_delete_query(__getObjectID(query));
 		#end
@@ -1205,6 +1208,7 @@ class NativeOpenGLRenderContext
 	public function deleteTransformFeedback(transformFeedback:GLTransformFeedback):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (transformFeedback != null && NativeCFFI.lime_gl_object_defer_delete(transformFeedback)) return;
 		if (transformFeedback != null) NativeCFFI.lime_gl_object_deregister(transformFeedback);
 		NativeCFFI.lime_gl_delete_transform_feedback(__getObjectID(transformFeedback));
 		#end
@@ -1213,6 +1217,7 @@ class NativeOpenGLRenderContext
 	public function deleteVertexArray(vertexArray:GLVertexArrayObject):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (vertexArray != null && NativeCFFI.lime_gl_object_defer_delete(vertexArray)) return;
 		if (vertexArray != null) NativeCFFI.lime_gl_object_deregister(vertexArray);
 		NativeCFFI.lime_gl_delete_vertex_array(__getObjectID(vertexArray));
 		#end
@@ -1477,16 +1482,29 @@ class NativeOpenGLRenderContext
 
 	public function getActiveUniformBlockParameter(program:GLProgram, uniformBlockIndex:Int, pname:Int):Dynamic
 	{
-		// TODO
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		if (pname == UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES)
+		{
+			var count = getActiveUniformBlocki(program, uniformBlockIndex, UNIFORM_BLOCK_ACTIVE_UNIFORMS);
+			if (count <= 0) return new Array<Int>();
+			var indices = new UInt32Array(count);
+			getActiveUniformBlockiv(program, uniformBlockIndex, pname, indices);
+			return [for (i in 0...count) indices[i]];
+		}
 
-		return null;
+		var value = getActiveUniformBlocki(program, uniformBlockIndex, pname);
+		if (pname == UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER || pname == UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER) return value != 0;
+		return value;
 	}
 
 	public function getActiveUniforms(program:GLProgram, uniformIndices:Array<Int>, pname:Int):Dynamic
 	{
-		// TODO
-
-		return null;
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		if (uniformIndices == null) return null;
+		var values = new Int32Array(uniformIndices.length);
+		if (uniformIndices.length > 0) getActiveUniformsiv(program, uniformIndices, pname, values);
+		if (pname == UNIFORM_IS_ROW_MAJOR) return [for (i in 0...uniformIndices.length) values[i] != 0];
+		return [for (i in 0...uniformIndices.length) values[i]];
 	}
 
 	public function getActiveUniformsiv(program:GLProgram, uniformIndices:Array<Int>, pname:Int, params:DataPointer):Void
@@ -1505,16 +1523,23 @@ class NativeOpenGLRenderContext
 	public function getAttachedShaders(program:GLProgram):Array<GLShader>
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
-		var result = NativeCFFI.lime_gl_get_attached_shaders(__getObjectID(program));
 		#if hl
-		var _result = new Array();
+		var result = NativeCFFI.lime_gl_get_attached_shaders(__getObjectID(program));
+		#else
+		// Typed, as Haxe 3 would take the untyped result for a structure with a length from its first use, and refuse
+		// to index it
+		var result:Array<Int> = NativeCFFI.lime_gl_get_attached_shaders(__getObjectID(program));
+		#end
+		if (result == null) return null;
+
+		// The shaders Lime made for the names GL gives, on every target, where C++ and Neko gave the names themselves
+		// typed as GLShader (#2657)
+		var shaders = new Array<GLShader>();
 		for (i in 0...result.length)
 		{
-			_result.push(GLShader.fromInt(result[i]));
+			shaders.push(GLShader.fromInt(result[i]));
 		}
-		var result = _result;
-		#end
-		return result;
+		return shaders;
 		#else
 		return null;
 		#end
@@ -1679,11 +1704,20 @@ class NativeOpenGLRenderContext
 
 		if (pname == FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)
 		{
-			var texture:GLTexture = value;
-			if (texture != null) return texture;
+			// The object of the attachment's own type that Lime made, or null: the name was taken for a texture
+			// first, and a GLTexture made and registered for it, so a renderbuffer came back as a texture whose
+			// collection later deleted a real texture of that name (#2659)
+			if (value == 0) return null;
 
-			var renderbuffer:GLRenderbuffer = value;
-			if (renderbuffer != null) return renderbuffer;
+			var type = getFramebufferAttachmentParameteri(target, attachment, FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+			var objectType = type == TEXTURE ? GLObjectType.TEXTURE : (type == RENDERBUFFER ? GLObjectType.RENDERBUFFER : GLObjectType.UNKNOWN);
+			if (objectType == GLObjectType.UNKNOWN) return null;
+
+			#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+			return NativeCFFI.lime_gl_object_from_id(value, objectType);
+			#else
+			return null;
+			#end
 		}
 
 		return value;
@@ -1707,9 +1741,22 @@ class NativeOpenGLRenderContext
 
 	public function getIndexedParameter(target:Int, index:Int):Dynamic
 	{
-		// TODO
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		if (target == TRANSFORM_FEEDBACK_BUFFER_BINDING || target == UNIFORM_BUFFER_BINDING)
+		{
+			var name = new Int32Array(1);
+			getIntegeri_v(target, index, name);
+			if (name[0] == 0) return null;
+			#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+			return NativeCFFI.lime_gl_object_from_id(name[0], GLObjectType.BUFFER);
+			#else
+			return null;
+			#end
+		}
 
-		return null;
+		var value = new Int32Array(2);
+		getInteger64i_v(target, index, value);
+		return Int64.make(value[1], value[0]);
 	}
 
 	public function getInteger(pname:Int):Int
@@ -1723,24 +1770,22 @@ class NativeOpenGLRenderContext
 
 	public function getInteger64(pname:Int):Int64
 	{
-		// TODO
-
-		// #if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
-		// return NativeCFFI.lime_gl_get_integer64 (pname);
-		// #else
-		return Int64.ofInt(0);
-		// #end
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		var value = new Int32Array(2);
+		getInteger64v(pname, value);
+		return Int64.make(value[1], value[0]);
 	}
 
+	/**
+		The value at index 0 of an indexed 64-bit parameter, as glGetInteger64i_v gives it. Use
+		`getInteger64i_v` for another index.
+	**/
 	public function getInteger64i(pname:Int):Int64
 	{
-		// TODO
-
-		// #if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
-		// return NativeCFFI.lime_gl_get_integer64i (pname);
-		// #else
-		return Int64.ofInt(0);
-		// #end
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		var value = new Int32Array(2);
+		getInteger64i_v(pname, 0, value);
+		return Int64.make(value[1], value[0]);
 	}
 
 	public function getInteger64i_v(pname:Int, index:Int, params:DataPointer):Void
@@ -1773,13 +1818,10 @@ class NativeOpenGLRenderContext
 
 	public function getInternalformati(target:Int, internalformat:Int, pname:Int):Int
 	{
-		// TODO
-
-		// #if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
-		// return NativeCFFI.lime_gl_get_internalformati (target, internalformat, pname);
-		// #else
-		return 0;
-		// #end
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		var value = new Int32Array(1);
+		getInternalformativ(target, internalformat, pname, 1, value);
+		return value[0];
 	}
 
 	public function getInternalformativ(target:Int, internalformat:Int, pname:Int, bufSize:Int, params:DataPointer):Void
@@ -1791,9 +1833,17 @@ class NativeOpenGLRenderContext
 
 	public function getInternalformatParameter(target:Int, internalformat:Int, pname:Int):Dynamic
 	{
-		// TODO
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		if (pname == SAMPLES)
+		{
+			var count = getInternalformati(target, internalformat, 0x9380); // NUM_SAMPLE_COUNTS
+			if (count <= 0) return new Int32Array(0);
+			var samples = new Int32Array(count);
+			getInternalformativ(target, internalformat, pname, count, samples);
+			return samples;
+		}
 
-		return null;
+		return getInternalformati(target, internalformat, pname);
 	}
 
 	public function getParameter(pname:Int):Dynamic
@@ -1962,9 +2012,14 @@ class NativeOpenGLRenderContext
 
 	public function getQueryParameter(query:GLQuery, pname:Int):Dynamic
 	{
-		// TODO
-
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		if (query == null) return null;
+		var value = NativeCFFI.lime_gl_get_query_objectui(__getObjectID(query), pname);
+		return pname == QUERY_RESULT_AVAILABLE ? value != 0 : value;
+		#else
 		return null;
+		#end
 	}
 
 	public function getRenderbufferParameter(target:Int, pname:Int):Dynamic
@@ -1990,9 +2045,9 @@ class NativeOpenGLRenderContext
 
 	public function getSamplerParameter(sampler:GLSampler, pname:Int):Dynamic
 	{
-		// TODO
-
-		return null;
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		if (pname == TEXTURE_MIN_LOD || pname == TEXTURE_MAX_LOD) return getSamplerParameterf(sampler, pname);
+		return getSamplerParameteri(sampler, pname);
 	}
 
 	public function getSamplerParameterf(sampler:GLSampler, pname:Int):Float
@@ -2136,21 +2191,25 @@ class NativeOpenGLRenderContext
 
 	public function getSyncParameter(sync:GLSync, pname:Int):Dynamic
 	{
-		// TODO
-
-		return null;
+		// What WebGL 2 gives, built on the typed getters, where this was a stub that gave null or 0 (#2677)
+		if (sync == null) return null;
+		return getSyncParameteri(sync, pname);
 	}
 
 	public function getSyncParameteri(sync:GLSync, pname:Int):Int
 	{
-		// TODO
-
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		return NativeCFFI.lime_gl_get_sync_parameteri(sync, pname);
+		#else
 		return 0;
+		#end
 	}
 
 	public function getSyncParameteriv(sync:GLSync, pname:Int, params:DataPointer):Void
 	{
-		// TODO
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_get_sync_parameteriv(sync, pname, params);
+		#end
 	}
 
 	public function getTexParameter(target:Int, pname:Int):Dynamic
@@ -2263,6 +2322,7 @@ class NativeOpenGLRenderContext
 
 		var bools = 0;
 		var ints = 0;
+		var uints = 0;
 		var floats = 0;
 
 		switch (info.type)
@@ -2309,7 +2369,18 @@ class NativeOpenGLRenderContext
 				floats = 8;
 			case GL.FLOAT_MAT4x3:
 				floats = 12;
-			case GL.SAMPLER_2D, GL.SAMPLER_3D, GL.SAMPLER_CUBE, GL.SAMPLER_2D_SHADOW:
+			case GL.UNSIGNED_INT:
+				uints = 1;
+			case GL.UNSIGNED_INT_VEC2:
+				uints = 2;
+			case GL.UNSIGNED_INT_VEC3:
+				uints = 3;
+			case GL.UNSIGNED_INT_VEC4:
+				uints = 4;
+			case GL.SAMPLER_2D, GL.SAMPLER_3D, GL.SAMPLER_CUBE, GL.SAMPLER_2D_SHADOW, GL.SAMPLER_2D_ARRAY,
+				GL.SAMPLER_2D_ARRAY_SHADOW, GL.SAMPLER_CUBE_SHADOW, GL.INT_SAMPLER_2D, GL.INT_SAMPLER_3D, GL.INT_SAMPLER_CUBE,
+				GL.INT_SAMPLER_2D_ARRAY, GL.UNSIGNED_INT_SAMPLER_2D, GL.UNSIGNED_INT_SAMPLER_3D, GL.UNSIGNED_INT_SAMPLER_CUBE,
+				GL.UNSIGNED_INT_SAMPLER_2D_ARRAY:
 				ints = 1;
 			default:
 				return null;
@@ -2322,6 +2393,10 @@ class NativeOpenGLRenderContext
 		else if (ints == 1)
 		{
 			return getUniformi(program, location);
+		}
+		else if (uints == 1)
+		{
+			return getUniformui(program, location);
 		}
 		else if (floats == 1)
 		{
@@ -2346,6 +2421,12 @@ class NativeOpenGLRenderContext
 		{
 			var params = new Int32Array(ints);
 			getUniformiv(program, location, params);
+			return params;
+		}
+		else if (uints > 0)
+		{
+			var params = new UInt32Array(uints);
+			getUniformuiv(program, location, params);
 			return params;
 		}
 		else if (floats > 0)
@@ -2419,9 +2500,22 @@ class NativeOpenGLRenderContext
 
 	public function getUniformIndices(program:GLProgram, uniformNames:Array<String>):Array<Int>
 	{
-		// TODO
+		// The index of the active uniform of each name, or INVALID_INDEX, as glGetUniformIndices gives, where this was
+		// a stub that gave null (#2677). An array is named with or without its "[0]"
+		if (program == null || uniformNames == null) return null;
 
-		return null;
+		var count:Int = getProgramParameter(program, ACTIVE_UNIFORMS);
+		var names = new Map<String, Int>();
+
+		for (i in 0...count)
+		{
+			var info = getActiveUniform(program, i);
+			if (info == null || info.name == null) continue;
+			names.set(info.name, i);
+			if (StringTools.endsWith(info.name, "[0]")) names.set(info.name.substr(0, info.name.length - 3), i);
+		}
+
+		return [for (name in uniformNames) names.exists(name) ? names.get(name) : INVALID_INDEX];
 	}
 
 	public function getUniformLocation(program:GLProgram, name:String):GLUniformLocation
@@ -2668,6 +2762,13 @@ class NativeOpenGLRenderContext
 	{
 		#if (lime_cffi && lime_opengl && !macro)
 		if (type == OPENGL) NativeCFFI.lime_gl_polygon_mode(face, mode);
+		#end
+	}
+
+	public function pointSize(size:Float):Void
+	{
+		#if (lime_cffi && lime_opengl && !macro)
+		if (type == OPENGL) NativeCFFI.lime_gl_point_size(size);
 		#end
 	}
 
@@ -2921,9 +3022,10 @@ class NativeOpenGLRenderContext
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
 		#if hl
-		var _varyings = new hl.NativeArray<Int>(varyings.length);
+		// The names themselves, where HashLink passed each one's first character code (#2646)
+		var _varyings = new hl.NativeArray<String>(varyings.length);
 		for (i in 0...varyings.length)
-			_varyings[i] = varyings[i].charCodeAt(0);
+			_varyings[i] = varyings[i];
 		var varyings = _varyings;
 		#end
 		NativeCFFI.lime_gl_transform_feedback_varyings(__getObjectID(program), varyings, bufferMode);
@@ -3299,6 +3401,48 @@ class NativeOpenGLRenderContext
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
 		NativeCFFI.lime_gl_vertex_attrib_pointer(index, size, type, normalized, stride, offset);
+		#end
+	}
+
+	public function bindVertexBuffer(bindingindex:Int, buffer:GLBuffer, offset:DataPointer, stride:Int):Void
+	{
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_bind_vertex_buffer(bindingindex, __getObjectID(buffer), offset, stride);
+		#end
+	}
+
+	public function vertexAttribFormat(attribindex:Int, size:Int, type:Int, normalized:Bool, relativeoffset:Int):Void
+	{
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_vertex_attrib_format(attribindex, size, type, normalized, relativeoffset);
+		#end
+	}
+
+	public function vertexAttribIFormat(attribindex:Int, size:Int, type:Int, relativeoffset:Int):Void
+	{
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_vertex_attrib_iformat(attribindex, size, type, relativeoffset);
+		#end
+	}
+
+	public function vertexAttribLFormat(attribindex:Int, size:Int, type:Int, relativeoffset:Int):Void
+	{
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_vertex_attrib_lformat(attribindex, size, type, relativeoffset);
+		#end
+	}
+
+	public function vertexAttribBinding(attribindex:Int, bindingindex:Int):Void
+	{
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_vertex_attrib_binding(attribindex, bindingindex);
+		#end
+	}
+
+	public function vertexBindingDivisor(bindingindex:Int, divisor:Int):Void
+	{
+		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
+		NativeCFFI.lime_gl_vertex_binding_divisor(bindingindex, divisor);
 		#end
 	}
 

@@ -1,16 +1,15 @@
 package lime.media;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	The `AudioInputDevice` class describes an audio capture device that can be
 	used with `AudioInput`.
 
 	@see lime.media.AudioInput
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class AudioInputDevice
 {
 	/**

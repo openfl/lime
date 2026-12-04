@@ -308,6 +308,23 @@ class CompressionTest extends Test
 		assertDecompresses(Bytes.ofString(FOX), GZIP_FOX_TWO_MEMBERS, GZIP);
 	}
 
+	// Data after the last member that is too short for zlib to read a header from never gave Z_DATA_ERROR, so one
+	// stray byte after a gzip file, as a newline an editor or a transfer adds, failed the whole decompress (#2570).
+	// After a complete member, anything that doesn't start another is left alone, as gzip -d does
+	public function testDataTooShortForAMemberAfterTheLastGZipMemberIsIgnored():Void
+	{
+		var gzip = Base64.decode(GZIP_FOX);
+
+		for (extra in [[0x0A], [0x1F], [0x1F, 0x8B], [0x1F, 0x8B, 0x08], [0x1F, 0x8B, 0x08, 0x00, 0x00]])
+		{
+			var bytes = Bytes.alloc(gzip.length + extra.length);
+			bytes.blit(0, gzip, 0, gzip.length);
+			for (i in 0...extra.length) bytes.set(gzip.length + i, extra[i]);
+
+			assertDecompresses(Bytes.ofString(FOX), bytes, GZIP, extra.length + " byte(s) after the member");
+		}
+	}
+
 	public function testTheHaxeLZMADecoderReadsStreamsOfEitherSize():Void
 	{
 		// Flash reads the .lzma streams it can't itself with this, so it is checked on every target

@@ -2,6 +2,8 @@ package lime.graphics.vulkan;
 
 /**
 	Describes one queue family on a Vulkan physical device.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
 class VKQueueFamilyInfo
 {

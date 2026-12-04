@@ -5,7 +5,9 @@ import graphics.DecodeCases;
 import haxe.Timer;
 import haxe.crypto.Crc32;
 import haxe.io.Bytes;
+import haxe.io.BytesBuffer;
 import haxe.io.Path;
+import haxe.zip.Compress;
 import lime._internal.format.JPEG as JPEGFormat;
 import lime._internal.format.PNG as PNGFormat;
 import lime.graphics.Image;
@@ -180,6 +182,37 @@ class ImageDecodeBufferTest extends Test
 		Assert.equals("", failures.join("; "));
 	}
 
+	#if target.threaded
+	// The 32-bit pixels of a 65536x16385 PNG take 4,295,229,440 bytes, which an int size wraps to 262,144: the
+	// decoder made a buffer of that size and wrote each row at its row times the stride, past the buffer's end
+	// (#2564). The PNG's data holds 200 rows, some 50 MB past a buffer of 256 KB, which no heap survives, so it
+	// is decoded in a copy of the application. Refused before anything is written, it decodes to no image
+	public function testAPNGTooLargeForAnIntSizeIsRefused():Void
+	{
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAPNGTooLargeForAnIntSizeIsRefused");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+
+		var width = 65536, height = 16385, rows = 200;
+		// Each row filter type 0 and transparent black
+		var raw = Bytes.alloc((width * 4 + 1) * rows);
+		raw.fill(0, raw.length, 0);
+
+		var out = new BytesBuffer();
+		out.add(PNGFile.signature());
+		out.add(PNGFile.chunk("IHDR", PNGFile.header(width, height, 8, PNGFile.TRUECOLOUR_ALPHA, false)));
+		out.add(PNGFile.chunk("IDAT", Compress.run(raw, 1)));
+		var png = out.getBytes();
+		raw = null;
+
+		Assert.isNull(Image.fromBytes(png), "a 65536x16385 PNG decoded through Image.fromBytes");
+		Assert.isNull(PNGFormat.decodeBytes(png), "a 65536x16385 PNG decoded through PNG.decodeBytes");
+	}
+	#end
+
 	#if lime_threads
 	public function testDecodesOnAWorkerWhileThisThreadCollectsKeepTheirPixels():Void
 	{
@@ -333,6 +366,20 @@ class ImageDecodeBufferTest extends Test
 			else Assert.equals("2048x2048, crc 69A49371", describe(image), "the JPEG of the noise");
 
 			report.push(decode.name + " " + Math.round(best * 10000) / 10 + " ms" + (peak >= 0 ? ", " + Math.round(peak / 1024) + " MB more held at most" : ""));
+
+			// The peak was only traced, so a decode that held the pixels twice again, into a native buffer copied
+			// after, passed (#2666). Decoded straight into the image's buffer, the 16 MB of pixels are held once,
+			// beside the copy of the encoded bytes the decoder reads from, so that a decode on a worker thread
+			// reads no Haxe memory: about 16 MB more for the PNG of noise. Holding the pixels twice takes 16 MB
+			// over that. The peak is read on Linux only, and the straight decode is hxcpp's
+			#if cpp
+			if (peak >= 0)
+			{
+				var encodedKB = decode.bytes.length / 1024;
+				Assert.isTrue(peak < 24 * 1024 + encodedKB, "decoding the " + decode.name + " held " + Math.round(peak / 1024) + " MB more at most, for 16 MB of pixels and "
+					+ Math.round(encodedKB / 1024) + " MB encoded");
+			}
+			#end
 		}
 
 		trace("Decoding 2048x2048 (16 MB of pixels), best of 3: " + report.join("; "));

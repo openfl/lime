@@ -21,9 +21,10 @@ namespace lime {
 			bool ClearOverlay ();
 			bool Create (const char* applicationName);
 			void Destroy ();
+			bool ReadPixels (ImageBuffer* buffer, Rectangle* rect);
 			bool Render (float red, float green, float blue, float alpha);
 			bool Resize ();
-			bool SetOverlay (const unsigned char* data, int width, int height, int x, int y);
+			bool SetOverlay (const unsigned char* data, size_t length, int width, int height, int x, int y);
 
 			inline const std::string& GetInfo () const { return info; }
 			inline const std::string& GetLastError () const { return lastError; }
@@ -53,6 +54,7 @@ namespace lime {
 			bool LoadInstanceProcs ();
 			bool PickPhysicalDevice ();
 			bool RecordCommandBuffer (uint32_t imageIndex, float red, float green, float blue, float alpha);
+			bool RecreateSurface ();
 			bool RecreateSwapchain ();
 			bool ReplaceFence ();
 			bool ReplaceImageAvailableSemaphore ();
@@ -67,6 +69,7 @@ namespace lime {
 			PFN_vkAllocateMemory vkAllocateMemory;
 			PFN_vkBindBufferMemory vkBindBufferMemory;
 			PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage;
+			PFN_vkCmdCopyImageToBuffer vkCmdCopyImageToBuffer;
 			PFN_vkCmdPipelineBarrier vkCmdPipelineBarrier;
 			PFN_vkCreateBuffer vkCreateBuffer;
 			PFN_vkCreateDevice vkCreateDevice;
@@ -158,8 +161,18 @@ namespace lime {
 			// One for each swapchain image, as a present may still wait on one while the next frame is drawn
 			std::vector<VkSemaphore> renderFinishedSemaphores;
 
+			// What the last frame was drawn with, which ReadPixels draws again, copying the image it
+			// draws into captureBuffer before it is presented
+			float lastClear[4];
+			VkImageUsageFlags swapchainUsage;
+			VkBuffer captureBuffer;
+			bool captureRecorded;
+			// The surface went with its window, as on Android when the application is paused, and is
+			// made again from the window before the next frame
+			bool surfaceLost;
+
 			// A render step made to fail once, named by LIME_VULKAN_RENDERER_FAULT when the renderer was
-			// created, for Lime's Vulkan smoke test
+			// created, for Lime's Vulkan smoke test, in natives built with LIME_VULKAN_RENDERER_TESTS
 			std::string faultStep;
 
 	};

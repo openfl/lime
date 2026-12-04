@@ -11,7 +11,8 @@ import utest.Test;
 	will automatically add the contents of the file to the user’s project."
 
 	Every haxelib here is a folder in the fixture, given to `Haxelib.pathOverrides`, so
-	nothing runs the `haxelib` command.
+	nothing runs the `haxelib` command, except in the tools started with an empty haxelib
+	repository, which find none.
 **/
 class HaxelibTest extends Test
 {
@@ -217,6 +218,36 @@ class HaxelibTest extends Test
 		}
 	}
 
+	// `haxelib path` also prints the class paths and versions of the library's dependencies, and
+	// theirs. Lime 8.4 is the first Lime with dependencies (wsproto and others), and its path is the
+	// one most often given, with --haxelib-lime, so a project using lime.net.WebSocket failed with
+	// "Type not found : wsproto" (#2565). Each dependency here is at a path of its own too, so
+	// `haxelib` is not run.
+	public function testAHaxelibAtAPathOfItsOwnGivesItsDependencies():Void
+	{
+		fixture.addHaxelib("toolstest-transitive", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-transitive", "version": "3.0.0"}'
+		]);
+		var dependency = fixture.addHaxelib("toolstest-dependency", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-dependency", "version": "2.0.0", "classPath": "src", "dependencies": {"toolstest-transitive": ""}}'
+		]);
+		fixture.addHaxelib("toolstest-dependent", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-dependent", "version": "1.0.0", "dependencies": {"toolstest-dependency": "2.0.0"}}'
+		]);
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-dependent" />
+		</project>');
+
+		var flags = (project.templateContext.HAXE_FLAGS : String).split("\n");
+		Assert.contains("-D toolstest-dependent=1.0.0", flags);
+		Assert.contains("-cp " + Path.standardize(Path.combine(dependency, "src")), flags, "the dependency's class path is missing: " + flags.join(", "));
+		Assert.contains("-D toolstest-dependency=2.0.0", flags, "the dependency's version is missing: " + flags.join(", "));
+		Assert.isTrue([for (flag in flags) if (StringTools.startsWith(flag, "-cp ") && Path.standardize(flag.substr(4)).indexOf("haxelib/toolstest-transitive") > -1) flag].length == 1,
+			"the dependency's own dependency is not given once: " + flags.join(", "));
+		Assert.contains("-D toolstest-transitive=3.0.0", flags);
+	}
+
 	public function testAHaxelibAtAPathOfItsOwnWithoutExtraParamsGivesItsClassPathAndVersion():Void
 	{
 		var path = fixture.addHaxelib("toolstest-plain", "<project />");
@@ -229,5 +260,46 @@ class HaxelibTest extends Test
 		Assert.contains("-D toolstest-plain=1.0.0", flags);
 		Assert.isTrue([for (flag in flags) if (StringTools.startsWith(flag, "-cp ") && Path.standardize(flag.substr(4)).indexOf("haxelib/toolstest-plain") > -1) flag].length == 1,
 			"the class path is not given once: " + flags.join(", "));
+	}
+
+	// The angle, software-gl and vulkan defines take ANGLE, Mesa and MoltenVK from haxelibs Lime doesn't depend on.
+	// Where the one a project needs isn't installed, the tools say which define takes it and how to install it,
+	// where they only asked whether it needed to be installed. Lime 8.3 built angle with DLLs of its own, so such
+	// a project stopped there for no reason it could see. The tools run as a process, with a haxelib repository
+	// that holds nothing, as the error ends them
+	public function testAHaxelibADefineTakesSaysHowToInstallItWhereItIsMissing():Void
+	{
+		var repository = Path.combine(fixture.directory, "empty-haxelib-repository");
+		sys.FileSystem.createDirectory(repository);
+		fixture.write("Main.hx", "class Main {}");
+
+		var previous = Sys.getEnv("HAXELIB_PATH");
+		Sys.putEnv("HAXELIB_PATH", repository);
+
+		for (haxelib in [["lime-angle", "angle"], ["lime-mesa", "software-gl"], ["lime-moltenvk", "vulkan"]])
+		{
+			fixture.write("project.xml", '<project>
+				<app main="Main" file="MyApplication" path="Export" />
+				<haxelib name="${haxelib[0]}" />
+			</project>');
+
+			var printed = fixture.runTools(["update", "html5", "-dryrun"]);
+			Assert.isTrue(printed.indexOf('The "${haxelib[1]}" define takes') > -1 && printed.indexOf('"haxelib install ${haxelib[0]}"') > -1,
+				"a missing " + haxelib[0] + " didn't name its define and how to install it: " + printed);
+		}
+
+		// Another version installed than the one the project asks for: the message names the version
+		fixture.write("empty-haxelib-repository/lime-angle/1,0,0/haxelib.json", '{"name": "lime-angle", "version": "1.0.0"}');
+		fixture.write("empty-haxelib-repository/lime-angle/.current", "1.0.0");
+		fixture.write("project.xml", '<project>
+			<app main="Main" file="MyApplication" path="Export" />
+			<haxelib name="lime-angle" version="9.9.9" />
+		</project>');
+
+		var printed = fixture.runTools(["update", "html5", "-dryrun"]);
+		Assert.isTrue(printed.indexOf('lime-angle 9.9.9 haxelib, which is not installed') > -1 && printed.indexOf('"haxelib install lime-angle 9.9.9"') > -1,
+			"a project asking for a version of lime-angle that isn't installed wasn't told which: " + printed);
+
+		Environment.restore("HAXELIB_PATH", previous);
 	}
 }

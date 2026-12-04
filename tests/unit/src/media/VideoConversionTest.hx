@@ -42,12 +42,25 @@ class VideoConversionTest extends Test
 		assertConverted("assets/video.mp4", ARGB);
 	}
 
-	public function testColorFramesOfOddSizeAreTheNV12FramesConverted():Void
+	public function testColorFramesOfASizeNotAMultipleOf16AreTheNV12FramesConverted():Void
 	{
-		// The last column and row share chroma with nothing to their right and below
+		// 330x186, which decoders pad to whole macroblocks
 		assertConverted("assets/video-odd.mp4", RGBA);
 		assertConverted("assets/video-odd.mp4", BGRA);
 		assertConverted("assets/video-odd.mp4", ARGB);
+	}
+
+	public function testColorFramesOfOddSizeAreTheNV12FramesConverted():Void
+	{
+		// The last column and row share chroma with nothing to their right and below. The 330x186 clip this used has
+		// both sides even, so that never happened (#2655). H.264 crops 4:2:0 frames two pixels at a time, so this one,
+		// 331x187, is VP9, which decodes where GStreamer runs and is skipped, saying so, elsewhere
+		assertConverted("assets/video-odd.webm", RGBA);
+		assertConverted("assets/video-odd.webm", BGRA);
+		assertConverted("assets/video-odd.webm", ARGB);
+
+		var probe = frames("assets/video-odd.webm", NV12);
+		if (probe != null && probe.length > 0) Assert.equals("331x187", probe[0].width + "x" + probe[0].height, "the size of the odd clip's frames");
 	}
 
 	#if target.threaded

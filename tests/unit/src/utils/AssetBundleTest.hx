@@ -115,6 +115,112 @@ class AssetBundleTest extends Test
 		if (font != null) Assert.isTrue(font.getGlyphs("A").length > 0);
 	}
 
+	// Decoding a bundled image or font removed its bytes, and getBytes() then looked for a file at its path,
+	// which a bundled asset doesn't have, so it gave the bytes before the asset was shown and null after (#2539).
+	// loadBytes() asked for a file at that path too
+	@:timeout(30000)
+	public function testABundledImageOrFontKeepsItsBytesOnceDecoded(async:Async):Void
+	{
+		#if target.threaded
+		// Where the report holds, the C++ build ends there, so it runs in a copy of the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testABundledImageOrFontKeepsItsBytesOnceDecoded", 20);
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			async.done();
+			return;
+		}
+		#end
+
+		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(false)));
+		Assert.notNull(library);
+		if (library == null)
+		{
+			async.done();
+			return;
+		}
+
+		var ids = ["image", "font"];
+		var loading = ids.length;
+		function loaded():Void
+		{
+			if (--loading == 0) async.done();
+		}
+
+		for (id in ids)
+		{
+			var before = library.getBytes(id);
+			Assert.notNull(before, "the " + id + "'s bytes before it was decoded");
+
+			var decoded:Dynamic = (id == "image") ? library.getImage(id) : library.getFont(id);
+			Assert.notNull(decoded, "the " + id + " didn't decode");
+
+			var after = library.getBytes(id);
+			Assert.notNull(after, "the " + id + "'s bytes once it was decoded");
+			if (before != null && after != null) Assert.equals(before.length, after.length, "the " + id + "'s bytes changed");
+
+			var length = before != null ? before.length : -1;
+			library.loadBytes(id).onComplete(function(bytes)
+			{
+				Assert.equals(length, bytes != null ? bytes.length : -1, "the " + id + "'s bytes from loadBytes() once it was decoded");
+				loaded();
+			}).onError(function(error)
+			{
+				Assert.fail("loadBytes() of the " + id + " once it was decoded failed with " + error);
+				loaded();
+			});
+		}
+	}
+
+	// loadImage() and loadFont() cached whatever decoding gave, which is null for bytes that don't decode, and
+	// dropped the bytes, so the load completed with null and every later one gave that null without trying
+	// again (#2536). A failed decode fails the load, caches nothing and keeps the bytes, as the getters do.
+	// The image decodes on FutureWork's one thread, which a test before may still hold for a while
+	@:timeout(5000)
+	public function testABundledImageOrFontThatDoesNotDecodeFailsItsLoad(async:Async):Void
+	{
+		var manifest = new AssetManifest();
+		manifest.name = "bundle";
+		manifest.assets = [
+			{id: "image", path: "image.png", size: 11, type: "IMAGE"},
+			{id: "font", path: "font.ttf", size: 10, type: "FONT"}
+		];
+
+		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(zip([
+			"library.json" => Bytes.ofString(manifest.serialize()),
+			"image.png" => Bytes.ofString("not a png!!"),
+			"font.ttf" => Bytes.ofString("not a font")
+		], false)));
+		Assert.notNull(library);
+		if (library == null)
+		{
+			async.done();
+			return;
+		}
+
+		function after(id:String, next:Void->Void):Void
+		{
+			var cache:Map<String, Dynamic> = id == "image" ? cast @:privateAccess library.cachedImages : cast @:privateAccess library.cachedFonts;
+			Assert.isFalse(cache.exists(id), "the " + id + " that doesn't decode was cached");
+			Assert.notNull(library.getBytes(id), "the " + id + "'s bytes were dropped");
+			next();
+		}
+
+		function check(id:String, future:Future<Dynamic>, next:Void->Void):Void
+		{
+			future.onComplete(function(value)
+			{
+				Assert.fail("the " + id + " that doesn't decode loaded, as " + value);
+				after(id, next);
+			}).onError(function(_) after(id, next));
+		}
+
+		check("image", cast library.loadImage("image"), function()
+		{
+			check("font", cast library.loadFont("font"), function() async.done());
+		});
+	}
+
 	// Music streams from the bundle's bytes rather than being decoded whole
 	public function testBundleMusicStreams(async:Async):Void
 	{

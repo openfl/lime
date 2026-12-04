@@ -579,7 +579,7 @@ class NetworkInterfaceTest extends Test
 		return exitCode == 0 ? output : null;
 	}
 	#end
-	#else
+	#elseif !lime_cffi
 	public function testNoInterfacesAreListed():Void
 	{
 		// Web and Flash cannot list the interfaces

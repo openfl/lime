@@ -22,16 +22,6 @@ import flash.media.Sound;
 import flash.net.URLRequest;
 #end
 
-@:access(lime._internal.backend.native.NativeCFFI)
-@:access(lime.utils.Assets)
-#if hl
-@:keep
-#end
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	The `AudioBuffer` class represents a buffer of audio data that can be played back using an `AudioSource`.
 	It supports a variety of audio formats and platforms, providing a consistent API for loading and managing audio data.
@@ -41,6 +31,15 @@ import flash.net.URLRequest;
 
 	@see lime.media.AudioSource
 **/
+@:access(lime._internal.backend.native.NativeCFFI)
+@:access(lime.utils.Assets)
+#if hl
+@:keep
+#end
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class AudioBuffer
 {
 	/**
@@ -57,6 +56,17 @@ class AudioBuffer
 		The raw audio data stored as a `UInt8Array`.
 	**/
 	public var data:UInt8Array;
+
+	/**
+		The length of the sound in milliseconds, with its fraction where it is
+		known that exactly, for decoded samples and streams alike.
+
+		It is `0` while the length can't be known: on HTML5 and Flash until the
+		sound has loaded, and for a stream whose decoder can't tell its length,
+		as one that can't seek. SDL_sound gives a stream's length in whole
+		milliseconds.
+	**/
+	public var duration(get, never):Float;
 
 	/**
 		The sample rate of the audio data, in Hz.
@@ -82,6 +92,12 @@ class AudioBuffer
 	@:noCompletion private var __srcVorbisBytes:#if lime_vorbis Bytes #else Dynamic #end;
 	@:noCompletion private var __srcVorbisPath:String;
 	@:noCompletion private var __srcVorbisFile:#if lime_vorbis VorbisFile #else Dynamic #end;
+	// A Vorbis stream's length in milliseconds, kept as its file is closed once the buffer is made. HashLink gives
+	// native code this object as a struct, so a field is added last here, in AudioBuffer.h and in _TAUDIOBUFFER.
+	@:noCompletion private var __srcVorbisDuration:Float = 0;
+	// A URL streaming as it downloads, until all of it has arrived and it streams __srcSDLSoundBytes. Last for the same
+	// reason as __srcVorbisDuration.
+	@:noCompletion private var __srcSDLSoundDownload:Dynamic;
 	// The readers of the streamed buffers readSamples read last. HashLink passes AudioBuffer's fields
 	// to native code, so a reader is kept here rather than in fields of its own.
 	@:noCompletion private static var __readers:Array<AudioBufferReader> = [];
@@ -109,6 +125,15 @@ class AudioBuffer
 	{
 		__isDisposed = true;
 
+		// Where HTTPRequest is native: not on Emscripten, or in the docs build
+		#if (lime_cffi && !macro && lime_sdl_sound && !emscripten && !doc_gen)
+		if (__srcSDLSoundDownload != null)
+		{
+			(__srcSDLSoundDownload : lime._internal.backend.native.NativeAudioDownload).cancel();
+			__srcSDLSoundDownload = null;
+		}
+		#end
+
 		#if (js && html5 && lime_howlerjs)
 		__srcHowl.unload();
 		#end
@@ -119,6 +144,7 @@ class AudioBuffer
 		__srcSDLSoundDuration = 0;
 		__srcSDLSoundPath = null;
 		__srcVorbisBytes = null;
+		__srcVorbisDuration = 0;
 		__srcVorbisPath = null;
 
 		#if (lime_cffi && !macro)
@@ -360,12 +386,22 @@ class AudioBuffer
 	/**
 		Creates a streamed `AudioBuffer` from a file.
 
+		Native targets decode a streamed sound as it plays, rather than all of it
+		first. On HTML5, it plays through an audio element, which starts as soon
+		as enough of the file has downloaded and holds no decoded samples, but has
+		no stereo position, loops with a short gap, and starts in turn with
+		`AudioSource.playTogether()` rather than on one sample.
+
 		@param path The file path to the audio data.
 		@return An `AudioBuffer` configured for streamed playback when supported.
 	**/
 	public static function fromFileStream(path:String):AudioBuffer
 	{
 		if (path == null) return null;
+
+		#if (js && html5 && lime_howlerjs)
+		return __fromStreamPaths([path]);
+		#end
 
 		#if (lime_cffi && !macro && lime_sdl_sound)
 		var streamInfo = NativeCFFI.lime_sdl_sound_get_info_from_file(path);
@@ -420,13 +456,18 @@ class AudioBuffer
 	}
 
 	/**
-		Creates a streamed `AudioBuffer` from an array of file paths.
+		Creates a streamed `AudioBuffer` from an array of file paths. On HTML5, it
+		plays through an audio element, as `fromFileStream()` says.
 
 		@param paths An array of file paths to search for audio data.
 		@return An `AudioBuffer` configured for streamed playback when supported.
 	**/
 	public static function fromFilesStream(paths:Array<String>):AudioBuffer
 	{
+		#if (js && html5 && lime_howlerjs)
+		return paths != null && paths.length > 0 ? __fromStreamPaths(paths) : null;
+		#end
+
 		var buffer = null;
 
 		for (path in paths)
@@ -534,7 +575,7 @@ class AudioBuffer
 	{
 		if (bytes == null) return cast Future.withError("");
 
-		return new Future(fromBytes.bind(bytes), true).then(function(buffer)
+		return Future.__decode(fromBytes.bind(bytes)).then(function(buffer)
 		{
 			return buffer != null ? Future.withValue(buffer) : cast Future.withError("");
 		});
@@ -544,12 +585,24 @@ class AudioBuffer
 	/**
 		Asynchronously loads a streamed `AudioBuffer` from a file or URL.
 
+		On native targets with SDL_sound, a URL's sound is given once enough of
+		it has arrived to open, and sources play it while the rest downloads,
+		waiting for more where they catch up with the download. Until all of it
+		has arrived, its `duration` is 0 and sources seek no further than they
+		have reached; once it has, both are as for a sound streamed from bytes.
+		Disposing the buffer stops the download. Without SDL_sound, a URL is
+		downloaded whole first. A local file starts at once. On HTML5, the sound
+		plays through an audio element, which can start before the file has
+		finished downloading, as `fromFileStream()` says.
+
 		@param path The file path or URL to the audio data.
 		@return A `Future` that resolves to the loaded `AudioBuffer`.
 	**/
 	public static function loadFromFileStream(path:String):Future<AudioBuffer>
 	{
-		#if (flash || (js && html5))
+		#if (js && html5 && lime_howlerjs)
+		return __loadHowl(fromFileStream(path));
+		#elseif (flash || (js && html5))
 		return loadFromFile(path);
 		#else
 		if (path == null)
@@ -559,6 +612,10 @@ class AudioBuffer
 
 		if (__isRemotePath(path))
 		{
+			#if (lime_cffi && !macro && lime_sdl_sound && !emscripten && !doc_gen)
+			// Played as it downloads, from once enough has arrived
+			return lime._internal.backend.native.NativeAudioDownload.load(path);
+			#else
 			var promise = new Promise<AudioBuffer>();
 			var request = new HTTPRequest<Bytes>();
 
@@ -577,6 +634,7 @@ class AudioBuffer
 			}).onError(promise.error);
 
 			return promise.future;
+			#end
 		}
 
 		var audioBuffer = fromFileStream(path);
@@ -624,7 +682,7 @@ class AudioBuffer
 
 		return promise.future;
 		#else
-		return new Future(fromFiles.bind(paths), true);
+		return Future.__decode(fromFiles.bind(paths));
 		#end
 	}
 
@@ -637,13 +695,48 @@ class AudioBuffer
 	public static function loadFromFilesStream(paths:Array<String>):Future<AudioBuffer>
 	{
 		#if (js && html5 && lime_howlerjs)
-		return loadFromFiles(paths);
+		return __loadHowl(fromFilesStream(paths));
 		#else
 		var promise = new Promise<AudioBuffer>();
 		__loadFromFilesStream(paths, promise, 0);
 		return promise.future;
 		#end
 	}
+
+	#if (js && html5 && lime_howlerjs)
+	// An audio element plays the file as it downloads, where Web Audio would download and decode all of it first
+	@:noCompletion private static function __fromStreamPaths(paths:Array<String>):AudioBuffer
+	{
+		var audioBuffer = new AudioBuffer();
+		audioBuffer.__srcHowl = new Howl({src: paths, html5: true, preload: false});
+		return audioBuffer;
+	}
+
+	// Completes once the sound can play: for an audio element, once enough of it has downloaded
+	@:noCompletion private static function __loadHowl(audioBuffer:AudioBuffer):Future<AudioBuffer>
+	{
+		var promise = new Promise<AudioBuffer>();
+
+		if (audioBuffer == null)
+		{
+			promise.error(null);
+			return promise.future;
+		}
+
+		audioBuffer.__srcHowl.once("load", function()
+		{
+			promise.complete(audioBuffer);
+		});
+
+		audioBuffer.__srcHowl.once("loaderror", function(id, message)
+		{
+			promise.error(message);
+		});
+
+		audioBuffer.__srcHowl.load();
+		return promise.future;
+	}
+	#end
 
 	private static function __getCodec(bytes:Bytes):String
 	{
@@ -803,7 +896,8 @@ class AudioBuffer
 		if (position < reader.position || position > reader.position + buffered + 4096)
 		{
 			// SDL_sound seeks to a millisecond, at the frame it rounds down to, and the rest is decoded past
-			var ms = Math.floor(position * 1000 / sampleRate);
+			// Divided first, as position * 1000 passes the largest Int at about 48 seconds (#2541)
+			var ms = Math.floor(position / sampleRate * 1000);
 			var frame = Math.floor(ms / 1000 * sampleRate);
 
 			if (__srcSDLSoundCanSeek && frame <= position && NativeCFFI.lime_sdl_sound_stream_seek(reader.sdlSound, ms))
@@ -928,9 +1022,21 @@ class AudioBuffer
 		audioBuffer.bitsPerSample = 16;
 		audioBuffer.__srcVorbisBytes = bytes;
 		audioBuffer.__srcVorbisPath = path;
+		audioBuffer.__srcVorbisDuration = __getVorbisDuration(vorbisFile, info.rate);
 
 		vorbisFile.clear();
 		return audioBuffer;
+	}
+	#end
+
+	#if lime_vorbis
+	// The length in milliseconds, which only a file that can seek tells
+	@:noCompletion private static function __getVorbisDuration(vorbisFile:VorbisFile, sampleRate:Int):Float
+	{
+		if (vorbisFile == null || sampleRate <= 0 || !vorbisFile.seekable()) return 0;
+
+		var samples = haxe.Int64.toInt(vorbisFile.pcmTotal());
+		return samples > 0 ? samples / sampleRate * 1000 : 0;
 	}
 	#end
 
@@ -964,6 +1070,37 @@ class AudioBuffer
 	}
 
 	// Get & Set Methods
+	@:noCompletion private function get_duration():Float
+	{
+		if (data != null && channels > 0 && bitsPerSample > 0 && sampleRate > 0)
+		{
+			return (data.byteLength * 8.0 / (channels * bitsPerSample)) / sampleRate * 1000;
+		}
+
+		#if (js && html5)
+		#if lime_howlerjs
+		if (__srcHowl != null)
+		{
+			// In seconds, with a fraction, which the extern types as Int
+			var seconds:Float = __srcHowl.duration();
+			return seconds * 1000;
+		}
+		#end
+		// NaN before the metadata loads, and infinite for a live stream
+		if (__srcAudio != null && Math.isFinite(__srcAudio.duration)) return __srcAudio.duration * 1000;
+		#elseif flash
+		if (__srcSound != null) return __srcSound.length;
+		#else
+		if (__srcSDLSoundDuration > 0) return __srcSDLSoundDuration;
+		if (__srcVorbisDuration > 0) return __srcVorbisDuration;
+		#if lime_vorbis
+		if (__srcVorbisFile != null) return __getVorbisDuration(__srcVorbisFile, sampleRate);
+		#end
+		#end
+
+		return 0;
+	}
+
 	@:noCompletion private function get_src():Dynamic
 	{
 		#if (js && html5)

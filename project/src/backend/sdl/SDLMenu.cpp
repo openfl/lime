@@ -17,6 +17,12 @@
 #endif
 #include <SDL_syswm.h>
 
+#ifndef LIME_SDL_MENU_WIN32
+// SDL's own mouse button handling, from its src/events/SDL_mouse_c.h, built into Lime's
+// natives with the rest of SDL, which updates SDL's button state as it queues the event
+extern "C" int SDL_SendMouseButton (SDL_Window* window, Uint32 mouseID, Uint8 state, Uint8 button);
+#endif
+
 #if defined(HX_LINUX) && defined(LIME_PNG)
 #include <graphics/format/PNG.h>
 #include <utils/Bytes.h>
@@ -125,6 +131,11 @@ namespace lime {
 		native_desktop::DragDrop::SetHandler (DesktopDragHandler, NULL);
 		#endif
 		native_desktop::Menu::SetKeyNameProvider (SDL_GetKeyName);
+
+		#if defined (LIME_SDL_MENU_WIN32) && !defined (HX_WINRT)
+		// Frames go on during a drag, which OLE runs in a loop of its own (#2617)
+		native_desktop::Menu::SetModalCallback (SDLApplication::AdvanceModal, NULL);
+		#endif
 
 		#ifdef LIME_SDL_MENU_GTK
 		const char* driver = SDL_GetCurrentVideoDriver ();
@@ -664,20 +675,10 @@ namespace lime {
 		SDL_Window* window = SDL_GetWindowFromID (windowID);
 		if (!window) return;
 
-		int x = 0, y = 0;
-		SDL_GetMouseState (&x, &y);
-
-		SDL_Event release;
-		SDL_zero (release);
-		release.type = SDL_MOUSEBUTTONUP;
-		release.button.windowID = windowID;
-		release.button.button = SDL_BUTTON_LEFT;
-		release.button.state = SDL_RELEASED;
-		release.button.clicks = 1;
-		release.button.x = x;
-		release.button.y = y;
-		release.button.timestamp = SDL_GetTicks ();
-		SDL_PushEvent (&release);
+		// Through SDL's own mouse handling, which keeps its button state and queues the event,
+		// where a pushed event gave Lime its onMouseUp but left SDL holding the button down,
+		// so it dropped the next press as no change (#2547)
+		SDL_SendMouseButton (window, 0, SDL_RELEASED, SDL_BUTTON_LEFT);
 		#else
 		(void)windowID;
 		#endif

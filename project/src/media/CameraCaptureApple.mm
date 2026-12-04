@@ -361,14 +361,25 @@ namespace lime {
 
 	int CameraCapture::GetPermissionStatus () {
 
-		switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]) {
+		#ifdef HX_MACOS
+		if (@available (macOS 10.14, *)) {
+		#endif
 
-			case AVAuthorizationStatusAuthorized: return 1;
-			case AVAuthorizationStatusDenied:
-			case AVAuthorizationStatusRestricted: return 2;
-			default: return 0;
+			switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]) {
 
+				case AVAuthorizationStatusAuthorized: return 1;
+				case AVAuthorizationStatusDenied:
+				case AVAuthorizationStatusRestricted: return 2;
+				default: return 0;
+
+			}
+
+		#ifdef HX_MACOS
 		}
+
+		// Before 10.14, macOS did not ask, as for the microphone
+		return 1;
+		#endif
 
 	}
 
@@ -402,8 +413,16 @@ namespace lime {
 
 	void CameraCapture::RequestPermission () {
 
-		// The answer is polled with GetPermissionStatus
-		[AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {}];
+		#ifdef HX_MACOS
+		if (@available (macOS 10.14, *)) {
+		#endif
+
+			// The answer is polled with GetPermissionStatus
+			[AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {}];
+
+		#ifdef HX_MACOS
+		}
+		#endif
 
 	}
 

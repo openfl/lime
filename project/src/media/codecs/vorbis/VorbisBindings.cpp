@@ -4,6 +4,7 @@
 #include <utils/Bytes.h>
 #include <system/System.h>
 #include <string.h>
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -97,11 +98,17 @@ namespace lime {
 	}
 
 
+	// The native files a VorbisFile holds, made and not yet freed by its finalizer, which the tests read to see
+	// that dropped files are freed (#2685)
+	static std::atomic<int> liveVorbisFiles (0);
+
+
 	void gc_vorbis_file (value vorbisFile) {
 
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
 		ov_clear (file);
 		delete file;
+		liveVorbisFiles--;
 
 	}
 
@@ -110,6 +117,7 @@ namespace lime {
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)vorbisFile->ptr;
 		ov_clear (file);
 		delete file;
+		liveVorbisFiles--;
 
 	}
 
@@ -264,6 +272,7 @@ namespace lime {
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return CFFIPointer ((void*)(uintptr_t)vorbisFile, gc_vorbis_file);
 
 		}
@@ -279,6 +288,7 @@ namespace lime {
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return HLCFFIPointer ((void*)(uintptr_t)vorbisFile, (hl_finalizer)hl_gc_vorbis_file);
 
 		}
@@ -290,10 +300,11 @@ namespace lime {
 
 	value lime_vorbis_file_from_file (HxString path) {
 
-		OggVorbis_File* vorbisFile = VorbisFile::FromFile (path.c_str ());
+		OggVorbis_File* vorbisFile = VorbisFile::FromFile (hxs_utf8 (path, nullptr));
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return CFFIPointer ((void*)(uintptr_t)vorbisFile, gc_vorbis_file);
 
 		}
@@ -309,6 +320,7 @@ namespace lime {
 
 		if (vorbisFile) {
 
+			liveVorbisFiles++;
 			return HLCFFIPointer ((void*)(uintptr_t)vorbisFile, (hl_finalizer)hl_gc_vorbis_file);
 
 		}
@@ -697,10 +709,24 @@ namespace lime {
 	}
 
 
+	int lime_vorbis_file_test_live_count () {
+
+		return liveVorbisFiles;
+
+	}
+
+
 	int lime_vorbis_file_streams (value vorbisFile) {
 
 		OggVorbis_File* file = (OggVorbis_File*)(uintptr_t)val_data (vorbisFile);
 		return ov_streams (file);
+
+	}
+
+
+	HL_PRIM int HL_NAME(hl_vorbis_file_test_live_count) () {
+
+		return liveVorbisFiles;
 
 	}
 
@@ -813,7 +839,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_vorbis_file_bitrate_instant);
 	DEFINE_PRIME1v (lime_vorbis_file_clear);
 	DEFINE_PRIME2 (lime_vorbis_file_comment);
-	DEFINE_PRIME2v (lime_vorbis_file_crosslap);
+	DEFINE_PRIME2 (lime_vorbis_file_crosslap);
 	DEFINE_PRIME1 (lime_vorbis_file_from_bytes);
 	DEFINE_PRIME1 (lime_vorbis_file_from_file);
 	DEFINE_PRIME2 (lime_vorbis_file_info);
@@ -832,6 +858,7 @@ namespace lime {
 	DEFINE_PRIME1 (lime_vorbis_file_seekable);
 	DEFINE_PRIME2 (lime_vorbis_file_serial_number);
 	DEFINE_PRIME1 (lime_vorbis_file_streams);
+	DEFINE_PRIME0 (lime_vorbis_file_test_live_count);
 	DEFINE_PRIME2 (lime_vorbis_file_time_seek);
 	DEFINE_PRIME2 (lime_vorbis_file_time_seek_lap);
 	DEFINE_PRIME2 (lime_vorbis_file_time_seek_page);
@@ -866,6 +893,7 @@ namespace lime {
 	DEFINE_HL_PRIM (_BOOL,         hl_vorbis_file_seekable,           _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_serial_number,      _TCFFIPOINTER _I32);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_streams,            _TCFFIPOINTER);
+	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_test_live_count,    _NO_ARG);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_time_seek,          _TCFFIPOINTER _F64);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_time_seek_lap,      _TCFFIPOINTER _F64);
 	DEFINE_HL_PRIM (_I32,          hl_vorbis_file_time_seek_page,     _TCFFIPOINTER _F64);

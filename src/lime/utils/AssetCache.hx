@@ -14,10 +14,18 @@ import lime._internal.macros.AssetsMacro;
 class AssetCache
 {
 	public var audio:Map<String, AudioBuffer>;
+	/**
+		The bytes of binary assets, by ID, that `Assets.getBytes` and
+		`Assets.loadBytes` give and keep when their `useCache` is `true`.
+	**/
 	public var bytes:Map<String, Bytes>;
 	public var enabled:Bool = true;
 	public var image:Map<String, Image>;
 	public var font:Map<String, Dynamic /*Font*/>;
+	/**
+		The text assets, by ID, that `Assets.getText` and `Assets.loadText` give
+		and keep when their `useCache` is `true`.
+	**/
 	public var text:Map<String, String>;
 	public var version:Int;
 

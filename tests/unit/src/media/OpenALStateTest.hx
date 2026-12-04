@@ -59,24 +59,31 @@ class OpenALStateTest extends Test
 		AL.dopplerFactor(3);
 
 		Assert.floatEquals(3.0, AL.getFloat(AL.DOPPLER_FACTOR));
-		Assert.floatEquals(3.0, AL.getDouble(AL.DOPPLER_FACTOR));
-		Assert.equals(3, AL.getInteger(AL.DOPPLER_FACTOR));
-		Assert.isTrue(AL.getBoolean(AL.DOPPLER_FACTOR));
-
 		OpenALSandbox.floats([3.0], AL.getFloatv(AL.DOPPLER_FACTOR));
-		OpenALSandbox.floats([3.0], AL.getDoublev(AL.DOPPLER_FACTOR));
-		OpenALSandbox.ints([3], AL.getIntegerv(AL.DOPPLER_FACTOR));
-		Assert.same([true], AL.getBooleanv(AL.DOPPLER_FACTOR));
 
-		// A factor of zero turns the effect off, and reads as false
-		AL.dopplerFactor(0);
-		Assert.isFalse(AL.getBoolean(AL.DOPPLER_FACTOR));
-		Assert.same([false], AL.getBooleanv(AL.DOPPLER_FACTOR));
+		// MojoAL answers the floats' queries alone
+		var everyQuery = OpenALSandbox.supports("Doppler factor through the integer, double and boolean queries");
+
+		if (everyQuery)
+		{
+			Assert.floatEquals(3.0, AL.getDouble(AL.DOPPLER_FACTOR));
+			Assert.equals(3, AL.getInteger(AL.DOPPLER_FACTOR));
+			Assert.isTrue(AL.getBoolean(AL.DOPPLER_FACTOR));
+
+			OpenALSandbox.floats([3.0], AL.getDoublev(AL.DOPPLER_FACTOR));
+			OpenALSandbox.ints([3], AL.getIntegerv(AL.DOPPLER_FACTOR));
+			Assert.same([true], AL.getBooleanv(AL.DOPPLER_FACTOR));
+
+			// A factor of zero turns the effect off, and reads as false
+			AL.dopplerFactor(0);
+			Assert.isFalse(AL.getBoolean(AL.DOPPLER_FACTOR));
+			Assert.same([false], AL.getBooleanv(AL.DOPPLER_FACTOR));
+		}
 
 		// The value arrives as a float, not a whole number
 		AL.dopplerFactor(0.25);
 		Assert.floatEquals(0.25, AL.getFloat(AL.DOPPLER_FACTOR));
-		Assert.floatEquals(0.25, AL.getDouble(AL.DOPPLER_FACTOR));
+		if (everyQuery) Assert.floatEquals(0.25, AL.getDouble(AL.DOPPLER_FACTOR));
 		OpenALSandbox.error(AL.NO_ERROR);
 	}
 
@@ -90,10 +97,15 @@ class OpenALStateTest extends Test
 		// Each is read by its own name, so neither stands in for the other
 		Assert.floatEquals(2.5, AL.getFloat(AL.DOPPLER_VELOCITY));
 		Assert.floatEquals(1234.5, AL.getFloat(AL.SPEED_OF_SOUND));
-		Assert.floatEquals(1234.5, AL.getDouble(AL.SPEED_OF_SOUND));
 		OpenALSandbox.floats([2.5], AL.getFloatv(AL.DOPPLER_VELOCITY));
-		OpenALSandbox.floats([1234.5], AL.getDoublev(AL.SPEED_OF_SOUND));
 		Assert.floatEquals(1.0, AL.getFloat(AL.DOPPLER_FACTOR));
+
+		if (OpenALSandbox.supports("speed of sound through the double queries"))
+		{
+			Assert.floatEquals(1234.5, AL.getDouble(AL.SPEED_OF_SOUND));
+			OpenALSandbox.floats([1234.5], AL.getDoublev(AL.SPEED_OF_SOUND));
+		}
+
 		OpenALSandbox.error(AL.NO_ERROR);
 	}
 
@@ -106,8 +118,14 @@ class OpenALStateTest extends Test
 		OpenALSandbox.error(AL.INVALID_VALUE, "a negative doppler factor");
 		AL.dopplerVelocity(-1);
 		OpenALSandbox.error(AL.INVALID_VALUE, "a negative doppler velocity");
-		AL.speedOfSound(0);
-		OpenALSandbox.error(AL.INVALID_VALUE, "a speed of sound of zero");
+
+		// MojoAL takes a speed of zero
+		if (OpenALSandbox.isOpenALSoft("refusal of a speed of sound of zero"))
+		{
+			AL.speedOfSound(0);
+			OpenALSandbox.error(AL.INVALID_VALUE, "a speed of sound of zero");
+		}
+
 		AL.speedOfSound(-343.3);
 		OpenALSandbox.error(AL.INVALID_VALUE, "a negative speed of sound");
 
@@ -142,11 +160,10 @@ class OpenALStateTest extends Test
 
 		AL.distanceModel(AL.LINEAR_DISTANCE);
 		AL.distanceModel(AL.DISTANCE_MODEL);
-		OpenALSandbox.error(AL.INVALID_VALUE, "a value that is not a distance model");
+		OpenALSandbox.refused(AL.INVALID_VALUE, "a value that is not a distance model");
 		Assert.equals(AL.LINEAR_DISTANCE, AL.getInteger(AL.DISTANCE_MODEL));
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testQueriesOfAnUnknownNameSetInvalidEnum():Void
 	{
 		if (!hasContext()) return;
@@ -179,6 +196,7 @@ class OpenALStateTest extends Test
 		// OpenAL 1.1 itself has no capabilities, so this one comes from an extension
 		if (!AL.isExtensionPresent("AL_EXT_source_distance_model"))
 		{
+			trace("This OpenAL has no capability to switch");
 			Assert.pass("This OpenAL has no capability to switch");
 			return;
 		}
@@ -240,6 +258,29 @@ class OpenALStateTest extends Test
 		OpenALSandbox.error(AL.NO_ERROR);
 	}
 
+	/**
+		Each extension a device lists, and each listed with no device, is
+		present through `ALC.isExtensionPresent`, as AL's are above. Lime's
+		binding gave false for every name where OpenAL isn't OpenAL Soft (#2753)
+	**/
+	public function testEveryDeviceExtensionListedIsPresent():Void
+	{
+		if (!hasContext()) return;
+
+		for (device in [sandbox.device, null])
+		{
+			var what = device != null ? "for the device" : "without a device";
+			var extensions = ALC.getString(device, ALC.EXTENSIONS);
+			Assert.notNull(extensions, "no extensions were listed " + what);
+			if (extensions == null) continue;
+
+			var missing = [for (name in extensions.split(" ")) if (name.length > 0 && !ALC.isExtensionPresent(device, name)) name];
+			Assert.equals("", missing.join(" "), "listed " + what + " but not present: " + missing.join(" "));
+		}
+
+		Assert.isFalse(ALC.isExtensionPresent(sandbox.device, "ALC_LIME_not_an_extension"));
+	}
+
 	public function testTheStringOfAnUnknownNameIsNull():Void
 	{
 		if (!hasContext()) return;
@@ -249,7 +290,6 @@ class OpenALStateTest extends Test
 		Assert.notEquals(AL.NO_ERROR, AL.getError());
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testAnErrorIsReportedOnceThenCleared():Void
 	{
 		if (!hasContext()) return;
@@ -261,7 +301,6 @@ class OpenALStateTest extends Test
 		Assert.equals(AL.NO_ERROR, AL.getError());
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testTheFirstErrorIsKeptUntilItIsRead():Void
 	{
 		if (!hasContext()) return;
@@ -275,7 +314,6 @@ class OpenALStateTest extends Test
 		Assert.equals(AL.NO_ERROR, AL.getError());
 	}
 
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
 	public function testEachErrorHasItsOwnMessage():Void
 	{
 		if (!hasContext()) return;
@@ -440,6 +478,9 @@ class OpenALStateTest extends Test
 		Assert.floatEquals(0.75, AL.getListenerf(AL.GAIN));
 		OpenALSandbox.error(AL.NO_ERROR);
 
+		// MojoAL takes any gain
+		if (!OpenALSandbox.isOpenALSoft("refusal of a negative listener gain")) return;
+
 		AL.listenerf(AL.GAIN, -0.5);
 		OpenALSandbox.error(AL.INVALID_VALUE, "a negative gain");
 		Assert.floatEquals(0.75, AL.getListenerf(AL.GAIN));
@@ -483,9 +524,6 @@ class OpenALStateTest extends Test
 		OpenALSandbox.error(AL.INVALID_ENUM, "getListener3i");
 	}
 
-	#if hl
-	@Ignored("Waiting on #2124, since OpenAL Soft 1.20.1 reports an unknown name as INVALID_VALUE")
-	#end
 	public function testAnArrayQueryOpenALRefusesGivesZeros():Void
 	{
 		if (!hasContext()) return;
@@ -605,6 +643,7 @@ class OpenALStateTest extends Test
 	{
 		if (sandbox == null)
 		{
+			trace("There is no audio output here, so OpenAL was not tested");
 			Assert.pass("There is no audio output here, so OpenAL was not tested");
 			return false;
 		}

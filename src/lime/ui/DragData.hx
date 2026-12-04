@@ -5,6 +5,7 @@ import lime._internal.backend.native.NativeCFFI;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
 import lime.system.CFFI;
+import lime.system.Clipboard;
 import lime.system.ClipboardFormat;
 import lime.utils.UInt8Array;
 
@@ -71,8 +72,7 @@ class DragData
 		switch (format)
 		{
 			case FILE_LIST:
-				var files:String = CFFI.stringValue(NativeCFFI.lime_drag_data_get_files());
-				return files == null ? null : (files == "" ? [] : files.split("\n"));
+				return @:privateAccess Clipboard.__splitFileList(CFFI.stringValue(NativeCFFI.lime_drag_data_get_files()));
 
 			case IMAGE:
 				var bytes:Bytes = NativeCFFI.lime_drag_data_get_image(Bytes.alloc(0));
@@ -118,11 +118,12 @@ class DragData
 	/**
 		Puts `data` in `format`, for a drag out with `Window.doDragDrop`.
 		Returns `false` for the data of a drag over a window, which cannot be
-		changed.
+		changed, and for data that isn't of its format's type, as with
+		`Clipboard.setData`.
 	**/
 	public function setData(format:ClipboardFormat, data:Dynamic):Bool
 	{
-		if (__items == null || data == null) return false;
+		if (__items == null || !@:privateAccess Clipboard.__isOfFormat(format, data)) return false;
 		__items.set(format, data);
 		return true;
 	}

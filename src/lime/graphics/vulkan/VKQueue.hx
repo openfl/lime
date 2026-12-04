@@ -5,11 +5,13 @@ import haxe.Int64;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A Vulkan queue retrieved from a `VKDevice`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKQueue
 {
 	public var device(default, null):VKDevice;
@@ -99,7 +101,7 @@ class VKQueue
 			];
 
 			return NativeCFFI.lime_vk_queue_submit_synced(device.instance.context.__windowHandle, device.instance.handle.high, device.instance.handle.low,
-				device.handle.high, device.handle.low, handle.high, handle.low, commandBuffer.handle.high, commandBuffer.handle.low, state);
+				device.handle.high, device.handle.low, handle.high, handle.low, commandBuffer.handle.high, commandBuffer.handle.low, VK.__ints(state));
 		}
 		#end
 

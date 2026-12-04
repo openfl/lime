@@ -107,8 +107,7 @@ class Clipboard
 		switch (format)
 		{
 			case FILE_LIST:
-				var files:String = CFFI.stringValue(NativeCFFI.lime_clipboard_get_files());
-				return files == null ? null : (files == "" ? [] : files.split("\n"));
+				return __splitFileList(CFFI.stringValue(NativeCFFI.lime_clipboard_get_files()));
 
 			case IMAGE:
 				var bytes:Bytes = NativeCFFI.lime_clipboard_get_image(Bytes.alloc(0));
@@ -150,11 +149,13 @@ class Clipboard
 	/**
 		Puts `data` on the clipboard in `format`, beside what `setData` set
 		since the last `clear`, which is written again with it. Setting `text`
-		replaces it all. Returns whether the system took it.
+		replaces it all. Returns whether the system took it. Data that isn't of
+		its format's type, an `Image` for `IMAGE` or an `Array<String>` of
+		paths for `FILE_LIST`, is refused with `false`, and nothing is kept.
 	**/
 	public static function setData(format:ClipboardFormat, data:Dynamic):Bool
 	{
-		if (data == null) return false;
+		if (!__isOfFormat(format, data)) return false;
 
 		__items.set(format, data);
 
@@ -180,6 +181,70 @@ class Clipboard
 
 	// Little-endian Int32 values: count, then for each item its format and its data, as lime::Clipboard::SetItems and
 	// lime::DragDrop::StartDrag read them
+	// The paths of a file list as the native bindings give it, one to a line, with each one's backslashes and line
+	// breaks escaped, as a path on Linux or macOS can hold a line break (#2618)
+	@:noCompletion private static function __splitFileList(text:String):Array<String>
+	{
+		if (text == null) return null;
+		if (text == "") return [];
+
+		var files = [];
+
+		for (line in text.split("\n"))
+		{
+			var escape = line.indexOf("\\");
+
+			if (escape < 0)
+			{
+				files.push(line);
+				continue;
+			}
+
+			var path = new StringBuf();
+			var start = 0;
+
+			while (escape > -1 && escape + 1 < line.length)
+			{
+				path.add(line.substring(start, escape));
+				path.add(line.charAt(escape + 1) == "n" ? "\n" : line.charAt(escape + 1));
+				start = escape + 2;
+				escape = line.indexOf("\\", start);
+			}
+
+			path.add(line.substr(start));
+			files.push(path.toString());
+		}
+
+		return files;
+	}
+
+	// Whether data can be written as format: an Image for IMAGE, an array of paths for FILE_LIST, and anything else as
+	// its text. setData() takes Dynamic, so what doesn't fit compiles, and __encodeItems() would throw on it (#2728)
+	@:noCompletion private static function __isOfFormat(format:ClipboardFormat, data:Dynamic):Bool
+	{
+		if (data == null) return false;
+
+		switch (format)
+		{
+			case FILE_LIST:
+				if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Array)) return false;
+
+				var files:Array<Dynamic> = data;
+				for (file in files)
+				{
+					if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (file, String)) return false;
+				}
+
+				return true;
+
+			case IMAGE:
+				return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Image);
+
+			default:
+				return true;
+		}
+	}
+
 	@:noCompletion private static function __encodeItems(items:Map<Int, Dynamic>):Bytes
 	{
 		var output = new haxe.io.BytesOutput();
@@ -230,20 +295,12 @@ class Clipboard
 		// On some native platforms, __update() is called automatically when the
 		// native clipboard changes. On others, __update() needs to be called
 		// manually.
-		#if (flash || js || html5 || ios || tvos || android)
+		// On Linux, X11 only tells an application of clipboard changes once it
+		// has owned the clipboard, so the text is read each time. It was set
+		// once to become the owner, which replaced the clipboard and lost its
+		// other formats: reading the clipboard never changes it (#2580)
+		#if (flash || js || html5 || ios || tvos || android || linux)
 		__update();
-		#elseif linux
-		// Xorg won't call __update until we call set_text at least once.
-		// Details: SDL_x11clipboard.c calls X11_XSetSelectionOwner,
-		// registering this app to receive clipboard events.
-		if (_text == null)
-		{
-			__update();
-
-			// Call set_text while changing as little as possible. (Rich text
-			// formatting will unavoidably be lost.)
-			set_text(_text);
-		}
 		#elseif (windows || mac)
 		if (!__updated)
 		{

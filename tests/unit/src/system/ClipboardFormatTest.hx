@@ -114,6 +114,92 @@ class ClipboardFormatTest extends Test
 		sys.FileSystem.deleteDirectory(folder);
 	}
 
+	#if !windows
+	// The file list came from native code joined with newlines and was split on them again, so a file whose
+	// name has a newline, which Linux and macOS allow, came back as two wrong paths (#2618)
+	public function testAFileWithANewlineInItsNameIsListedWhole():Void
+	{
+		if (!canRun()) return;
+
+		var folder = haxe.io.Path.join([temporaryFolder(), "lime-test-clipboard-" + Std.random(0x3FFFFFFF)]);
+		sys.FileSystem.createDirectory(folder);
+		var files = [haxe.io.Path.join([folder, "report\n2.txt"]), haxe.io.Path.join([folder, "plain.txt"])];
+		for (file in files)
+		{
+			sys.io.File.saveContent(file, "text");
+		}
+
+		Clipboard.clear();
+		if (formatsAreSupported(Clipboard.setData(FILE_LIST, files)))
+		{
+			var listed:Array<String> = Clipboard.getData(FILE_LIST);
+			Assert.same([for (file in files) normalize(file)], listed == null ? null : [for (file in listed) normalize(file)], "the files listed: " + listed);
+		}
+
+		for (file in files)
+		{
+			sys.FileSystem.deleteFile(file);
+		}
+		sys.FileSystem.deleteDirectory(folder);
+	}
+	#end
+
+	#if (hl && linux)
+	// On HashLink the binding gave Haxe the native copy of the clipboard's text as it was, which HashLink's
+	// collector doesn't own, so nothing freed it, and every read, which each clipboard change makes, leaked a
+	// copy (#2627). 200 reads of a 1 MB text grow the process by about 200 MB where they leak
+	public function testReadingTheTextOnHashLinkFreesWhatItRead():Void
+	{
+		if (!canRun()) return;
+
+		Clipboard.text = StringTools.lpad("", "x", 1024 * 1024);
+		// Each read also makes a 2 MB Haxe string, 400 MB over the test, which the collector frees but the heap
+		// keeps, so it collects before each measure and every 20 reads, and only what it can't free counts
+		hl.Gc.major();
+		var before = residentKilobytes();
+
+		for (i in 0...200)
+		{
+			if (i % 20 == 0) hl.Gc.major();
+			if (@:privateAccess lime._internal.backend.native.NativeCFFI.lime_clipboard_get_text() == null)
+			{
+				Assert.fail("the clipboard gave no text");
+				return;
+			}
+		}
+
+		hl.Gc.major();
+		var grown = residentKilobytes() - before;
+		Assert.isTrue(grown < 50 * 1024, "200 reads of a 1 MB text grew the process by " + Std.int(grown / 1024) + " MB");
+	}
+
+	private static function residentKilobytes():Int
+	{
+		for (line in sys.io.File.getContent("/proc/self/status").split("\n"))
+		{
+			if (StringTools.startsWith(line, "VmRSS:")) return Std.parseInt(StringTools.trim(line.substr(6)).split(" ")[0]);
+		}
+
+		return 0;
+	}
+	#end
+
+	// On Linux, reading Clipboard.text when the clipboard held no text set its text to null, to register as
+	// its X11 owner, which replaced the clipboard and lost every other format on it, so asking hasFormat(TEXT)
+	// of HTML alone emptied it (#2580). Reading the clipboard never changes it
+	public function testReadingTheTextOfAClipboardWithoutTextKeepsItsFormats():Void
+	{
+		if (!canRun()) return;
+
+		Clipboard.clear();
+		if (!formatsAreSupported(Clipboard.setData(HTML, "<b>kept</b>"))) return;
+
+		var text = Clipboard.text;
+		Assert.isFalse(Clipboard.hasFormat(TEXT), "the clipboard has text, read as " + text);
+		Assert.isTrue(Clipboard.hasFormat(HTML), "reading the text lost the HTML");
+		Assert.equals("<b>kept</b>", Clipboard.getData(HTML), "reading the text changed the HTML");
+	}
+
 	public function testAnImageKeepsItsPixels():Void
 	{
 		if (!canRun()) return;
@@ -195,6 +281,17 @@ class ClipboardFormatTest extends Test
 
 		#if (native_desktop >= "1.2.0" && !linux)
 		Assert.fail("the clipboard did not take a format other than text");
+		#elseif (native_desktop >= "1.2.0" && linux)
+		// Linux has the formats through GTK, which GitHub's runners have, so a false result there is a failure,
+		// or the tests that use this pass with a trace whenever GTK fails to load (#2668)
+		if (Sys.getEnv("GITHUB_ACTIONS") == "true")
+		{
+			Assert.fail("the clipboard did not take a format other than text, though GTK should give the formats here");
+			return false;
+		}
+
+		trace("the clipboard took no format other than text, which GTK gives where it loads, so only text was tested");
+		Assert.pass();
 		#else
 		trace("native-desktop " + haxe.macro.Compiler.getDefine("native-desktop") + " has no clipboard formats here, so only text was tested");
 		Assert.pass();
@@ -304,6 +401,90 @@ class ClipboardFormatTest extends Test
 		{
 			Assert.isFalse(Clipboard.hasFormat(format), "format " + format + " was kept from an earlier paste");
 		}
+	}
+
+	/**
+		`setData` "returns whether the system took it", and `hasFormat` is "whether the clipboard holds
+		data in `format`". A browser takes no rich text from a page, so after `setData` says it was not
+		taken, the clipboard does not hold it.
+	**/
+	public function testAFormatTheBrowserDoesNotTakeIsNotHeld():Void
+	{
+		Clipboard.clear();
+		var taken = Clipboard.setData(RICH_TEXT, "{\\rtf1 not taken}");
+
+		Assert.isFalse(taken, "a browser took rich text");
+		if (!taken)
+		{
+			Assert.isFalse(Clipboard.hasFormat(RICH_TEXT), "the clipboard holds the rich text the browser did not take");
+			Assert.isNull(Clipboard.getData(RICH_TEXT));
+		}
+
+		Clipboard.clear();
+	}
+
+	/**
+		Text put on the clipboard with `setData` is what `Clipboard.text` reads, as `getData(TEXT)` does.
+		Only where the browser lets the page write the clipboard, which a headless one does with the
+		permission granted.
+	**/
+	@:timeout(10000)
+	public function testTextSetWithSetDataIsTheClipboardsText(async:Async):Void
+	{
+		Clipboard.clear();
+		Clipboard.setData(TEXT, "set with setData");
+
+		var timer = new haxe.Timer(10);
+		var end = haxe.Timer.stamp() + 3;
+		var ended = false;
+		timer.run = function()
+		{
+			if (ended) return;
+			var written = Clipboard.getData(TEXT) == "set with setData";
+			if (!written && haxe.Timer.stamp() < end) return;
+			ended = true;
+			timer.stop();
+
+			if (!written)
+			{
+				trace("The browser did not let the page write the clipboard, so setData's text was not tested");
+				Assert.pass();
+			}
+			else
+			{
+				Assert.isTrue(Clipboard.hasFormat(TEXT));
+				Assert.equals("set with setData", Clipboard.text);
+			}
+
+			Clipboard.clear();
+			async.done();
+		};
+	}
+
+	/**
+		Clearing where the browser does not let the page write the clipboard, as while the page has no
+		focus, fails quietly: the page is left no rejected promise that nothing handles, which the
+		browser reports as an uncaught error
+	**/
+	@:timeout(5000)
+	public function testClearingWhereTheBrowserRefusesLeavesNoUncaughtError(async:Async):Void
+	{
+		var rejections:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			rejections.push(Std.string(event.reason));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("unhandledrejection", listener);
+
+		Clipboard.clear();
+
+		haxe.Timer.delay(function()
+		{
+			js.Browser.window.removeEventListener("unhandledrejection", listener);
+			Assert.equals(0, rejections.length, "clearing left " + rejections.join("; "));
+			async.done();
+		}, 500);
 	}
 
 	private static function paste(transfer:js.html.DataTransfer):js.html.Event

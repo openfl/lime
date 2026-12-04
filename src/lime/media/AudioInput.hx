@@ -4,11 +4,6 @@ import haxe.io.Bytes;
 import lime.app.Event;
 import lime.system.PermissionStatus;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	The `AudioInput` class provides polling-based access to microphone or other
 	audio capture input.
@@ -51,6 +46,10 @@ import lime.system.PermissionStatus;
 	@see lime.media.AudioInputDevice
 	@see lime.media.AudioBuffer
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class AudioInput
 {
 	/**
@@ -138,7 +137,9 @@ class AudioInput
 		the input stops. Native targets find it while `samplesAvailable` or
 		`read` is polled, where OpenAL Soft reports it; browsers when the
 		device's track ends, as when it is unplugged or the permission is taken
-		back. Flash does not report it.
+		back. Flash does not report it. Calling `start` afterwards opens the
+		device again, as once it is plugged back in, and `running` stays
+		`false` while it cannot be opened.
 	**/
 	public var onDisconnect = new Event<Void->Void>();
 

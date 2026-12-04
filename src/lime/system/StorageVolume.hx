@@ -9,9 +9,10 @@ import lime.app.Future;
 	A mounted drive, partition or network share, and the events for volumes
 	mounting and unmounting, as a USB drive is plugged in or ejected.
 
-	Once `onMount` or `onUnmount` is first used, the volumes are compared
-	once a second, on a background thread where there is one, as a network
-	drive can take a moment to answer.
+	Once `onMount` or `onUnmount` is used, the volumes are compared once a
+	second, on a background thread where there is one, as a network drive can
+	take a moment to answer. That stops once neither has a listener, and
+	starts again when one of them is next used.
 
 	Available on Windows, macOS and Linux. On Linux the volumes are the
 	mounted block devices, and network shares are not listed.
@@ -172,8 +173,28 @@ class StorageVolume
 		{
 			__poll();
 			__timer = new Timer(POLL_MS);
-			__timer.run = __poll;
+			__timer.run = __tick;
 		}
+	}
+
+	// Once neither event has a listener, the poll stops until one is used again, where it went on for as long as the
+	// application ran (#2635)
+	@:noCompletion private static function __tick():Void
+	{
+		if (__mount.__listeners.length == 0 && __unmount.__listeners.length == 0)
+		{
+			if (__timer != null)
+			{
+				__timer.stop();
+				__timer = null;
+			}
+
+			// What is mounted when it starts again is what was mounted already
+			__known = null;
+			return;
+		}
+
+		__poll();
 	}
 
 	// Get & Set Methods

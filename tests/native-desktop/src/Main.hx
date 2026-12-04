@@ -58,6 +58,51 @@ static int IntegrationContentSize (bool horizontal) {
 #if (cpp && windows)
 @:buildXml('<target id="haxe"><lib name="ole32.lib" /></target>')
 #end
+#if (cpp && mac)
+// The application menu bar, read and clicked through the Objective-C runtime, as AppKit does a click on it
+@:cppFileCode('
+#include <objc/runtime.h>
+#include <objc/message.h>
+#include <string.h>
+static void* IntegrationSend (void* target, const char* selector) { return ((void* (*) (void*, SEL))objc_msgSend) (target, sel_registerName (selector)); }
+static long IntegrationCount (void* menu) { return ((long (*) (void*, SEL))objc_msgSend) (menu, sel_registerName ("numberOfItems")); }
+static void* IntegrationItem (void* menu, long index) { return ((void* (*) (void*, SEL, long))objc_msgSend) (menu, sel_registerName ("itemAtIndex:"), index); }
+// Finds the item titled title in a submenu of the menu bar and, where perform is true, performs it as a click
+// does. Returns whether it was found, or -1 where there is no menu bar.
+static int IntegrationApplicationItem (const char* title, bool perform) {
+ void* app = IntegrationSend ((void*)objc_getClass ("NSApplication"), "sharedApplication");
+ void* bar = IntegrationSend (app, "mainMenu");
+ if (!bar) return -1;
+ for (long i = 0; i < IntegrationCount (bar); i++) {
+  void* menu = IntegrationSend (IntegrationItem (bar, i), "submenu");
+  if (!menu) continue;
+  for (long j = 0; j < IntegrationCount (menu); j++) {
+   const char* text = (const char*)IntegrationSend (IntegrationSend (IntegrationItem (menu, j), "title"), "UTF8String");
+   if (!text || strcmp (text, title) != 0) continue;
+   if (perform) ((void (*) (void*, SEL, long))objc_msgSend) (menu, sel_registerName ("performActionForItemAtIndex:"), j);
+   return 1;
+  }
+ }
+ return 0;
+}
+')
+#end
+#if (cpp && linux)
+// The window's X11 properties, which native-desktop sets for a drop target
+@:cppFileCode('
+#include <X11/Xlib.h>
+static bool IntegrationHasProperty (void* display, unsigned long window, const char* name) {
+ Display* x = (Display*)display;
+ Atom atom = XInternAtom (x, name, True);
+ if (atom == None) return false;
+ Atom type = None; int format = 0; unsigned long count = 0, after = 0; unsigned char* data = NULL;
+ int status = XGetWindowProperty (x, (Window)window, atom, 0, 1, False, AnyPropertyType, &type, &format, &count, &after, &data);
+ if (data) XFree (data);
+ return status == Success && type != None;
+}
+')
+@:buildXml('<target id="haxe"><lib name="-lX11" /></target>')
+#end
 class Main extends Application
 {
 	var selected = 0;
@@ -117,12 +162,86 @@ class Main extends Application
 				}
 				if (frames >= 30) fail("Native selection did not reach Lime");
 			}
+			#elseif (cpp && mac)
+			// macOS windows have no menu bar of their own, so the application's menu is the one routed
+			if (phase == 0)
+			{
+				phase = 1;
+				var items = new Menu();
+				var item = items.add(new MenuItem("LimeIntegrationSelect"));
+				item.onSelect.add(() -> ++selected);
+				var bar = new Menu();
+				bar.addSubmenu("LimeIntegration", items);
+				menu = bar;
+				if (untyped __cpp__('IntegrationApplicationItem("LimeIntegrationSelect", true)') != 1) fail("The application menu was not installed in the menu bar");
+			}
+			else
+			{
+				frames++;
+				if (selected > 1) fail("Native selection was delivered more than once");
+				if (phase == 1 && selected == 1)
+				{
+					menu = null;
+					if (untyped __cpp__('IntegrationApplicationItem("LimeIntegrationSelect", false)') == 1) fail("Lime did not remove its application menu");
+					Sys.println("ok: application menu routing through SDL and removal");
+					Sys.exit(0);
+				}
+				if (frames >= 30) fail("Native selection did not reach Lime");
+			}
+			#elseif (cpp && linux)
+			checkDropTargetProperty();
+			Sys.exit(0);
 			#else
-			Sys.println("Native command integration fixture requires Windows C++");
+			Sys.println("Native desktop integration fixture requires C++ on Windows, macOS or Linux");
 			Sys.exit(0);
 			#end
 		});
 	}
+
+	#if (cpp && linux)
+	// X11 windows have no menu bar of their own in native-desktop, and a drag in needs another client, so what is
+	// checked here is that Lime makes the window a drop target natively and stops: native-desktop gives it an
+	// XdndProxy for its drop helper while it is one, and takes it away after
+	function checkDropTargetProperty():Void
+	{
+		var handle = window.nativeHandle;
+		if (handle == null || handle.type != lime.ui.WindowHandleType.X11)
+		{
+			Sys.println("skipped: the window is not an X11 window");
+			return;
+		}
+
+		if (!DragData.isSupported)
+		{
+			Sys.println("skipped: drag and drop, which this native-desktop does not have");
+			return;
+		}
+
+		window.dropTarget = true;
+		if (!window.dropTarget) fail("The window did not become a drop target");
+		if (!hasDropProxy(handle, true)) fail("The window became a drop target, but has no XdndProxy");
+
+		window.dropTarget = false;
+		if (window.dropTarget) fail("The window stayed a drop target");
+		if (hasDropProxy(handle, false)) fail("The window stopped being a drop target, but kept its XdndProxy");
+
+		Sys.println("ok: drop target registration through native-desktop");
+	}
+
+	// native-desktop changes the property on an X connection of its own, which it flushes but does not wait on, so
+	// the server can answer SDL's connection, which this reads on, before it has made the change. It is given a second
+	function hasDropProxy(handle:lime.ui.WindowHandle, expected:Bool):Bool
+	{
+		var end = haxe.Timer.stamp() + 1;
+		var has:Bool = untyped __cpp__('IntegrationHasProperty((void*)(intptr_t){0}, (unsigned long){1}, "XdndProxy")', handle.display, handle.window);
+		while (has != expected && haxe.Timer.stamp() < end)
+		{
+			Sys.sleep(0.02);
+			has = untyped __cpp__('IntegrationHasProperty((void*)(intptr_t){0}, (unsigned long){1}, "XdndProxy")', handle.display, handle.window);
+		}
+		return has;
+	}
+	#end
 
 	function checkDragAndDrop():Void
 	{

@@ -39,6 +39,7 @@ class WindowFullscreenTest extends Test
 		var display = System.getDisplay(0);
 		if (display == null)
 		{
+			trace("no display");
 			Assert.pass("no display");
 			async.done();
 			return;

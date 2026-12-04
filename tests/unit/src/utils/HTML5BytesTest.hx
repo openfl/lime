@@ -36,7 +36,8 @@ class HTML5BytesTest extends Test
 		Assets.loadLibrary("default").onComplete(function(_) async.done()).onError(function(_) async.done());
 	}
 
-	@:timeout(10000)
+	// Its load may take 4 s and its wait for the application 5 s more, after the fixture loads
+	@:timeout(15000)
 	public function testAnImageFromBytesHasThePixelsOfOneLoadedFromBytes(async:Async):Void
 	{
 		fixture("assets/image-palette.png", function(bytes)
@@ -54,8 +55,19 @@ class HTML5BytesTest extends Test
 	private static function imageMatches(bytes:Bytes, async:Async):Void
 	{
 		var image = Image.fromBytes(bytes);
+		var settled = false;
+		haxe.Timer.delay(function()
+		{
+			if (settled) return;
+			settled = true;
+			Assert.fail("Image.loadFromBytes() had neither completed nor failed after 4 s");
+			async.done();
+		}, 4000);
+
 		Image.loadFromBytes(bytes).onComplete(function(loaded)
 		{
+			if (settled) return;
+			settled = true;
 			whenLoaded(image, function()
 			{
 				Assert.equals(loaded.width + "x" + loaded.height, image.width + "x" + image.height);
@@ -70,10 +82,15 @@ class HTML5BytesTest extends Test
 				Assert.equals(0, differ, differ + " pixels differ");
 				async.done();
 			});
+		}).onError(function(error)
+		{
+			if (settled) return;
+			settled = true;
+			Assert.fail("Image.loadFromBytes() failed: " + error);
+			async.done();
 		});
 	}
 
-	@Ignored("Waiting on #2244")
 	@:timeout(10000)
 	public function testAnImageFromBytesIsNotADataURI(async:Async):Void
 	{
@@ -135,7 +152,6 @@ class HTML5BytesTest extends Test
 		}
 	}
 
-	@Ignored("Waiting on #2244")
 	@:timeout(10000)
 	public function testASoundFromBytesIsNotADataURI(async:Async):Void
 	{
@@ -170,17 +186,16 @@ class HTML5BytesTest extends Test
 
 	private static function whenLoaded(image:Image, done:Void->Void):Void
 	{
-		var frames = 0;
-		var listener:Int->Void = null;
-		listener = function(_:Int)
+		// By a timer, not the application's updates, which a headless browser on CI was not giving: what is checked
+		// is the image, not the frames
+		var end = haxe.Timer.stamp() + 5;
+		var check:Void->Void = null;
+		check = function()
 		{
-			if ((image.buffer != null && image.width > 0) || ++frames > 300)
-			{
-				Application.current.onUpdate.remove(listener);
-				done();
-			}
+			if ((image.buffer != null && image.width > 0) || haxe.Timer.stamp() > end) done();
+			else haxe.Timer.delay(check, 10);
 		};
-		Application.current.onUpdate.add(listener);
+		check();
 	}
 
 	/** Records each source an image element is given until the returned function is called **/

@@ -819,6 +819,194 @@ class CURLEasyTest extends Test
 		}
 	}
 
+	// CURL.perform() held the whole response and handed it to the write function only once the transfer had ended (#2605).
+	// The issue's other parts, a first block of 16 KB filled with no check of its size and sizes held in an int, are left
+	// to review and the fix: an over-write of a heap block rarely crashes without a memory checker
+	public function testPerformHandsOverTheBodyAsItArrives():Void
+	{
+		var server = serve(function(_)
+		{
+			var response = ScriptedResponse.bytes(200, Bytes.alloc(64 * 1024));
+			response.pieceSize = 16384;
+			response.pause = 0.5;
+			return response;
+		});
+
+		var first = -1.0;
+		var received = 0;
+		var curl = handle();
+		curl.setOption(URL, server.url("/pieces"));
+		curl.setOption(WRITEFUNCTION, function(_, output:Bytes):Int
+		{
+			if (first < 0) first = Timer.stamp();
+			received += output.length;
+			return output.length;
+		});
+
+		assertCode(OK, curl.perform());
+		var ended = Timer.stamp();
+
+		Assert.equals(64 * 1024, received);
+		Assert.isTrue(first >= 0 && ended - first > 0.75, "the first piece reached the write function " + (ended - first) + " s before perform() returned, of a transfer that takes 1.5 s");
+	}
+
+	// A crashing HashLink program on Windows shows a dialog and waits for it to be closed, so on a run there each of
+	// these would leave a dialog on the screen of whoever runs it. They run on HashLink elsewhere, and on C++ and Neko,
+	// but not on Android or iOS, where an application can't start a process of itself
+	#if !((hl && windows) || mobile)
+	// The header lines are handed over after the transfer, from a list the loop went on walking after cleanup() from the
+	// header function had freed it, with the header function itself, a use after free and a double free (#2592). It
+	// can crash, so it runs in a copy of the application
+	public function testCleaningUpFromTheHeaderFunctionStopsTheHeaders():Void
+	{
+		Assert.equals("1 header, 0 after cleanup", inChild("header-cleanup"), "cleanup() from the header function");
+	}
+
+	// The *_LARGE options were passed to curl as a double where it reads a curl_off_t, so the value set wasn't the one
+	// asked for, and on Windows the transfer crashed (#2609). They run in a copy of the application
+	public function testMaxFileSizeLargeLimitsTheDownload():Void
+	{
+		Assert.equals(Std.string(CURLCode.FILESIZE_EXCEEDED), inChild("maxfilesize-large"), "MAXFILESIZE_LARGE of 100, for a 1000-byte body");
+	}
+
+	public function testResumeFromLargeAsksForTheRest():Void
+	{
+		Assert.equals("bytes=5-", inChild("resume-from-large"), "the Range sent for RESUME_FROM_LARGE of 5");
+	}
+	#end
+
+	private static inline var CHILD = "LIME_TEST_CURL";
+
+	/** Whether this is a copy of the application started to make one transfer that may crash **/
+	public static function isChild():Bool
+	{
+		var mode = Sys.getEnv(CHILD);
+		return mode != null && mode != "";
+	}
+
+	/** In the copy: makes the transfer named by the environment, and writes "curl " and what came of it **/
+	public static function runChild():Void
+	{
+		var mode = Sys.getEnv(CHILD);
+		var server = new ScriptedServer(function(_) return ScriptedResponse.text(200, StringTools.lpad("", "z", 1000), ["X-One: 1", "X-Two: 2"]));
+		var curl = new CURL();
+		var result:String;
+
+		switch (mode)
+		{
+			case "header-cleanup":
+				var calls = 0;
+				var afterCleanup = 0;
+				curl.setOption(URL, server.url("/headers"));
+				curl.setOption(WRITEFUNCTION, function(_, output:Bytes):Int return output.length);
+				curl.setOption(HEADERFUNCTION, function(_, line:String):Void
+				{
+					if (calls > 0)
+					{
+						afterCleanup++;
+						return;
+					}
+
+					calls++;
+					curl.cleanup();
+				});
+				curl.perform();
+				result = calls + " header, " + afterCleanup + " after cleanup";
+
+			case "maxfilesize-large":
+				curl.setOption(MAXFILESIZE_LARGE, 100);
+				result = Std.string(run(curl, server.url("/large")).code);
+				curl.cleanup();
+
+			case "resume-from-large":
+				curl.setOption(RESUME_FROM_LARGE, 5);
+				run(curl, server.url("/resume"));
+				result = last(server).header("Range");
+				curl.cleanup();
+
+			case "http-request-null-uri":
+				result = loadANullURI(true) + ", " + loadANullURI(false);
+
+			default:
+				result = "no such check";
+		}
+
+		server.stop();
+		var stdout = Sys.stdout();
+		stdout.writeString("curl " + result + "\n");
+		stdout.flush();
+	}
+
+	// What came of an HTTPRequest's load of a null URI, whose future the native backend fails before any transfer,
+	// so it has failed by the time load() returns
+	private static function loadANullURI(binary:Bool):String
+	{
+		var outcome = "not settled";
+
+		try
+		{
+			var future:lime.app.Future<Dynamic> = binary ? cast new lime.net.HTTPRequest<Bytes>().load(null) : cast new lime.net.HTTPRequest<String>().load(null);
+			future.onComplete(function(_) outcome = "loaded");
+			future.onError(function(error) outcome = error == null ? "failed with null" : "failed");
+		}
+		catch (e:Dynamic)
+		{
+			outcome = "threw " + Std.string(e);
+		}
+
+		return outcome;
+	}
+
+	/**
+		What a copy of the application said came of the transfer `mode` names, or how it ended if it never said, given
+		twenty seconds, which start a whole copy of the application. HTTPRequestTest runs its loads that may crash here too
+	**/
+	public static function inChild(mode:String):String
+	{
+		Sys.putEnv(CHILD, mode);
+		var process = ChildProcess.start();
+		Sys.putEnv(CHILD, "");
+
+		// Read on a thread, as only some targets can ask whether a process has ended without waiting
+		var finished = new sys.thread.Deque<String>();
+		Thread.create(function()
+		{
+			var output = "";
+			try
+			{
+				output = process.stdout.readAll().toString();
+			}
+			catch (_:Dynamic) {}
+			finished.add(output);
+		});
+
+		var output:String = null;
+		var end = Timer.stamp() + 20;
+		while ((output = finished.pop(false)) == null && Timer.stamp() < end)
+		{
+			Sys.sleep(0.05);
+		}
+
+		if (output == null)
+		{
+			process.kill();
+			finished.pop(true);
+			process.close();
+			return "no answer in 20 s";
+		}
+
+		var code = process.exitCode();
+		process.close();
+
+		for (line in output.split("\n"))
+		{
+			line = StringTools.trim(line);
+			if (StringTools.startsWith(line, "curl ")) return line.substr(5);
+		}
+
+		return "no answer, exit code " + code;
+	}
+
 	private static function assertCode(expected:CURLCode, actual:CURLCode, ?message:String, ?pos:haxe.PosInfos):Void
 	{
 		Assert.equals((expected : Int), (actual : Int), (message != null ? message + ": " : "") + "expected " + expected + " (" + CURL.strerror(expected) + ") but got " + actual + " (" + CURL.strerror(actual) + ")", pos);

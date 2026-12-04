@@ -13,11 +13,6 @@ import lime.system.System;
 import sys.FileSystem;
 #end
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	Decodes the pictures and sound of a video file.
 
@@ -57,6 +52,10 @@ import sys.FileSystem;
 	`audioUnsupported` tells when one was left out. Android does not report a
 	codec it does not recognise at all.
 
+	On Windows, Media Foundation has no Vorbis decoder, so Lime decodes the
+	Vorbis sound of a Matroska or WebM file itself, for local files only, not
+	URLs, and from the file's first audio track where that track is Vorbis.
+
 	On Linux, MP4 files need GStreamer's good plugins and its libav plugin,
 	which distributions package separately, as `gstreamer1.0-plugins-good`
 	and `gstreamer1.0-libav` on Debian and Ubuntu. `isSupported` only checks
@@ -73,6 +72,10 @@ import sys.FileSystem;
 	can and otherwise by Lime, which shows HDR's reference white of 203 nits
 	as white.
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 @:access(lime._internal.backend.native.NativeCFFI)
 #if (lime_opengl || lime_opengles)
 @:access(lime.graphics.opengl.GLObject)
@@ -415,12 +418,16 @@ class VideoDecoder
 		@param	position	The offset in `buffer` to start writing at
 		@param	length	The most bytes to write
 		@return	The number of bytes written, which is 0 when no audio is ready
-		yet or when `audioComplete` is `true`
+		yet, when `audioComplete` is `true`, or when `position` and `length`
+		don't fit in `buffer`
 	**/
 	public function readAudio(buffer:Bytes, position:Int, length:Int):Int
 	{
 		#if (lime_cffi && !macro)
 		if (__handle == null || audioComplete || buffer == null) return 0;
+
+		// The binding refuses a range that doesn't fit as it does a decoding error, which would end the sound (#2731)
+		if (position < 0 || length < 0 || position > buffer.length || length > buffer.length - position) return 0;
 
 		var result:Int = NativeCFFI.lime_video_decoder_read_audio(__handle, buffer, position, length);
 
@@ -601,9 +608,123 @@ class VideoDecoder
 		var base = Sys.getEnv("TEMP");
 		if (base == null || base == "") base = Sys.getEnv("TMPDIR");
 		if (base == null || base == "") base = "/tmp";
+		#if (linux && !android)
+		return __getPrivateTemporaryDirectory(base);
+		#end
 		#end
 
 		return base != null ? Path.join([base, "lime-video"]) : null;
+	}
+
+	#if (linux && !android)
+	@:noCompletion private static var __uid:Null<Int>;
+
+	/**
+		Linux desktops set neither TEMP nor TMPDIR, and /tmp is every user's, so a lime-video folder there was made by
+		whoever came first, and used whatever its owner and mode (#2568). The copies go under the user's own runtime
+		folder where there is one, or else to a folder of the user's in the temporary folder that only they can open:
+		one of another user's, or a link, is passed over for a new one.
+	**/
+	@:noCompletion private static function __getPrivateTemporaryDirectory(base:String):String
+	{
+		var uid = __getUID(base);
+		if (uid == null) return null;
+
+		// A runtime folder can be inherited from another user, as under su or setpriv, so it is taken only when it is
+		// the user's own and private
+		var runtime = Sys.getEnv("XDG_RUNTIME_DIR");
+		if (runtime != null && runtime != "" && __isPrivateDirectory(runtime, uid)) return Path.join([runtime, "lime-video"]);
+
+		var directory = Path.join([base, "lime-video-" + uid]);
+		if (__isPrivateDirectory(directory, uid)) return directory;
+		if (!FileSystem.exists(directory) && __makePrivateDirectory(directory, uid)) return directory;
+
+		for (i in 0...8)
+		{
+			var other = directory + "-" + __randomHex();
+			if (!FileSystem.exists(other) && __makePrivateDirectory(other, uid)) return other;
+		}
+
+		return null;
+	}
+
+	// The user's id, from a file made to read it from
+	@:noCompletion private static function __getUID(base:String):Null<Int>
+	{
+		if (__uid != null) return __uid;
+
+		var probe = Path.join([base, "lime-video-uid-" + __randomHex()]);
+
+		try
+		{
+			sys.io.File.saveContent(probe, "");
+			__uid = FileSystem.stat(probe).uid;
+			FileSystem.deleteFile(probe);
+		}
+		catch (e:Dynamic)
+		{
+			return null;
+		}
+
+		return __uid;
+	}
+
+	// Owned by the user, with nothing for group or others. A link is read through, so it is the folder it points to
+	// that has to be the user's and private, which one another user made can't be
+	@:noCompletion private static function __isPrivateDirectory(directory:String, uid:Int):Bool
+	{
+		try
+		{
+			if (!FileSystem.exists(directory) || !FileSystem.isDirectory(directory)) return false;
+			var stat = FileSystem.stat(directory);
+			return stat.uid == uid && (stat.mode & 63) == 0;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+	}
+
+	@:noCompletion private static function __makePrivateDirectory(directory:String, uid:Int):Bool
+	{
+		try
+		{
+			FileSystem.createDirectory(directory);
+			if (Sys.command("chmod", ["700", directory]) != 0) return false;
+		}
+		catch (e:Dynamic)
+		{
+			return false;
+		}
+
+		return __isPrivateDirectory(directory, uid);
+	}
+	#end
+
+	/**
+		Deletes the copies a day or more old, as a copy is written to `directory`: a crash, a kill or an exit without
+		closing leaves them, a whole video each (#2566). Newer ones may be another application's.
+	**/
+	@:noCompletion private static function __clearOldCopies(directory:String):Void
+	{
+		try
+		{
+			var cutoff = Date.now().getTime() - 24 * 3600 * 1000;
+
+			for (name in FileSystem.readDirectory(directory))
+			{
+				if (!StringTools.startsWith(name, "video-")) continue;
+
+				var path = Path.join([directory, name]);
+
+				try
+				{
+					if (!FileSystem.isDirectory(path) && FileSystem.stat(path).mtime.getTime() < cutoff) FileSystem.deleteFile(path);
+				}
+				catch (e:Dynamic) {}
+			}
+		}
+		catch (e:Dynamic) {}
 	}
 
 	// The platform decoders tell some formats apart by the extension
@@ -637,6 +758,7 @@ class VideoDecoder
 		try
 		{
 			if (!FileSystem.exists(directory)) FileSystem.createDirectory(directory);
+			__clearOldCopies(directory);
 
 			var path = Path.join([
 				directory,

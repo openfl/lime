@@ -23,7 +23,6 @@ class TypedArrayAllocationTest extends Test
 	}
 
 	#if hl
-	@Ignored("Waiting on #2129")
 	public function testReadingUnsignedIntegerElementsAllocatesNothing():Void
 	{
 		for (name in ["UInt8Array", "UInt16Array", "UInt32Array"])
@@ -48,7 +47,6 @@ class TypedArrayAllocationTest extends Test
 		}
 	}
 
-	@Ignored("Waiting on #2129")
 	public function testGetPixel32WithoutAFormatAllocatesNothing():Void
 	{
 		// The pixel's bytes are read through UInt8Array, and RGBA keeps scratch values in static fields

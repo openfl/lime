@@ -92,7 +92,23 @@ class FontTest extends Test
 		late.stemDarkeningParameters = [500, 400, 1000, 275, 1667, 275, 2333, 0];
 
 		Assert.isTrue(early.stemDarkening);
-		Assert.equals(coverage(late), coverage(early));
+
+		// mono.ttf is TrueType, which FreeType's CFF and Type 1 drivers don't see, and renderGlyph()'s normal
+		// autohinting doesn't darken stems, so compared that way the setting changed no pixel and its loss would pass
+		// (#2662). The autohinter darkens in light mode, where darkening on and off render differently
+		var plain = Font.fromFile(PATH);
+		plain.stemDarkening = false;
+		Assert.notEquals(lightCoverage(plain), lightCoverage(late), "stem darkening changes no pixel of the glyph, so the comparison shows nothing");
+		Assert.equals(lightCoverage(late), lightCoverage(early), "the stem darkening set before the font loaded was lost");
+	}
+
+	// FreeType's FT_LOAD_FORCE_AUTOHINT and FT_LOAD_TARGET_LIGHT, at a small size, as darkening fades out on larger ones
+	private function lightCoverage(font:Font):String
+	{
+		var image = font.renderGlyphWithLoadFlags(font.getGlyphs("H")[0], 10, 96, (1 << 5) | (1 << 16));
+		Assert.notNull(image);
+		if (image == null) return "";
+		return image.width + "x" + image.height + ":" + haxe.crypto.Md5.make(image.buffer.data.toBytes()).toHex();
 	}
 
 	public function testVariableWeightChangesOutlinesAndCanBeReset():Void
@@ -384,6 +400,42 @@ class FontTest extends Test
 		// HashLink gives glyphs as a native array, not an Array, so they are counted by num_glyphs
 		Assert.equals(hinted.num_glyphs, unhinted.num_glyphs);
 		Assert.isTrue(unhinted.num_glyphs > 0);
+
+		// The name and count are the same hinted or not, so a decomposeUnhinted() that gave the hinted outlines passed
+		// (#2682). The autohinter moves the points of curved glyphs, so the two give different points for them
+		var moved = [];
+		for (char in ["O", "S"])
+		{
+			var before = glyphPoints(hinted, char.charCodeAt(0));
+			var after = glyphPoints(unhinted, char.charCodeAt(0));
+			Assert.isTrue(before != null && before.length > 0, "decompose() gave no points for " + char);
+			if (before != after) moved.push(char);
+		}
+		Assert.isTrue(moved.length > 0, "decompose() and decomposeUnhinted() gave the same points for O and S, as both hinted would");
+	}
+
+	/** The points of the glyph for `charCode` in decomposed data, which HashLink gives as native arrays **/
+	private static function glyphPoints(data:lime.text.Font.NativeFontData, charCode:Int):String
+	{
+		#if hl
+		// Read untyped, as the field is declared an Array, which the native array can't be cast to
+		var glyphs:hl.NativeArray<Dynamic> = Reflect.field(data, "glyphs");
+		for (i in 0...glyphs.length)
+		{
+			var glyph:Dynamic = glyphs[i];
+			if (glyph.char_code == charCode)
+			{
+				var points:hl.NativeArray<Int> = glyph.points;
+				return [for (j in 0...points.length) points[j]].join(",");
+			}
+		}
+		#else
+		for (glyph in data.glyphs)
+		{
+			if (glyph.char_code == charCode) return glyph.points.join(",");
+		}
+		#end
+		return null;
 	}
 	#end
 

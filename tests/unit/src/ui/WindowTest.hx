@@ -234,6 +234,31 @@ class WindowTest extends Test
 		Assert.isFalse(window.keyboardGrab, "the keyboard grab was not released");
 	}
 
+	public function testEverySystemCursorCanBeShown():Void
+	{
+		var window = create(false);
+
+		if (window == null)
+		{
+			canCreateWindows();
+			return;
+		}
+
+		// Each one is made by the platform the first time it's shown
+		for (cursor in Type.allEnums(MouseCursor))
+		{
+			if (cursor == CUSTOM) continue;
+			window.cursor = cursor;
+			Assert.equals(cursor, window.cursor, "the " + cursor + " cursor was not shown");
+		}
+
+		window.cursor = null;
+		Assert.isNull(window.cursor, "the cursor was not hidden");
+		window.cursor = NOT_ALLOWED;
+		Assert.equals(MouseCursor.NOT_ALLOWED, window.cursor, "a cursor shown after a hidden one was not shown");
+		window.cursor = DEFAULT;
+	}
+
 	public function testCustomCursorIsMadeFromAnImage():Void
 	{
 		var window = create(false);
@@ -312,6 +337,9 @@ class WindowTest extends Test
 	}
 
 	#if (cpp && windows)
+	// The sizes expected were read back from window.width and height, which are set from the same onResize events the
+	// test records, so a wrong size was expected and reported alike (#2650). They come from Windows: the client size
+	// after each step, in points
 	@:timeout(5000)
 	public function testEachSizeTheWindowTakesWhileResizedIsDrawn(async:Async):Void
 	{
@@ -337,7 +365,7 @@ class WindowTest extends Test
 			{
 				var before = renders;
 				resizeWindow(hwnd, 320 + step * 40, 240 + step * 20);
-				expected.push(window.width + "x" + window.height);
+				expected.push(clientSize(hwnd, dpiScale(hwnd)));
 				drawn.push(renders > before);
 			}
 			sendWindowMessage(hwnd, 0x0232 /* WM_EXITSIZEMOVE */);
@@ -469,6 +497,23 @@ class WindowTest extends Test
 	{
 		// As Windows does at each step of a resize: the window takes the size, and is sent WM_SIZE
 		untyped __cpp__("SetWindowPos ((HWND)(intptr_t){0}, NULL, 0, 0, {1}, {2}, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)", hwnd, width, height);
+	}
+
+	/** The window's scale as Windows has it, from its DPI, so an expectation doesn't take Lime's own window.scale **/
+	private static function dpiScale(hwnd:haxe.Int64):Float
+	{
+		var dpi = 96;
+		untyped __cpp__("{0} = (int)GetDpiForWindow ((HWND)(intptr_t){1})", dpi, hwnd);
+		return dpi / 96;
+	}
+
+	/** The window's client size as Windows has it, in pixels, converted to points with the scale given **/
+	private static function clientSize(hwnd:haxe.Int64, scale:Float):String
+	{
+		var width = 0;
+		var height = 0;
+		untyped __cpp__("{ RECT client; GetClientRect ((HWND)(intptr_t){0}, &client); {1} = client.right - client.left; {2} = client.bottom - client.top; }", hwnd, width, height);
+		return Math.round(width / scale) + "x" + Math.round(height / scale);
 	}
 
 	private static function proposeWindowSize(hwnd:haxe.Int64, width:Int, height:Int):Void
@@ -619,6 +664,49 @@ class WindowTest extends Test
 	private static function isTransparent(window:Window):Bool
 	{
 		return @:privateAccess lime._internal.backend.native.NativeCFFI.lime_window_get_transparent(window.__backend.handle);
+	}
+	#end
+
+	#if (js && html5)
+	// setCursor() and setCustomCursor() wrote to the element's style with no element to write to, and threw a
+	// TypeError for a window made without one, where setCustomCursor() is documented to return whether the
+	// cursor could be made (#2626)
+	public function testCursorsOnAWindowWithoutAnElementDoNotThrow():Void
+	{
+		var window:Window = null;
+
+		try
+		{
+			window = Application.current.createWindow({width: 32, height: 32, context: {type: CANVAS}});
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("the window could not be made: " + e);
+			return;
+		}
+
+		Assert.isNull(window.element, "the window was given an element");
+
+		try
+		{
+			window.cursor = POINTER;
+			Assert.equals(POINTER, window.cursor);
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("setting the cursor threw " + e);
+		}
+
+		try
+		{
+			Assert.isFalse(window.setCustomCursor(new Image(null, 0, 0, 4, 4, 0xFF0000FF)), "a custom cursor was made with no element to show it");
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("setCustomCursor() threw " + e);
+		}
+
+		window.close();
 	}
 	#end
 }

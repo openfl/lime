@@ -129,6 +129,36 @@ class EventTest extends Test
 		Assert.same(["once", "ahead"], calls);
 	}
 
+	// A once listener that adds itself again, which is how a listener asks to run once on each dispatch,
+	// lands back where the dispatch carries on since the fix for #2145, so dispatch() called it again
+	// without end (#2575). Here it stops adding itself after a few calls, so the test fails, not hangs.
+	// Alone, and as the last listener after another
+	public function testAOnceListenerThatAddsItselfAgainRunsOncePerDispatch():Void
+	{
+		for (before in [0, 1])
+		{
+			var event = new Event<Int->Void>();
+			var calls:Array<Int> = [];
+
+			if (before > 0) event.add(function(_) {});
+
+			function onNext(value:Int):Void
+			{
+				calls.push(value);
+				if (calls.length < 10) event.add(onNext, true);
+			}
+
+			event.add(onNext, true);
+
+			event.dispatch(1);
+			Assert.same([1], calls, "after one dispatch, with " + before + " listener before it");
+
+			event.dispatch(2);
+			Assert.same([1, 2], calls, "after two dispatches, with " + before + " listener before it");
+			Assert.isTrue(event.has(onNext), "it isn't listening for the next dispatch");
+		}
+	}
+
 	public function testListenerAddedAheadDoesNotRepeatEarlierListeners():Void
 	{
 		var event = new Event<Void->Void>();

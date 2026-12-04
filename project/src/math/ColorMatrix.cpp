@@ -1,5 +1,6 @@
 #include <math/ColorMatrix.h>
 #include <utils/Bytes.h>
+#include <math.h>
 
 
 namespace lime {
@@ -78,9 +79,9 @@ namespace lime {
 	}
 
 
-	float inline ColorMatrix::GetAlphaOffset () {
+	double inline ColorMatrix::GetAlphaOffset () {
 
-		return data[19] * 255;
+		return data[19] * 255.0;
 
 	}
 
@@ -100,9 +101,9 @@ namespace lime {
 	}
 
 
-	float inline ColorMatrix::GetBlueOffset () {
+	double inline ColorMatrix::GetBlueOffset () {
 
-		return data[14] * 255;
+		return data[14] * 255.0;
 
 	}
 
@@ -121,13 +122,16 @@ namespace lime {
 	}
 
 
-	void inline ColorMatrix::GetDataTable (unsigned char* table, float multiplier, float offset) {
+	void inline ColorMatrix::GetDataTable (unsigned char* table, double multiplier, double offset) {
 
 		int32_t value;
 
+		// As ColorMatrix's get*Table() in Haxe works it out, in double precision,
+		// floored with the same allowance, where truncating a single-precision
+		// product gave one less for some multipliers (#2661)
 		for (int i = 0; i < 256; i++) {
 
-			value = (int)(i * multiplier + offset);
+			value = (int)floor (i * multiplier + offset + 0.0001);
 			if (value > 0xFF) value = 0xFF;
 			if (value < 0) value = 0;
 			table[i] = value;
@@ -144,9 +148,9 @@ namespace lime {
 	}
 
 
-	float inline ColorMatrix::GetGreenOffset () {
+	double inline ColorMatrix::GetGreenOffset () {
 
-		return data[9] * 255;
+		return data[9] * 255.0;
 
 	}
 
@@ -165,9 +169,9 @@ namespace lime {
 	}
 
 
-	float inline ColorMatrix::GetRedOffset () {
+	double inline ColorMatrix::GetRedOffset () {
 
-		return data[4] * 255;
+		return data[4] * 255.0;
 
 	}
 

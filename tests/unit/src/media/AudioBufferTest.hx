@@ -95,6 +95,92 @@ class AudioBufferTest extends Test
 		assertKeepsItsSamples(DECODED[1]);
 	}
 
+	// Vorbis decodes were only pinned by their format and length, or checked against another decode from the same
+	// build, so one that gave silence, swapped bytes or samples from elsewhere in the stream passed as long as it did
+	// so each time (#2669). tone.ogg is tone.wav encoded, so each way of decoding it gives tone.wav's samples, near
+	// enough for a lossy codec: each is about 34 dB from it here, where silence is 0 dB and swapped bytes or
+	// misplaced samples are below that
+	public function testVorbisDecodesToTheToneItWasEncodedFrom():Void
+	{
+		var reference = AudioBuffer.fromFile("assets/tone.wav");
+		Assert.notNull(reference, "tone.wav did not decode");
+		if (reference == null) return;
+		var expected = reference.data.toBytes().sub(reference.data.byteOffset, reference.data.byteLength);
+
+		var decodes = [
+			"AudioBuffer.fromFile" => samplesOf(AudioBuffer.fromFile("assets/tone.ogg")),
+			"AudioBuffer.fromBytes" => samplesOf(AudioBuffer.fromBytes(LimeBytes.fromFile("assets/tone.ogg")))
+		];
+
+		var stream = AudioBuffer.fromFileStream("assets/tone.ogg");
+		#if (lime_sdl_sound || lime_vorbis)
+		// Where a stream decoder is built, one that doesn't open is a failure, not a decode left out (#2689)
+		Assert.notNull(stream, "assets/tone.ogg did not open as a stream");
+		#end
+		if (stream != null)
+		{
+			var read = Bytes.alloc(expected.length);
+			var frames = stream.readSamples(0, Std.int(expected.length / 2), read);
+			decodes.set("readSamples of a stream", read.sub(0, frames * 2));
+			stream.dispose();
+		}
+
+		#if lime_vorbis
+		var vorbisFile = lime.media.vorbis.VorbisFile.fromFile("assets/tone.ogg");
+		Assert.notNull(vorbisFile, "libvorbis did not open assets/tone.ogg");
+		if (vorbisFile != null)
+		{
+			var decoded = Bytes.alloc(expected.length);
+			var total = 0;
+			while (total < decoded.length)
+			{
+				var read = vorbisFile.read(decoded, total, decoded.length - total, false, 2, true);
+				if (read <= 0) break;
+				total += read;
+			}
+			decodes.set("libvorbis", decoded.sub(0, total));
+			vorbisFile.clear();
+		}
+		#end
+
+		for (name in decodes.keys())
+		{
+			var actual = decodes.get(name);
+			var snr = signalToNoise(expected, actual);
+			Assert.isTrue(snr >= 25, "tone.ogg through " + name + " was " + Math.round(snr * 10) / 10 + " dB from tone.wav, of "
+				+ (actual == null ? "no" : Std.string(actual.length)) + " bytes");
+		}
+	}
+
+	/** The buffer's samples, as 16-bit little-endian **/
+	private static function samplesOf(buffer:AudioBuffer):Bytes
+	{
+		return (buffer == null || buffer.data == null) ? null : buffer.data.toBytes().sub(buffer.data.byteOffset, buffer.data.byteLength);
+	}
+
+	/** The ratio of the expected samples' power to that of their difference from the actual ones, in decibels **/
+	private static function signalToNoise(expected:Bytes, actual:Bytes):Float
+	{
+		if (actual == null || actual.length != expected.length) return Math.NEGATIVE_INFINITY;
+
+		var signal = 0.0;
+		var noise = 0.0;
+		var i = 0;
+
+		while (i < expected.length)
+		{
+			var a = expected.getUInt16(i);
+			var b = actual.getUInt16(i);
+			if (a >= 0x8000) a -= 0x10000;
+			if (b >= 0x8000) b -= 0x10000;
+			signal += a * a;
+			noise += (a - b) * (a - b);
+			i += 2;
+		}
+
+		return noise == 0 ? Math.POSITIVE_INFINITY : 10 * Math.log(signal / noise) / Math.log(10);
+	}
+
 	public function testLoadFromFilesGivesTheSameSamplesWhileTheMainThreadCollects():Void
 	{
 		// AudioBuffer.loadFromFiles decodes on a worker thread, so collections here run alongside the decodes

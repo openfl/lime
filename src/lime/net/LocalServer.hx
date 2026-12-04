@@ -68,6 +68,10 @@ class LocalServer
 
 	@:noCompletion private var __backend:LocalServerBackend;
 
+	/**
+		Creates a server that isn't listening yet. `listen` starts it, and returns
+		`false` where `isSupported` is false.
+	**/
 	public function new()
 	{
 		__backend = new LocalServerBackend(this);

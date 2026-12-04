@@ -17,6 +17,10 @@ class AndroidOutputTest extends Test
 {
 	private static inline var MANIFEST = "bin/app/src/main/AndroidManifest.xml";
 
+	// A Gradle line that sets one of the properties #2075 assigns with "=", as Gradle 10 requires,
+	// without one, after any template tag that starts the line
+	private static var UNASSIGNED = ~/^\s*(::[^:]*::)?(namespace|ndkPath|ndkVersion|signingConfig)\s+[^=\s{]/;
+
 	private var fixture:Fixture;
 	private var output:PlatformFixture;
 
@@ -422,13 +426,33 @@ class AndroidOutputTest extends Test
 		Assert.isTrue(app.indexOf('namespace = "') > -1, "the namespace isn't assigned");
 		Assert.isTrue(app.indexOf("signingConfig = signingConfigs.release") > -1, "the signing config isn't assigned");
 
-		var unassigned = ~/^\s*(::[^:]*::)?(namespace|ndkPath|ndkVersion|signingConfig)\s+[^=\s{]/;
+		// The fixture's NDK gives its version, so the ndkVersion lines are written and checked too (#2696)
+		var version = "ndkVersion = '" + PlatformFixture.ANDROID_NDK_VERSION + "'";
+		Assert.isTrue(app.indexOf(version) > -1, "bin/app/build.gradle doesn't assign the NDK's version");
+		Assert.isTrue(output.read("bin/build.gradle").indexOf(version) > -1, "bin/build.gradle doesn't assign the NDK's version");
 
 		for (file in ["bin/app/build.gradle", "bin/build.gradle"])
 		{
 			for (line in lines(output.read(file)))
 			{
-				Assert.isFalse(unassigned.match(line), file + " sets a property without an equals sign: " + line);
+				Assert.isFalse(UNASSIGNED.match(line), file + " sets a property without an equals sign: " + line);
+			}
+		}
+	}
+
+	// An extension's Gradle files aren't part of an application's output, so they are read as Lime has
+	// them: the extension API every extension builds against, and the template `lime create extension`
+	// copies (#2696)
+	public function testExtensionGradleSettingsAreAssignedWithAnEqualsSign():Void
+	{
+		for (file in ["dependencies/extension-api/build.gradle", "templates/extension/dependencies/android/build.gradle"])
+		{
+			var gradle = sys.io.File.getContent(hxp.Path.combine(LimeRepo.path(), file));
+			Assert.isTrue(gradle.indexOf("namespace = ") > -1, file + " doesn't assign its namespace");
+
+			for (line in lines(gradle))
+			{
+				Assert.isFalse(UNASSIGNED.match(line), file + " sets a property without an equals sign: " + line);
 			}
 		}
 	}

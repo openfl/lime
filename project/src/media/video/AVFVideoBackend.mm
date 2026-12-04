@@ -38,6 +38,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <map>
+#include <mutex>
+#include <string>
 
 #if __has_feature(objc_arc)
 #define LIME_AUTORELEASE(object) (object)
@@ -505,6 +508,9 @@ namespace lime {
 	};
 
 
+	static void ReleaseDownload (NSURL* file);
+
+
 	AVFVideoBackend::AVFVideoBackend () {
 
 		asset = nil;
@@ -575,8 +581,7 @@ namespace lime {
 
 			if (downloadedURL) {
 
-				[[NSFileManager defaultManager] removeItemAtURL:downloadedURL error:NULL];
-				LIME_RELEASE (downloadedURL);
+				ReleaseDownload (downloadedURL);
 				downloadedURL = nil;
 
 			}
@@ -1091,6 +1096,93 @@ namespace lime {
 	}
 
 
+	// A URL's download is shared by the decoders that have it open, so a looping video, whose next loop
+	// opens while the last one plays, reads the file it has rather than downloading it again for each
+	// loop (#2658). The last of them to close deletes it.
+	struct SharedDownload {
+
+		NSURL* file;
+		int users;
+
+	};
+
+	static std::mutex sharedDownloadsMutex;
+	static std::map<std::string, SharedDownload> sharedDownloads;
+
+
+	// The URL's file, retained, from a decoder that has it open or downloaded now, or nil
+	static NSURL* AcquireDownload (NSURL* url) {
+
+		std::string key = [[url absoluteString] UTF8String];
+
+		{
+			std::lock_guard<std::mutex> lock (sharedDownloadsMutex);
+			auto found = sharedDownloads.find (key);
+
+			if (found != sharedDownloads.end ()) {
+
+				found->second.users++;
+				return LIME_RETAIN (found->second.file);
+
+			}
+		}
+
+		// Outside the lock, as a download can take as long as the server
+		NSURL* file = DownloadURL (url);
+		if (!file) return nil;
+
+		std::lock_guard<std::mutex> lock (sharedDownloadsMutex);
+		auto found = sharedDownloads.find (key);
+
+		if (found != sharedDownloads.end ()) {
+
+			// Another decoder downloaded it meanwhile
+			[[NSFileManager defaultManager] removeItemAtURL:file error:NULL];
+			LIME_RELEASE (file);
+			found->second.users++;
+			return LIME_RETAIN (found->second.file);
+
+		}
+
+		SharedDownload download;
+		download.file = LIME_RETAIN (file);
+		download.users = 1;
+		sharedDownloads[key] = download;
+		return file;
+
+	}
+
+
+	// Gives up a file AcquireDownload gave, deleting it once no decoder has it open
+	static void ReleaseDownload (NSURL* file) {
+
+		if (!file) return;
+
+		std::lock_guard<std::mutex> lock (sharedDownloadsMutex);
+
+		for (auto it = sharedDownloads.begin (); it != sharedDownloads.end (); ++it) {
+
+			if ([it->second.file isEqual:file]) {
+
+				if (--it->second.users == 0) {
+
+					[[NSFileManager defaultManager] removeItemAtURL:it->second.file error:NULL];
+					LIME_RELEASE (it->second.file);
+					sharedDownloads.erase (it);
+
+				}
+
+				break;
+
+			}
+
+		}
+
+		LIME_RELEASE (file);
+
+	}
+
+
 	bool AVFVideoBackend::Open (const char* path, bool hardwareDecoding, VideoStreamInfo* info) {
 
 		Close ();
@@ -1106,7 +1198,7 @@ namespace lime {
 
 			if (![url isFileURL]) {
 
-				downloadedURL = DownloadURL (url);
+				downloadedURL = AcquireDownload (url);
 				if (!downloadedURL) return false;
 				url = downloadedURL;
 

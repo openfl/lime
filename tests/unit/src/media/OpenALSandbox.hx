@@ -25,31 +25,44 @@ class OpenALSandbox
 	public var context(default, null):ALContext;
 	public var device(default, null):ALDevice;
 
+	private var ownsDevice:Bool;
 	private var previous:ALContext;
 
 	private function new() {}
 
 	/**
 		Opens the default device again and makes a new context on it current.
-		Returns null where there is no audio output to open.
+		Where the device can't be opened a second time, the new context is made
+		on the application's own device: SDL plays through only one output at a
+		time with its dummy and disk drivers, and MojoAL opens its output when
+		the first context is made. Returns null where there is no audio output.
+
+		A test deletes the sources it makes: on the application's device,
+		MojoAL lets go of a source's `AL_BUFFER` only as the source is deleted,
+		not as its context is, so a buffer a source kept would stay on the
+		device for the rest of the run.
 	**/
 	public static function open(attributes:Array<Int> = null):OpenALSandbox
 	{
 		var previous = ALC.getCurrentContext();
 		if (previous == null) return null;
 
+		var ownsDevice = true;
 		var device = ALC.openDevice();
-		if (device == null) return null;
-
-		var context = ALC.createContext(device, attributes);
+		var context = device != null ? ALC.createContext(device, attributes) : null;
 
 		if (context == null)
 		{
-			ALC.closeDevice(device);
-			return null;
+			if (device != null) ALC.closeDevice(device);
+
+			ownsDevice = false;
+			device = ALC.getContextsDevice(previous);
+			context = device != null ? ALC.createContext(device, attributes) : null;
+			if (context == null) return null;
 		}
 
 		var sandbox = new OpenALSandbox();
+		sandbox.ownsDevice = ownsDevice;
 		sandbox.previous = previous;
 		sandbox.device = device;
 		sandbox.context = context;
@@ -63,8 +76,71 @@ class OpenALSandbox
 	{
 		ALC.makeContextCurrent(previous);
 		ALC.destroyContext(context);
-		ALC.closeDevice(device);
+		if (ownsDevice) ALC.closeDevice(device);
 	}
+
+	/**
+		Whether OpenAL here is OpenAL Soft, which Lime builds for Windows, macOS,
+		Linux and Android. Static desktop builds, Switch and WinRT take MojoAL in
+		its place, and iOS and tvOS Apple's OpenAL, which differ from it where
+		OpenAL 1.1 leaves a choice to the implementation, or check less than it
+		asks. A test of what OpenAL Soft does, `what`, that finds another OpenAL
+		says so and passes, as utest takes a warning as a failure.
+	**/
+	public static function isOpenALSoft(what:String, ?pos:PosInfos):Bool
+	{
+		#if lime_openalsoft
+		return true;
+		#else
+		haxe.Log.trace("This checks OpenAL Soft's " + what + ", and " + IMPLEMENTATION + " is used here, so it was not tested", pos);
+		Assert.pass(null, pos);
+		return false;
+		#end
+	}
+
+	/**
+		Whether OpenAL here has `feature`, a part of OpenAL 1.1 that MojoAL
+		lacks. A test of it that finds MojoAL says so and passes.
+	**/
+	public static function supports(feature:String, ?pos:PosInfos):Bool
+	{
+		#if lime_mojoal
+		haxe.Log.trace("MojoAL has no " + feature + ", so it was not tested", pos);
+		Assert.pass(null, pos);
+		return false;
+		#else
+		return true;
+		#end
+	}
+
+	/**
+		Reads OpenAL's error, which clears it, and checks that a call was
+		refused. OpenAL Soft answers with `expected`, where another OpenAL may
+		answer with another error, which is then named but not failed.
+	**/
+	public static function refused(expected:Int, what:String, ?pos:PosInfos):Void
+	{
+		#if lime_openalsoft
+		error(expected, what, pos);
+		#else
+		var actual = AL.getError();
+		Assert.notEquals(errorName(AL.NO_ERROR), errorName(actual), what + " was not refused", pos);
+
+		if (actual != AL.NO_ERROR && actual != expected)
+		{
+			haxe.Log.trace("Here, " + IMPLEMENTATION + " refused " + what + " with " + errorName(actual) + ", where OpenAL Soft gives "
+				+ errorName(expected), pos);
+		}
+		#end
+	}
+
+	/**
+		What MojoAL reports in the format it mixes in, 32-bit floats, rather
+		than the one the data was given in
+	**/
+	public static inline var SIZES = "sizes and byte offsets in the format the data was given in";
+
+	private static inline var IMPLEMENTATION = #if lime_mojoal "MojoAL" #elseif (ios || tvos) "Apple's OpenAL" #else "another OpenAL" #end;
 
 	/**
 		A buffer of silence, 16-bit mono at 22050 Hz, that lasts `milliseconds`.

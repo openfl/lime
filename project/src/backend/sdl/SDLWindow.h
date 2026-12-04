@@ -89,7 +89,9 @@ namespace lime {
 			virtual void GetVulkanDrawableSize (int* width, int* height);
 			virtual bool GetVulkanInstanceExtensions (unsigned int* count, const char** names);
 			virtual void* GetVulkanInstanceProcAddr ();
-			virtual void NoteVulkanPresent ();
+			virtual void NoteVulkanPresent (bool paced = true);
+			virtual void EnterVulkanSwap ();
+			virtual void ExitVulkanSwap ();
 			SDL_Renderer* sdlRenderer;
 			SDL_Texture* sdlTexture;
 			SDL_Window* sdlWindow;
@@ -97,6 +99,7 @@ namespace lime {
 		private:
 
 			void CreateOpenGLContext ();
+			void DestroyWindowIcon ();
 
 			int activeSwapInterval;
 			SDL_GLContext context;
@@ -106,6 +109,7 @@ namespace lime {
 			int requestedVSyncMode;
 			bool transparent;
 			bool useVulkan;
+			void* windowIcon;
 
 	};
 

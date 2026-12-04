@@ -206,6 +206,102 @@ class InputEventTest extends Test
 		Assert.equals(t(1300), window.onKeyUp.timestamp);
 	}
 
+	// CI runs these tests with -Dsimulate_uptime=2147473648, ten seconds before System.getTimer() passes 2^31, and the
+	// expected times were worked out by the conversion under test, so a wrap in the wrong place passed (#2640). An
+	// input SDL took 20 seconds in is given past the wrap there, written out
+	public function testAnInputTimePastTheWrapIsGivenAsGetTimerGivesIt():Void
+	{
+		var window = open();
+		if (window == null) return;
+
+		var times = [];
+		window.onKeyDown.add(function(keyCode:KeyCode, modifier:KeyModifier) times.push(window.onKeyDown.timestamp));
+
+		key(KEY_DOWN, window.id, KeyCode.A, KeyModifier.NONE, 20000);
+		key(KEY_UP, window.id, KeyCode.A, KeyModifier.NONE, 20001);
+
+		#if simulate_uptime
+		var expected = haxe.macro.Compiler.getDefine("simulate_uptime") == "2147473648" ? "-2147473648" : Std.string(t(20000));
+		#else
+		var expected = "20000";
+		#end
+		Assert.equals(expected, times.join(","), "a key SDL took 20 seconds in");
+	}
+
+	// A window was closed from onRender in WindowTest, but nothing closed one from its own key, mouse or resize
+	// listener, as a close button drawn in the window or Escape on a dialog does (#2648). The handler goes on, and
+	// another window still gets its events, as does a later one sent to the closed window's ID, which goes nowhere
+	public function testAWindowClosedFromItsOwnInputListenerLeavesTheOthersTheirEvents():Void
+	{
+		var window = open();
+		if (window == null) return;
+
+		for (listener in ["onKeyDown", "onMouseDown", "onMouseUp", "onResize"])
+		{
+			var closing = create();
+			if (closing == null)
+			{
+				Assert.fail("no window could be made to close from its " + listener);
+				return;
+			}
+
+			var id = closing.id;
+			switch (listener)
+			{
+				case "onKeyDown": closing.onKeyDown.add(function(_, _) closing.close());
+				case "onMouseDown": closing.onMouseDown.add(function(_, _, _) closing.close());
+				case "onMouseUp": closing.onMouseUp.add(function(_, _, _) closing.close());
+				default: closing.onResize.add(function(_, _) closing.close());
+			}
+
+			var send = function()
+			{
+				switch (listener)
+				{
+					case "onKeyDown": key(KEY_DOWN, id, KeyCode.ESCAPE, KeyModifier.NONE);
+					case "onMouseDown": mouse(MOUSE_DOWN, id, 5, 5, 0, 0, 0, 1);
+					case "onMouseUp": mouse(MOUSE_UP, id, 5, 5, 0, 0, 0, 1);
+					default: windowEvent(WINDOW_RESIZE, id, 80, 60);
+				}
+			};
+
+			try
+			{
+				send();
+			}
+			catch (error:Dynamic)
+			{
+				Assert.fail("closing a window from its " + listener + " threw " + error);
+			}
+
+			Assert.equals(-1, Application.current.windows.indexOf(closing), "the window closed from its " + listener + " is still one of the application's");
+
+			// Another event for the closed window goes nowhere
+			try
+			{
+				send();
+			}
+			catch (error:Dynamic)
+			{
+				Assert.fail("an event for a window closed from its " + listener + " threw " + error);
+			}
+
+			var heard = [];
+			var down = function(_, _) heard.push("key");
+			var click = function(_, _, _) heard.push("mouse");
+			window.onKeyDown.add(down);
+			window.onMouseDown.add(click);
+			key(KEY_DOWN, window.id, KeyCode.A, KeyModifier.NONE);
+			key(KEY_UP, window.id, KeyCode.A, KeyModifier.NONE);
+			mouse(MOUSE_DOWN, window.id, 5, 5, 0, 0, 0, 1);
+			mouse(MOUSE_UP, window.id, 5, 5, 0, 0, 0, 1);
+			window.onKeyDown.remove(down);
+			window.onMouseDown.remove(click);
+
+			Assert.equals("key,mouse", heard.join(","), "after a window closed from its " + listener + ", another window heard " + heard.join(","));
+		}
+	}
+
 	public function testAKeyReachesOnlyTheWindowItNames():Void
 	{
 		var window = open();
@@ -870,6 +966,37 @@ class InputEventTest extends Test
 		Assert.equals(0, typed);
 	}
 
+	// A composition longer than SDL_TEXTEDITING's 32 bytes comes as SDL_TEXTEDITING_EXT, whose text SDL leaves to the
+	// application to free, and the onTextEdit tests filled in the event info for the Haxe handler, so that case ran
+	// in no test (#2648). SDL's own event is pushed here, and the application's loop takes and translates it. The
+	// issue also names SDL_HINT_IME_SUPPORT_EXTENDED_TEXT, which no test can read without a binding of its own
+	@:timeout(5000)
+	public function testALongCompositionReachesOnTextEdit(async:Async):Void
+	{
+		var window = open();
+		if (window == null)
+		{
+			async.done();
+			return;
+		}
+
+		// 16 kana, 48 bytes in UTF-8
+		var composed = "かなかなかなかなかなかなかなかな";
+		var edits = [];
+		window.onTextEdit.add(function(text:String, start:Int, length:Int) edits.push(text + "," + start + "," + length));
+
+		// SDL_TEXTEDITING_EXT
+		var pushed = @:privateAccess lime._internal.backend.native.NativeCFFI.lime_application_test_push_event(0x305, window.id, 5, 4, 0.0, 0.0, 0.0, composed);
+
+		Timer.delay(function()
+		{
+			window.onTextEdit.removeAll();
+			Assert.isTrue(pushed, "SDL's extended text edit could not be pushed");
+			Assert.equals(composed + ",5,4", edits.join("|"));
+			async.done();
+		}, 300);
+	}
+
 	public function testTextReachesOnlyTheWindowItNames():Void
 	{
 		var window = open();
@@ -1080,10 +1207,31 @@ class InputEventTest extends Test
 	}
 
 	// The time an event with this native input time is given, which -Dsimulate_uptime
-	// moves on as it does System.getTimer()
+	// moves on as it does System.getTimer(). Worked out here, not with
+	// NativeApplication.__inputTime, the conversion being tested, whose mistakes the
+	// tests would share (#2640): SDL's unsigned 32-bit milliseconds, moved on by the
+	// uptime, round the signed 32-bit clock of getTimer()
 	private static function t(timestamp:Int):Int
 	{
-		return @:privateAccess lime._internal.backend.native.NativeApplication.__inputTime(timestamp);
+		var uptime = #if simulate_uptime Std.parseFloat(haxe.macro.Compiler.getDefine("simulate_uptime")) #else 0.0 #end;
+		var time = (timestamp >= 0 ? timestamp : timestamp + 4294967296.0) + uptime;
+		while (time >= 4294967296.0) time -= 4294967296.0;
+		return Std.int(time >= 2147483648.0 ? time - 4294967296.0 : time);
+	}
+
+	private static inline var WINDOW_RESIZE = 11;
+
+	private static function windowEvent(type:Int, windowID:Int, width:Int, height:Int):Void
+	{
+		var backend = @:privateAccess Application.current.__backend;
+		var info = @:privateAccess backend.windowEventInfo;
+		info.type = cast type;
+		info.windowID = windowID;
+		info.x = 0;
+		info.y = 0;
+		info.width = width;
+		info.height = height;
+		@:privateAccess backend.handleWindowEvent();
 	}
 
 	private static function key(type:Int, windowID:Int, keyCode:KeyCode, modifier:KeyModifier, timestamp:Int = 0):Void

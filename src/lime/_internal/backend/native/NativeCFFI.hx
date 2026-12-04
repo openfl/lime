@@ -75,6 +75,10 @@ class NativeCFFI
 
 	@:cffi private static function lime_application_set_idle_events(handle:Dynamic, enabled:Bool):Void;
 
+	@:cffi private static function lime_application_test_push_event(type:Int, a:Int, b:Int, c:Int, x:Float, y:Float, z:Float, text:String):Bool;
+
+	@:cffi private static function lime_application_test_window_flags(windowID:Int):Int;
+
 	@:cffi private static function lime_application_set_idle_frame_rate(handle:Dynamic, value:Float):Void;
 
 	@:cffi private static function lime_application_set_main_loop(handle:Dynamic, profile:Int, frameRate:Float, timePrecision:Int, busyWait:Int,
@@ -115,6 +119,20 @@ class NativeCFFI
 	@:cffi private static function lime_sdl_sound_stream_seek(stream:CFFIPointer, ms:Int):Bool;
 
 	@:cffi private static function lime_sdl_sound_stream_clear(stream:CFFIPointer):Void;
+
+	@:cffi private static function lime_sdl_sound_download_create():CFFIPointer;
+
+	@:cffi private static function lime_sdl_sound_download_append(handle:CFFIPointer, data:Dynamic, offset:Int, length:Int):Void;
+
+	@:cffi private static function lime_sdl_sound_download_complete(handle:CFFIPointer):Void;
+
+	@:cffi private static function lime_sdl_sound_download_get_length(handle:CFFIPointer):Int;
+
+	@:cffi private static function lime_sdl_sound_download_get_info(handle:CFFIPointer, ext:String):Dynamic;
+
+	@:cffi private static function lime_sdl_sound_stream_from_download(handle:CFFIPointer, ext:String):CFFIPointer;
+
+	@:cffi private static function lime_sdl_sound_stream_bytes_ahead(stream:CFFIPointer):Int;
 
 	@:cffi private static function lime_bytes_from_data_pointer(data:Float, length:Int, bytes:Dynamic):Dynamic;
 
@@ -200,13 +218,13 @@ class NativeCFFI
 
 	@:cffi private static function lime_file_dialog_save_file(title:String, filter:String, defaultPath:String):Dynamic;
 
-	@:cffi private static function lime_file_watcher_create(callback:Dynamic):CFFIPointer;
+	@:cffi private static function lime_file_watcher_create():CFFIPointer;
 
 	@:cffi private static function lime_file_watcher_add_directory(handle:CFFIPointer, path:Dynamic, recursive:Bool):Dynamic;
 
 	@:cffi private static function lime_file_watcher_remove_directory(handle:CFFIPointer, watchID:Dynamic):Void;
 
-	@:cffi private static function lime_file_watcher_update(handle:CFFIPointer):Void;
+	@:cffi private static function lime_file_watcher_update(handle:CFFIPointer, callback:Dynamic):Void;
 
 	@:cffi private static function lime_font_get_ascender(handle:Dynamic):Int;
 
@@ -243,6 +261,14 @@ class NativeCFFI
 	@:cffi private static function lime_font_load_bytes(data:Dynamic):Dynamic;
 
 	@:cffi private static function lime_font_load_file(path:Dynamic):Dynamic;
+
+	@:cffi private static function lime_font_load_file_face(path:String, index:Int):Dynamic;
+
+	@:cffi private static function lime_font_find_system_font(family:String, bold:Bool, italic:Bool):Dynamic;
+
+	@:cffi private static function lime_font_find_system_fallback_font(text:String, family:String, bold:Bool, italic:Bool, language:String):Dynamic;
+
+	@:cffi private static function lime_font_get_system_font_names():Dynamic;
 
 	@:cffi private static function lime_font_outline_decompose(handle:Dynamic, size:Int):Dynamic;
 
@@ -292,6 +318,20 @@ class NativeCFFI
 	@:cffi private static function lime_gamepad_get_virtual_output(id:Int):Dynamic;
 
 	@:cffi private static function lime_gamepad_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
+
+	@:cffi private static function lime_geolocation_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
+
+	@:cffi private static function lime_geolocation_get_permission_status():Int;
+
+	@:cffi private static function lime_geolocation_is_supported():Bool;
+
+	@:cffi private static function lime_geolocation_request_permission():Void;
+
+	@:cffi private static function lime_geolocation_start(accuracy:Int, interval:Int):Bool;
+
+	@:cffi private static function lime_geolocation_stop():Void;
+
+	@:cffi private static function lime_geolocation_test_push_event(type:Int, code:Int, values:String):Bool;
 
 	@:cffi private static function lime_gzip_compress_level(data:Dynamic, bytes:Dynamic, level:Int):Dynamic;
 
@@ -455,7 +495,21 @@ class NativeCFFI
 
 	@:cffi private static function lime_render_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
 
+	@:cffi private static function lime_secure_storage_clear(id:String, directory:String):Bool;
+
+	@:cffi private static function lime_secure_storage_get(id:String, directory:String, key:String, bytes:Dynamic):Dynamic;
+
+	@:cffi private static function lime_secure_storage_is_supported():Bool;
+
+	@:cffi private static function lime_secure_storage_remove(id:String, directory:String, key:String):Bool;
+
+	@:cffi private static function lime_secure_storage_set(id:String, directory:String, key:String, bytes:Dynamic):Bool;
+
 	@:cffi private static function lime_sensor_event_manager_register(callback:Dynamic, eventObject:Dynamic):Void;
+
+	@:cffi private static function lime_sensor_get_gyroscope_count():Int;
+
+	@:cffi private static function lime_sensor_set_enabled(id:Int, enabled:Bool):Bool;
 
 	@:cffi private static function lime_system_get_allow_screen_timeout():Bool;
 
@@ -470,6 +524,8 @@ class NativeCFFI
 	@:cffi private static function lime_system_get_display(index:Int):Dynamic;
 
 	@:cffi private static function lime_system_get_ios_tablet():Bool;
+
+	@:cffi private static function lime_system_test_read_icc_profile():Bool;
 
 	@:cffi private static function lime_system_get_num_displays():Int;
 
@@ -488,6 +544,12 @@ class NativeCFFI
 	@:cffi private static function lime_system_get_secure_random_bytes(buffer:Dynamic, offset:Int, length:Int):Bool;
 
 	@:cffi private static function lime_system_get_timer():Float;
+
+	@:cffi private static function lime_system_get_private_memory():Float;
+
+	@:cffi private static function lime_system_get_user_idle_time():Float;
+
+	@:cffi private static function lime_system_set_audio_playback_mode(mode:Int):Bool;
 
 	@:cffi private static function lime_system_get_free_space(path:String):Float;
 
@@ -588,6 +650,8 @@ class NativeCFFI
 	@:cffi private static function lime_window_order_to_back(handle:Dynamic):Bool;
 
 	@:cffi private static function lime_window_start_move_resize(handle:Dynamic, edges:Int):Bool;
+
+	@:cffi private static function lime_window_supports_screen_keyboard():Bool;
 
 	@:cffi private static function lime_window_get_context(handle:Dynamic):Float;
 
@@ -697,7 +761,7 @@ class NativeCFFI
 
 	#if lime_vulkan
 	@:cffi private static function lime_vk_create_device(handle:Dynamic, instanceHigh:Int, instanceLow:Int, physicalDeviceHigh:Int, physicalDeviceLow:Int,
-		queueFamilyIndex:Int, extensions:Array<String>):Dynamic;
+		queueFamilyIndex:Int, extensions:Array<String>, features:Int):Dynamic;
 
 	@:cffi private static function lime_vk_destroy_device(handle:Dynamic, instanceHigh:Int, instanceLow:Int, deviceHigh:Int, deviceLow:Int):Void;
 
@@ -741,7 +805,7 @@ class NativeCFFI
 		fenceLow:Int):Void;
 
 	@:cffi private static function lime_vk_wait_for_fence(handle:Dynamic, instanceHigh:Int, instanceLow:Int, deviceHigh:Int, deviceLow:Int, fenceHigh:Int,
-		fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Bool;
+		fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Int;
 
 	@:cffi private static function lime_vk_reset_fence(handle:Dynamic, instanceHigh:Int, instanceLow:Int, deviceHigh:Int, deviceLow:Int, fenceHigh:Int,
 		fenceLow:Int):Bool;
@@ -1075,6 +1139,10 @@ class NativeCFFI
 		"lime_application_request_timer", "odv", false));
 	private static var lime_application_set_idle_events = new cpp.Callable<cpp.Object->Bool->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_application_set_idle_events", "obv", false));
+	private static var lime_application_test_push_event = new cpp.Callable<Int->Int->Int->Int->Float->Float->Float->String->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_application_test_push_event", "iiiidddsb", false));
+	private static var lime_application_test_window_flags = new cpp.Callable<Int->Int>(cpp.Prime._loadPrime("lime", "lime_application_test_window_flags",
+		"ii", false));
 	private static var lime_application_set_idle_frame_rate = new cpp.Callable<cpp.Object->Float->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_application_set_idle_frame_rate", "odv", false));
 	private static var lime_application_set_main_loop = new cpp.Callable<cpp.Object->Int->Float->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
@@ -1112,6 +1180,20 @@ class NativeCFFI
 		false));
 	private static var lime_sdl_sound_stream_clear = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_sdl_sound_stream_clear", "ov",
 		false));
+	private static var lime_sdl_sound_download_create = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_sdl_sound_download_create",
+		"o", false));
+	private static var lime_sdl_sound_download_append = new cpp.Callable<cpp.Object->cpp.Object->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_append", "ooiiv", false));
+	private static var lime_sdl_sound_download_complete = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_complete", "ov", false));
+	private static var lime_sdl_sound_download_get_length = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_get_length", "oi", false));
+	private static var lime_sdl_sound_download_get_info = new cpp.Callable<cpp.Object->String->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_download_get_info", "oso", false));
+	private static var lime_sdl_sound_stream_from_download = new cpp.Callable<cpp.Object->String->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_stream_from_download", "oso", false));
+	private static var lime_sdl_sound_stream_bytes_ahead = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime",
+		"lime_sdl_sound_stream_bytes_ahead", "oi", false));
 	private static var lime_bytes_from_data_pointer = new cpp.Callable<Float->Int->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_bytes_from_data_pointer", "dioo", false));
 	private static var lime_bytes_get_data_pointer = new cpp.Callable<cpp.Object->Float>(cpp.Prime._loadPrime("lime", "lime_bytes_get_data_pointer", "od",
@@ -1182,13 +1264,13 @@ class NativeCFFI
 		"lime_file_dialog_open_files", "ssso", false));
 	private static var lime_file_dialog_save_file = new cpp.Callable<String->String->String->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_file_dialog_save_file", "ssso", false));
-	private static var lime_file_watcher_create = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_file_watcher_create", "oo",
-		false));
+	private static var lime_file_watcher_create = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_file_watcher_create", "o", false));
 	private static var lime_file_watcher_add_directory = new cpp.Callable<cpp.Object->cpp.Object->Bool->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_file_watcher_add_directory", "oobo", false));
 	private static var lime_file_watcher_remove_directory = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_file_watcher_remove_directory", "oov", false));
-	private static var lime_file_watcher_update = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_file_watcher_update", "ov", false));
+	private static var lime_file_watcher_update = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_file_watcher_update",
+		"oov", false));
 	private static var lime_font_get_ascender = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_font_get_ascender", "oi", false));
 	private static var lime_font_get_descender = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_font_get_descender", "oi", false));
 	private static var lime_font_get_family_name = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_get_family_name", "oo",
@@ -1215,6 +1297,14 @@ class NativeCFFI
 	private static var lime_font_load = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load", "oo", false));
 	private static var lime_font_load_bytes = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load_bytes", "oo", false));
 	private static var lime_font_load_file = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load_file", "oo", false));
+	private static var lime_font_load_file_face = new cpp.Callable<String->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_load_file_face", "sio",
+		false));
+	private static var lime_font_find_system_font = new cpp.Callable<String->Bool->Bool->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_font_find_system_font", "sbbo", false));
+	private static var lime_font_find_system_fallback_font = new cpp.Callable<String->String->Bool->Bool->String->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_font_find_system_fallback_font", "ssbbso", false));
+	private static var lime_font_get_system_font_names = new cpp.Callable<Void->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_get_system_font_names",
+		"o", false));
 	private static var lime_font_outline_decompose = new cpp.Callable<cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_font_outline_decompose",
 		"oio", false));
 	private static var lime_font_outline_decompose_no_hint = new cpp.Callable<cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime",
@@ -1255,6 +1345,18 @@ class NativeCFFI
 		"io", false));
 	private static var lime_gamepad_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_gamepad_event_manager_register", "oov", false));
+	private static var lime_geolocation_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_event_manager_register", "oov", false));
+	private static var lime_geolocation_get_permission_status = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_get_permission_status", "i", false));
+	private static var lime_geolocation_is_supported = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_geolocation_is_supported", "b",
+		false));
+	private static var lime_geolocation_request_permission = new cpp.Callable<Void->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_request_permission", "v", false));
+	private static var lime_geolocation_start = new cpp.Callable<Int->Int->Bool>(cpp.Prime._loadPrime("lime", "lime_geolocation_start", "iib", false));
+	private static var lime_geolocation_stop = new cpp.Callable<Void->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_geolocation_stop", "v", false));
+	private static var lime_geolocation_test_push_event = new cpp.Callable<Int->Int->String->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_geolocation_test_push_event", "iisb", false));
 	private static var lime_gzip_compress_level = new cpp.Callable<cpp.Object->cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_gzip_compress_level", "ooio",
 		false));
 	private static var lime_gzip_decompress = new cpp.Callable<cpp.Object->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_gzip_decompress", "ooo",
@@ -1389,8 +1491,21 @@ class NativeCFFI
 		"sboo", false));
 	private static var lime_render_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_render_event_manager_register", "oov", false));
+	private static var lime_secure_storage_clear = new cpp.Callable<String->String->Bool>(cpp.Prime._loadPrime("lime", "lime_secure_storage_clear", "ssb",
+		false));
+	private static var lime_secure_storage_get = new cpp.Callable<String->String->String->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_secure_storage_get", "sssoo", false));
+	private static var lime_secure_storage_is_supported = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_secure_storage_is_supported",
+		"b", false));
+	private static var lime_secure_storage_remove = new cpp.Callable<String->String->String->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_secure_storage_remove", "sssb", false));
+	private static var lime_secure_storage_set = new cpp.Callable<String->String->String->cpp.Object->Bool>(cpp.Prime._loadPrime("lime",
+		"lime_secure_storage_set", "sssob", false));
 	private static var lime_sensor_event_manager_register = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_sensor_event_manager_register", "oov", false));
+	private static var lime_sensor_get_gyroscope_count = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_sensor_get_gyroscope_count", "i",
+		false));
+	private static var lime_sensor_set_enabled = new cpp.Callable<Int->Bool->Bool>(cpp.Prime._loadPrime("lime", "lime_sensor_set_enabled", "ibb", false));
 	private static var lime_system_get_allow_screen_timeout = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_system_get_allow_screen_timeout", "b", false));
 	private static var lime_system_set_allow_screen_timeout = new cpp.Callable<Bool->Bool>(cpp.Prime._loadPrime("lime",
@@ -1403,6 +1518,8 @@ class NativeCFFI
 		"isso", false));
 	private static var lime_system_get_display = new cpp.Callable<Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_system_get_display", "io", false));
 	private static var lime_system_get_ios_tablet = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_system_get_ios_tablet", "b", false));
+	private static var lime_system_test_read_icc_profile = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_system_test_read_icc_profile", "b",
+		false));
 	private static var lime_system_get_num_displays = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_system_get_num_displays", "i", false));
 	private static var lime_system_get_device_orientation = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_system_get_device_orientation",
 		"i", false));
@@ -1419,6 +1536,12 @@ class NativeCFFI
 	private static var lime_system_get_secure_random_bytes = new cpp.Callable<cpp.Object->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_system_get_secure_random_bytes", "oiib", false));
 	private static var lime_system_get_timer = new cpp.Callable<Void->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_timer", "d", false));
+	private static var lime_system_get_private_memory = new cpp.Callable<Void->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_private_memory", "d",
+		false));
+	private static var lime_system_get_user_idle_time = new cpp.Callable<Void->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_user_idle_time", "d",
+		false));
+	private static var lime_system_set_audio_playback_mode = new cpp.Callable<Int->Bool>(cpp.Prime._loadPrime("lime", "lime_system_set_audio_playback_mode",
+		"ib", false));
 	private static var lime_system_get_free_space = new cpp.Callable<String->Float>(cpp.Prime._loadPrime("lime", "lime_system_get_free_space", "sd", false));
 	private static var lime_system_is_hidden = new cpp.Callable<String->Bool>(cpp.Prime._loadPrime("lime", "lime_system_is_hidden", "sb", false));
 	private static var lime_system_is_symbolic_link = new cpp.Callable<String->Bool>(cpp.Prime._loadPrime("lime", "lime_system_is_symbolic_link", "sb",
@@ -1502,6 +1625,8 @@ class NativeCFFI
 		"lime_window_order_relative", "oobb", false));
 	private static var lime_window_order_to_back = new cpp.Callable<cpp.Object->Bool>(cpp.Prime._loadPrime("lime", "lime_window_order_to_back", "ob", false));
 	private static var lime_window_start_move_resize = new cpp.Callable<cpp.Object->Int->Bool>(cpp.Prime._loadPrime("lime", "lime_window_start_move_resize", "oib", false));
+	private static var lime_window_supports_screen_keyboard = new cpp.Callable<Void->Bool>(cpp.Prime._loadPrime("lime", "lime_window_supports_screen_keyboard", "b",
+		false));
 	private static var lime_window_get_context = new cpp.Callable<cpp.Object->Float>(cpp.Prime._loadPrime("lime", "lime_window_get_context", "od", false));
 	private static var lime_window_get_context_type = new cpp.Callable<cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_window_get_context_type",
 		"oo", false));
@@ -1572,8 +1697,8 @@ class NativeCFFI
 	private static var lime_vk_get_physical_devices = new cpp.Callable<cpp.Object->Int->Int->Int->Int->cpp.Object>(cpp.Prime._loadPrime("lime",
 		"lime_vk_get_physical_devices", "oiiiio", false));
 	#if lime_vulkan
-	private static var lime_vk_create_device = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->cpp.Object->cpp.Object>(cpp.Prime._loadPrime("lime",
-		"lime_vk_create_device", "oiiiiioo", false));
+	private static var lime_vk_create_device = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->cpp.Object->Int->cpp.Object>(cpp.Prime._loadPrime("lime",
+		"lime_vk_create_device", "oiiiiioio", false));
 	private static var lime_vk_destroy_device = new cpp.Callable<cpp.Object->Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_vk_destroy_device", "oiiiiv", false));
 	private static var lime_vk_device_wait_idle = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
@@ -1604,8 +1729,8 @@ class NativeCFFI
 		"lime_vk_create_fence", "oiiiiio", false));
 	private static var lime_vk_destroy_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_vk_destroy_fence", "oiiiiiiv", false));
-	private static var lime_vk_wait_for_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
-		"lime_vk_wait_for_fence", "oiiiiiiiib", false));
+	private static var lime_vk_wait_for_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Int->Int->Int>(cpp.Prime._loadPrime("lime",
+		"lime_vk_wait_for_fence", "oiiiiiiiii", false));
 	private static var lime_vk_reset_fence = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
 		"lime_vk_reset_fence", "oiiiiiib", false));
 	private static var lime_vk_queue_submit = new cpp.Callable<cpp.Object->Int->Int->Int->Int->Int->Int->Int->Int->Int->Int->Bool>(cpp.Prime._loadPrime("lime",
@@ -1850,6 +1975,8 @@ class NativeCFFI
 	private static var lime_application_request_frame = CFFI.load("lime", "lime_application_request_frame", 1);
 	private static var lime_application_request_timer = CFFI.load("lime", "lime_application_request_timer", 2);
 	private static var lime_application_set_idle_events = CFFI.load("lime", "lime_application_set_idle_events", 2);
+	private static var lime_application_test_push_event = CFFI.load("lime", "lime_application_test_push_event", -1);
+	private static var lime_application_test_window_flags = CFFI.load("lime", "lime_application_test_window_flags", 1);
 	private static var lime_application_set_idle_frame_rate = CFFI.load("lime", "lime_application_set_idle_frame_rate", 2);
 	private static var lime_application_set_main_loop = CFFI.load("lime", "lime_application_set_main_loop", -1);
 	private static var lime_application_set_frame_rate = CFFI.load("lime", "lime_application_set_frame_rate", 2);
@@ -1870,6 +1997,13 @@ class NativeCFFI
 	private static var lime_sdl_sound_stream_rewind = CFFI.load("lime", "lime_sdl_sound_stream_rewind", 1);
 	private static var lime_sdl_sound_stream_seek = CFFI.load("lime", "lime_sdl_sound_stream_seek", 2);
 	private static var lime_sdl_sound_stream_clear = CFFI.load("lime", "lime_sdl_sound_stream_clear", 1);
+	private static var lime_sdl_sound_download_create = CFFI.load("lime", "lime_sdl_sound_download_create", 0);
+	private static var lime_sdl_sound_download_append = CFFI.load("lime", "lime_sdl_sound_download_append", 4);
+	private static var lime_sdl_sound_download_complete = CFFI.load("lime", "lime_sdl_sound_download_complete", 1);
+	private static var lime_sdl_sound_download_get_length = CFFI.load("lime", "lime_sdl_sound_download_get_length", 1);
+	private static var lime_sdl_sound_download_get_info = CFFI.load("lime", "lime_sdl_sound_download_get_info", 2);
+	private static var lime_sdl_sound_stream_from_download = CFFI.load("lime", "lime_sdl_sound_stream_from_download", 2);
+	private static var lime_sdl_sound_stream_bytes_ahead = CFFI.load("lime", "lime_sdl_sound_stream_bytes_ahead", 1);
 	private static var lime_bytes_from_data_pointer = CFFI.load("lime", "lime_bytes_from_data_pointer", 3);
 	private static var lime_bytes_get_data_pointer = CFFI.load("lime", "lime_bytes_get_data_pointer", 1);
 	private static var lime_bytes_get_data_pointer_offset = CFFI.load("lime", "lime_bytes_get_data_pointer_offset", 2);
@@ -1912,10 +2046,10 @@ class NativeCFFI
 	private static var lime_file_dialog_open_file = CFFI.load("lime", "lime_file_dialog_open_file", 3);
 	private static var lime_file_dialog_open_files = CFFI.load("lime", "lime_file_dialog_open_files", 3);
 	private static var lime_file_dialog_save_file = CFFI.load("lime", "lime_file_dialog_save_file", 3);
-	private static var lime_file_watcher_create = CFFI.load("lime", "lime_file_watcher_create", 1);
+	private static var lime_file_watcher_create = CFFI.load("lime", "lime_file_watcher_create", 0);
 	private static var lime_file_watcher_add_directory = CFFI.load("lime", "lime_file_watcher_add_directory", 3);
 	private static var lime_file_watcher_remove_directory = CFFI.load("lime", "lime_file_watcher_remove_directory", 2);
-	private static var lime_file_watcher_update = CFFI.load("lime", "lime_file_watcher_update", 1);
+	private static var lime_file_watcher_update = CFFI.load("lime", "lime_file_watcher_update", 2);
 	private static var lime_font_get_ascender = CFFI.load("lime", "lime_font_get_ascender", 1);
 	private static var lime_font_get_descender = CFFI.load("lime", "lime_font_get_descender", 1);
 	private static var lime_font_get_family_name = CFFI.load("lime", "lime_font_get_family_name", 1);
@@ -1934,6 +2068,10 @@ class NativeCFFI
 	private static var lime_font_load = CFFI.load("lime", "lime_font_load", 1);
 	private static var lime_font_load_bytes = CFFI.load("lime", "lime_font_load_bytes", 1);
 	private static var lime_font_load_file = CFFI.load("lime", "lime_font_load_file", 1);
+	private static var lime_font_load_file_face = CFFI.load("lime", "lime_font_load_file_face", 2);
+	private static var lime_font_find_system_font = CFFI.load("lime", "lime_font_find_system_font", 3);
+	private static var lime_font_find_system_fallback_font = CFFI.load("lime", "lime_font_find_system_fallback_font", 5);
+	private static var lime_font_get_system_font_names = CFFI.load("lime", "lime_font_get_system_font_names", 0);
 	private static var lime_font_outline_decompose = CFFI.load("lime", "lime_font_outline_decompose", 2);
 	private static var lime_font_outline_decompose_no_hint = CFFI.load("lime", "lime_font_outline_decompose_no_hint", 2);
 	private static var lime_font_render_glyph = CFFI.load("lime", "lime_font_render_glyph", 3);
@@ -1959,6 +2097,13 @@ class NativeCFFI
 	private static var lime_gamepad_detach_virtual = CFFI.load("lime", "lime_gamepad_detach_virtual", 1);
 	private static var lime_gamepad_get_virtual_output = CFFI.load("lime", "lime_gamepad_get_virtual_output", 1);
 	private static var lime_gamepad_event_manager_register = CFFI.load("lime", "lime_gamepad_event_manager_register", 2);
+	private static var lime_geolocation_event_manager_register = CFFI.load("lime", "lime_geolocation_event_manager_register", 2);
+	private static var lime_geolocation_get_permission_status = CFFI.load("lime", "lime_geolocation_get_permission_status", 0);
+	private static var lime_geolocation_is_supported = CFFI.load("lime", "lime_geolocation_is_supported", 0);
+	private static var lime_geolocation_request_permission = CFFI.load("lime", "lime_geolocation_request_permission", 0);
+	private static var lime_geolocation_start = CFFI.load("lime", "lime_geolocation_start", 2);
+	private static var lime_geolocation_stop = CFFI.load("lime", "lime_geolocation_stop", 0);
+	private static var lime_geolocation_test_push_event = CFFI.load("lime", "lime_geolocation_test_push_event", 3);
 	private static var lime_gzip_compress_level = CFFI.load("lime", "lime_gzip_compress_level", 3);
 	private static var lime_gzip_decompress = CFFI.load("lime", "lime_gzip_decompress", 2);
 	private static var lime_haptic_vibrate = CFFI.load("lime", "lime_haptic_vibrate", 2);
@@ -2020,7 +2165,14 @@ class NativeCFFI
 	private static var lime_png_decode_bytes = CFFI.load("lime", "lime_png_decode_bytes", 3);
 	private static var lime_png_decode_file = CFFI.load("lime", "lime_png_decode_file", 3);
 	private static var lime_render_event_manager_register = CFFI.load("lime", "lime_render_event_manager_register", 2);
+	private static var lime_secure_storage_clear = CFFI.load("lime", "lime_secure_storage_clear", 2);
+	private static var lime_secure_storage_get = CFFI.load("lime", "lime_secure_storage_get", 4);
+	private static var lime_secure_storage_is_supported = CFFI.load("lime", "lime_secure_storage_is_supported", 0);
+	private static var lime_secure_storage_remove = CFFI.load("lime", "lime_secure_storage_remove", 3);
+	private static var lime_secure_storage_set = CFFI.load("lime", "lime_secure_storage_set", 4);
 	private static var lime_sensor_event_manager_register = CFFI.load("lime", "lime_sensor_event_manager_register", 2);
+	private static var lime_sensor_get_gyroscope_count = CFFI.load("lime", "lime_sensor_get_gyroscope_count", 0);
+	private static var lime_sensor_set_enabled = CFFI.load("lime", "lime_sensor_set_enabled", 2);
 	private static var lime_system_get_allow_screen_timeout = CFFI.load("lime", "lime_system_get_allow_screen_timeout", 0);
 	private static var lime_system_set_allow_screen_timeout = CFFI.load("lime", "lime_system_set_allow_screen_timeout", 1);
 	private static var lime_system_get_device_model = CFFI.load("lime", "lime_system_get_device_model", 0);
@@ -2028,6 +2180,7 @@ class NativeCFFI
 	private static var lime_system_get_directory = CFFI.load("lime", "lime_system_get_directory", 3);
 	private static var lime_system_get_display = CFFI.load("lime", "lime_system_get_display", 1);
 	private static var lime_system_get_ios_tablet = CFFI.load("lime", "lime_system_get_ios_tablet", 0);
+	private static var lime_system_test_read_icc_profile = CFFI.load("lime", "lime_system_test_read_icc_profile", 0);
 	private static var lime_system_get_num_displays = CFFI.load("lime", "lime_system_get_num_displays", 0);
 	private static var lime_system_get_device_orientation = CFFI.load("lime", "lime_system_get_device_orientation", 0);
 	private static var lime_audio_input_get_permission_status = CFFI.load("lime", "lime_audio_input_get_permission_status", 0);
@@ -2037,6 +2190,9 @@ class NativeCFFI
 	private static var lime_system_get_platform_version = CFFI.load("lime", "lime_system_get_platform_version", 0);
 	private static var lime_system_get_secure_random_bytes = CFFI.load("lime", "lime_system_get_secure_random_bytes", 3);
 	private static var lime_system_get_timer = CFFI.load("lime", "lime_system_get_timer", 0);
+	private static var lime_system_get_private_memory = CFFI.load("lime", "lime_system_get_private_memory", 0);
+	private static var lime_system_get_user_idle_time = CFFI.load("lime", "lime_system_get_user_idle_time", 0);
+	private static var lime_system_set_audio_playback_mode = CFFI.load("lime", "lime_system_set_audio_playback_mode", 1);
 	private static var lime_system_get_free_space = CFFI.load("lime", "lime_system_get_free_space", 1);
 	private static var lime_system_is_hidden = CFFI.load("lime", "lime_system_is_hidden", 1);
 	private static var lime_system_is_symbolic_link = CFFI.load("lime", "lime_system_is_symbolic_link", 1);
@@ -2087,6 +2243,7 @@ class NativeCFFI
 	private static var lime_window_order_relative = CFFI.load("lime", "lime_window_order_relative", 3);
 	private static var lime_window_order_to_back = CFFI.load("lime", "lime_window_order_to_back", 1);
 	private static var lime_window_start_move_resize = CFFI.load("lime", "lime_window_start_move_resize", 2);
+	private static var lime_window_supports_screen_keyboard = CFFI.load("lime", "lime_window_supports_screen_keyboard", 0);
 	private static var lime_window_get_context = CFFI.load("lime", "lime_window_get_context", 1);
 	private static var lime_window_get_context_type = CFFI.load("lime", "lime_window_get_context_type", 1);
 	private static var lime_window_create_vulkan_surface = CFFI.load("lime", "lime_window_create_vulkan_surface", 3);
@@ -2316,6 +2473,17 @@ class NativeCFFI
 	@:hlNative("lime", "hl_application_set_idle_events") private static function lime_application_set_idle_events(handle:CFFIPointer,
 		enabled:Bool):Void {}
 
+	@:hlNative("lime", "hl_application_test_push_event") private static function lime_application_test_push_event(type:Int, a:Int, b:Int, c:Int, x:Float,
+		y:Float, z:Float, text:String):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_application_test_window_flags") private static function lime_application_test_window_flags(windowID:Int):Int
+	{
+		return 0;
+	}
+
 	@:hlNative("lime", "hl_application_set_idle_frame_rate") private static function lime_application_set_idle_frame_rate(handle:CFFIPointer,
 		value:Float):Void {}
 
@@ -2390,6 +2558,37 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_sdl_sound_stream_clear") private static function lime_sdl_sound_stream_clear(stream:CFFIPointer):Void {}
+
+	@:hlNative("lime", "hl_sdl_sound_download_create") private static function lime_sdl_sound_download_create():CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_download_append") private static function lime_sdl_sound_download_append(handle:CFFIPointer, data:Bytes, offset:Int,
+		length:Int):Void {}
+
+	@:hlNative("lime", "hl_sdl_sound_download_complete") private static function lime_sdl_sound_download_complete(handle:CFFIPointer):Void {}
+
+	@:hlNative("lime", "hl_sdl_sound_download_get_length") private static function lime_sdl_sound_download_get_length(handle:CFFIPointer):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_download_get_info") private static function lime_sdl_sound_download_get_info(handle:CFFIPointer, ext:String):Dynamic
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_stream_from_download") private static function lime_sdl_sound_stream_from_download(handle:CFFIPointer,
+			ext:String):CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_sdl_sound_stream_bytes_ahead") private static function lime_sdl_sound_stream_bytes_ahead(stream:CFFIPointer):Int
+	{
+		return 0;
+	}
 
 	@:hlNative("lime", "hl_bytes_from_data_pointer") private static function lime_bytes_from_data_pointer(data:Float, length:Int, bytes:Bytes):Bytes
 	{
@@ -2580,7 +2779,7 @@ class NativeCFFI
 		return null;
 	}
 
-	@:hlNative("lime", "hl_file_watcher_create") private static function lime_file_watcher_create(callback:Dynamic):CFFIPointer
+	@:hlNative("lime", "hl_file_watcher_create") private static function lime_file_watcher_create():CFFIPointer
 	{
 		return null;
 	}
@@ -2593,7 +2792,7 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_file_watcher_remove_directory") private static function lime_file_watcher_remove_directory(handle:CFFIPointer, watchID:Int):Void {}
 
-	@:hlNative("lime", "hl_file_watcher_update") private static function lime_file_watcher_update(handle:CFFIPointer):Void {}
+	@:hlNative("lime", "hl_file_watcher_update") private static function lime_file_watcher_update(handle:CFFIPointer, callback:Dynamic):Void {}
 
 	@:hlNative("lime", "hl_font_get_ascender") private static function lime_font_get_ascender(handle:CFFIPointer):Int
 	{
@@ -2678,6 +2877,27 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_font_load_file") private static function lime_font_load_file(path:String):CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_load_file_face") private static function lime_font_load_file_face(path:String, index:Int):CFFIPointer
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_find_system_font") private static function lime_font_find_system_font(family:String, bold:Bool, italic:Bool):hl.Bytes
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_find_system_fallback_font") private static function lime_font_find_system_fallback_font(text:String, family:String,
+			bold:Bool, italic:Bool, language:String):hl.Bytes
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_font_get_system_font_names") private static function lime_font_get_system_font_names():hl.Bytes
 	{
 		return null;
 	}
@@ -2787,6 +3007,34 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_gamepad_event_manager_register") private static function lime_gamepad_event_manager_register(callback:Void->Void,
 		eventObject:GamepadEventInfo):Void {}
+
+	@:hlNative("lime", "hl_geolocation_event_manager_register") private static function lime_geolocation_event_manager_register(callback:Void->Void,
+		eventObject:GeolocationEventInfo):Void {}
+
+	@:hlNative("lime", "hl_geolocation_get_permission_status") private static function lime_geolocation_get_permission_status():Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_geolocation_is_supported") private static function lime_geolocation_is_supported():Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_geolocation_request_permission") private static function lime_geolocation_request_permission():Void {}
+
+	@:hlNative("lime", "hl_geolocation_start") private static function lime_geolocation_start(accuracy:Int, interval:Int):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_geolocation_stop") private static function lime_geolocation_stop():Void {}
+
+	@:hlNative("lime", "hl_geolocation_test_push_event") private static function lime_geolocation_test_push_event(type:Int, code:Int,
+		values:String):Bool
+	{
+		return false;
+	}
 
 	@:hlNative("lime", "hl_gzip_compress_level") private static function lime_gzip_compress_level(data:Bytes, bytes:Bytes, level:Int):Bytes
 	{
@@ -3029,8 +3277,43 @@ class NativeCFFI
 	@:hlNative("lime", "hl_render_event_manager_register") private static function lime_render_event_manager_register(callback:Void->Void,
 		eventObject:RenderEventInfo):Void {}
 
+	@:hlNative("lime", "hl_secure_storage_clear") private static function lime_secure_storage_clear(id:String, directory:String):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_get") private static function lime_secure_storage_get(id:String, directory:String, key:String, bytes:Bytes):Bytes
+	{
+		return null;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_is_supported") private static function lime_secure_storage_is_supported():Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_remove") private static function lime_secure_storage_remove(id:String, directory:String, key:String):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_secure_storage_set") private static function lime_secure_storage_set(id:String, directory:String, key:String, bytes:Bytes):Bool
+	{
+		return false;
+	}
+
 	@:hlNative("lime", "hl_sensor_event_manager_register") private static function lime_sensor_event_manager_register(callback:Void->Void,
 		eventObject:SensorEventInfo):Void {}
+
+	@:hlNative("lime", "hl_sensor_get_gyroscope_count") private static function lime_sensor_get_gyroscope_count():Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_sensor_set_enabled") private static function lime_sensor_set_enabled(id:Int, enabled:Bool):Bool
+	{
+		return false;
+	}
 
 	@:hlNative("lime", "hl_system_get_allow_screen_timeout") private static function lime_system_get_allow_screen_timeout():Bool
 	{
@@ -3063,6 +3346,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_system_get_ios_tablet") private static function lime_system_get_ios_tablet():Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_system_test_read_icc_profile") private static function lime_system_test_read_icc_profile():Bool
 	{
 		return false;
 	}
@@ -3108,6 +3396,21 @@ class NativeCFFI
 	@:hlNative("lime", "hl_system_get_timer") private static function lime_system_get_timer():Float
 	{
 		return 0;
+	}
+
+	@:hlNative("lime", "hl_system_get_private_memory") private static function lime_system_get_private_memory():Float
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_system_get_user_idle_time") private static function lime_system_get_user_idle_time():Float
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_system_set_audio_playback_mode") private static function lime_system_set_audio_playback_mode(mode:Int):Bool
+	{
+		return false;
 	}
 
 	@:hlNative("lime", "hl_system_get_free_space") private static function lime_system_get_free_space(path:String):Float
@@ -3307,6 +3610,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_window_start_move_resize") private static function lime_window_start_move_resize(handle:CFFIPointer, edges:Int):Bool
+	{
+		return false;
+	}
+
+	@:hlNative("lime", "hl_window_supports_screen_keyboard") private static function lime_window_supports_screen_keyboard():Bool
 	{
 		return false;
 	}
@@ -3519,7 +3827,7 @@ class NativeCFFI
 
 	#if lime_vulkan
 	@:hlNative("lime", "hl_vk_create_device") private static function lime_vk_create_device(handle:CFFIPointer, instanceHigh:Int, instanceLow:Int,
-			physicalDeviceHigh:Int, physicalDeviceLow:Int, queueFamilyIndex:Int, extensions:hl.NativeArray<String>):Dynamic
+			physicalDeviceHigh:Int, physicalDeviceLow:Int, queueFamilyIndex:Int, extensions:hl.NativeArray<String>, features:Int):Dynamic
 	{
 		return null;
 	}
@@ -3600,9 +3908,9 @@ class NativeCFFI
 		deviceHigh:Int, deviceLow:Int, fenceHigh:Int, fenceLow:Int):Void {}
 
 	@:hlNative("lime", "hl_vk_wait_for_fence") private static function lime_vk_wait_for_fence(handle:CFFIPointer, instanceHigh:Int, instanceLow:Int,
-			deviceHigh:Int, deviceLow:Int, fenceHigh:Int, fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Bool
+			deviceHigh:Int, deviceLow:Int, fenceHigh:Int, fenceLow:Int, timeoutHigh:Int, timeoutLow:Int):Int
 	{
-		return false;
+		return 0;
 	}
 
 	@:hlNative("lime", "hl_vk_reset_fence") private static function lime_vk_reset_fence(handle:CFFIPointer, instanceHigh:Int, instanceLow:Int, deviceHigh:Int,
@@ -6954,10 +7262,13 @@ class NativeCFFI
 
 	@:cffi private static function lime_gl_polygon_mode(face:Int, mode:Int):Void;
 
+	@:cffi private static function lime_gl_point_size(size:Float32):Void;
+
 	@:cffi private static function lime_gl_link_program(program:Int):Void;
 
 	@:cffi private static function lime_gl_map_buffer_range(target:Int, offset:DataPointer, length:Int, access:Int):DataPointer;
 
+	@:cffi private static function lime_gl_object_defer_delete(object:Dynamic):Bool;
 	@:cffi private static function lime_gl_object_deregister(object:Dynamic):Void;
 
 	@:cffi private static function lime_gl_object_from_id(id:Int, type:Int):Dynamic;
@@ -7135,6 +7446,18 @@ class NativeCFFI
 	@:cffi private static function lime_gl_vertex_attrib_ipointer(indx:Int, size:Int, type:Int, stride:Int, offset:DataPointer):Void;
 
 	@:cffi private static function lime_gl_vertex_attrib_pointer(indx:Int, size:Int, type:Int, normalized:Bool, stride:Int, offset:DataPointer):Void;
+
+	@:cffi private static function lime_gl_bind_vertex_buffer(bindingindex:Int, buffer:Int, offset:DataPointer, stride:Int):Void;
+
+	@:cffi private static function lime_gl_vertex_attrib_format(attribindex:Int, size:Int, type:Int, normalized:Bool, relativeoffset:Int):Void;
+
+	@:cffi private static function lime_gl_vertex_attrib_iformat(attribindex:Int, size:Int, type:Int, relativeoffset:Int):Void;
+
+	@:cffi private static function lime_gl_vertex_attrib_lformat(attribindex:Int, size:Int, type:Int, relativeoffset:Int):Void;
+
+	@:cffi private static function lime_gl_vertex_attrib_binding(attribindex:Int, bindingindex:Int):Void;
+
+	@:cffi private static function lime_gl_vertex_binding_divisor(bindingindex:Int, divisor:Int):Void;
 
 	@:cffi private static function lime_gl_viewport(x:Int, y:Int, width:Int, height:Int):Void;
 
@@ -7420,9 +7743,12 @@ class NativeCFFI
 	private static var lime_gl_is_vertex_array = new cpp.Callable<Int->Bool>(cpp.Prime._loadPrime("lime", "lime_gl_is_vertex_array", "ib", false));
 	private static var lime_gl_line_width = new cpp.Callable<cpp.Float32->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_line_width", "fv", false));
 	private static var lime_gl_polygon_mode = new cpp.Callable<Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_polygon_mode", "iiv", false));
+	private static var lime_gl_point_size = new cpp.Callable<cpp.Float32->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_point_size", "fv", false));
 	private static var lime_gl_link_program = new cpp.Callable<Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_link_program", "iv", false));
 	private static var lime_gl_map_buffer_range = new cpp.Callable<Int->lime.utils.DataPointer->Int->Int->lime.utils.DataPointer>(cpp.Prime._loadPrime("lime",
 		"lime_gl_map_buffer_range", "idiid", false));
+	private static var lime_gl_object_defer_delete = new cpp.Callable<cpp.Object->Bool>(cpp.Prime._loadPrime("lime", "lime_gl_object_defer_delete", "ob",
+		false));
 	private static var lime_gl_object_deregister = new cpp.Callable<cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_object_deregister", "ov",
 		false));
 	private static var lime_gl_object_from_id = new cpp.Callable<Int->Int->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_gl_object_from_id", "iio", false));
@@ -7579,6 +7905,16 @@ class NativeCFFI
 		"lime_gl_vertex_attrib_ipointer", "iiiidv", false));
 	private static var lime_gl_vertex_attrib_pointer = new cpp.Callable<Int->Int->Int->Bool->Int->lime.utils.DataPointer->
 		cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_vertex_attrib_pointer", "iiibidv", false));
+	private static var lime_gl_bind_vertex_buffer = new cpp.Callable<Int->Int->lime.utils.DataPointer->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_gl_bind_vertex_buffer", "iidiv", false));
+	private static var lime_gl_vertex_attrib_format = new cpp.Callable<Int->Int->Int->Bool->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_gl_vertex_attrib_format", "iiibiv", false));
+	private static var lime_gl_vertex_attrib_iformat = new cpp.Callable<Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_gl_vertex_attrib_iformat", "iiiiv", false));
+	private static var lime_gl_vertex_attrib_lformat = new cpp.Callable<Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_gl_vertex_attrib_lformat", "iiiiv", false));
+	private static var lime_gl_vertex_attrib_binding = new cpp.Callable<Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_vertex_attrib_binding", "iiv", false));
+	private static var lime_gl_vertex_binding_divisor = new cpp.Callable<Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_vertex_binding_divisor", "iiv", false));
 	private static var lime_gl_viewport = new cpp.Callable<Int->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_viewport", "iiiiv", false));
 	private static var lime_gl_wait_sync = new cpp.Callable<cpp.Object->Int->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_gl_wait_sync", "oiiiv",
 		false));
@@ -7765,8 +8101,10 @@ class NativeCFFI
 	private static var lime_gl_is_vertex_array = CFFI.load("lime", "lime_gl_is_vertex_array", 1);
 	private static var lime_gl_line_width = CFFI.load("lime", "lime_gl_line_width", 1);
 	private static var lime_gl_polygon_mode = CFFI.load("lime", "lime_gl_polygon_mode", 2);
+	private static var lime_gl_point_size = CFFI.load("lime", "lime_gl_point_size", 1);
 	private static var lime_gl_link_program = CFFI.load("lime", "lime_gl_link_program", 1);
 	private static var lime_gl_map_buffer_range = CFFI.load("lime", "lime_gl_map_buffer_range", 4);
+	private static var lime_gl_object_defer_delete:Dynamic->Bool = CFFI.load("lime", "lime_gl_object_defer_delete", 1);
 	private static var lime_gl_object_deregister:Dynamic->Void = CFFI.load("lime", "lime_gl_object_deregister", 1);
 	private static var lime_gl_object_from_id = CFFI.load("lime", "lime_gl_object_from_id", 2);
 	private static var lime_gl_object_register = CFFI.load("lime", "lime_gl_object_register", 3);
@@ -7854,6 +8192,12 @@ class NativeCFFI
 	private static var lime_gl_vertex_attrib_divisor = CFFI.load("lime", "lime_gl_vertex_attrib_divisor", 2);
 	private static var lime_gl_vertex_attrib_ipointer = CFFI.load("lime", "lime_gl_vertex_attrib_ipointer", 5);
 	private static var lime_gl_vertex_attrib_pointer = CFFI.load("lime", "lime_gl_vertex_attrib_pointer", -1);
+	private static var lime_gl_bind_vertex_buffer = CFFI.load("lime", "lime_gl_bind_vertex_buffer", 4);
+	private static var lime_gl_vertex_attrib_format = CFFI.load("lime", "lime_gl_vertex_attrib_format", 5);
+	private static var lime_gl_vertex_attrib_iformat = CFFI.load("lime", "lime_gl_vertex_attrib_iformat", 4);
+	private static var lime_gl_vertex_attrib_lformat = CFFI.load("lime", "lime_gl_vertex_attrib_lformat", 4);
+	private static var lime_gl_vertex_attrib_binding = CFFI.load("lime", "lime_gl_vertex_attrib_binding", 2);
+	private static var lime_gl_vertex_binding_divisor = CFFI.load("lime", "lime_gl_vertex_binding_divisor", 2);
 	private static var lime_gl_viewport = CFFI.load("lime", "lime_gl_viewport", 4);
 	private static var lime_gl_wait_sync = CFFI.load("lime", "lime_gl_wait_sync", 4);
 	#end
@@ -8457,12 +8801,19 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_gl_polygon_mode") private static function lime_gl_polygon_mode(face:Int, mode:Int):Void {}
 
+	@:hlNative("lime", "hl_gl_point_size") private static function lime_gl_point_size(size:hl.F32):Void {}
+
 	@:hlNative("lime", "hl_gl_link_program") private static function lime_gl_link_program(program:Int):Void {}
 
 	@:hlNative("lime", "hl_gl_map_buffer_range") private static function lime_gl_map_buffer_range(target:Int, offset:DataPointer, length:Int,
 			access:Int):DataPointer
 	{
 		return 0;
+	}
+
+	@:hlNative("lime", "hl_gl_object_defer_delete") private static function lime_gl_object_defer_delete(object:GLObject):Bool
+	{
+		return false;
 	}
 
 	@:hlNative("lime", "hl_gl_object_deregister") private static function lime_gl_object_deregister(object:GLObject):Void {}
@@ -8551,7 +8902,7 @@ class NativeCFFI
 		zoffset:Int, width:Int, height:Int, depth:Int, format:Int, type:Int, data:DataPointer):Void {}
 
 	@:hlNative("lime", "hl_gl_transform_feedback_varyings") private static function lime_gl_transform_feedback_varyings(program:Int,
-		varyings:hl.NativeArray<Int>, bufferMode:Int):Void {}
+		varyings:hl.NativeArray<String>, bufferMode:Int):Void {}
 
 	@:hlNative("lime", "hl_gl_uniform1f") private static function lime_gl_uniform1f(location:Int, v0:hl.F32):Void {}
 
@@ -8671,6 +9022,20 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_gl_vertex_attrib_pointer") private static function lime_gl_vertex_attrib_pointer(indx:Int, size:Int, type:Int, normalized:Bool,
 		stride:Int, offset:DataPointer):Void {}
+
+	@:hlNative("lime", "hl_gl_bind_vertex_buffer") private static function lime_gl_bind_vertex_buffer(bindingindex:Int, buffer:Int, offset:DataPointer,
+		stride:Int):Void {}
+
+	@:hlNative("lime", "hl_gl_vertex_attrib_format") private static function lime_gl_vertex_attrib_format(attribindex:Int, size:Int, type:Int, normalized:Bool,
+		relativeoffset:Int):Void {}
+
+	@:hlNative("lime", "hl_gl_vertex_attrib_iformat") private static function lime_gl_vertex_attrib_iformat(attribindex:Int, size:Int, type:Int, relativeoffset:Int):Void {}
+
+	@:hlNative("lime", "hl_gl_vertex_attrib_lformat") private static function lime_gl_vertex_attrib_lformat(attribindex:Int, size:Int, type:Int, relativeoffset:Int):Void {}
+
+	@:hlNative("lime", "hl_gl_vertex_attrib_binding") private static function lime_gl_vertex_attrib_binding(attribindex:Int, bindingindex:Int):Void {}
+
+	@:hlNative("lime", "hl_gl_vertex_binding_divisor") private static function lime_gl_vertex_binding_divisor(bindingindex:Int, divisor:Int):Void {}
 
 	@:hlNative("lime", "hl_gl_viewport") private static function lime_gl_viewport(x:Int, y:Int, width:Int, height:Int):Void {}
 
@@ -9658,7 +10023,7 @@ class NativeCFFI
 
 	@:hlNative("lime", "hl_hb_set_union") private static function lime_hb_set_union(set:CFFIPointer, other:CFFIPointer):Void {}
 
-	@:hlNative("lime", "hl_hb_shape") private static function lime_hb_shape(font:CFFIPointer, buffer:CFFIPointer, features:hl.NativeArray<CFFIPointer>):Void {}
+	@:hlNative("lime", "hl_hb_shape") private static function lime_hb_shape(font:CFFIPointer, buffer:CFFIPointer, features:hl.NativeArray<Int>):Void {}
 	#end
 	#end
 	#if (lime_cffi && !macro && lime_vorbis)
@@ -9710,6 +10075,8 @@ class NativeCFFI
 	@:cffi private static function lime_vorbis_file_serial_number(vorbisFile:Dynamic, bitstream:Int):Int;
 
 	@:cffi private static function lime_vorbis_file_streams(vorbisFile:Dynamic):Int;
+
+	@:cffi private static function lime_vorbis_file_test_live_count():Int;
 
 	@:cffi private static function lime_vorbis_file_time_seek(vorbisFile:Dynamic, s:Float):Int;
 
@@ -9766,6 +10133,8 @@ class NativeCFFI
 	private static var lime_vorbis_file_serial_number = new cpp.Callable<cpp.Object->Int->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_serial_number",
 		"oii", false));
 	private static var lime_vorbis_file_streams = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_streams", "oi", false));
+	private static var lime_vorbis_file_test_live_count = new cpp.Callable<Void->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_test_live_count", "i",
+		false));
 	private static var lime_vorbis_file_time_seek = new cpp.Callable<cpp.Object->Float->Int>(cpp.Prime._loadPrime("lime", "lime_vorbis_file_time_seek", "odi",
 		false));
 	private static var lime_vorbis_file_time_seek_lap = new cpp.Callable<cpp.Object->Float->Int>(cpp.Prime._loadPrime("lime",
@@ -9804,6 +10173,7 @@ class NativeCFFI
 	private static var lime_vorbis_file_seekable = CFFI.load("lime", "lime_vorbis_file_seekable", 1);
 	private static var lime_vorbis_file_serial_number = CFFI.load("lime", "lime_vorbis_file_serial_number", 2);
 	private static var lime_vorbis_file_streams = CFFI.load("lime", "lime_vorbis_file_streams", 1);
+	private static var lime_vorbis_file_test_live_count = CFFI.load("lime", "lime_vorbis_file_test_live_count", 0);
 	private static var lime_vorbis_file_time_seek = CFFI.load("lime", "lime_vorbis_file_time_seek", 2);
 	private static var lime_vorbis_file_time_seek_lap = CFFI.load("lime", "lime_vorbis_file_time_seek_lap", 2);
 	private static var lime_vorbis_file_time_seek_page = CFFI.load("lime", "lime_vorbis_file_time_seek_page", 2);
@@ -9925,6 +10295,11 @@ class NativeCFFI
 	}
 
 	@:hlNative("lime", "hl_vorbis_file_streams") private static function lime_vorbis_file_streams(vorbisFile:CFFIPointer):Int
+	{
+		return 0;
+	}
+
+	@:hlNative("lime", "hl_vorbis_file_test_live_count") private static function lime_vorbis_file_test_live_count():Int
 	{
 		return 0;
 	}

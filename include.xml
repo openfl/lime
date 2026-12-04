@@ -110,9 +110,24 @@
 		<dependency path="dependencies/webgl-debug.js" if="html5 webgl-debug" embed="true" />
 		<dependency path="dependencies/stats.min.js" if="html5 stats" embed="true" />
 
-		<dependency path="dependencies/angle/d3dcompiler_47.dll" if="windows angle" unless="static_link" />
-		<dependency path="dependencies/angle/libegl.dll" if="windows angle" unless="static_link" />
-		<dependency path="dependencies/angle/libglesv2.dll" if="windows angle" unless="static_link" />
+		<!-- ANGLE runs OpenGL ES on Direct3D 11. It needs Lime's natives rebuilt with the define, its DLLs are copied from the
+		folder for the build's architecture, and shaders compile with the d3dcompiler_47.dll that Windows has -->
+		<section if="windows angle" unless="static_link || winrt">
+			<haxelib name="lime-angle" />
+			<dependency path="${haxelib:lime-angle}/ndll/Windows/libEGL.dll" />
+			<dependency path="${haxelib:lime-angle}/ndll/Windows/libGLESv2.dll" />
+			<dependency path="${haxelib:lime-angle}/ndll/Windows64/libEGL.dll" />
+			<dependency path="${haxelib:lime-angle}/ndll/Windows64/libGLESv2.dll" />
+		</section>
+
+		<!-- On macOS, ANGLE runs OpenGL ES on Metal, and its libraries go in the bundle's Frameworks folder -->
+		<section if="mac angle" unless="static_link">
+			<haxelib name="lime-angle" />
+			<dependency path="${haxelib:lime-angle}/ndll/Mac64/libEGL.dylib" />
+			<dependency path="${haxelib:lime-angle}/ndll/Mac64/libGLESv2.dylib" />
+			<dependency path="${haxelib:lime-angle}/ndll/MacArm64/libEGL.dylib" />
+			<dependency path="${haxelib:lime-angle}/ndll/MacArm64/libGLESv2.dylib" />
+		</section>
 
 		<!-- Mesa sits in a folder of its own, as beside the executable Windows would use it even with a GPU -->
 		<section if="windows software-gl" unless="angle || winrt">
@@ -122,11 +137,26 @@
 			<template path="${haxelib:lime-mesa}/LICENSE.md" rename="mesa/LICENSE.md" />
 		</section>
 
+		<!-- MoltenVK runs Vulkan on Metal. On macOS it goes in the bundle's Frameworks folder, where Lime opens it by its path,
+		and on iOS its framework is embedded, where SDL finds it in the application -->
+		<section if="mac lime-vulkan">
+			<haxelib name="lime-moltenvk" />
+			<dependency path="${haxelib:lime-moltenvk}/ndll/Mac64/libMoltenVK.dylib" />
+			<dependency path="${haxelib:lime-moltenvk}/ndll/MacArm64/libMoltenVK.dylib" />
+		</section>
+
+		<section if="ios lime-vulkan">
+			<haxelib name="lime-moltenvk" />
+			<dependency path="${haxelib:lime-moltenvk}/ios/MoltenVK.xcframework" embed="true" />
+		</section>
+
 		<!-- TODO: Move to template or move all template dependencies to XML? -->
 		<dependency name="CoreMedia.framework" if="ios" />
 		<dependency name="CoreVideo.framework" if="ios" />
 		<!-- Lime's iOS libraries use WebKit unless they are rebuilt with no-webview -->
 		<dependency name="WebKit.framework" if="ios" />
+		<!-- SecureStorage keeps its values in the Keychain -->
+		<dependency name="Security.framework" if="ios || tvos" />
 		<!-- <dependency name="CoreBluetooth.framework" if="ios" /> -->
 
 		<define name="native-trace" if="flash" unless="haxe-trace || haxetrace" />

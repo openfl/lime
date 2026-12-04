@@ -157,12 +157,14 @@ class HTML5AudioSource
 
 		parent.buffer.__srcHowl.on("end", howl_onEnd, id);
 
-		// Calling setCurrentTime causes html5 audio to replay from this position on next frame
-		#if force_html5_audio
-		if (time == 0) setCurrentTime(time);
-		#else
-		setCurrentTime(time);
-		#end
+		// Calling setCurrentTime causes html5 audio to replay from this position on next frame. A
+		// sound plays through an audio element with force_html5_audio, or when it is streamed.
+		var html5:Bool = untyped parent.buffer.__srcHowl._html5;
+
+		if (!html5 || time == 0)
+		{
+			setCurrentTime(time);
+		}
 		#end
 	}
 

@@ -297,6 +297,65 @@ class WebViewTest extends Test
 		Assert.equals(null, closing.url);
 	}
 
+	// onNavigate is dispatched from inside the web engine's own callback, and a listener's exception unwound
+	// through it: on C++ that is undefined and usually ends the process, and on HashLink it left the view
+	// dispatching for good, so its close() was deferred for ever (#2612). As menus and drags have since #2459,
+	// what the listener throws is kept for the frame loop to throw, and the navigation goes ahead. Where it isn't,
+	// this test can end the run, which is why CI runs WebViewTest in steps of its own
+	public function testAnExceptionFromAnOnNavigateListenerIsThrownFromTheFrameLoop():Void
+	{
+		if (!canRun()) return;
+
+		#if target.threaded
+		// Where the report holds, the exception unwinds through the engine's own handler, after which no view or
+		// window could be made in the process, so it runs in a copy of the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAnExceptionFromAnOnNavigateListenerIsThrownFromTheFrameLoop", 20);
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
+		var thrown = "thrown by onNavigate";
+		var asked = 0;
+		var changed:Array<String> = [];
+		view.onNavigate.add(function(_)
+		{
+			asked++;
+			throw thrown;
+		});
+		view.onURLChange.add(changed.push);
+
+		var caught:Dynamic = null;
+
+		// A page of its own, as a new view is at about:blank already, so loading that changes no URL
+		var server = new net.ScriptedServer(function(_) return net.ScriptedServer.ScriptedResponse.text(200, "next"));
+
+		try
+		{
+			view.load(server.url("/next"));
+			pumpUntil(function() return asked > 0 && changed.length > 0, 10);
+		}
+		catch (e:Dynamic)
+		{
+			caught = e;
+		}
+
+		server.stop();
+
+		var pending = @:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending;
+		var deferred = @:privateAccess lime._internal.backend.native.NativeApplication.deferredException;
+		// Nothing is left to come out of the application's own next update
+		@:privateAccess lime._internal.backend.native.NativeApplication.deferredException = null;
+		@:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending = false;
+
+		Assert.isTrue(asked > 0, "onNavigate was not dispatched");
+		Assert.isNull(caught, "the listener's exception came out of the web engine's callback: " + caught);
+		Assert.isTrue(pending && Std.string(deferred) == thrown, "the listener's exception wasn't kept for the frame loop: " + deferred);
+		Assert.isTrue(changed.length > 0, "the navigation didn't go ahead");
+	}
+
 	public function testAViewClosedFromItsOwnListenerCanBeCollected():Void
 	{
 		if (!canRun()) return;

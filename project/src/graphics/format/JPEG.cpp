@@ -324,7 +324,12 @@ namespace lime {
 				int components = cinfo.output_components;
 				// May step out of the blocking region to make the image's buffer, the
 				// Haxe buffer itself where that can be written from here
-				imageBuffer->ResizeForDecode (cinfo.output_width, cinfo.output_height, 32);
+				if (!imageBuffer->ResizeForDecode (cinfo.output_width, cinfo.output_height, 32)) {
+
+					// Too large for its size to be held, so nothing is decoded (#2564)
+					longjmp (jpegError.on_error, 1);
+
+				}
 
 				// JPEG has no alpha
 				imageBuffer->transparent = false;
@@ -483,7 +488,9 @@ namespace lime {
 		jpeg_start_compress (&cinfo, TRUE);
 
 		JSAMPROW row_pointer = &row_buf[0];
-		unsigned char* imageData = imageBuffer->data->buffer->b;
+		// From the view's start in its buffer, where the bytes ahead of a view
+		// partway into its buffer were encoded (#2642)
+		unsigned char* imageData = imageBuffer->data->buffer->b + imageBuffer->data->byteOffset;
 		int stride = imageBuffer->Stride ();
 
 		while (cinfo.next_scanline < cinfo.image_height) {

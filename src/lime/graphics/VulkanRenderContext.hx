@@ -32,14 +32,24 @@ import lime._internal.backend.native.NativeCFFI;
 	surface as it grows.
 
 	Vulkan support is experimental: this API can change in a minor release.
-	It is available on native Windows, Linux and Android targets for windows
-	created with a `VULKAN` context type, or by default in applications built with
-	the `vulkan` define. They use OpenGL instead where Vulkan is not available.
+	It is available on native Windows, Linux, Android, macOS and iOS targets for
+	windows created with a `VULKAN` context type, or by default in applications
+	built with the `vulkan` define. They use OpenGL instead where Vulkan is not
+	available. macOS and iOS run it on Metal through MoltenVK, which implements
+	most of Vulkan but not all of it.
 **/
 @:access(lime._internal.backend.native.NativeCFFI)
 class VulkanRenderContext
 {
+	/**
+		The type of this context, always `VULKAN`.
+	**/
 	public var type(default, null):RenderContextType;
+
+	/**
+		An empty string. The Vulkan version the device gives is
+		`VKPhysicalDevice.apiVersionString`.
+	**/
 	public var version(default, null):String;
 
 	private var __windowHandle:#if (!lime_doc_gen || lime_cffi) CFFIPointer #else Dynamic #end;

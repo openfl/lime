@@ -3,11 +3,6 @@ package lime.media;
 import lime.app.Event;
 import lime.system.PermissionStatus;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	Captures video from a camera, a frame at a time, into the same
 	`VideoFrame` that `VideoSource` fills, so camera and video are drawn the
@@ -46,6 +41,10 @@ import lime.system.PermissionStatus;
 	@see lime.media.CameraInputDevice
 	@see lime.media.VideoFrame
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class CameraInput
 {
 	/**
@@ -100,6 +99,8 @@ class CameraInput
 	/**
 		Dispatched once when the camera is found disconnected, as when it is
 		unplugged or another application takes it, after which the input stops.
+		Calling `start` afterwards opens the camera again, as once it is plugged
+		back in, and dispatches `onError` while it cannot be opened.
 	**/
 	public var onDisconnect = new Event<Void->Void>();
 

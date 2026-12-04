@@ -6,11 +6,13 @@ import lime.system.CFFI;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	Describes a Vulkan physical device discovered through a `VKInstance`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKPhysicalDevice
 {
 	public var instance(default, null):VKInstance;
@@ -33,6 +35,9 @@ class VKPhysicalDevice
 	public var minUniformBufferOffsetAlignment(default, null):Int64;
 	public var nonCoherentAtomSize(default, null):Int64;
 	public var supportsPresent(default, null):Bool;
+
+	/** The `VK.FEATURE_` features the device has, which `createDevice()` can turn on. **/
+	public var features(default, null):Int;
 	public var queueFamilies(default, null):Array<VKQueueFamilyInfo>;
 
 	@:allow(lime.graphics.vulkan.VKInstance)
@@ -55,6 +60,7 @@ class VKPhysicalDevice
 		minStorageBufferOffsetAlignment = VK.__makeHandle(data.minStorageBufferOffsetAlignment);
 		minUniformBufferOffsetAlignment = VK.__makeHandle(data.minUniformBufferOffsetAlignment);
 		nonCoherentAtomSize = VK.__makeHandle(data.nonCoherentAtomSize);
+		features = data.features != null ? data.features : 0;
 		deviceTypeName = switch (deviceType)
 		{
 			case 1: "integrated-gpu";
@@ -70,10 +76,10 @@ class VKPhysicalDevice
 		var rawQueueFamilies:Dynamic = data.queueFamilies;
 		if (rawQueueFamilies != null)
 		{
-			var length:Int = untyped rawQueueFamilies.length;
+			var length:Int = VK.__length(rawQueueFamilies);
 			for (i in 0...length)
 			{
-				var queueFamily = new VKQueueFamilyInfo(untyped rawQueueFamilies[i]);
+				var queueFamily = new VKQueueFamilyInfo(VK.__item(rawQueueFamilies, i));
 				queueFamilies.push(queueFamily);
 				if (queueFamily.supportsPresent)
 				{
@@ -88,7 +94,12 @@ class VKPhysicalDevice
 		If no queue family is provided, Lime selects a graphics-capable family
 		that can present to the current surface when that data is available.
 	**/
-	public function createDevice(queueFamily:VKQueueFamilyInfo = null, extensions:Array<String> = null):VKDevice
+	/**
+		Creates a logical device. `features` are the `VK.FEATURE_` features to turn on, each of which the device must
+		have (see `features`), or no device is made. Anisotropic samplers, line and point pipelines and indirect draws
+		of more than one draw need theirs.
+	**/
+	public function createDevice(queueFamily:VKQueueFamilyInfo = null, extensions:Array<String> = null, features:Int = 0):VKDevice
 	{
 		if (queueFamily == null)
 		{
@@ -107,10 +118,10 @@ class VKPhysicalDevice
 
 		#if (!macro && lime_cffi && lime_vulkan)
 		var data:Dynamic = NativeCFFI.lime_vk_create_device(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-			handle.low, queueFamily.index, extensions);
+			handle.low, queueFamily.index, VK.__strings(extensions), features);
 		if (data != null)
 		{
-			return new VKDevice(this, queueFamily, extensions, data);
+			return new VKDevice(this, queueFamily, extensions, data, features);
 		}
 		#end
 

@@ -241,7 +241,19 @@ class AL
 	public static inline var REMIX_UNMATCHED_SOFT:Int = 0x0002;
 	#end
 	/* AL_SOFT_source_latency extension, read with getSourcedvSOFT, which gives 0 without it */
+	/**
+		The name of a source's playback offset in sample frames, with the output's
+		latency in nanoseconds, from the `AL_SOFT_source_latency` extension of
+		OpenAL Soft. OpenAL Soft gives these only as 64-bit integers, which no Lime
+		call reads, so `getSourcedvSOFT` gives 0 for it. Use
+		`SEC_OFFSET_LATENCY_SOFT` instead.
+	**/
 	public static inline var SAMPLE_OFFSET_LATENCY_SOFT:Int = 0x1200;
+	/**
+		The name to read with `getSourcedvSOFT` for a source's playback offset and
+		the output's latency, both in seconds, from the `AL_SOFT_source_latency`
+		extension of OpenAL Soft.
+	**/
 	public static inline var SEC_OFFSET_LATENCY_SOFT:Int = 0x1201;
 
 	public static function removeDirectFilter(source:ALSource)
@@ -404,6 +416,11 @@ class AL
 		#end
 	}
 
+	/**
+		Deletes an auxiliary effect slot that `createAux` made. Without this, Lime
+		deletes it once it is garbage collected. It does nothing where there is no
+		OpenAL.
+	**/
 	public static function deleteAux(aux:ALAuxiliaryEffectSlot):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -431,6 +448,10 @@ class AL
 		#end
 	}
 
+	/**
+		Deletes an effect that `createEffect` made. Without this, Lime deletes it
+		once it is garbage collected. It does nothing where there is no OpenAL.
+	**/
 	public static function deleteEffect(effect:ALEffect):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -438,6 +459,10 @@ class AL
 		#end
 	}
 
+	/**
+		Deletes a filter that `createFilter` made. Without this, Lime deletes it
+		once it is garbage collected. It does nothing where there is no OpenAL.
+	**/
 	public static function deleteFilter(filter:ALFilter):Void
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -553,8 +578,9 @@ class AL
 	{
 		#if (lime_cffi && lime_openal && !macro)
 		var result = NativeCFFI.lime_al_gen_sources(n);
-		#if hl
+		// With no context current OpenAL makes nothing, and the bindings give null
 		if (result == null) return [];
+		#if hl
 		var _result = [];
 		for (i in 0...result.length)
 			_result[i] = result[i];
@@ -580,8 +606,9 @@ class AL
 	{
 		#if (lime_cffi && lime_openal && !macro)
 		var result = NativeCFFI.lime_al_gen_buffers(n);
-		#if hl
+		// With no context current OpenAL makes nothing, and the bindings give null
 		if (result == null) return [];
+		#if hl
 		var _result = [];
 		for (i in 0...result.length)
 			_result[i] = result[i];

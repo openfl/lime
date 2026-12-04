@@ -3,6 +3,7 @@
 #include <system/System.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <list>
 #include <map>
 #include <vector>
@@ -791,7 +792,8 @@ namespace lime {
 			alloc_field (ret, val_id ("is_bold"), alloc_bool (((FT_Face)face)->style_flags & FT_STYLE_FLAG_BOLD));
 			alloc_field (ret, val_id ("num_glyphs"), alloc_int (num_glyphs));
 			alloc_field (ret, val_id ("family_name"), family_name == NULL ? alloc_null () : alloc_wstring (family_name));
-			alloc_field (ret, val_id ("style_name"), alloc_string (((FT_Face)face)->style_name));
+			// Null where the font has none, which alloc_string can't take (#2596)
+			alloc_field (ret, val_id ("style_name"), ((FT_Face)face)->style_name == NULL ? alloc_null () : alloc_string (((FT_Face)face)->style_name));
 			alloc_field (ret, val_id ("em_size"), alloc_int (((FT_Face)face)->units_per_EM));
 			alloc_field (ret, val_id ("ascend"), alloc_int (calculatedAscender));
 			alloc_field (ret, val_id ("descend"), alloc_int (calculatedDescender));
@@ -1628,9 +1630,30 @@ namespace lime {
 			{
 				FT_Bitmap bitmap = ((FT_Face)face)->glyph->bitmap;
 
+				// FT_LOAD_RENDER in the flags renders while loading, in the mode the
+				// load target names, which FT_Render_Glyph then leaves: 1-bit for
+				// MONO, three bytes a pixel for LCD. Each is read as RenderGlyph
+				// reads it, where every bitmap was read as 8-bit grey, past the end
+				// of 1-bit ones (#2582)
 				int height = bitmap.rows;
-				int width = bitmap.width;
+				int width;
 				int pitch = bitmap.pitch;
+
+				switch (bitmap.pixel_mode)
+				{
+					case FT_PIXEL_MODE_LCD:
+						width = bitmap.width / 3;
+						break;
+
+					case FT_PIXEL_MODE_MONO:
+					case FT_PIXEL_MODE_GRAY:
+					case FT_PIXEL_MODE_BGRA:
+						width = bitmap.width;
+						break;
+
+					default:
+						return 0;
+				}
 
 				if (width == 0 || height == 0)
 					return 0;
@@ -1656,19 +1679,44 @@ namespace lime {
 
 				unsigned char *position = &data->data;
 
-				//Copy the bitmap data row by row, copying each RGB triplet and adding padding for 32-bit alignment
+				//Copy the bitmap data row by row, as white with the coverage as alpha, or a colour bitmap's own colours
 				for (int i = 0; i < height; i++)
 				{
+					// A negative pitch has the bottom row first
+					const unsigned char *row = pitch >= 0 ? bitmap.buffer + i * pitch : bitmap.buffer + (height - 1 - i) * -pitch;
+
 					for (int j = 0; j < width; j++)
 					{
-						unsigned char a = bitmap.buffer[i * pitch + j];
+						unsigned char r = 255, g = 255, b = 255, a;
+
+						switch (bitmap.pixel_mode)
+						{
+							case FT_PIXEL_MODE_LCD:
+								a = (row[j * 3 + 0] + row[j * 3 + 1] + row[j * 3 + 2]) / 3;
+								break;
+
+							case FT_PIXEL_MODE_MONO:
+								a = (row[j >> 3] & (0x80 >> (j & 7))) ? 255 : 0;
+								break;
+
+							case FT_PIXEL_MODE_GRAY:
+								a = row[j];
+								break;
+
+							default: // FT_PIXEL_MODE_BGRA
+								b = row[j * 4 + 0];
+								g = row[j * 4 + 1];
+								r = row[j * 4 + 2];
+								a = row[j * 4 + 3];
+								break;
+						}
 
 						//Red
-						position[(i * width + j) * 4 + 0] = 255;
+						position[(i * width + j) * 4 + 0] = r;
 						//Green
-						position[(i * width + j) * 4 + 1] = 255;
+						position[(i * width + j) * 4 + 1] = g;
 						//Blue
-						position[(i * width + j) * 4 + 2] = 255;
+						position[(i * width + j) * 4 + 2] = b;
 						//Alpha
 						position[(i * width + j) * 4 + 3] = a;
 					}
@@ -1809,6 +1857,29 @@ namespace lime {
 		}
 		FT_Done_MM_Var((FT_Library)library, axes);
 		return applied;
+	}
+
+	std::string Font::GetVariations ()
+	{
+		std::string result;
+		FT_MM_Var* axes = 0;
+		if (!face || FT_Get_MM_Var((FT_Face)face, &axes) != 0 || !axes) return result;
+		std::vector<FT_Fixed> coordinates(axes->num_axis);
+		if (FT_Get_Var_Design_Coordinates((FT_Face)face, axes->num_axis, coordinates.data()) == 0) {
+			for (FT_UInt i = 0; i < axes->num_axis; ++i) {
+				// Written out exactly, 16.16 as a whole number and 16 decimal places, and with a point whatever
+				// the locale, as Cairo reads them back
+				FT_ULong tag = axes->axis[i].tag;
+				FT_Fixed value = coordinates[i];
+				unsigned long long magnitude = value < 0 ? (unsigned long long)(-(long long)value) : (unsigned long long)value;
+				char text[64];
+				snprintf(text, sizeof(text), "%s%c%c%c%c=%s%llu.%016llu", i > 0 ? "," : "", (char)((tag >> 24) & 0xFF), (char)((tag >> 16) & 0xFF),
+					(char)((tag >> 8) & 0xFF), (char)(tag & 0xFF), value < 0 ? "-" : "", magnitude >> 16, (magnitude & 0xFFFF) * 152587890625ULL);
+				result += text;
+			}
+		}
+		FT_Done_MM_Var((FT_Library)library, axes);
+		return result;
 	}
 
 	void Font::SetStemDarkening (bool enable)

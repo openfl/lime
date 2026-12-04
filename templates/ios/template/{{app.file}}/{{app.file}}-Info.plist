@@ -9,7 +9,7 @@
 		<string>::__current__::</string>::end::
 	</array>::end::
 	<key>CFBundleDisplayName</key>
-	<string>::APP_TITLE::</string>
+	<string>::APP_TITLE_HTML::</string>
 	<key>CFBundleExecutable</key>
 	<string>${EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
@@ -65,6 +65,8 @@
 	<string>::IOS_CAMERA_USAGE_DESCRIPTION::</string>::end::
 	::if (IOS_MICROPHONE_USAGE_DESCRIPTION != null)::<key>NSMicrophoneUsageDescription</key>
 	<string>::IOS_MICROPHONE_USAGE_DESCRIPTION::</string>::end::
+	::if (IOS_LOCATION_USAGE_DESCRIPTION != null)::<key>NSLocationWhenInUseUsageDescription</key>
+	<string>::IOS_LOCATION_USAGE_DESCRIPTION::</string>::end::
 	::if (IOS_NON_EXEMPT_ENCRYPTION != null)::<key>ITSAppUsesNonExemptEncryption</key><::IOS_NON_EXEMPT_ENCRYPTION:: />::end::
 </dict>
 </plist>

@@ -93,6 +93,50 @@ class GamepadTest extends Test
 		Assert.equals("down 1,0.25,0.5|move 1,0.5,0.5|up 1,0.75,0.5", touches.join("|"));
 	}
 
+	// The sensor and touchpad tests above start at the Haxe handler, so SDL's sensor and touchpad events were
+	// translated by no test, and they passed with the translation deleted, the sensor in the wrong field or the
+	// finger and pressure swapped (#2643). SDL's own events are pushed here, for a virtual gamepad, and the
+	// application's loop takes and translates them
+	@:timeout(5000)
+	public function testSDLsSensorAndTouchpadEventsReachTheGamepad(async:utest.Async):Void
+	{
+		var gamepad = connect();
+		var heard = [];
+		gamepad.onSensorUpdate.add(function(sensor:GamepadSensorType, x, y, z) heard.push("sensor " + [sensor, x, y, z].join(",")));
+		gamepad.onTouchpadDown.add(function(finger, x, y) heard.push("down " + [finger, x, y].join(",")));
+		gamepad.onTouchpadMove.add(function(finger, x, y) heard.push("move " + [finger, x, y].join(",")));
+		gamepad.onTouchpadUp.add(function(finger, x, y) heard.push("up " + [finger, x, y].join(",")));
+
+		// SDL_SENSOR_GYRO is 2, SDL's own value rather than Lime's; the touchpad's finger 2 at a pressure of 0.5
+		// throughout, so a finger read from the pressure, or the pressure from the finger, shows in every event
+		var pushed = push(SDL_CONTROLLERSENSORUPDATE, 2, 0, 0.5, -1.5, 2)
+			&& push(SDL_CONTROLLERTOUCHPADDOWN, 0, 2, 0.25, 0.5, 0.5)
+			&& push(SDL_CONTROLLERTOUCHPADMOTION, 0, 2, 0.5, 0.5, 0.5)
+			&& push(SDL_CONTROLLERTOUCHPADUP, 0, 2, 0.75, 0.5, 0.5);
+
+		haxe.Timer.delay(function()
+		{
+			Gamepad.__disconnect(ID);
+			Assert.isTrue(pushed, "SDL's gamepad events could not be pushed");
+			Assert.equals("sensor 2,0.5,-1.5,2|down 2,0.25,0.5|move 2,0.5,0.5|up 2,0.75,0.5", heard.join("|"));
+			async.done();
+		}, 300);
+	}
+
+	private static inline var SDL_CONTROLLERTOUCHPADDOWN = 0x656;
+	private static inline var SDL_CONTROLLERTOUCHPADMOTION = 0x657;
+	private static inline var SDL_CONTROLLERTOUCHPADUP = 0x658;
+	private static inline var SDL_CONTROLLERSENSORUPDATE = 0x659;
+
+	/**
+		Pushes an SDL controller event for the gamepad: a sensor's readings, with `index` the sensor, or a touchpad's,
+		with `index` the touchpad, `finger` the finger and `z` the pressure
+	**/
+	private static function push(type:Int, index:Int, finger:Int, x:Float, y:Float, z:Float):Bool
+	{
+		return NativeCFFI.lime_application_test_push_event(type, ID, index, finger, x, y, z, "");
+	}
+
 	private static inline var ID = 1000;
 
 	private static function connect():Gamepad

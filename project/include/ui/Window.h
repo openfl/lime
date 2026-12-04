@@ -22,6 +22,9 @@
 namespace lime {
 
 
+	class VulkanRenderer;
+
+
 	class Window {
 
 
@@ -102,18 +105,30 @@ namespace lime {
 			}
 			virtual bool GetVulkanInstanceExtensions (unsigned int* count, const char** names) { return false; }
 			virtual void* GetVulkanInstanceProcAddr () { return 0; }
-			// Counts a Vulkan present as a swap, so vsync paces the frame loop as it does swaps
-			virtual void NoteVulkanPresent () {}
+			// Counts a Vulkan present as a swap, so vsync paces the frame loop as it does swaps. One to a
+			// swapchain that doesn't wait for the display, as a mailbox one, isn't paced
+			virtual void NoteVulkanPresent (bool paced = true) {}
+			// Around a Vulkan acquire or present, which wait for the display as a swap does, and are timed as one
+			virtual void EnterVulkanSwap () {}
+			virtual void ExitVulkanSwap () {}
 
 			Application* currentApplication;
 			int flags;
+			// The renderer that last presented to this window, which readPixels reads through
+			VulkanRenderer* presentingVulkanRenderer = 0;
 
 
 	};
 
 
 	Window* CreateWindow (Application* application, int width, int height, int flags, const char* title, int x = 0, int y = 0, int display = 0);
+
+	// A collected window is deleted on the main thread, at the loop's next turn, as its finalizer runs on the
+	// collector's thread, and deleting it changed the application's window list and loop settings there (#2625)
+	void QueueWindowDeletion (Window* window);
+	void DeleteQueuedWindows ();
 	const char* GetWindowCreationError ();
+	bool SupportsScreenKeyboard ();
 	void AlertWindow (const char* message, const char* title);
 	void SetWindowAppearance (Window* window, int appearance);
 	int GetWindowAppearance (Window* window);
@@ -143,7 +158,8 @@ namespace lime {
 		WINDOW_FLAG_SOFTWARE_OPENGL = 0x00080000,
 		WINDOW_FLAG_POSITION_X = 0x00100000,
 		WINDOW_FLAG_POSITION_Y = 0x00200000,
-		WINDOW_FLAG_KEEP_COMPOSITOR = 0x00400000
+		WINDOW_FLAG_KEEP_COMPOSITOR = 0x00400000,
+		WINDOW_FLAG_GLES2 = 0x00800000
 
 	};
 

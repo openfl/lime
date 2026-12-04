@@ -411,6 +411,87 @@ class VideoDecoderTest extends Test
 		decoder.close();
 	}
 
+	#if android
+	// When a sample couldn't be read, the video codec was replaced to carry on from the last frame, but the new codec
+	// kept inputError, so it failed at once, as did the software one after it, and the video ended in an error (#2579).
+	// LIME_TEST_VIDEO_FAULT has one sample partway through fail to read
+	public function testAVideoCarriesOnAfterASampleFailsToRead():Void
+	{
+		Sys.putEnv("LIME_TEST_VIDEO_FAULT", "input-error");
+		var decoder = open(NV12);
+		Sys.putEnv("LIME_TEST_VIDEO_FAULT", "");
+		if (decoder == null) return;
+
+		var frame = new VideoFrame();
+		var count = 0;
+		while (nextFrame(decoder, frame)) count++;
+
+		var failed = decoder.error;
+		decoder.close();
+
+		Assert.isFalse(failed, "the video ended in an error after " + count + " frames, once a sample failed to read");
+		Assert.isTrue(count >= 50, "only " + count + " frames were read once a sample failed to read");
+	}
+	#end
+
+	#if (sys && linux)
+	// A hardware decoder that failed on the first frame after a seek was reopened in software from the start, as the
+	// seek had cleared the last frame's time, while the audio was at the seek target (#2581). No test machine has a
+	// hardware decoder that does this, so LIME_TEST_VIDEO_FAULT has GStreamer fail that frame as one would
+	public function testAHardwareDecoderFailingAfterASeekCarriesOnFromTheSeek():Void
+	{
+		// Where a fast seek to 1 s lands without the failure, which the decoder that replaces the failed one should
+		// land on too. An accurate seek would hide it, as frames before its target are dropped
+		var landed = firstFrameAfterFastSeek(false);
+		if (landed == null) return;
+
+		if (landed < 0.5)
+		{
+			// utest takes a warning as a failure, so the test passes, saying why
+			trace("A fast seek to 1 s lands at " + landed + " s here, too near the start to tell a restart from 0");
+			Assert.pass();
+			return;
+		}
+
+		var replaced = firstFrameAfterFastSeek(true);
+		if (replaced == null) return;
+
+		Assert.isTrue(Math.abs(replaced - landed) < 0.05,
+			"after a fast seek to 1 s, which lands at " + landed + " s, the decoder that replaced the failed one started at " + replaced + " s");
+	}
+
+	/**
+		The time of the first frame after a fast seek to 1 s, with the first frame after it failing as a hardware
+		decoder's can, or not. The clip is VP9 with a keyframe every third of a second, as the test video has one
+		keyframe, at its start. It was made with GStreamer:
+		gst-launch-1.0 videotestsrc num-buffers=60 pattern=ball ! video/x-raw,format=I420,width=160,height=90,framerate=30/1
+			! vp9enc deadline=1 keyframe-max-dist=10 ! webmmux ! filesink location=video-keyframes.webm
+	**/
+	private static function firstFrameAfterFastSeek(fail:Bool):Null<Float>
+	{
+		var decoder = VideoDecoder.fromFile("assets/video-keyframes.webm", NV12);
+
+		if (decoder == null)
+		{
+			Assert.isFalse(VideoSupport.decoderExpected(), "assets/video-keyframes.webm did not open, though GStreamer's libav plugin is here");
+			if (!VideoSupport.decoderExpected()) trace("Cannot decode VP9 here, so a hardware decoder failing after a seek was not tested");
+			return null;
+		}
+
+		var frame = new VideoFrame();
+		Assert.isTrue(nextFrame(decoder, frame), "no frame was read before the seek");
+
+		if (fail) Sys.putEnv("LIME_TEST_VIDEO_FAULT", "hardware-after-seek");
+		decoder.seek(1, false);
+		var read = nextFrame(decoder, frame);
+		Sys.putEnv("LIME_TEST_VIDEO_FAULT", "");
+		decoder.close();
+
+		Assert.isTrue(read, "no frame was read after the seek" + (fail ? " and the failed decoder" : ""));
+		return read ? frame.time : null;
+	}
+	#end
+
 	private static function checkChannels(format:VideoFrameFormat, red:Int, green:Int, blue:Int, alpha:Int):Void
 	{
 		var decoder = open(format);

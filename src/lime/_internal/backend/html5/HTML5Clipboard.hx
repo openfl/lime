@@ -41,6 +41,8 @@ class HTML5Clipboard
 
 		var types:Dynamic = {};
 		var count = 0;
+		// What a paste in the page would read once it is written: the formats the browser takes
+		var known = new Map<Int, Dynamic>();
 
 		for (format in items.keys())
 		{
@@ -50,10 +52,12 @@ class HTML5Clipboard
 			{
 				case TEXT:
 					Reflect.setField(types, "text/plain", new js.html.Blob([Std.string(value)], {type: "text/plain"}));
+					known.set(format, value);
 					count++;
 
 				case HTML:
 					Reflect.setField(types, "text/html", new js.html.Blob([Std.string(value)], {type: "text/html"}));
+					known.set(format, value);
 					count++;
 
 				case IMAGE:
@@ -70,6 +74,7 @@ class HTML5Clipboard
 						canvas.getContext2d().putImageData(imageData, 0, 0);
 						canvas.toBlob(function(blob) blob != null ? resolve(blob) : reject("No PNG"), "image/png");
 					}));
+					known.set(format, value);
 					count++;
 
 				default:
@@ -77,15 +82,16 @@ class HTML5Clipboard
 			}
 		}
 
-		var known = new Map<Int, Dynamic>();
-		for (format in items.keys()) known.set(format, items.get(format));
-
 		if (count == 0)
 		{
-			// Clearing writes an empty text
-			if (Lambda.count(items) == 0) clipboard.writeText("");
+			// Nothing the browser takes leaves the clipboard as it was
+			if (Lambda.count(items) > 0) return false;
+
+			// Clearing writes an empty text, which the browser refuses while the page has no focus
+			var cleared:Dynamic = clipboard.writeText("");
+			if (cleared != null) cleared.then(null, function(_) {});
 			data = known;
-			return Lambda.count(items) == 0;
+			return true;
 		}
 
 		var promise:Dynamic = clipboard.write([#if haxe4 js.Syntax.construct(itemClass, types) #else untyped __new__(itemClass, types) #end]);

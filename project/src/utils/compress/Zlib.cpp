@@ -218,10 +218,26 @@ namespace lime {
 
 					break;
 
+				case Z_BUF_ERROR:
+
+					// The input ended before the stream did. After a gzip file's last
+					// member, data too short for zlib to read a header from ends here,
+					// not with Z_DATA_ERROR, and is left alone the same way (#2570)
+					if (type == GZIP && members > 0 && stream.total_out == 0) {
+
+						finished = true;
+
+					} else {
+
+						failed = true;
+
+					}
+
+					break;
+
 				default:
 
-					// Z_BUF_ERROR: the input ended before the stream did. Z_NEED_DICT,
-					// Z_MEM_ERROR and Z_STREAM_ERROR can't be got past either.
+					// Z_NEED_DICT, Z_MEM_ERROR and Z_STREAM_ERROR can't be got past
 					failed = true;
 					break;
 

@@ -22,24 +22,24 @@ namespace lime {
 			~ColorMatrix ();
 
 			float GetAlphaMultiplier ();
-			float GetAlphaOffset ();
+			double GetAlphaOffset ();
 			void GetAlphaTable (unsigned char* table);
 			float GetBlueMultiplier ();
-			float GetBlueOffset ();
+			double GetBlueOffset ();
 			void GetBlueTable (unsigned char* table);
 			int32_t GetColor ();
 			float GetGreenMultiplier ();
-			float GetGreenOffset ();
+			double GetGreenOffset ();
 			void GetGreenTable (unsigned char* table);
 			float GetRedMultiplier ();
-			float GetRedOffset ();
+			double GetRedOffset ();
 			void GetRedTable (unsigned char* table);
 
 			float data[20];
 
 		private:
 
-			void GetDataTable (unsigned char* table, float multiplier, float offset);
+			void GetDataTable (unsigned char* table, double multiplier, double offset);
 
 
 	};

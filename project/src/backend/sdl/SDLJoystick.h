@@ -19,6 +19,7 @@ namespace lime {
 			static int GetInstanceID (int deviceID);
 			static void Init ();
 			static bool IsAccelerometer (int id);
+			static bool SetAccelerometerEnabled (bool enabled);
 
 	};
 

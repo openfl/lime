@@ -80,18 +80,8 @@ class WindowOrderTest extends Test
 		Assert.isFalse(first.orderBelow(second), "a hidden window was ordered below another");
 		#end
 
-		// Shown windows are stacked as asked. They are closed after, so none is left on screen
-		var shown = Application.current.createWindow({width: 64, height: 64, title: "WindowOrderTest shown"});
-		var other = Application.current.createWindow({width: 64, height: 64, title: "WindowOrderTest shown other"});
-		var above = shown != null && other != null && shown.orderAbove(other);
-		var below = shown != null && other != null && shown.orderBelow(other);
-		var back = shown != null && shown.orderToBack();
-		if (shown != null) shown.close();
-		if (other != null) other.close();
-
-		if (!isSupported(back)) return;
-		Assert.isTrue(above, "first.orderAbove(second) was refused for shown windows");
-		Assert.isTrue(below, "first.orderBelow(second) was refused for shown windows");
+		// Shown windows are stacked as asked, as the system has them
+		stackShownWindows();
 		#else
 		if (!isSupported(toBack)) return;
 
@@ -107,12 +97,183 @@ class WindowOrderTest extends Test
 		Assert.isTrue(second.orderBelow(first));
 		Assert.isTrue(isAbove(first, second), "the first window is not above the second after second.orderBelow(first)");
 		#else
-		// The window manager decides on X11, and may refuse
-		first.orderAbove(second);
-		Assert.pass();
+		stackShownWindows();
 		#end
 		#end
 	}
+
+	#if (mac || linux)
+	/**
+		On macOS and X11 the test only checked that the calls returned true, or on X11 nothing at all,
+		so calls that did nothing, or stacked the windows the wrong way round, passed (#2679). Two
+		shown windows are stacked as asked, read back from the system: on macOS from
+		CGWindowListCopyWindowInfo, front to back, and on X11 from the window manager's
+		_NET_CLIENT_LIST_STACKING or, with none, from the X server's own order. A call that is
+		refused on X11, as a window manager may refuse it, is said in the output, and on macOS,
+		which has no window manager, fails. The windows are closed after, so none is left on screen.
+
+		Under Xvfb with no window manager this fails at a.orderAbove(b): native-desktop's X11
+		orderAbove and orderBelow only message a window manager, and return true without one
+		(DimensionscapeOrg/native-desktop#10), so Lime's side of that fix is a native-desktop update.
+		The macOS branch hasn't run yet.
+	**/
+	private static function stackShownWindows():Void
+	{
+		// Apart, so macOS can tell them by where they are
+		var a = Application.current.createWindow({width: 64, height: 64, x: 137, y: 211, title: "WindowOrderTest shown"});
+		var b = Application.current.createWindow({width: 64, height: 64, x: 389, y: 211, title: "WindowOrderTest shown other"});
+
+		if (a == null || b == null)
+		{
+			if (a != null) a.close();
+			if (b != null) b.close();
+			trace("No shown window can be created here, so their order was not read back");
+			Assert.pass();
+			return;
+		}
+
+		var steps:Array<Array<Dynamic>> = [
+			["a.orderToBack()", function() return a.orderToBack(), b, a],
+			["a.orderAbove(b)", function() return a.orderAbove(b), a, b],
+			["a.orderBelow(b)", function() return a.orderBelow(b), b, a],
+			["b.orderBelow(a)", function() return b.orderBelow(a), a, b]
+		];
+
+		for (step in steps)
+		{
+			var call:String = step[0];
+			var ordered:Bool = (step[1] : Void->Bool)();
+
+			if (!ordered)
+			{
+				if (call == "a.orderToBack()")
+				{
+					isSupported(false);
+				}
+				else
+				{
+					#if mac
+					// macOS has no window manager to refuse, so a refusal is native-desktop's
+					Assert.fail(call + " was refused for shown windows");
+					#else
+					trace(call + " was refused here, as a window manager may, so the order after it was not read back");
+					Assert.pass();
+					#end
+				}
+				break;
+			}
+
+			var above = isAbove(step[2], step[3], a, b);
+			if (above == null)
+			{
+				trace("The windows' order can't be read here, so it was not read back after " + call);
+				Assert.pass();
+				break;
+			}
+
+			var upper = step[2] == a ? "a" : "b";
+			Assert.isTrue(above, "window " + upper + " is not above the other after " + call);
+		}
+
+		a.close();
+		b.close();
+	}
+
+	/** Whether `upper` is stacked above `lower`, as the system has them, or null where that can't be read **/
+	private static function isAbove(upper:Window, lower:Window, a:Window, b:Window):Null<Bool>
+	{
+		// Each step's order once the system has made it
+		Sys.sleep(0.2);
+
+		var order = stackingOrder();
+		if (order == null) return null;
+
+		#if mac
+		// Front to back, found by where each window is
+		var upperAt = order.indexOf(Std.string(upper.x));
+		var lowerAt = order.indexOf(Std.string(lower.x));
+		if (upperAt < 0 || lowerAt < 0) return null;
+		return upperAt < lowerAt;
+		#else
+		// Bottom to top, by the windows' X ids
+		var upperAt = order.indexOf(haxe.Int64.toStr(upper.nativeHandle.window));
+		var lowerAt = order.indexOf(haxe.Int64.toStr(lower.nativeHandle.window));
+		if (upperAt < 0 || lowerAt < 0) return null;
+		return upperAt > lowerAt;
+		#end
+	}
+
+	/**
+		The order the system has the windows in: on macOS the left edge of each on-screen window, front
+		to back, and on X11 the ids of the top-level windows, bottom to top. Null where it can't be read.
+	**/
+	private static function stackingOrder():Array<String>
+	{
+		#if mac
+		// Only this process's windows, so another application's window at the same place can't be taken for one of
+		// them: the shell's parent is this process, and the script is given its id
+		var command = "/bin/sh";
+		var args = [
+			"-c",
+			"exec osascript -l JavaScript -e \"$0\" \"$PPID\"",
+			"function run(argv) { ObjC.import('CoreGraphics');"
+			+ " var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));"
+			+ " return list.filter(function(w) { return w.kCGWindowLayer == 0 && w.kCGWindowOwnerPID == Number(argv[0]); })"
+			+ ".map(function(w) { return Math.round(w.kCGWindowBounds.X); }).join(' '); }"
+		];
+		#else
+		var command = "python3";
+		var args = [
+			"-c",
+			"import ctypes, ctypes.util\n"
+			+ "P = ctypes.POINTER\n"
+			+ "x = ctypes.cdll.LoadLibrary('libX11.so.6')\n"
+			+ "x.XOpenDisplay.restype = ctypes.c_void_p\n"
+			+ "x.XOpenDisplay.argtypes = [ctypes.c_char_p]\n"
+			+ "x.XDefaultRootWindow.restype = ctypes.c_ulong\n"
+			+ "x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]\n"
+			+ "x.XInternAtom.restype = ctypes.c_ulong\n"
+			+ "x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]\n"
+			+ "x.XGetWindowProperty.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long, ctypes.c_long, ctypes.c_int, ctypes.c_ulong, P(ctypes.c_ulong), P(ctypes.c_int), P(ctypes.c_ulong), P(ctypes.c_ulong), P(P(ctypes.c_ulong))]\n"
+			+ "x.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong, P(ctypes.c_ulong), P(ctypes.c_ulong), P(P(ctypes.c_ulong)), P(ctypes.c_uint)]\n"
+			+ "d = x.XOpenDisplay(None)\n"
+			+ "root = x.XDefaultRootWindow(d) if d else 0\n"
+			+ "order = None\n"
+			+ "atom = x.XInternAtom(d, b'_NET_CLIENT_LIST_STACKING', 1) if d else 0\n"
+			+ "if atom:\n"
+			+ "    t, f, n, left, data = ctypes.c_ulong(), ctypes.c_int(), ctypes.c_ulong(), ctypes.c_ulong(), P(ctypes.c_ulong)()\n"
+			// XA_WINDOW is 33
+			+ "    if x.XGetWindowProperty(d, root, atom, 0, 4096, 0, 33, ctypes.byref(t), ctypes.byref(f), ctypes.byref(n), ctypes.byref(left), ctypes.byref(data)) == 0 and n.value > 0:\n"
+			+ "        order = [data[i] for i in range(n.value)]\n"
+			+ "if order is None and d:\n"
+			+ "    r, p, kids, n = ctypes.c_ulong(), ctypes.c_ulong(), P(ctypes.c_ulong)(), ctypes.c_uint()\n"
+			+ "    if x.XQueryTree(d, root, ctypes.byref(r), ctypes.byref(p), ctypes.byref(kids), ctypes.byref(n)):\n"
+			+ "        order = [kids[i] for i in range(n.value)]\n"
+			+ "print('order ' + ' '.join(str(w) for w in order) if order is not None else 'none')\n"
+		];
+		#end
+
+		try
+		{
+			var process = new sys.io.Process(command, args);
+			var output = StringTools.trim(process.stdout.readAll().toString());
+			var code = process.exitCode();
+			process.close();
+			if (code != 0 || output == "" || output == "none") return null;
+
+			#if mac
+			return output.split(" ");
+			#else
+			if (!StringTools.startsWith(output, "order ")) return null;
+			return output.substr(6).split(" ");
+			#end
+		}
+		catch (error:Dynamic)
+		{
+			return null;
+		}
+	}
+	#end
 
 	private static function open():Bool
 	{

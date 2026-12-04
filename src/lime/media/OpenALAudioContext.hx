@@ -91,15 +91,55 @@ class OpenALAudioContext
 	public var ENUMERATE_ALL_EXT:Int = 1;
 	public var DEFAULT_ALL_DEVICES_SPECIFIER:Int = 0x1012;
 	public var ALL_DEVICES_SPECIFIER:Int = 0x1013;
+	/**
+		The name to read with `getStringList` for the names of the capture
+		devices, when `device` is `null`, or with `getString` for an open capture
+		device's name.
+	**/
 	public var CAPTURE_DEVICE_SPECIFIER:Int = 0x310;
+	/**
+		The name to read with `getString` for the name of the default capture
+		device, when `device` is `null`.
+	**/
 	public var CAPTURE_DEFAULT_DEVICE_SPECIFIER:Int = 0x311;
+	/**
+		The name to read with `getIntegerv` for the number of sample frames a
+		capture device holds, which is how many `captureSamples` can take.
+	**/
 	public var CAPTURE_SAMPLES:Int = 0x312;
+	/**
+		The device type of playback devices, for `eventIsSupported`, from the
+		`ALC_SOFT_system_events` extension of OpenAL Soft.
+	**/
 	public var PLAYBACK_DEVICE_SOFT:Int = 0x19D4;
+	/**
+		The device type of capture devices, for `eventIsSupported`, from the
+		`ALC_SOFT_system_events` extension of OpenAL Soft.
+	**/
 	public var CAPTURE_DEVICE_SOFT:Int = 0x19D5;
+	/**
+		The event type of the system's default device changing, for
+		`eventIsSupported`.
+	**/
 	public var EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT:Int = 0x19D6;
+	/**
+		The event type of a device being added to the system, for
+		`eventIsSupported`.
+	**/
 	public var EVENT_TYPE_DEVICE_ADDED_SOFT:Int = 0x19D7;
+	/**
+		The event type of a device being removed from the system, for
+		`eventIsSupported`.
+	**/
 	public var EVENT_TYPE_DEVICE_REMOVED_SOFT:Int = 0x19D8;
+	/**
+		What `eventIsSupported` returns when OpenAL can report the event.
+	**/
 	public var EVENT_SUPPORTED_SOFT:Int = 0x19D9;
+	/**
+		What `eventIsSupported` returns when OpenAL can't report the event, or
+		doesn't have the `ALC_SOFT_system_events` extension.
+	**/
 	public var EVENT_NOT_SUPPORTED_SOFT:Int = 0x19DA;
 
 	@:noCompletion private function new() {}
@@ -410,7 +450,7 @@ class OpenALAudioContext
 
 	public function getSourcefv(source:ALSource, param:Int, count:Int = 1):Array<Float>
 	{
-		return AL.getSourcefv(source, param);
+		return AL.getSourcefv(source, param, count);
 	}
 
 	public function getSourcei(source:ALSource, param:Int):Dynamic
@@ -646,26 +686,56 @@ class OpenALAudioContext
 		ALC.suspendContext(context);
 	}
 
+	/**
+		Opens a capture device, such as a microphone, to record from. `AudioInput`
+		records from one without these calls.
+
+		@param deviceName The device's name, from `getStringList` with
+		`CAPTURE_DEVICE_SPECIFIER`, or `null` for the default device.
+		@param frequency The sample rate to record at, in Hz.
+		@param format The sample format, such as `AL.FORMAT_MONO16`.
+		@param bufferSize How many sample frames the device can hold until
+		`captureSamples` takes them.
+		@return The device, or `null` if it can't be opened or there is no OpenAL.
+	**/
 	public function captureOpenDevice(deviceName:String = null, frequency:Int, format:Int, bufferSize:Int):ALDevice
 	{
 		return ALC.captureOpenDevice(deviceName, frequency, format, bufferSize);
 	}
 
+	/**
+		Closes a capture device that `captureOpenDevice` opened, and returns
+		whether it was closed. It returns `false` where there is no OpenAL.
+	**/
 	public function captureCloseDevice(device:ALDevice):Bool
 	{
 		return ALC.captureCloseDevice(device);
 	}
 
+	/**
+		Starts recording into the capture device's buffer.
+	**/
 	public function captureStart(device:ALDevice):Void
 	{
 		ALC.captureStart(device);
 	}
 
+	/**
+		Stops recording. The sample frames already recorded stay for
+		`captureSamples` to take.
+	**/
 	public function captureStop(device:ALDevice):Void
 	{
 		ALC.captureStop(device);
 	}
 
+	/**
+		Moves `samples` sample frames that the capture device has recorded into
+		`buffer`, the oldest first. Read `CAPTURE_SAMPLES` with `getIntegerv` to
+		know how many there are: asking for more copies nothing. `buffer` must be
+		large enough for them in the device's format, since its size isn't
+		checked.
+	**/
 	public function captureSamples(device:ALDevice, buffer:Bytes, samples:Int):Void
 	{
 		ALC.captureSamples(device, buffer, samples);

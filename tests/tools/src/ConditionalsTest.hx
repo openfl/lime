@@ -452,6 +452,40 @@ class ConditionalsTest extends Test
 		Assert.isTrue(project.defines.exists("text-after-alpha"));
 	}
 
+	// A haxelib's version define can hold a pre-release, such as 10.0.0-alpha.1, which is compared as
+	// a version too: its numbers first, then, as semver orders them, a pre-release before its release.
+	// What follows a + is build metadata, which doesn't order versions (#2610)
+	public function testComparisonsTakePreReleaseVersions():Void
+	{
+		var project = fixture.parse('<project>
+			<set name="alpha" value="10.0.0-alpha.1" />
+			<set name="rc" value="9.5.0-rc.1" />
+			<set name="alpha-after-9.5" if="$${$${alpha} > 9.5.0}" />
+			<set name="alpha-below-9.5" if="$${$${alpha} &lt; 9.5.0}" />
+			<set name="rc-below-release" if="$${$${rc} &lt; 9.5.0}" />
+			<set name="rc-at-least-release" if="$${$${rc} >= 9.5.0}" />
+			<set name="rc-after-9.4" if="$${$${rc} > 9.4.9}" />
+			<set name="rc1-below-rc2" if="$${$${rc} &lt; 9.5.0-rc.2}" />
+			<set name="rc2-below-rc10" if="$${9.5.0-rc.2 &lt; 9.5.0-rc.10}" />
+			<set name="alpha-below-beta" if="$${9.5.0-alpha &lt; 9.5.0-beta}" />
+			<set name="numbers-below-names" if="$${9.5.0-1 &lt; 9.5.0-alpha}" />
+			<set name="build-is-release" if="$${9.5.0+build.7 >= 9.5.0}" />
+			<set name="build-not-after-release" if="$${9.5.0+build.7 > 9.5.0}" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("alpha-after-9.5"), "10.0.0-alpha.1 comes after 9.5.0");
+		Assert.isFalse(project.defines.exists("alpha-below-9.5"), "10.0.0-alpha.1 comes after 9.5.0");
+		Assert.isTrue(project.defines.exists("rc-below-release"), "9.5.0-rc.1 comes before 9.5.0");
+		Assert.isFalse(project.defines.exists("rc-at-least-release"), "9.5.0-rc.1 comes before 9.5.0");
+		Assert.isTrue(project.defines.exists("rc-after-9.4"), "9.5.0-rc.1 comes after 9.4.9");
+		Assert.isTrue(project.defines.exists("rc1-below-rc2"), "rc.1 comes before rc.2");
+		Assert.isTrue(project.defines.exists("rc2-below-rc10"), "numeric identifiers are compared as numbers");
+		Assert.isTrue(project.defines.exists("alpha-below-beta"), "other identifiers are compared as text");
+		Assert.isTrue(project.defines.exists("numbers-below-names"), "a numeric identifier comes before a named one");
+		Assert.isTrue(project.defines.exists("build-is-release"), "build metadata doesn't order versions");
+		Assert.isFalse(project.defines.exists("build-not-after-release"), "build metadata doesn't order versions");
+	}
+
 	// "${project.command}, ${project.target}, ${project.host}"
 	public function testBuildInfoNamesTheCommandTargetAndHost():Void
 	{

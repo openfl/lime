@@ -58,9 +58,13 @@ class AssetsTest extends Test
 		});
 	}
 
-	public function teardownClass():Void
+	// Finishes on the next tick, so a run of only some of the synchronous tests goes on to the next class (#2714), as
+	// AssetCacheTest.teardownClass explains
+	public function teardownClass(async:Async):Void
 	{
 		files.remove();
+		async.setTimeout(10000);
+		haxe.Timer.delay(function() async.done(), 0);
 	}
 
 	public function teardown():Void

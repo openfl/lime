@@ -300,6 +300,32 @@ class IncludeTest extends Test
 		Assert.equals("Mine", project.meta.title);
 	}
 
+	// An .hxp project compiles lime.tools with the Haxe it is built with, and Lime still supports Haxe 3.4.7, where
+	// ProjectXMLParser's Std.downcast, from Haxe 4.1, left every .hxp project failing to compile (#2599). Haxe 3 is
+	// not run here, so each standard library call Haxe 3 lacks is checked to sit behind a haxe_ver condition
+	public function testTheToolsUseNoHaxe4OnlyCallsUnguarded():Void
+	{
+		var calls = ["Std.downcast", "Std.isOfType"];
+		var unguarded = [];
+		var root = hxp.Path.combine(LimeRepo.path(), "src/lime/tools");
+
+		for (name in sys.FileSystem.readDirectory(root))
+		{
+			if (!StringTools.endsWith(name, ".hx")) continue;
+
+			var lines = sys.io.File.getContent(hxp.Path.combine(root, name)).split("\n");
+			for (i in 0...lines.length)
+			{
+				for (call in calls)
+				{
+					if (lines[i].indexOf(call) > -1 && lines[i].indexOf("haxe_ver") == -1) unguarded.push(name + ":" + (i + 1) + " " + call);
+				}
+			}
+		}
+
+		Assert.equals("", unguarded.join(", "), "lime.tools calls what Haxe 3.4.7 lacks with no haxe_ver condition");
+	}
+
 	/** A project file with two assets, a source path and a flag, as a library might share them **/
 	private function writeSharedFile():Void
 	{

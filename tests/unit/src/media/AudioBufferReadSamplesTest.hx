@@ -212,10 +212,21 @@ class AudioBufferReadSamplesTest extends Test
 		stream.dispose();
 	}
 
-	private static function cannotStream(path:String):Void
+	private static function cannotStream(path:String, ?pos:haxe.PosInfos):Void
 	{
+		// A stream that failed to open was taken as a skip, so a change that broke streaming altogether passed (#2689).
+		// Where its decoder is built, it fails: SDL_sound streams every format here, and libvorbis Vorbis
+		var vorbis = StringTools.endsWith(path, ".ogg");
+		var streamable = #if lime_sdl_sound true #elseif lime_vorbis vorbis #else false #end;
+
+		if (streamable)
+		{
+			Assert.fail("Cannot stream " + path + ", though its stream decoder is built", pos);
+			return;
+		}
+
 		// utest takes a warning as a failure, so the test passes, saying why
-		trace("Cannot stream " + path + " here, so reading it was not tested");
+		trace("Cannot stream " + path + " here, as its stream decoder is not built, so reading it was not tested");
 		Assert.pass();
 	}
 
@@ -223,6 +234,44 @@ class AudioBufferReadSamplesTest extends Test
 	{
 		// Forward, back to the start, on from where a read ended, near the end and past it
 		return [0, 1, 1000, 1102, 2000, 0, COUNT, frames - 10, 1102, frames, frames + 100, 3];
+	}
+	#end
+
+	#if (lime_cffi && !macro && lime_sdl_sound)
+	// The frame was turned into milliseconds as position * 1000 in Int, which wraps past 2,147,483 frames, 48.7 s at
+	// 44.1 kHz, so the seek was refused or landed early, and reading back through the later part of a sound decoded
+	// it again from its start (#2541). Neko's Int is 32-bit too, so it overflows there as well as on C++ and HashLink.
+	// Read back from 59 s to 50 s, the stream seeks, and the samples are right
+	public function testReadingBackPast48SecondsSeeksTheStream():Void
+	{
+		var rate = 44100;
+		var frames = rate * 60;
+		var pcm = Bytes.alloc(frames * 2);
+		for (i in 0...frames)
+		{
+			pcm.setUInt16(i * 2, (i * 7) & 0xFFFF);
+		}
+
+		var stream = AudioBuffer.fromBytesStream(@:privateAccess AudioBufferDecodeTest.wav(pcm, rate, 1, 16));
+		if (stream == null)
+		{
+			cannotStream("a 60 second WAV");
+			return;
+		}
+
+		var output = Bytes.alloc(COUNT * 2);
+		Assert.equals(COUNT, stream.readSamples(rate * 59, COUNT, output), "frames read at 59 s");
+
+		var reader = @:privateAccess stream.__getReader();
+		var opened:Dynamic = reader.sdlSound;
+		var earlier = rate * 50;
+		Assert.equals(COUNT, stream.readSamples(earlier, COUNT, output), "frames read at 50 s");
+		Assert.equals(0, output.compare(pcm.sub(earlier * 2, COUNT * 2)), "the frames read at 50 s differ");
+		// HashLink's == on two native handles reads through them, and the first is freed once a new one is opened
+		var same = opened != null && #if hl hl.Api.comparePointer(reader.sdlSound, opened) == 0 #else reader.sdlSound == opened #end;
+		Assert.isTrue(same, "reading back from 59 s to 50 s opened the stream again to decode it from its start");
+
+		stream.dispose();
 	}
 	#end
 

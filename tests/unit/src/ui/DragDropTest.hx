@@ -572,6 +572,8 @@ class DragDropTest extends Test
 			transfer.setData("text/uri-list", "# a comment\nhttps://lime.openfl.org/");
 			// A page's own DataTransfer allows nothing outside a real drag
 			js.lib.Object.defineProperty(transfer, "effectAllowed", {value: "copyLink"});
+			// and ignores dropEffect being set, so it is made a plain property the window's choice can be read from
+			js.lib.Object.defineProperty(transfer, "dropEffect", {value: "none", writable: true});
 
 			dispatch("dragenter", transfer);
 			Assert.equals("", heard.join("|"), "drags reached a window that is not a target");
@@ -583,11 +585,25 @@ class DragDropTest extends Test
 			dispatch("dragleave", transfer);
 			Assert.isFalse(dispatch("dragover", transfer));
 			Assert.isFalse(dispatch("drop", transfer));
+			Assert.equals("copy", untyped transfer.dropEffect, "the effect of an accepted drag");
 
+			// A refused drag left uncancelled is the browser's, which opens a dropped file in place of the page
+			// (#2563). It is cancelled with the "none" effect, which a browser then gives no drop
 			heard.push("|");
 			accept = NONE;
-			Assert.isTrue(dispatch("dragenter", transfer), "a refused drag was let through");
+			Assert.isFalse(dispatch("dragenter", transfer), "a refused drag's dragenter was left to the browser");
+			Assert.equals("none", untyped transfer.dropEffect, "the effect of a refused drag");
+			Assert.isFalse(dispatch("dragover", transfer), "a refused drag's dragover was left to the browser");
+			Assert.equals("none", untyped transfer.dropEffect, "the effect of a refused drag over the window");
 			dispatch("dragleave", transfer);
+
+			// A refused drag dropped is cancelled too, and nothing is dropped into the application
+			var beforeDrop = heard.length;
+			dispatch("dragenter", transfer);
+			dispatch("dragover", transfer);
+			Assert.isFalse(dispatch("drop", transfer), "a refused drag's drop was left to the browser");
+			var dropped = [for (entry in heard.slice(beforeDrop)) if (StringTools.startsWith(entry, "drop") || StringTools.startsWith(entry, "text")) entry];
+			Assert.equals("", dropped.join("|"), "a refused drag's drop was given to the window");
 
 			window.dropTarget = false;
 			window.onDragEnter.removeAll();
@@ -596,7 +612,7 @@ class DragDropTest extends Test
 			window.onDrop.removeAll();
 			window.onDropText.removeAll();
 
-			Assert.equals("enter 5 https://lime.openfl.org/|over|drop Dragged text|text Dragged text|||enter 5 https://lime.openfl.org/|leave", heard.join("|"));
+			Assert.equals("enter 5 https://lime.openfl.org/|over|drop Dragged text|text Dragged text|||enter 5 https://lime.openfl.org/|over|leave", heard.slice(0, beforeDrop).join("|"));
 			async.done();
 		};
 	}

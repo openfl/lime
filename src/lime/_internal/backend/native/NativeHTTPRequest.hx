@@ -49,13 +49,21 @@ class NativeHTTPRequest
 	private static inline var MAX_REDIRECTS = 30;
 
 	private var buffer:BytesBuffer = new BytesBuffer();
+	// Given each part of the response as it arrives, on the transfer's thread, as a sound that streams while it downloads
+	// reads it. The part is the transfer's own, so it is copied before this returns.
+	@:noCompletion private var __onData:Bytes->Void;
 	private var bytes:Bytes;
 	private var bytesLoaded:Int;
 	private var bytesTotal:Int;
 	private var canceled:Bool;
+	private var collectHeaders:Bool;
 	private var contentType:String;
+	// The session's cookies as the transfer was given them, or null when it doesn't manage cookies
+	private var cookiesGiven:Array<String>;
 	private var curl:CURL;
 	private var followManually:Bool;
+	// Whether the blank line that ends the last response's headers has arrived
+	private var headersEnded:Bool;
 	// The transfer's bytes when the progress timer last saw them change, and when that was
 	private var idleBytes:Float;
 	private var idleSince:Float;
@@ -86,29 +94,34 @@ class NativeHTTPRequest
 		// Nothing more is reported for the load, as with URLLoader.close()
 		promise = null;
 
-		if (curl != null)
-		{
-			var curl = this.curl;
-			this.curl = null;
-
-			if (multiInstances != null) multiInstances.remove(curl);
-			if (activeInstances != null) activeInstances.remove(this);
-
-			#if (cpp || neko || hl)
-			// The transfer thread owns the handle, so it stops the transfer and closes the connection
-			if (multiRemoveHandle != null)
-			{
-				multiRemoveHandle.add(curl);
-				multi.wakeup();
-			}
-			#end
-		}
+		stopTransfer();
 
 		if (timeout != null)
 		{
 			timeout.stop();
 			timeout = null;
 		}
+	}
+
+	// Stops the transfer under way, if any, and closes its connection
+	private function stopTransfer():Void
+	{
+		if (curl == null) return;
+
+		var curl = this.curl;
+		this.curl = null;
+
+		if (multiInstances != null) multiInstances.remove(curl);
+		if (activeInstances != null) activeInstances.remove(this);
+
+		#if (cpp || neko || hl)
+		// The transfer thread owns the handle, so it stops the transfer and closes the connection
+		if (multiRemoveHandle != null)
+		{
+			multiRemoveHandle.add(curl);
+			multi.wakeup();
+		}
+		#end
 	}
 
 	public function init(parent:_IHTTPRequest):Void
@@ -262,6 +275,9 @@ class NativeHTTPRequest
 		// would send its Content-Type header on to a GET without content (RFC 9110 section 15.4)
 		followManually = parent.followRedirects && method != GET && method != HEAD;
 		curl.setOption(FOLLOWLOCATION, parent.followRedirects && !followManually);
+		// The redirects curl follows go to http and https only (CURLPROTO_HTTP | CURLPROTO_HTTPS), as those Lime
+		// follows itself do, not to ftp:// and ftps:// as well (#2530)
+		curl.setOption(REDIR_PROTOCOLS, 1 | 2);
 		curl.setOption(AUTOREFERER, true);
 		if (referer != null) curl.setOption(REFERER, referer);
 
@@ -293,24 +309,23 @@ class NativeHTTPRequest
 		curl.setOption(PROGRESSFUNCTION, curl_onProgress);
 		curl.setOption(WRITEFUNCTION, curl_onWrite);
 
-		if (parent.enableResponseHeaders)
-		{
-			parent.responseHeaders = [];
-			curl.setOption(HEADERFUNCTION, curl_onHeader);
-		}
+		collectHeaders = parent.enableResponseHeaders;
+		headersEnded = false;
+		if (collectHeaders) parent.responseHeaders = [];
+		curl.setOption(HEADERFUNCTION, curl_onHeader);
 
-		if (parent.manageCookies)
+		cookiesGiven = parent.manageCookies ? (cookieList != null ? cookieList.copy() : []) : null;
+
+		if (cookiesGiven != null)
 		{
 			// an empty string means store cookies in memory
 			// cookies are stored only for the current session
 			curl.setOption(COOKIEFILE, "");
-			if (cookieList != null)
+
+			for (cookie in cookiesGiven)
 			{
-				for (cookie in cookieList)
-				{
-					// pass in each stored cookie individually
-					curl.setOption(COOKIELIST, cookie);
-				}
+				// pass in each stored cookie individually
+				curl.setOption(COOKIELIST, cookie);
 			}
 		}
 
@@ -332,15 +347,22 @@ class NativeHTTPRequest
 	{
 		if (uri == null)
 		{
-			return cast Future.withError("The URI must not be null");
+			// As every other error, which HTTPRequest reads as an error response (#2719)
+			return cast Future.withError(new _HTTPRequestErrorResponse("The URI must not be null", null));
 		}
+
+		// A transfer this load replaces is stopped, as nothing more is reported for it, where a stalled server held
+		// its connection open for good (#2585)
+		stopTransfer();
 
 		var promise = new Promise<Bytes>();
 		this.promise = promise;
 
 		canceled = false;
 
-		if (uri.indexOf("http://") == -1 && uri.indexOf("https://") == -1)
+		// A URL is one whose scheme is http or https, in any case, and anything else is a path, so another scheme's
+		// URL with http:// later in it never goes to curl (#2611)
+		if (!~/^https?:\/\//i.match(uri))
 		{
 			if (localThreadPool == null)
 			{
@@ -442,8 +464,21 @@ class NativeHTTPRequest
 			contentType = null;
 		}
 
-		initTransfer(uri, method, data, contentType, requestUri);
+		initTransfer(uri, method, data, contentType, referer(requestUri));
 		startTransfer();
+	}
+
+	// A URL as a Referer, without its user, password or fragment, as curl's own redirects send it (RFC 9110 section
+	// 10.1.3), where the URL was sent as it was given (#2529)
+	private static function referer(uri:String):String
+	{
+		var hash = uri.indexOf("#");
+		if (hash > -1) uri = uri.substr(0, hash);
+
+		var credentials = ~/^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^@\/?#]*@/;
+		if (credentials.match(uri)) uri = credentials.matched(1) + credentials.matchedRight();
+
+		return uri;
 	}
 
 	public function loadText(uri:String):Future<String>
@@ -605,9 +640,19 @@ class NativeHTTPRequest
 		// not those of the redirects and interim 1xx responses before it
 		if (StringTools.startsWith(header, "HTTP/"))
 		{
-			parent.responseHeaders = [];
+			headersEnded = false;
+			if (collectHeaders) parent.responseHeaders = [];
 			return;
 		}
+
+		// RFC 9112 section 2.1: an empty line ends the headers
+		if (StringTools.trim(header) == "")
+		{
+			headersEnded = true;
+			return;
+		}
+
+		if (!collectHeaders) return;
 
 		// RFC 9112 section 5.1: the name, a colon, and the value with optional whitespace around it
 		var colon = header.indexOf(":");
@@ -644,6 +689,7 @@ class NativeHTTPRequest
 		if (curl != this.curl) return 0;
 
 		buffer.addBytes(output, 0, output.length);
+		if (__onData != null) __onData(output);
 
 		return output.length;
 	}
@@ -654,73 +700,82 @@ class NativeHTTPRequest
 		var promise:Promise<Bytes> = state.promise;
 		var path:String = state.uri;
 
-		var index = path.indexOf("?");
-
-		if (index > -1)
+		// A throw here, which no listener of the pool's hears, would be thrown again on the main thread by Log.error and
+		// end the application, where it is this request that failed
+		try
 		{
-			path = path.substring(0, index);
-		}
+			var index = path.indexOf("?");
 
-		if (StringTools.startsWith(path.toLowerCase(), "file:"))
-		{
-			// a file URL, as AIR's File.url gives: file:///home/user/a%20b.txt, file:///C:/dir/file.txt.
-			// RFC 8089 also allows file:/home/user/a.txt and file://localhost/home/user/a.txt
-			var rest = path.substr("file:".length);
-
-			if (rest.substr(0, "//localhost/".length).toLowerCase() == "//localhost/")
+			if (index > -1)
 			{
-				rest = rest.substr("//localhost".length);
-			}
-			else if (StringTools.startsWith(rest, "///"))
-			{
-				rest = rest.substr("//".length);
+				path = path.substring(0, index);
 			}
 
-			// a file on another host, file://host/path, is left as it is, and fails to load
-			if (StringTools.startsWith(rest, "/") && !StringTools.startsWith(rest, "//"))
+			if (StringTools.startsWith(path.toLowerCase(), "file:"))
 			{
-				// urlDecode reads a plus as a space, as in a query, but in a path it is a plus
-				path = StringTools.urlDecode(StringTools.replace(rest, "+", "%2B"));
+				// a file URL, as AIR's File.url gives: file:///home/user/a%20b.txt, file:///C:/dir/file.txt.
+				// RFC 8089 also allows file:/home/user/a.txt and file://localhost/home/user/a.txt
+				var rest = path.substr("file:".length);
 
-				#if windows
-				if (~/^\/[A-Za-z]:/.match(path))
+				if (rest.substr(0, "//localhost/".length).toLowerCase() == "//localhost/")
 				{
-					path = path.substr(1);
+					rest = rest.substr("//localhost".length);
 				}
-				#end
-			}
-		}
+				else if (StringTools.startsWith(rest, "///"))
+				{
+					rest = rest.substr("//".length);
+				}
 
-		#if (sys && !windows)
-		if (StringTools.startsWith(path, "~/"))
-		{
-			path = Sys.getEnv("HOME") + "/" + path.substr(2);
-		}
-		#end
+				// a file on another host, file://host/path, is left as it is, and fails to load
+				if (StringTools.startsWith(rest, "/") && !StringTools.startsWith(rest, "//"))
+				{
+					// urlDecode reads a plus as a space, as in a query, but in a path it is a plus
+					path = StringTools.urlDecode(StringTools.replace(rest, "+", "%2B"));
 
-		if (path == null #if (sys && !android) || !FileSystem.exists(path) #end)
-		{
-			output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
-		}
-		else
-		{
-			var bytes:Bytes = lime.utils.Bytes.fromFile(path);
-
-			if (bytes != null)
-			{
-				output.sendProgress(
+					#if windows
+					if (~/^\/[A-Za-z]:/.match(path))
 					{
-						instance: instance,
-						promise: promise,
-						bytesLoaded: bytes.length,
-						bytesTotal: bytes.length
-					});
-				output.sendComplete({instance: instance, promise: promise, result: bytes});
+						path = path.substr(1);
+					}
+					#end
+				}
 			}
-			else
+
+			#if (sys && !windows)
+			if (StringTools.startsWith(path, "~/"))
+			{
+				path = Sys.getEnv("HOME") + "/" + path.substr(2);
+			}
+			#end
+
+			if (path == null #if (sys && !android) || !FileSystem.exists(path) #end)
 			{
 				output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
 			}
+			else
+			{
+				var bytes:Bytes = lime.utils.Bytes.fromFile(path);
+
+				if (bytes != null)
+				{
+					output.sendProgress(
+						{
+							instance: instance,
+							promise: promise,
+							bytesLoaded: bytes.length,
+							bytesTotal: bytes.length
+						});
+					output.sendComplete({instance: instance, promise: promise, result: bytes});
+				}
+				else
+				{
+					output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path});
+				}
+			}
+		}
+		catch (e:Dynamic)
+		{
+			output.sendError({instance: instance, promise: promise, error: "Cannot load file: " + path + ": " + Std.string(e)});
 		}
 	}
 
@@ -810,14 +865,14 @@ class NativeHTTPRequest
 					// Where a redirect leads, for a request that follows them itself
 					var redirect:String = (status >= 300 && status < 400) ? curl.getInfo(REDIRECT_URL) : null;
 
-					// returns an array of cookie values
-					cookieList = curl.getInfo(COOKIELIST);
+					// The transfer's cookies, in Netscape's format, one a line, which the main thread merges into the session's
+					var cookies:Array<String> = curl.getInfo(COOKIELIST);
 
 					multi.removeHandle(curl);
 					transfers.remove(curl);
 					curl.cleanup();
 
-					output.sendProgress({curl: curl, result: message.result, status: status, redirect: redirect});
+					output.sendProgress({curl: curl, result: message.result, status: status, redirect: redirect, cookies: cookies});
 					message = multi.infoRead();
 				}
 			}
@@ -847,7 +902,7 @@ class NativeHTTPRequest
 		#end
 	}
 
-	private static function multiThreadPool_onProgress(state:{curl:CURL, result:Int, status:Int, redirect:String}):Void
+	private static function multiThreadPool_onProgress(state:{curl:CURL, result:Int, status:Int, redirect:String, cookies:Array<String>}):Void
 	{
 		if (multiInstances.exists(state.curl))
 		{
@@ -860,6 +915,8 @@ class NativeHTTPRequest
 				state.curl = null;
 				return;
 			}
+
+			if (instance.cookiesGiven != null && state.cookies != null) mergeCookies(instance.cookiesGiven, state.cookies);
 
 			activeInstances.remove(instance);
 
@@ -892,6 +949,12 @@ class NativeHTTPRequest
 					promise.error(new _HTTPRequestErrorResponse(CURL.strerror(CURLCode.TOO_MANY_REDIRECTS), null));
 				}
 			}
+			else if (state.result == CURLCode.OK && !instance.headersEnded)
+			{
+				// libcurl gives a response cut off in its headers as complete, which it isn't (#2708)
+				instance.finishLoad(promise);
+				promise.error(new _HTTPRequestErrorResponse(CURL.strerror(CURLCode.RECV_ERROR), null));
+			}
 			else if (state.result == CURLCode.OK)
 			{
 				if ((state.status >= 200 && state.status < 400) || state.status == 0)
@@ -900,9 +963,13 @@ class NativeHTTPRequest
 
 					// The last report has every byte, as the transfer can end between two ticks
 					// of the progress timer. A total that is unknown, or counts the body before
-					// it was decoded, is the body's length by now.
+					// it was decoded, is the body's length by now. Progress is the larger of the
+					// upload and the download, so an upload larger than its response doesn't go
+					// back to the response's length at the end (#2595)
 					var loaded = data != null ? data.length : 0;
-					var total = instance.writeBytesTotal > loaded ? instance.writeBytesTotal : loaded;
+					if (instance.writeBytesLoaded > loaded) loaded = instance.writeBytesLoaded;
+					if (instance.writeBytesTotal > loaded) loaded = instance.writeBytesTotal;
+					var total = loaded;
 
 					if (instance.bytesLoaded != loaded || instance.bytesTotal != total)
 					{
@@ -940,6 +1007,47 @@ class NativeHTTPRequest
 		}
 
 		state.curl = null;
+	}
+
+	/**
+		Brings what a transfer did to the cookies into the session's: those it was given and no longer has are
+		removed, and those it has are added or replace the session's of the same domain, path and name. Each transfer
+		replaced the session's cookies with its own, so one that ended last lost those another set meanwhile (#2597)
+	**/
+	private static function mergeCookies(given:Array<String>, held:Array<String>):Void
+	{
+		if (cookieList == null) cookieList = [];
+
+		for (cookie in given)
+		{
+			if (held.indexOf(cookie) > -1) continue;
+
+			var key = cookieKey(cookie);
+			for (other in cookieList.copy())
+			{
+				if (cookieKey(other) == key) cookieList.remove(other);
+			}
+		}
+
+		for (cookie in held)
+		{
+			if (given.indexOf(cookie) > -1) continue;
+
+			var key = cookieKey(cookie);
+			for (other in cookieList.copy())
+			{
+				if (cookieKey(other) == key) cookieList.remove(other);
+			}
+
+			cookieList.push(cookie);
+		}
+	}
+
+	// A cookie's domain, path and name, from its Netscape line: domain, subdomains, path, secure, expiry, name, value
+	private static function cookieKey(cookie:String):String
+	{
+		var fields = cookie.split("\t");
+		return fields.length >= 6 ? fields[0] + "\t" + fields[2] + "\t" + fields[5] : cookie;
 	}
 
 	private static function multiProgressTimer_onRun():Void

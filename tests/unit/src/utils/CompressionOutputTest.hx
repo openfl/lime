@@ -111,7 +111,6 @@ class CompressionOutputTest extends Test
 		}
 	}
 
-	@Ignored("Waiting on #2233")
 	public function testDecompressingTakesTimeInProportionToTheOutput():Void
 	{
 		// Zeros inflate quickly, so the time is the decompressor's own work on its output. Copying all of the
@@ -119,11 +118,13 @@ class CompressionOutputTest extends Test
 		var small = timeToDecompress(8 * 1024 * 1024);
 		var large = timeToDecompress(32 * 1024 * 1024);
 
-		Assert.isTrue(large < small * 8, "decompressing 8 MB took " + ms(small) + " and 32 MB " + ms(large));
+		// Twelve times, not the eight the work alone takes at most, as an emulator spends as long again on fresh memory.
+		// Under a tenth of a second is fine too, where the 8 MB took a millisecond or so and its noise decides the
+		// ratio: copying the output for each 64 KB piece takes seconds for 32 MB
+		Assert.isTrue(large < small * 12 || large < 0.1, "decompressing 8 MB took " + ms(small) + " and 32 MB " + ms(large));
 	}
 
 	#if (cpp || hl)
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerCompressesWithZlib():Void
 	{
 		var all = mixedData();
@@ -131,15 +132,17 @@ class CompressionOutputTest extends Test
 		Assert.isFalse(result.waited, "Compressing with zlib on a worker: " + result);
 	}
 
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerDecompressesWithZlib():Void
 	{
-		var stream = Compress.run(mixedData(), 6);
+		// Half of the data is random or zeros, which zlib stores or inflates almost for nothing, so one copy
+		// inflated in about the time a collection takes on the CI runners, and the collection outlasted what
+		// was left of the work without waiting for it: 7 ms against 2 ms on Linux C++. Eight copies give the
+		// work the length to tell the two apart. The level only speeds up making the stream
+		var stream = Compress.run(repeated(mixedData(), 8), 1);
 		var result = CollectorWait.collectDuring(function() (stream : LimeBytes).decompress(ZLIB));
 		Assert.isFalse(result.waited, "Decompressing with zlib on a worker: " + result);
 	}
 
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerCompressesWithLZMA():Void
 	{
 		var part = mixedData().sub(0, 1024 * 1024);
@@ -147,7 +150,6 @@ class CompressionOutputTest extends Test
 		Assert.isFalse(result.waited, "Compressing with LZMA on a worker: " + result);
 	}
 
-	@Ignored("Waiting on #2245")
 	public function testTheCollectorRunsWhileAWorkerDecompressesWithLZMA():Void
 	{
 		var stream = (mixedData() : LimeBytes).compress(LZMA);
@@ -205,6 +207,18 @@ class CompressionOutputTest extends Test
 		6 MB of words made up from a 32-bit xorshift, as text that compresses with matches and codes, then
 		random bytes that don't compress, zeros, and a short pattern repeated, ending at an odd length.
 	**/
+	private static function repeated(bytes:Bytes, count:Int):Bytes
+	{
+		var out = Bytes.alloc(bytes.length * count);
+
+		for (i in 0...count)
+		{
+			out.blit(i * bytes.length, bytes, 0, bytes.length);
+		}
+
+		return out;
+	}
+
 	private static function mixedData():Bytes
 	{
 		if (data != null) return data;

@@ -183,6 +183,27 @@ class AndroidIconTest extends Test
 		Assert.equals("background @color/icon_background|foreground @drawable/icon_foreground|monochrome @drawable/icon_monochrome", layers());
 	}
 
+	// The tests above write the adaptive icon themselves, as the update step does once it has drawn the
+	// icons, so the step's own call was never run, and deleting it passed (#2698). Here the step draws
+	// the icons and writes the adaptive icon, which takes Lime's native library: test-native.hxml
+	public function testTheUpdateStepWritesTheAdaptiveIcon():Void
+	{
+		if (Fixture.skipWithoutIcons()) return;
+
+		fixture.writePNG("icon.png", 192);
+		fixture.writePNG("foreground.png", 432);
+
+		output.update('<project>
+			<meta package="com.example.app" />
+			<icon path="icon.png" />
+			<icon path="foreground.png" adaptive="foreground" />
+			<config:android adaptive-icon-background="#3DDC84" />
+		</project>');
+
+		Assert.equals("background @color/icon_background|foreground @drawable/icon_foreground", layers());
+		if (output.exists(COLOR)) Assert.equals("#3DDC84", color());
+	}
+
 	/** Updates the project, then writes its adaptive icon as the update step does once it has drawn the icons **/
 	private function update(xml:String):Void
 	{

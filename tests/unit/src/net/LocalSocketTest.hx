@@ -27,7 +27,7 @@ class LocalSocketTest extends Test
 		super();
 	}
 
-	#if (lime_cffi && (windows || mac || linux))
+	#if (lime_cffi && !macro && (windows || mac || linux))
 	public function setup():Void
 	{
 		// The runner can run these before the application's loop starts, which
@@ -328,6 +328,81 @@ class LocalSocketTest extends Test
 		if (taken != null) taken.close();
 	}
 
+	// Update clears its dispatching flag in a C++ destructor, which a HashLink throw, a longjmp, skips on Linux
+	// and macOS, so once a local socket handler threw, no local socket event was dispatched again for any
+	// socket in the process (#2589). What the handler throws is caught here, as an application's uncaught
+	// error handler would, and the next message must still arrive. The throw may come out of the update, or, as
+	// #2459 does for other handlers, be caught by the dispatcher and kept for the application's next frame
+	public function testAHandlerThatThrowsLeavesLaterEventsDispatched():Void
+	{
+		#if target.threaded
+		// Where the report holds, no local socket event is dispatched again in the process, which failed the tests
+		// of this class that came after, so it runs in a copy of the application
+		if (!TestChild.isChild())
+		{
+			var result = TestChild.run("testAHandlerThatThrowsLeavesLaterEventsDispatched");
+			Assert.equals("ok", result, "in a copy of the application, " + result);
+			return;
+		}
+		#end
+
+		var name = uniqueName("throw");
+		var server = new LocalServer();
+		var taken:LocalSocket = null;
+		var received = 0;
+		server.onConnect.add(function(socket)
+		{
+			taken = socket;
+			socket.onData.add(function(data)
+			{
+				received++;
+				if (received == 1) throw "thrown by the handler";
+			});
+		});
+		Assert.isTrue(server.listen(name), "the server did not listen: " + server.error);
+
+		var client = new LocalSocket();
+		client.connect(name, 3000);
+		Assert.isTrue(client.send(pattern(10, 1)));
+
+		var thrown = 0;
+		function pumpCatching(done:Void->Bool):Bool
+		{
+			var deadline = Timer.stamp() + 5;
+			while (!done())
+			{
+				if (Timer.stamp() >= deadline) return false;
+
+				try
+				{
+					lime._internal.backend.native.NativeCFFI.lime_local_socket_update();
+				}
+				catch (e:Dynamic)
+				{
+					thrown++;
+				}
+
+				Sys.sleep(0.001);
+			}
+			return true;
+		}
+
+		Assert.isTrue(pumpCatching(function() return received >= 1), "the first message did not arrive");
+		var deferred = @:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending
+			&& @:privateAccess lime._internal.backend.native.NativeApplication.deferredException == "thrown by the handler";
+		// Nothing is left to come out of the application's own next update
+		@:privateAccess lime._internal.backend.native.NativeApplication.deferredException = null;
+		@:privateAccess lime._internal.backend.native.NativeApplication.deferredExceptionPending = false;
+		Assert.isTrue(thrown == 1 || (thrown == 0 && deferred), "what the handler threw neither came out of the update that dispatched it nor was kept for the next frame");
+
+		Assert.isTrue(client.send(pattern(10, 2)));
+		Assert.isTrue(pumpCatching(function() return received >= 2), "no message was dispatched once a handler had thrown");
+
+		client.close();
+		if (taken != null) taken.close();
+		server.close();
+	}
+
 	private static function pump(done:Void->Bool, seconds:Float = 5):Bool
 	{
 		var deadline = Timer.stamp() + seconds;
@@ -536,6 +611,112 @@ class LocalSocketTest extends Test
 			Assert.isFalse(client.send(Bytes.ofString("late")));
 			async.done();
 		});
+	}
+
+	/**
+		`LocalServer`: on HTML5 "`listen` returns `true`, and a moment later the server stops listening,
+		with `error` set to `NAME_IN_USE`, if the name was taken". Whichever of the two servers' IDs is
+		the lower, the name was taken by the one already listening, so the second stops and the first
+		goes on. The IDs are random, so each order is made here.
+	**/
+	@:timeout(15000)
+	public function testTheServerListeningFirstKeepsTheNameWhicheverIDIsLower(async:utest.Async):Void
+	{
+		var backend:Dynamic = lime._internal.backend.html5.HTML5LocalSocket;
+		var createID:Dynamic = backend.createID;
+		var orders = [["b-first", "a-second"], ["a-first", "b-second"]];
+
+		var next:Void->Void = null;
+		next = function()
+		{
+			if (orders.length == 0)
+			{
+				backend.createID = createID;
+				async.done();
+				return;
+			}
+
+			var ids = orders.shift();
+			var given = 0;
+			backend.createID = function() return given < ids.length ? ids[given++] : createID();
+
+			var name = uniqueName("order");
+			var first = new LocalServer();
+			var second = new LocalServer();
+			Assert.isTrue(first.listen(name));
+			Assert.isTrue(second.listen(name));
+			backend.createID = createID;
+
+			// Past the time a server waits for its probe to be answered
+			Timer.delay(function()
+			{
+				var order = ids.join(" then ");
+				Assert.isTrue(first.listening, "with IDs " + order + ", the server listening first stopped, with error " + first.error);
+				Assert.isFalse(second.listening, "with IDs " + order + ", the second server kept listening on a name in use");
+				Assert.equals(LocalSocketError.NAME_IN_USE, second.error, "with IDs " + order);
+				first.close();
+				second.close();
+				next();
+			}, 800);
+		};
+
+		next();
+	}
+
+	/**
+		Of two servers that start at once, each hearing the other's probe, the one with the lower ID
+		keeps the name. The other is a page here, listening on the name's channel as its server would.
+	**/
+	@:timeout(15000)
+	public function testOfTwoServersThatStartAtOnceTheLowerIDKeepsTheName(async:utest.Async):Void
+	{
+		var backend:Dynamic = lime._internal.backend.html5.HTML5LocalSocket;
+		var createID:Dynamic = backend.createID;
+		var rivals = ["0-lower", "z-higher"];
+
+		var next:Void->Void = null;
+		next = function()
+		{
+			if (rivals.length == 0)
+			{
+				async.done();
+				return;
+			}
+
+			var rival = rivals.shift();
+			var name = uniqueName("atonce");
+			var channel:Dynamic = js.Syntax.code("new BroadcastChannel({0})", backend.channelName(name));
+			channel.onmessage = function(event:Dynamic)
+			{
+				// It heard the server's probe, so answers it, as every server does
+				if (event.data.t == "probe") channel.postMessage({t: "taken", s: rival, to: event.data.s});
+			};
+
+			backend.createID = function() return "m-server";
+			var server = new LocalServer();
+			Assert.isTrue(server.listen(name));
+			backend.createID = createID;
+			// And its own probe, sent as the server started
+			channel.postMessage({t: "probe", s: rival});
+
+			Timer.delay(function()
+			{
+				if (rival < "m-server")
+				{
+					Assert.isFalse(server.listening, "the server kept the name from " + rival + ", which started with it");
+					Assert.equals(LocalSocketError.NAME_IN_USE, server.error);
+				}
+				else
+				{
+					Assert.isTrue(server.listening, "the server gave the name to " + rival + ", which started with it");
+				}
+				server.close();
+				channel.close();
+				next();
+			}, 800);
+		};
+
+		next();
 	}
 
 	private static function finish(async:utest.Async, sockets:Array<LocalSocket>, servers:Array<LocalServer>):Void

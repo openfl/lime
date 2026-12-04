@@ -6,11 +6,13 @@ import lime.graphics.VulkanRenderContext;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A lightweight managed `VkInstance` wrapper created through `VK.createInstance`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKInstance
 {
 	public var context(default, null):VulkanRenderContext;
@@ -79,10 +81,10 @@ class VKInstance
 
 		if (result != null)
 		{
-			var length:Int = untyped result.length;
+			var length:Int = VK.__length(result);
 			for (i in 0...length)
 			{
-				devices.push(new VKPhysicalDevice(this, untyped result[i]));
+				devices.push(new VKPhysicalDevice(this, VK.__item(result, i)));
 			}
 		}
 		#end

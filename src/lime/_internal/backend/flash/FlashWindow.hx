@@ -572,6 +572,8 @@ class FlashWindow
 					case TEXT: FlashMouseCursor.IBEAM;
 					case WAIT: FlashMouseCursor.ARROW;
 					case WAIT_ARROW: FlashMouseCursor.ARROW;
+					// Flash has no such cursor
+					case NOT_ALLOWED: FlashMouseCursor.ARROW;
 					default: FlashMouseCursor.AUTO;
 				}
 			}

@@ -158,6 +158,21 @@ class PackedLibraryTest extends Test
 		Assert.isFalse(output.exists("bin/assets/file.txt"), "a packed file was copied by a later update");
 	}
 
+	// The Android target gave every asset that isn't a template a path again just before it copied
+	// them, so a packed asset was copied into the application's assets beside the pack that holds it,
+	// and the APK carried it twice (#2594)
+	public function testPackedAssetsAreNotCopiedIntoAnAndroidApplication():Void
+	{
+		var packed = pack(ANDROID, function(project) project.assets.push(dataAsset("generated/info.txt", CONTENT, null)));
+		if (packed == null) return;
+
+		var assets = "bin/app/src/main/assets";
+		Assert.isTrue(output.exists(assets + "/lib/default.pak"), "the pack wasn't copied");
+		Assert.isFalse(output.exists(assets + "/assets/file.txt"), "a packed file was copied beside its pack");
+		Assert.isFalse(output.exists(assets + "/generated/info.txt"), "packed data was written beside its pack");
+		Assert.equals("file text", packed.read("assets/file.txt"));
+	}
+
 	public function testTemplatesAreNotPacked():Void
 	{
 		var packed = pack(HTML5, function(project) project.assets.push(dataAsset("../haxe/_generated/Generated.hx", "class Generated {}", null, TEMPLATE)));

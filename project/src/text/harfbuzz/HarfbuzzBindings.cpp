@@ -8,6 +8,7 @@
 #include FT_FREETYPE_H
 #include <hb.h>
 #include <hb-ft.h>
+#include <vector>
 #include <map>
 #include <stdlib.h>
 
@@ -517,8 +518,12 @@ namespace lime {
 
 	HL_PRIM Bytes* HL_NAME(hl_hb_buffer_get_glyph_infos) (HL_CFFIPointer* buffer, Bytes* bytes) {
 
+		// Resizing the bytes allocates on HashLink, and a collection started there can run the buffer's finalizer
+		// inside this call when nothing else holds it, so the buffer is held until its glyphs are copied (#2758)
+		hb_buffer_t* hbBuffer = hb_buffer_reference ((hb_buffer_t*)buffer->ptr);
 		unsigned int length = 0;
-		hb_glyph_info_t* info = hb_buffer_get_glyph_infos ((hb_buffer_t*)buffer->ptr, &length);
+		hb_glyph_info_t* info = hb_buffer_get_glyph_infos (hbBuffer, &length);
+		Bytes* result = NULL;
 
 		if (length > 0) {
 
@@ -534,13 +539,12 @@ namespace lime {
 
 			}
 
-			return bytes;
-
-		} else {
-
-			return NULL;
+			result = bytes;
 
 		}
+
+		hb_buffer_destroy (hbBuffer);
+		return result;
 
 	}
 
@@ -579,8 +583,11 @@ namespace lime {
 
 	HL_PRIM Bytes* HL_NAME(hl_hb_buffer_get_glyph_positions) (HL_CFFIPointer* buffer, Bytes* bytes) {
 
+		// Held as in hl_hb_buffer_get_glyph_infos (#2758)
+		hb_buffer_t* hbBuffer = hb_buffer_reference ((hb_buffer_t*)buffer->ptr);
 		unsigned int length = 0;
-		hb_glyph_position_t* positions = hb_buffer_get_glyph_positions ((hb_buffer_t*)buffer->ptr, &length);
+		hb_glyph_position_t* positions = hb_buffer_get_glyph_positions (hbBuffer, &length);
+		Bytes* result = NULL;
 
 		if (length > 0) {
 
@@ -597,13 +604,12 @@ namespace lime {
 
 			}
 
-			return bytes;
-
-		} else {
-
-			return NULL;
+			result = bytes;
 
 		}
+
+		hb_buffer_destroy (hbBuffer);
+		return result;
 
 	}
 
@@ -2105,20 +2111,48 @@ namespace lime {
 	}
 
 
+	// HB.shape () gives its features as four ints each, the tag, value, start
+	// and end (-1 for the buffer's end), made into HarfBuzz's records here,
+	// where an Array<HBFeature> was read as doubles and given to HarfBuzz as
+	// records, and a non-empty one crashed (#2598)
+	static void ShapeWithFeatures (hb_font_t* font, hb_buffer_t* buffer, const int* values, int count) {
+
+		std::vector<hb_feature_t> features (count / 4);
+
+		for (size_t i = 0; i < features.size (); i++) {
+
+			features[i].tag = (hb_tag_t)(unsigned int)values[i * 4];
+			features[i].value = (uint32_t)values[i * 4 + 1];
+			features[i].start = (unsigned int)values[i * 4 + 2];
+			features[i].end = values[i * 4 + 3] < 0 ? HB_FEATURE_GLOBAL_END : (unsigned int)values[i * 4 + 3];
+
+		}
+
+		hb_shape (font, buffer, features.empty () ? NULL : &features[0], (unsigned int)features.size ());
+
+	}
+
+
 	void lime_hb_shape (value font, value buffer, value features) {
 
-		int length = !val_is_null (features) ? val_array_size (features) : 0;
-		double* _features = !val_is_null (features) ? val_array_double (features) : NULL;
-		hb_shape ((hb_font_t*)val_data (font), (hb_buffer_t*)val_data (buffer), (const hb_feature_t*)(uintptr_t*)_features, length);
+		int count = !val_is_null (features) ? val_array_size (features) : 0;
+		std::vector<int> values (count);
+
+		for (int i = 0; i < count; i++) {
+
+			values[i] = val_int (val_array_i (features, i));
+
+		}
+
+		ShapeWithFeatures ((hb_font_t*)val_data (font), (hb_buffer_t*)val_data (buffer), values.empty () ? NULL : &values[0], count);
 
 	}
 
 
 	HL_PRIM void HL_NAME(hl_hb_shape) (HL_CFFIPointer* font, HL_CFFIPointer* buffer, hl_varray* features) {
 
-		int length = features ? features->size : 0;
-		double* _features = features ? hl_aptr (features, double) : NULL;
-		hb_shape ((hb_font_t*)font->ptr, (hb_buffer_t*)buffer->ptr, (const hb_feature_t*)(uintptr_t*)_features, length);
+		int count = features ? features->size : 0;
+		ShapeWithFeatures ((hb_font_t*)font->ptr, (hb_buffer_t*)buffer->ptr, count > 0 ? hl_aptr (features, int) : NULL, count);
 
 	}
 

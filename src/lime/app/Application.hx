@@ -253,6 +253,28 @@ class Application extends Module
 		return window;
 	}
 
+	#if (lime_cffi && sys && !macro)
+	@:noCompletion private function __failFirstWindow():Void
+	{
+		var message = "Could not create a window";
+		if (__windowCreationError != null && __windowCreationError != "") message += ": " + __windowCreationError;
+		#if software_gl
+		message += "\n\nSetting the environment variable LIME_SOFTWARE_GL=1 draws without the GPU.";
+		#end
+		try
+		{
+			Sys.stderr().writeString(message + "\n");
+		}
+		catch (e:Dynamic)
+		{
+			// A desktop application may have no stderr
+		}
+		var title = meta != null && meta.exists("title") ? meta.get("title") : "";
+		@:privateAccess lime._internal.backend.native.NativeCFFI.lime_window_alert(null, message, title);
+		lime.system.System.exit(1);
+	}
+	#end
+
 	/**
 		Execute the Application. On native platforms, this method
 		blocks until the application is finished running. On other
@@ -262,6 +284,12 @@ class Application extends Module
 	public function exec():Int
 	{
 		Application.current = this;
+
+		#if (lime_cffi && sys && !macro)
+		// An application that starts with no window, as its first one couldn't be made, says why and ends, whichever
+		// template made it, where only Lime's own ApplicationMain did (#2606)
+		if (window == null && __windows.length == 0 && __windowCreationError != null) __failFirstWindow();
+		#end
 
 		return __backend.exec();
 	}
@@ -655,7 +683,12 @@ class Application extends Module
 	{
 		__windowCreationError = null;
 		var window = new Window(this, attributes);
-		if (window.id == -1) return null;
+		if (window.id == -1)
+		{
+			// A failure without a message is still one, which exec() reports
+			if (__windowCreationError == null) __windowCreationError = "";
+			return null;
+		}
 		__seedFrameConfiguration(attributes);
 		return window;
 	}

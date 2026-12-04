@@ -303,6 +303,28 @@ class ImageCopyTest extends Test
 		assertPixels([0x8000FF00, BLUE, BLACK], dest, 1);
 	}
 
+	// The clipping moved alphaPoint by what it cut from the corner only when one was given, so with none the
+	// clipped copy still read the alpha image from (0, 0), and wrote each pixel with its neighbour's alpha (#2555).
+	// No alphaPoint is (0, 0), as in Flash, clipped or not. Two rows, so a clip at the top, of the destination or of a
+	// source rectangle that starts above the source, still copies one row with its alpha moved
+	public function testCopyPixelsWithoutAnAlphaPointIsTheSameAsAtTheOrigin():Void
+	{
+		var source = fromRows([[RED, GREEN, BLUE], [BLUE, RED, GREEN]]);
+		var alpha = fromRows([[0x40000000, 0x80000000, 0xFF000000], [0xC0000000, 0x20000000, 0x60000000]]);
+
+		for (clip in [[-1, 0, 0, 0], [0, 0, -1, 0], [0, -1, 0, 0], [0, 0, 0, -1]])
+		{
+			var sourceRect = new Rectangle(clip[2], clip[3], 3, 2);
+			var withPoint = create(3, 2, BLACK);
+			var withoutPoint = create(3, 2, BLACK);
+
+			withPoint.copyPixels(source, sourceRect, new Vector2(clip[0], clip[1]), alpha, new Vector2(0, 0));
+			withoutPoint.copyPixels(source, sourceRect, new Vector2(clip[0], clip[1]), alpha, null);
+
+			Assert.same(pixels(withPoint).map(hex), pixels(withoutPoint).map(hex), "copied to " + clip[0] + "," + clip[1] + " from " + clip[2] + "," + clip[3]);
+		}
+	}
+
 	public function testCopyChannelCopiesEachChannelIntoEachOther():Void
 	{
 		var channels = [ImageChannel.RED, ImageChannel.GREEN, ImageChannel.BLUE, ImageChannel.ALPHA];

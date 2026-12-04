@@ -1,6 +1,7 @@
 package system;
 
 #if (js && html5 && lime_threads)
+import lime.app.Promise;
 import lime.system.ThreadPool;
 import lime.system.WorkOutput;
 #end
@@ -54,7 +55,6 @@ class HTML5ThreadPoolTest extends Test
 		pool.run(countToFive, {count: 0});
 	}
 
-	@Ignored("Waiting on #2243")
 	@:timeout(10000)
 	public function testAWorkerCallsItsWorkFunctionMoreOftenThanATimerAllows(async:Async):Void
 	{
@@ -80,6 +80,91 @@ class HTML5ThreadPoolTest extends Test
 		pool.run(countCallsForASecond, {calls: 0, start: -1.0});
 	}
 
+	// complete() hands itself to the main thread when called on another, and a worker has none it can reach:
+	// runInMainThread() queued it on the worker's own event loop, which nothing runs, so a promise settled in a
+	// worker never told its listeners, and a job waiting on one never finished (#2531). error() and progress()
+	// take the same way, so each is a job of its own
+	@:timeout(15000)
+	public function testAPromiseSettledInAWorkerNotifiesItsListeners(async:Async):Void
+	{
+		afterAFirstJob(function()
+		{
+			var kinds = ["complete", "error", "progress"];
+
+			function next():Void
+			{
+				if (kinds.length == 0)
+				{
+					async.done();
+					return;
+				}
+
+				var kind = kinds.shift();
+				var pool = new ThreadPool(0, 1, MULTI_THREADED);
+				var finished = false;
+
+				pool.onError.add(function(error)
+				{
+					if (finished) return;
+					finished = true;
+					Assert.fail("the " + kind + "() job failed: " + error);
+					next();
+				});
+				pool.onComplete.add(function(message)
+				{
+					if (finished) return;
+					finished = true;
+					Assert.equals("heard " + kind, message);
+					next();
+				});
+
+				pool.run(settleAPromise, {settled: false, kind: kind});
+
+				haxe.Timer.delay(function()
+				{
+					if (finished) return;
+					finished = true;
+					pool.cancel();
+					Assert.fail("the listener of a promise given " + kind + "() in the worker was not called within 3 s");
+					next();
+				}, 3000);
+			}
+
+			next();
+		});
+	}
+
+	// The page queued every message from its workers for readMessage(), which only a worker calls, on top of
+	// handing it to onMessage, so it kept every progress and completion message for good (#2545)
+	@:timeout(10000)
+	public function testThePageKeepsNoMessagesItsWorkersSent(async:Async):Void
+	{
+		afterAFirstJob(function()
+		{
+			var kept = function() return @:privateAccess lime._internal.backend.html5.HTML5Thread.__messages.length;
+			var before = kept();
+			var pool = new ThreadPool(0, 1, MULTI_THREADED);
+
+			pool.onError.add(function(error)
+			{
+				Assert.fail("the job failed: " + error);
+				async.done();
+			});
+			pool.onComplete.add(function(message)
+			{
+				// Messages to the page are dispatched in its own event handlers, so the last has been handled
+				haxe.Timer.delay(function()
+				{
+					var added = kept() - before;
+					Assert.equals(0, added, "the page kept " + added + " more of its workers' messages after a job sent " + message + " to it");
+					async.done();
+				}, 100);
+			});
+
+			pool.run(countToFive, {count: 0});
+		});
+	}
+
 	// Helpers
 
 	private static var firstJobSent = false;
@@ -102,6 +187,31 @@ class HTML5ThreadPoolTest extends Test
 		state.count++;
 		if (state.count < 5) output.sendProgress(state.count);
 		else output.sendComplete(state.count);
+	}
+
+	private static function settleAPromise(state:Dynamic, output:WorkOutput):Void
+	{
+		// Called again until the job ends, and the promise is settled the first time only
+		if (state.settled) return;
+		state.settled = true;
+
+		var promise = new Promise<String>();
+		var kind:String = state.kind;
+
+		switch (kind)
+		{
+			case "error":
+				promise.future.onError(function(error) output.sendComplete("heard " + error));
+				promise.error("error");
+
+			case "progress":
+				promise.future.onProgress(function(loaded, total) output.sendComplete("heard progress"));
+				promise.progress(1, 2);
+
+			default:
+				promise.future.onComplete(function(value) output.sendComplete("heard " + value));
+				promise.complete("complete");
+		}
 	}
 
 	private static function countCallsForASecond(state:Dynamic, output:WorkOutput):Void

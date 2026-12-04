@@ -12,6 +12,12 @@
 namespace lime {
 
 
+	// VK_KHR_portability_subset is provisional, so vulkan.h names it only with VK_ENABLE_BETA_EXTENSIONS, and an
+	// #ifdef on VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME was always false. A device that has it, as MoltenVK's do, must
+	// be made with it enabled
+	static const char* const PORTABILITY_SUBSET_EXTENSION_NAME = "VK_KHR_portability_subset";
+
+
 	static const char* VulkanResultToString (VkResult result) {
 
 		switch (result) {
@@ -60,9 +66,7 @@ namespace lime {
 			case VK_PRESENT_MODE_IMMEDIATE_KHR: return "immediate";
 			case VK_PRESENT_MODE_MAILBOX_KHR: return "mailbox";
 			case VK_PRESENT_MODE_FIFO_KHR: return "fifo";
-			#ifdef VK_PRESENT_MODE_FIFO_RELAXED_KHR
 			case VK_PRESENT_MODE_FIFO_RELAXED_KHR: return "fifo-relaxed";
-			#endif
 			default: return "unknown";
 
 		}
@@ -93,11 +97,9 @@ namespace lime {
 					hasFifo = true;
 					break;
 
-				#ifdef VK_PRESENT_MODE_FIFO_RELAXED_KHR
 				case VK_PRESENT_MODE_FIFO_RELAXED_KHR:
 					hasFifoRelaxed = true;
 					break;
-				#endif
 
 				default:
 					break;
@@ -114,10 +116,10 @@ namespace lime {
 				break;
 
 			case 2:
-				if (hasMailbox) return VK_PRESENT_MODE_MAILBOX_KHR;
-				#ifdef VK_PRESENT_MODE_FIFO_RELAXED_KHR
+				// Adaptive vsync is FIFO relaxed, which an #ifdef on its enum value
+				// left out, so ADAPTIVE got mailbox or plain FIFO (#2692)
 				if (hasFifoRelaxed) return VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-				#endif
+				if (hasMailbox) return VK_PRESENT_MODE_MAILBOX_KHR;
 				break;
 
 			case 3:
@@ -147,6 +149,7 @@ namespace lime {
 		vkAllocateMemory (0),
 		vkBindBufferMemory (0),
 		vkCmdCopyBufferToImage (0),
+		vkCmdCopyImageToBuffer (0),
 		vkCmdPipelineBarrier (0),
 		vkCreateBuffer (0),
 		vkCreateDevice (0),
@@ -224,10 +227,16 @@ namespace lime {
 		overlayHeight (0),
 		overlayX (0),
 		overlayY (0),
-		overlayEnabled (false) {
+		overlayEnabled (false),
+		swapchainUsage (0),
+		captureBuffer (VK_NULL_HANDLE),
+		captureRecorded (false),
+		surfaceLost (false) {
 
 		memset (&physicalDeviceProperties, 0, sizeof (physicalDeviceProperties));
 		memset (&swapchainExtent, 0, sizeof (swapchainExtent));
+		lastClear[0] = lastClear[1] = lastClear[2] = 0;
+		lastClear[3] = 1;
 
 	}
 
@@ -245,8 +254,12 @@ namespace lime {
 		lastError.clear ();
 		info.clear ();
 
+		// Only in natives built for Lime's tests, as a variable left set made a
+		// released application fake render failures (#2704)
+		#ifdef LIME_VULKAN_RENDERER_TESTS
 		const char* fault = SDL_getenv ("LIME_VULKAN_RENDERER_FAULT");
 		faultStep = fault ? fault : "";
+		#endif
 
 		if (!window) {
 
@@ -301,6 +314,8 @@ namespace lime {
 
 
 	void VulkanRenderer::Destroy () {
+
+		if (window && window->presentingVulkanRenderer == this) window->presentingVulkanRenderer = 0;
 
 		if (device && vkDeviceWaitIdle) {
 
@@ -373,6 +388,20 @@ namespace lime {
 
 		}
 
+		lastClear[0] = red;
+		lastClear[1] = green;
+		lastClear[2] = blue;
+		lastClear[3] = alpha;
+
+		// A surface lost with its window is made again from the window, where it
+		// was made once, so after an Android pause the renderer drew to a surface
+		// for a window that was gone (#2686)
+		if (surfaceLost && !RecreateSurface ()) {
+
+			return false;
+
+		}
+
 		int currentRequestedVSyncMode = window ? window->GetRequestedVSyncMode () : 0;
 		if (swapchainDirty || !swapchain || swapchainExtent.width == 0 || swapchainExtent.height == 0 || currentRequestedVSyncMode != requestedVSyncMode) {
 
@@ -407,7 +436,16 @@ namespace lime {
 		}
 
 		uint32_t imageIndex = 0;
+		window->EnterVulkanSwap ();
 		result = vkAcquireNextImageKHR (device, swapchain, UINT64_MAX, imageAvailableSemaphore, VK_NULL_HANDLE, &imageIndex);
+		window->ExitVulkanSwap ();
+
+		if (result == VK_ERROR_SURFACE_LOST_KHR) {
+
+			surfaceLost = true;
+			return RecreateSurface ();
+
+		}
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR) {
 
@@ -490,10 +528,24 @@ namespace lime {
 		presentInfo.pSwapchains = &swapchain;
 		presentInfo.pImageIndices = &imageIndex;
 
+		window->EnterVulkanSwap ();
 		result = vkQueuePresentKHR (queue, &presentInfo);
+		window->ExitVulkanSwap ();
 
 		// A swap for the frame loop, which waits for the next frame as it does after a swap otherwise
-		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) window->NoteVulkanPresent ();
+		if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) {
+
+			window->NoteVulkanPresent (swapchainPresentMode == VK_PRESENT_MODE_FIFO_KHR || swapchainPresentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR);
+			window->presentingVulkanRenderer = this;
+
+		}
+
+		if (result == VK_ERROR_SURFACE_LOST_KHR) {
+
+			surfaceLost = true;
+			return RecreateSurface ();
+
+		}
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
 
@@ -513,6 +565,152 @@ namespace lime {
 	}
 
 
+	bool VulkanRenderer::ReadPixels (ImageBuffer* buffer, Rectangle* rect) {
+
+		// The last frame, drawn again with a copy of its image made before it is presented, as a presented image
+		// can't be read until it is acquired again. A Vulkan window's readPixels gave an empty image (#2652)
+		if (!device || !swapchain || swapchainExtent.width == 0 || swapchainExtent.height == 0) return false;
+
+		if (!(swapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
+
+			SetError ("The Vulkan surface's images can't be copied from, so they can't be read");
+			return false;
+
+		}
+
+		bool swapRedBlue = false;
+
+		switch (swapchainFormat) {
+
+			case VK_FORMAT_B8G8R8A8_UNORM:
+			case VK_FORMAT_B8G8R8A8_SRGB:
+				swapRedBlue = true;
+				break;
+
+			case VK_FORMAT_R8G8B8A8_UNORM:
+			case VK_FORMAT_R8G8B8A8_SRGB:
+				break;
+
+			default:
+				SetError ("The Vulkan swapchain's format can't be read as RGBA");
+				return false;
+
+		}
+
+		uint32_t width = swapchainExtent.width;
+		uint32_t height = swapchainExtent.height;
+		VkDeviceSize size = (VkDeviceSize)width * height * 4;
+
+		VkBufferCreateInfo bufferInfo;
+		memset (&bufferInfo, 0, sizeof (bufferInfo));
+		bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		bufferInfo.size = size;
+		bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+		bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+		VkBuffer readBuffer = VK_NULL_HANDLE;
+		if (vkCreateBuffer (device, &bufferInfo, 0, &readBuffer) != VK_SUCCESS) {
+
+			SetError ("vkCreateBuffer failed for readPixels");
+			return false;
+
+		}
+
+		VkMemoryRequirements requirements;
+		vkGetBufferMemoryRequirements (device, readBuffer, &requirements);
+		uint32_t memoryType = FindMemoryType (requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+		VkDeviceMemory readMemory = VK_NULL_HANDLE;
+		bool ready = false;
+
+		if (memoryType != UINT32_MAX) {
+
+			VkMemoryAllocateInfo allocateInfo;
+			memset (&allocateInfo, 0, sizeof (allocateInfo));
+			allocateInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocateInfo.allocationSize = requirements.size;
+			allocateInfo.memoryTypeIndex = memoryType;
+
+			ready = vkAllocateMemory (device, &allocateInfo, 0, &readMemory) == VK_SUCCESS
+				&& vkBindBufferMemory (device, readBuffer, readMemory, 0) == VK_SUCCESS;
+
+		}
+
+		bool read = false;
+
+		if (ready) {
+
+			captureBuffer = readBuffer;
+			captureRecorded = false;
+			bool rendered = Render (lastClear[0], lastClear[1], lastClear[2], lastClear[3]);
+			captureBuffer = VK_NULL_HANDLE;
+
+			void* mapped = 0;
+
+			if (rendered && captureRecorded && vkDeviceWaitIdle (device) == VK_SUCCESS
+				&& vkMapMemory (device, readMemory, 0, size, 0, &mapped) == VK_SUCCESS) {
+
+				int x = 0;
+				int y = 0;
+				int readWidth = (int)width;
+				int readHeight = (int)height;
+
+				if (rect) {
+
+					x = (std::max) (0, (int)rect->x);
+					y = (std::max) (0, (int)rect->y);
+					readWidth = (std::min) ((int)width - x, (int)rect->width);
+					readHeight = (std::min) ((int)height - y, (int)rect->height);
+
+				}
+
+				if (readWidth > 0 && readHeight > 0) {
+
+					buffer->Resize (readWidth, readHeight, 32);
+					unsigned char* pixels = buffer->data->buffer->b;
+					const unsigned char* source = (const unsigned char*)mapped;
+
+					for (int row = 0; row < readHeight; row++) {
+
+						const unsigned char* from = source + ((size_t)(y + row) * width + x) * 4;
+						unsigned char* to = pixels + (size_t)row * readWidth * 4;
+						memcpy (to, from, (size_t)readWidth * 4);
+
+						if (swapRedBlue) {
+
+							for (int i = 0; i < readWidth; i++) {
+
+								unsigned char blue = to[i * 4];
+								to[i * 4] = to[i * 4 + 2];
+								to[i * 4 + 2] = blue;
+
+							}
+
+						}
+
+					}
+
+					read = true;
+
+				}
+
+				vkUnmapMemory (device, readMemory);
+
+			}
+
+		} else {
+
+			SetError ("Could not allocate host memory for readPixels");
+
+		}
+
+		vkDestroyBuffer (device, readBuffer, 0);
+		if (readMemory) vkFreeMemory (device, readMemory, 0);
+		return read;
+
+	}
+
+
 	bool VulkanRenderer::Resize () {
 
 		return RecreateSwapchain ();
@@ -520,7 +718,7 @@ namespace lime {
 	}
 
 
-	bool VulkanRenderer::SetOverlay (const unsigned char* data, int width, int height, int x, int y) {
+	bool VulkanRenderer::SetOverlay (const unsigned char* data, size_t length, int width, int height, int x, int y) {
 
 		if (!data || width <= 0 || height <= 0) {
 
@@ -528,7 +726,16 @@ namespace lime {
 
 		}
 
+		// RGBA pixels, as many as the size needs, which were copied without a
+		// check, and in RGBA order to a BGRA swapchain, red and blue swapped (#2697)
 		size_t requiredSize = (size_t)width * (size_t)height * 4;
+		if (length < requiredSize) {
+
+			SetError ("The overlay has fewer bytes than its width and height need");
+			return false;
+
+		}
+
 		if (!CreateOverlayBuffer (requiredSize)) {
 
 			return false;
@@ -536,6 +743,18 @@ namespace lime {
 		}
 
 		memcpy (overlayMappedData, data, requiredSize);
+
+		if (swapchainFormat == VK_FORMAT_B8G8R8A8_UNORM || swapchainFormat == VK_FORMAT_B8G8R8A8_SRGB) {
+
+			for (size_t i = 0; i < requiredSize; i += 4) {
+
+				unsigned char red = overlayMappedData[i];
+				overlayMappedData[i] = overlayMappedData[i + 2];
+				overlayMappedData[i + 2] = red;
+
+			}
+
+		}
 
 		overlayWidth = (uint32_t)width;
 		overlayHeight = (uint32_t)height;
@@ -617,9 +836,7 @@ namespace lime {
 		deviceExtensions.push_back (VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 		if (portabilitySubsetSupported) {
 
-			#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
-			deviceExtensions.push_back (VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
-			#endif
+			deviceExtensions.push_back (PORTABILITY_SUBSET_EXTENSION_NAME);
 
 		}
 
@@ -795,13 +1012,11 @@ namespace lime {
 		createInfo.enabledExtensionCount = (uint32_t)instanceExtensions.size ();
 		createInfo.ppEnabledExtensionNames = instanceExtensions.empty () ? 0 : instanceExtensions.data ();
 
-		#ifdef VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
 		if (portabilityEnumerationSupported) {
 
 			createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 
 		}
-		#endif
 
 		VkResult result = vkCreateInstance (&createInfo, 0, &instance);
 		if (result != VK_SUCCESS) {
@@ -995,7 +1210,7 @@ namespace lime {
 
 		}
 
-		surface = (VkSurfaceKHR)(uintptr_t)nativeSurface;
+		surface = (VkSurfaceKHR)nativeSurface;
 		return true;
 
 	}
@@ -1006,6 +1221,7 @@ namespace lime {
 		VkSurfaceCapabilitiesKHR capabilities;
 		memset (&capabilities, 0, sizeof (capabilities));
 		VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR (physicalDevice, surface, &capabilities);
+		if (result == VK_ERROR_SURFACE_LOST_KHR) surfaceLost = true;
 		if (result != VK_SUCCESS) {
 
 			SetError (std::string ("vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed: ") + VulkanResultToString (result));
@@ -1074,6 +1290,17 @@ namespace lime {
 
 		}
 
+		// A minimised window's surface is 0x0 while SDL keeps its restored
+		// drawable size, and Vulkan allows no zero-sized swapchain (#2695)
+		if (swapchainExtent.width == 0 || swapchainExtent.height == 0) {
+
+			swapchainExtent.width = 0;
+			swapchainExtent.height = 0;
+			swapchainDirty = true;
+			return true;
+
+		}
+
 		uint32_t imageCount = capabilities.minImageCount + 1;
 		if (capabilities.maxImageCount > 0 && imageCount > capabilities.maxImageCount) {
 
@@ -1121,6 +1348,9 @@ namespace lime {
 		createInfo.imageExtent = swapchainExtent;
 		createInfo.imageArrayLayers = 1;
 		createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+		// For readPixels, where the surface allows it
+		if (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) createInfo.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+		swapchainUsage = createInfo.imageUsage;
 		createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 		createInfo.preTransform = capabilities.currentTransform;
 		createInfo.compositeAlpha = compositeAlpha;
@@ -1129,6 +1359,7 @@ namespace lime {
 		createInfo.oldSwapchain = VK_NULL_HANDLE;
 
 		result = vkCreateSwapchainKHR (device, &createInfo, 0, &swapchain);
+		if (result == VK_ERROR_SURFACE_LOST_KHR) surfaceLost = true;
 		if (result != VK_SUCCESS) {
 
 			SetError (std::string ("vkCreateSwapchainKHR failed: ") + VulkanResultToString (result));
@@ -1323,9 +1554,13 @@ namespace lime {
 
 	bool VulkanRenderer::Fault (const char* step) {
 
+		#ifdef LIME_VULKAN_RENDERER_TESTS
 		if (faultStep.empty () || faultStep != step) return false;
 		faultStep.clear ();
 		return true;
+		#else
+		return false;
+		#endif
 
 	}
 
@@ -1372,6 +1607,7 @@ namespace lime {
 		LIME_LOAD_DEVICE_PROC (vkBeginCommandBuffer);
 		LIME_LOAD_DEVICE_PROC (vkBindBufferMemory);
 		LIME_LOAD_DEVICE_PROC (vkCmdCopyBufferToImage);
+		LIME_LOAD_DEVICE_PROC (vkCmdCopyImageToBuffer);
 		LIME_LOAD_DEVICE_PROC (vkCmdBeginRenderPass);
 		LIME_LOAD_DEVICE_PROC (vkCmdEndRenderPass);
 		LIME_LOAD_DEVICE_PROC (vkCmdPipelineBarrier);
@@ -1504,13 +1740,11 @@ namespace lime {
 
 				}
 
-				#ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
-				if (strcmp (extensions[i].extensionName, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
+				if (strcmp (extensions[i].extensionName, PORTABILITY_SUBSET_EXTENSION_NAME) == 0) {
 
 					hasPortabilitySubset = true;
 
 				}
-				#endif
 
 			}
 
@@ -1746,6 +1980,59 @@ namespace lime {
 
 		}
 
+		// For ReadPixels, a copy of the finished image, made before it is presented
+		if (captureBuffer) {
+
+			VkImageMemoryBarrier toSource;
+			memset (&toSource, 0, sizeof (toSource));
+			toSource.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+			toSource.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+			toSource.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			toSource.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+			toSource.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			toSource.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toSource.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toSource.image = swapchainImages[imageIndex];
+			toSource.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			toSource.subresourceRange.levelCount = 1;
+			toSource.subresourceRange.layerCount = 1;
+
+			vkCmdPipelineBarrier (commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+				VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &toSource);
+
+			VkBufferImageCopy region;
+			memset (&region, 0, sizeof (region));
+			region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			region.imageSubresource.layerCount = 1;
+			region.imageExtent.width = swapchainExtent.width;
+			region.imageExtent.height = swapchainExtent.height;
+			region.imageExtent.depth = 1;
+
+			vkCmdCopyImageToBuffer (commandBuffer, swapchainImages[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, captureBuffer, 1, &region);
+
+			VkImageMemoryBarrier toPresent = toSource;
+			toPresent.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			toPresent.dstAccessMask = 0;
+			toPresent.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+			VkBufferMemoryBarrier toHost;
+			memset (&toHost, 0, sizeof (toHost));
+			toHost.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+			toHost.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			toHost.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+			toHost.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toHost.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			toHost.buffer = captureBuffer;
+			toHost.size = VK_WHOLE_SIZE;
+
+			vkCmdPipelineBarrier (commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+				0, 0, 0, 1, &toHost, 1, &toPresent);
+
+			captureRecorded = true;
+
+		}
+
 		result = vkEndCommandBuffer (commandBuffer);
 		if (result != VK_SUCCESS) {
 
@@ -1809,6 +2096,49 @@ namespace lime {
 		}
 
 		swapchainDirty = (swapchain == VK_NULL_HANDLE || swapchainExtent.width == 0 || swapchainExtent.height == 0);
+		lastError.clear ();
+		return true;
+
+	}
+
+
+	bool VulkanRenderer::RecreateSurface () {
+
+		if (!device || !instance) return false;
+
+		if (vkDeviceWaitIdle (device) != VK_SUCCESS) {
+
+			SetError ("vkDeviceWaitIdle failed while replacing a lost surface");
+			return false;
+
+		}
+
+		// The swapchain goes before the surface it was made for
+		DestroySwapchainResources ();
+
+		if (surface && vkDestroySurfaceKHR) {
+
+			vkDestroySurfaceKHR (instance, surface, 0);
+			surface = VK_NULL_HANDLE;
+
+		}
+
+		swapchainExtent.width = 0;
+		swapchainExtent.height = 0;
+		swapchainDirty = true;
+
+		// A window that can't give one yet, as before an Android window is back, is tried again next frame
+		if (!CreateSurface ()) return false;
+
+		VkBool32 supported = VK_FALSE;
+		if (vkGetPhysicalDeviceSurfaceSupportKHR (physicalDevice, queueFamilyIndex, surface, &supported) != VK_SUCCESS || !supported) {
+
+			SetError ("The new Vulkan surface can't be presented to from the renderer's queue");
+			return false;
+
+		}
+
+		surfaceLost = false;
 		lastError.clear ();
 		return true;
 

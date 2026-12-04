@@ -35,11 +35,12 @@
 	<!-- <set name="LIME_SDL_ANGLE" value="1" if="windows" unless="static_link" /> -->
 	<set name="LIME_SDL_ANGLE" value="1" if="windows LIME_SDL_ANGLE" unless="static_link" />
 	<set name="LIME_SDL_ANGLE" value="1" if="windows angle" unless="static_link" />
+	<set name="LIME_SDL_ANGLE" value="1" if="mac angle" unless="static_link" />
 	<set name="LIME_SDL_ANGLE" value="1" if="winrt" />
 	<set name="LIME_SDL_SOUND" value="1" />
 	<set name="LIME_TINYFILEDIALOGS" value="1" if="windows || mac || linux" unless="winrt || emscripten" />
 	<set name="LIME_VULKAN" value="1" if="lime-vulkan" unless="no-vulkan || lime-no-vulkan" />
-	<set name="LIME_VULKAN" value="1" if="windows || linux || android" unless="no-vulkan || lime-no-vulkan || winrt || emscripten" />
+	<set name="LIME_VULKAN" value="1" if="windows || linux || android || mac || ios" unless="no-vulkan || lime-no-vulkan || winrt || emscripten || tvos" />
 	<set name="LIME_VORBIS" value="1" />
 	<!-- <set name="LIME_VPX" value="1" />
 	<set name="LIME_WEBM" value="1" /> -->
@@ -51,6 +52,7 @@
 	<set name="NATIVE_DESKTOP_PATH" value="${haxelib:native-desktop}" if="LIME_NATIVE_DESKTOP" unless="NATIVE_DESKTOP_PATH" />
 	<set name="NATIVE_IPC_PATH" value="${haxelib:native-ipc}" if="LIME_NATIVE_IPC" unless="NATIVE_IPC_PATH" />
 	<set name="STAGEWEBVIEW_PATH" value="${haxelib:StageWebView}" if="LIME_WEBVIEW" unless="STAGEWEBVIEW_PATH" />
+	<set name="LIME_ANGLE_PATH" value="${haxelib:lime-angle}" if="LIME_SDL_ANGLE" unless="LIME_ANGLE_PATH || winrt" />
 
 	<set name="NATIVE_TOOLKIT_HAVE_CAIRO" value="1" if="LIME_CAIRO" />
 	<set name="NATIVE_TOOLKIT_HAVE_FREETYPE" value="1" if="LIME_FREETYPE" />
@@ -69,6 +71,7 @@
         <compilerflag value="-std=c++11" unless="isMsvc" />
 		<compilerflag value="-Iinclude" />
 		<compilerflag value="-DLIME_CONTEXT_RECOVERY_TESTS" if="LIME_CONTEXT_RECOVERY_TESTS" />
+		<compilerflag value="-DLIME_VULKAN_RENDERER_TESTS" if="LIME_VULKAN_RENDERER_TESTS" />
 		<compilerflag value="-DLIME_VULKAN" if="LIME_VULKAN" />
 		<compilerflag value="-I${VULKAN_SDK}/Include" if="windows VULKAN_SDK LIME_VULKAN" />
 		<compilerflag value="-I${VULKAN_SDK}/include" if="mac VULKAN_SDK LIME_VULKAN" />
@@ -138,6 +141,8 @@
 			<compilerflag value="-DLIME_FREETYPE_LEGACY_METRICS" />
 
 			<file name="src/text/Font.cpp" />
+			<file name="src/text/SystemFonts.cpp" unless="mac || ios" />
+			<file name="src/text/SystemFonts.mm" if="mac || ios" />
 
 			<section if="LIME_HARFBUZZ">
 
@@ -278,6 +283,7 @@
 
 			<compilerflag value="-DLIME_SDL" />
 			<compilerflag value="-DNATIVE_TOOLKIT_SDL_ANGLE" if="NATIVE_TOOLKIT_SDL_ANGLE" />
+			<compilerflag value="-I${LIME_ANGLE_PATH}/include" if="LIME_ANGLE_PATH" />
 			<compilerflag value="-D__IPHONEOS__" if="ios || tvos" />
 			<compilerflag value="-D__APPLETVOS__" if="tvos" />
 			<compilerflag value="-DAPPLETV" if="tvos" />
@@ -286,6 +292,9 @@
 			<file name="src/backend/sdl/SDLApplication.cpp" />
 			<file name="src/backend/sdl/SDLGamepad.cpp" />
 			<file name="src/backend/sdl/SDLJoystick.cpp" />
+			<file name="src/backend/sdl/SDLScreenKeyboard.cpp" />
+			<file name="src/backend/sdl/SDLScreenKeyboardUIKit.mm" if="ios" unless="tvos" />
+			<file name="src/backend/sdl/SDLSensor.cpp" />
 			<file name="src/backend/sdl/SDLKeyCode.cpp" />
 			<compilerflag value="-DLIME_NATIVE_DESKTOP" if="LIME_NATIVE_DESKTOP" />
 			<compilerflag value="-I${NATIVE_DESKTOP_PATH}/project/include" if="LIME_NATIVE_DESKTOP" />
@@ -358,6 +367,7 @@
 		<file name="src/app/ApplicationEvent.cpp" />
 		<file name="src/graphics/Image.cpp" />
 		<file name="src/graphics/ImageBuffer.cpp" />
+		<file name="src/graphics/format/GIF.cpp" />
 		<file name="src/graphics/RenderEvent.cpp" />
 		<file name="src/graphics/utils/ImageDataUtil.cpp" />
 		<file name="src/hx/CFFIExt.cpp" />
@@ -372,6 +382,7 @@
 		<file name="src/media/CameraCaptureBindings.cpp" />
 		<file name="src/media/CameraCaptureGStreamer.cpp" if="linux" />
 		<file name="src/media/CameraCaptureWindows.cpp" if="windows" unless="winrt" />
+		<file name="src/media/MediaFoundation.cpp" if="windows" unless="winrt" />
 		<file name="src/media/AudioInputPermission.cpp" unless="mac || ios" />
 		<file name="src/media/AudioInputPermission.mm" if="mac || ios" />
 		<file name="src/media/containers/WAV.cpp" />
@@ -396,11 +407,18 @@
 		<file name="src/system/Display.mm" if="mac || ios" />
 		<file name="src/system/Display.cpp" unless="mac || ios" />
 		<file name="src/system/DisplayMode.cpp" />
+		<file name="src/system/Geolocation.cpp" />
+		<file name="src/system/GeolocationAndroid.cpp" if="android" />
+		<file name="src/system/GeolocationApple.mm" if="mac || ios" />
+		<file name="src/system/GeolocationBindings.cpp" />
+		<file name="src/system/GeolocationEvent.cpp" />
+		<file name="src/system/GeolocationStub.cpp" unless="android || mac || ios" />
 		<file name="src/system/JNI.cpp" if="android" />
 		<file name="src/system/Locale.cpp" unless="mac || ios" />
 		<file name="src/system/Locale.mm" if="mac || ios" />
 		<file name="src/system/OrientationEvent.cpp" />
 		<file name="src/system/SecureRandom.cpp" />
+		<file name="src/system/SecureStorage.cpp" />
 		<file name="src/system/SensorEvent.cpp" />
 		<file name="src/system/System.cpp" unless="ios" />
 		<file name="src/system/System.mm" if="ios" />
@@ -553,6 +571,8 @@
 
 				<lib name="bcrypt.lib" />
 				<lib name="crypt32.lib" if="LIME_CURL" />
+				<!-- DPAPI, which SecureStorage keeps its values with -->
+				<lib name="crypt32.lib" unless="LIME_CURL || winrt" />
 				<lib name="iphlpapi.lib" />
 
 				<lib name="usp10.lib" if="LIME_HARFBUZZ" />
@@ -606,7 +626,9 @@
 				<vflag name="-framework" value="Carbon" />
 				<vflag name="-framework" value="Cocoa" />
 				<vflag name="-framework" value="CoreAudio" />
+				<vflag name="-framework" value="CoreLocation" />
 				<vflag name="-framework" value="CoreMedia" />
+				<vflag name="-framework" value="CoreText" />
 				<vflag name="-framework" value="CoreVideo" />
 				<vflag name="-framework" value="ForceFeedback" />
 				<vflag name="-framework" value="OpenAL" />
@@ -633,6 +655,7 @@
 				<lib name="-lm" />
 				<lib name="-lEGL" />
 				<lib name="-lGLESv2" />
+				<lib name="-lGLESv3" />
 				<lib name="-lGLESv1_CM" />
 				<lib name="-lOpenSLES" />
 

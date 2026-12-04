@@ -31,6 +31,60 @@ class BuildEnvironmentTest extends Test
 		fixture.dispose();
 	}
 
+	// `lime build` and `lime test` check the hxcpp haxelib through BuildEnvironment.checkHxcpp(), which the
+	// other tests here don't run, as they give getHxcppWarning its paths themselves (#2698). The tools run
+	// as a process, given an hxcpp that isn't libhxcpp with --haxelib-hxcpp. Lime is a git checkout here,
+	// so the warning is given whether or not libhxcpp is installed.
+	public function testABuildWithAnHxcppThatIsNotLibhxcppWarns():Void
+	{
+		var hxcpp = writeHxcppProject("hxcpp");
+
+		for (command in ["build", "test"])
+		{
+			var printed = fixture.runTools([command, hostTarget(), "-cpp", "-dryrun", "-nolaunch", "--haxelib-hxcpp=" + hxcpp]);
+			Assert.isTrue(printed.indexOf("The hxcpp haxelib is hxcpp 4.3.2") > -1, "lime " + command + " didn't warn about the hxcpp haxelib: " + printed);
+		}
+
+		// An update builds nothing with hxcpp
+		var printed = fixture.runTools(["update", hostTarget(), "-cpp", "-dryrun", "--haxelib-hxcpp=" + hxcpp]);
+		Assert.isTrue(printed.indexOf("The hxcpp haxelib is") == -1, "lime update warned about the hxcpp haxelib: " + printed);
+	}
+
+	public function testABuildWithLibhxcppDoesNotWarn():Void
+	{
+		var hxcpp = writeHxcppProject("libhxcpp");
+
+		var printed = fixture.runTools(["build", hostTarget(), "-cpp", "-dryrun", "--haxelib-hxcpp=" + hxcpp]);
+		Assert.isTrue(printed.indexOf("The hxcpp haxelib is") == -1, "lime build warned about libhxcpp: " + printed);
+	}
+
+	// An hxcpp haxelib named `name` in its haxelib.json, and a project that builds with it, for runTools()
+	private function writeHxcppProject(name:String):String
+	{
+		var hxcpp = fixture.addHaxelib("toolstest-" + name, "<project />", [
+			"haxelib.json" => '{"name": "$name", "version": "4.3.2"}'
+		]);
+
+		fixture.write("Main.hx", "class Main {}");
+		fixture.write("project.xml", '<project>
+			<app main="Main" file="MyApplication" path="Export" />
+			<haxelib name="lime" />
+		</project>');
+
+		return hxcpp;
+	}
+
+	// The desktop target of the host the tests run on, which builds C++ there
+	private static function hostTarget():String
+	{
+		return switch (hxp.System.hostPlatform)
+		{
+			case WINDOWS: "windows";
+			case MAC: "mac";
+			default: "linux";
+		}
+	}
+
 	public function testLibHxcppIsNotWarnedAbout():Void
 	{
 		var hxcpp = addHaxelib("libhxcpp", "libhxcpp", "6.0.0");

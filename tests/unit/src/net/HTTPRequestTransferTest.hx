@@ -80,8 +80,8 @@ class HTTPRequestTransferTest extends Test
 		});
 	}
 
+	// libcurl 8.23 reports a response cut off in its headers as complete, and Lime took it as one (#2708)
 	@:timeout(10000)
-	@Ignored("libcurl 8.23 reports a response cut off in its headers as complete")
 	public function testAServerThatClosesPartwayThroughTheHeaderFails(async:Async):Void
 	{
 		var server = serve(function(_) return ScriptedResponse.rawText("HTTP/1.1 200 OK\r\nContent-Type: text/pl"));
@@ -542,6 +542,67 @@ class HTTPRequestTransferTest extends Test
 				Assert.isNull(outcome, "the load cancelled from its progress handler " + outcome);
 				async.done();
 			}, 300);
+		});
+	}
+
+	// Loading again gave the new load a handle of its own and left the transfer it replaced running, which a stalled
+	// server never ends: its connection stayed open for as long as the application ran (#2585)
+	@:timeout(20000)
+	public function testLoadingAgainStopsTheTransferItReplaces(async:Async):Void
+	{
+		var server = serve(function(request)
+		{
+			if (request.path == "/stalls") return ScriptedResponse.unanswered();
+			return ScriptedResponse.text(200, "ok");
+		});
+
+		var request = new HTTPRequest<String>();
+		request.load(server.url("/stalls"));
+
+		// The first transfer has reached the server before the request is loaded again
+		ScriptedServer.poll(function() return server.requests().length > 0, 5, function(arrived)
+		{
+			Assert.isTrue(arrived, "the first load never reached the server");
+
+			LoadOutcome.watch(request.load(server.url("/answers")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, Std.string(outcome));
+
+				ScriptedServer.poll(function() return server.countDisconnects() > 0, 5, function(closed)
+				{
+					Assert.isTrue(closed, "the transfer the second load replaced still held its connection 5 seconds later");
+					async.done();
+				});
+			});
+		});
+	}
+
+	// A URL was told from a file path by finding http:// or https:// anywhere in it, case-sensitively, so an HTTP URL
+	// with its scheme in capitals was read as a file, and another scheme's URL with http:// later in it went to curl (#2611)
+	@:timeout(10000)
+	public function testAnHTTPSchemeInCapitalsIsAURL(async:Async):Void
+	{
+		var server = serve(function(request) return ScriptedResponse.text(200, "answered"));
+		var request = new HTTPRequest<String>();
+		LoadOutcome.watch(request.load(StringTools.replace(server.url("/capitals"), "http://", "HTTP://")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, "HTTP:// was not loaded as a URL: " + outcome);
+			Assert.equals(1, server.requests().length, "the server was not asked");
+			async.done();
+		});
+	}
+
+	@:timeout(10000)
+	public function testAnotherSchemeWithHTTPInItIsNotSentToCurl(async:Async):Void
+	{
+		var ftp = new CountingListener();
+		var request = new HTTPRequest<String>();
+		LoadOutcome.watch(request.load("ftp://127.0.0.1:" + ftp.port + "/list?next=http://127.0.0.1/"), async, function(outcome)
+		{
+			ftp.stop();
+			Assert.isTrue(outcome.failed, "an ftp:// URL loaded: " + outcome);
+			Assert.equals(0, ftp.connections(), "an ftp:// URL with http:// later in it was sent to curl, which connected to the FTP port");
+			async.done();
 		});
 	}
 

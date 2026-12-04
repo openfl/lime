@@ -6,14 +6,19 @@ import haxe.io.Bytes;
 import lime._internal.backend.native.NativeCFFI;
 #end
 
-@:access(lime.graphics.VulkanRenderContext)
-@:access(lime._internal.backend.native.NativeCFFI)
 /**
 	A logical Vulkan device created from a `VKPhysicalDevice`.
+
+	Vulkan support is experimental: this API can change in a minor release.
 **/
+@:access(lime.graphics.VulkanRenderContext)
+@:access(lime._internal.backend.native.NativeCFFI)
 class VKDevice
 {
 	public var extensions(default, null):Array<String>;
+
+	/** The `VK.FEATURE_` features the device was made with. **/
+	public var features(default, null):Int;
 	public var graphicsQueue(default, null):VKQueue;
 	public var handle(default, null):Int64;
 	public var instance(default, null):VKInstance;
@@ -21,8 +26,9 @@ class VKDevice
 	public var queueFamily(default, null):VKQueueFamilyInfo;
 
 	@:allow(lime.graphics.vulkan.VKPhysicalDevice)
-	private function new(physicalDevice:VKPhysicalDevice, queueFamily:VKQueueFamilyInfo, extensions:Array<String>, data:Dynamic)
+	private function new(physicalDevice:VKPhysicalDevice, queueFamily:VKQueueFamilyInfo, extensions:Array<String>, data:Dynamic, features:Int = 0)
 	{
+		this.features = features;
 		this.physicalDevice = physicalDevice;
 		this.instance = physicalDevice.instance;
 		this.queueFamily = queueFamily;
@@ -187,7 +193,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_descriptor_pool(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
-				handle.high, handle.low, packed);
+				handle.high, handle.low, VK.__ints(packed));
 			var descriptorPoolHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(descriptorPoolHandle))
 			{
@@ -217,7 +223,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_descriptor_set_layout(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
-				handle.high, handle.low, packed);
+				handle.high, handle.low, VK.__ints(packed));
 			var descriptorSetLayoutHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(descriptorSetLayoutHandle))
 			{
@@ -249,7 +255,7 @@ class VKDevice
 		if (isValid())
 		{
 			return NativeCFFI.lime_vk_update_descriptor_sets(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-				handle.low, packed);
+				handle.low, VK.__ints(packed));
 		}
 		#end
 
@@ -278,7 +284,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_framebuffer(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-				handle.low, renderPass.handle.high, renderPass.handle.low, packed, width, height, layers);
+				handle.low, renderPass.handle.high, renderPass.handle.low, VK.__ints(packed), width, height, layers);
 			var framebufferHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(framebufferHandle))
 			{
@@ -302,6 +308,12 @@ class VKDevice
 			info = new VKGraphicsPipelineInfo();
 		}
 
+		// Lines and points need VK.FEATURE_FILL_MODE_NON_SOLID, without which they are invalid usage
+		if (info.polygonMode != VK.POLYGON_MODE_FILL && (features & VK.FEATURE_FILL_MODE_NON_SOLID) == 0)
+		{
+			return null;
+		}
+
 		var cacheHandle = cache != null && cache.isValid() ? cache.handle : Int64.ofInt(0);
 
 		#if (!macro && lime_cffi && lime_vulkan)
@@ -309,7 +321,7 @@ class VKDevice
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_graphics_pipeline(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
 				handle.high, handle.low, renderPass.handle.high, renderPass.handle.low, layout.handle.high, layout.handle.low, vertexShader.handle.high,
-				vertexShader.handle.low, fragmentShader.handle.high, fragmentShader.handle.low, info.pack(cacheHandle));
+				vertexShader.handle.low, fragmentShader.handle.high, fragmentShader.handle.low, VK.__ints(info.pack(cacheHandle)));
 			var pipelineHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(pipelineHandle))
 			{
@@ -384,7 +396,7 @@ class VKDevice
 		if (isValid())
 		{
 			var data:Dynamic = NativeCFFI.lime_vk_create_pipeline_layout(instance.context.__windowHandle, instance.handle.high, instance.handle.low,
-				handle.high, handle.low, packed, pushConstantStages, pushConstantSize);
+				handle.high, handle.low, VK.__ints(packed), pushConstantStages, pushConstantSize);
 			var pipelineLayoutHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(pipelineLayoutHandle))
 			{
@@ -426,7 +438,7 @@ class VKDevice
 				resolveFinalLayout
 			];
 			var data:Dynamic = NativeCFFI.lime_vk_create_render_pass(instance.context.__windowHandle, instance.handle.high, instance.handle.low, handle.high,
-				handle.low, state);
+				handle.low, VK.__ints(state));
 			var renderPassHandle = VK.__makeHandle(data);
 			if (!VK.__isZero(renderPassHandle))
 			{
@@ -442,6 +454,9 @@ class VKDevice
 			mipmapMode:Int = VK.SAMPLER_MIPMAP_MODE_LINEAR, anisotropyEnable:Bool = false, maxAnisotropy:Float = 1, compareOp:Int = -1, minLod:Float = 0,
 			maxLod:Float = 0):VKSampler
 	{
+		// Anisotropy needs VK.FEATURE_SAMPLER_ANISOTROPY, without which it is invalid usage
+		if (anisotropyEnable && (features & VK.FEATURE_SAMPLER_ANISOTROPY) == 0) return null;
+
 		#if (!macro && lime_cffi && lime_vulkan)
 		if (isValid())
 		{

@@ -739,6 +739,12 @@ namespace lime {
 
 	int VideoDecoder::ReadTexture (double time) {
 
+		#if defined (LIME_VIDEO_TEXTURES) && defined (LIME_SDL)
+		// With no OpenGL context current there is nowhere to put a frame's texture, so none is read yet: the OpenGL
+		// calls made without one crashed the application (#2715)
+		if (!VideoBackend::GetCurrentGLContext ()) return VIDEO_READ_NOT_READY;
+		#endif
+
 		Frame* frame = 0;
 
 		{
@@ -788,6 +794,7 @@ namespace lime {
 		if (!name) {
 
 			bool fallBack = (frame->texture != 0 && !texturesFailed);
+			bool stale = (frame->texture != 0 && texturesFailed);
 			double resume = frame->time;
 
 			{
@@ -795,11 +802,16 @@ namespace lime {
 				ReleaseFrame (frame);
 			}
 
+			// A texture frame decoded before the fall back, which a source that can't seek leaves queued, is dropped,
+			// and the frames after it come in memory (#2593)
+			if (stale) return VIDEO_READ_NOT_READY;
+
 			if (!fallBack) return VIDEO_READ_ERROR;
 
 			// This context cannot use the backend's textures, so decode into
 			// memory and upload from here on. The audio carries on from where it
-			// was read to, as it has already been played.
+			// was read to, as it has already been played. A source that can't seek
+			// carries on from where it has been read to.
 			texturesFailed = true;
 			backend->SetTextureOutput (false);
 			SeekStreams (resume, true, true);

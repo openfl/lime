@@ -63,19 +63,13 @@ class VideoTextureOpenGLTest extends Test
 		// The GPU converts texture frames, so they are compared with the frames Lime converts, near enough,
 		// rather than byte for byte. The texture frames are read back and their decoder closed before the
 		// color frames are read, so only one decoder is open at a time.
-		#if windows
-		var software = Sys.getEnv("LIME_SOFTWARE_GL");
-		if (software != null && software != "" && software != "0")
-		{
-			// Without a GPU, Media Foundation's textures, which these are about, aren't made
-			trace("OpenGL is in software here, so the pixels of texture frames were not tested");
-			Assert.pass();
-			return;
-		}
-		#end
-
 		var main = getMainWindow();
 		if (main == null) return;
+
+		// Without a GPU, Media Foundation's textures, whose pixels these are about, aren't made. The context says
+		// so, whether software OpenGL was forced with LIME_SOFTWARE_GL or fallen back to. The frames' times are
+		// still compared there, where a frame Direct3D couldn't convert was once lost and every frame after came one late
+		var software = #if windows !main.context.attributes.hardware #else false #end;
 
 		makeCurrent(main);
 		var gl = main.context.gl;
@@ -97,6 +91,12 @@ class VideoTextureOpenGLTest extends Test
 		{
 			if (!nextFrame(decoder, frame) || frame.texture == null) break;
 
+			if (software)
+			{
+				textures.push({time: frame.time, pixels: null});
+				continue;
+			}
+
 			var pixels = new lime.utils.UInt8Array(frame.width * frame.height * 4);
 			var framebuffer = gl.createFramebuffer();
 			gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
@@ -115,7 +115,7 @@ class VideoTextureOpenGLTest extends Test
 
 		if (textures.length == 0)
 		{
-			trace("The decoder gives no texture frames here" + (readable ? "" : " that a framebuffer can read") + ", so their pixels were not tested");
+			trace("The decoder gives no texture frames here" + (readable ? "" : " that a framebuffer can read") + ", so they were not tested");
 			Assert.pass();
 			return;
 		}
@@ -134,6 +134,7 @@ class VideoTextureOpenGLTest extends Test
 		{
 			if (!nextFrame(color, reference)) break;
 			Assert.equals(textures[i].time, reference.time, "the texture and color frames are not the same frame");
+			if (software) continue;
 
 			// Row 0 of a texture read back is whichever row the texture holds first
 			var flipped = difference(textures[i].pixels, reference, true) < difference(textures[i].pixels, reference, false);
@@ -142,6 +143,7 @@ class VideoTextureOpenGLTest extends Test
 		}
 
 		color.close();
+		if (software) trace("OpenGL is in software here, so only the times of texture frames were tested");
 	}
 
 	/** The mean difference a channel between the texture's pixels and the color frame's, over every fourth pixel **/
@@ -229,6 +231,117 @@ class VideoTextureOpenGLTest extends Test
 
 		return true;
 	}
+
+	#if (sys && target.threaded)
+	// When a texture frame couldn't be used in the current context, the decoder fell back to frames in memory by seeking
+	// back to it, ignoring whether the seek worked, so a source that can't seek, such as a live stream, ended in an
+	// error. In ANGLE builds, and with an OpenGL that can't take Media Foundation's textures, every video decoded on the
+	// GPU falls back at its first frame (#2593). Where the textures are used, the test passes as it is
+	public function testATextureVideoThatCannotSeekKeepsPlaying():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		makeCurrent(main);
+
+		if (!VideoDecoder.isSupported)
+		{
+			trace("Cannot decode H.264 here, so texture frames were not tested");
+			Assert.pass();
+			return;
+		}
+
+		var server = new media.VideoNetworkTest.StallingServer(@:privateAccess VideoNetworkTest.streamable(@:privateAccess VideoNetworkTest.readAsset(PATH)));
+		server.stalls = false;
+		server.ranges = false;
+		var decoder = new VideoDecoder();
+
+		if (!decoder.open(server.url, VideoFrameFormat.TEXTURE))
+		{
+			Assert.fail("Cannot open " + server.url + " for texture frames");
+			server.stop();
+			return;
+		}
+
+		var frame = new VideoFrame();
+		var read = 0;
+		var end = Timer.stamp() + TIMEOUT;
+
+		while (read < FRAMES && !decoder.error && !decoder.videoComplete && Timer.stamp() < end)
+		{
+			if (decoder.readFrame(frame))
+			{
+				read++;
+			}
+			else
+			{
+				Sys.sleep(0.001);
+			}
+		}
+
+		var failed = decoder.error;
+		decoder.close();
+		server.stop();
+
+		Assert.isFalse(failed, "a texture video from a stream that can't seek ended in an error after " + read + " frames");
+		Assert.equals(FRAMES, read, "frames read from a texture video from a stream that can't seek");
+	}
+	#end
+
+	#if sys
+	// Reading texture frames with no OpenGL context current crashed the application on Windows, where it should give
+	// no frame (#2715). It runs in a copy of the application, before it makes a window or a context, so not on Android
+	// or iOS, where an application can't start a process of itself
+	#if !mobile
+	public function testReadingTextureFramesWithoutAContextDoesNotCrash():Void
+	{
+		if (!VideoDecoder.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+
+		var result = @:privateAccess AudioBufferDecodeTest.runChildProcess(CHILD_WITHOUT_CONTEXT, "1", "texture ");
+		Assert.isFalse(StringTools.startsWith(result, "no answer"), "reading texture frames with no OpenGL context ended the application: " + result);
+	}
+	#end
+
+	private static inline var CHILD_WITHOUT_CONTEXT = "LIME_TEST_TEXTURE_WITHOUT_CONTEXT";
+
+	/** Whether this is a copy of the application started to read texture frames before it has a context **/
+	public static function isChildWithoutContext():Bool
+	{
+		var mode = Sys.getEnv(CHILD_WITHOUT_CONTEXT);
+		return mode != null && mode != "";
+	}
+
+	/** In the copy, before the application exists: reads texture frames, and writes "texture " and how many it read **/
+	public static function runChildWithoutContext():Void
+	{
+		var decoder = VideoDecoder.fromFile(@:privateAccess VideoDecoder.__resolvePath(PATH), VideoFrameFormat.TEXTURE);
+		var result = "not opened";
+
+		if (decoder != null)
+		{
+			var frame = new VideoFrame();
+			var read = 0;
+			var end = Timer.stamp() + 5;
+
+			while (read < FRAMES && !decoder.error && !decoder.videoComplete && Timer.stamp() < end)
+			{
+				if (decoder.readFrame(frame)) read++ else Sys.sleep(0.001);
+			}
+
+			result = read + " frames, error " + decoder.error;
+			decoder.close();
+		}
+
+		var stdout = Sys.stdout();
+		stdout.writeString("texture " + result + "
+");
+		stdout.flush();
+	}
+	#end
 
 	private static function getMainWindow():Window
 	{

@@ -230,7 +230,8 @@ class Timer
 	public function new(time:Float)
 	{
 		mTime = time;
-		sRunningTimers.push(this);
+		// Queued for the main thread, which alone changes the running timers (#2628)
+		lime._internal.backend.native.NativeTimers.add(this);
 		mFireAt = getMS() + mTime;
 		mRunning = true;
 

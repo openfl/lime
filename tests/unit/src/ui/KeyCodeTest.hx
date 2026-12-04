@@ -150,17 +150,27 @@ class KeyCodeTest extends Test
 	}
 
 	#if (lime_cffi && !macro)
-	#if linux
-	@Ignored("On X11, SDL takes these keys from the X server's keymap, which may lack F19 and F20 and gives the keypad parentheses and plus-minus their characters")
-	#end
+	// The whole test was ignored on Linux for five keys, so nothing checked the arrows, Home, End, F1 to F12, the
+	// keypad or the volume keys there (#2654). On X11, SDL takes those five from the X server's keymap, which may lack
+	// F19 and F20 and gives the keypad parentheses and plus-minus their characters, so only they are left out there,
+	// with the mode switch key, which Xvfb's keymap lacks too
 	public function testKeysWithoutACharacterConvertToTheirScanCodeAndBack():Void
 	{
 		var keyCodes = keysWithoutACharacter();
 		var scanCodes = scanCodesWithoutACharacter();
 		var wrong = [];
+		#if linux
+		var keymaps:Array<Int> = [
+			KeyCode.F19, KeyCode.F20, KeyCode.NUMPAD_LEFT_PARENTHESIS, KeyCode.NUMPAD_RIGHT_PARENTHESIS, KeyCode.NUMPAD_PLUS_MINUS, KeyCode.MODE
+		];
+		#end
 
 		for (i in 0...keyCodes.length)
 		{
+			#if linux
+			if (keymaps.indexOf(keyCodes[i]) > -1) continue;
+			#end
+
 			var expectedKeyCode:Int = keyCodes[i];
 			var expectedScanCode:Int = scanCodes[i];
 			var keyCode:Int = KeyCode.fromScanCode(scanCodes[i]);

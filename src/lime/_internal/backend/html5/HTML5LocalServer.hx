@@ -1,6 +1,5 @@
 package lime._internal.backend.html5;
 
-import haxe.Timer;
 import js.Browser;
 import lime.net.LocalServer;
 import lime.net.LocalSocket;
@@ -18,18 +17,15 @@ import lime.net.LocalSocketError;
 @:access(lime.net.LocalSocket)
 class HTML5LocalServer
 {
-	// Long enough for the pages already listening to answer the probe
-	private static inline var CLAIM_MS:Int = 250;
-
 	public var listening(default, null):Bool = false;
 
 	private var accepted:Map<String, Bool>;
 	private var channel:Dynamic;
-	private var claimTimer:Timer;
-	private var claiming:Bool = false;
 	private var id:String;
 	private var name:String;
 	private var parent:LocalServer;
+	// The servers whose probes this one heard, which heard its own if they answer it
+	private var probed:Map<String, Bool>;
 
 	public function new(parent:LocalServer)
 	{
@@ -38,12 +34,6 @@ class HTML5LocalServer
 
 	public function close():Void
 	{
-		if (claimTimer != null)
-		{
-			claimTimer.stop();
-			claimTimer = null;
-		}
-
 		if (channel != null)
 		{
 			channel.onmessage = null;
@@ -52,7 +42,7 @@ class HTML5LocalServer
 		}
 
 		accepted = null;
-		claiming = false;
+		probed = null;
 		listening = false;
 	}
 
@@ -70,18 +60,12 @@ class HTML5LocalServer
 		this.name = name;
 		id = HTML5LocalSocket.createID();
 		accepted = new Map();
+		probed = new Map();
 		channel = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new BroadcastChannel({0})", HTML5LocalSocket.channelName(name));
 		channel.onmessage = handleMessage;
 		listening = true;
 
 		// Whether the name is taken is only known once the other pages answer
-		claiming = true;
-		claimTimer = Timer.delay(function()
-		{
-			claimTimer = null;
-			claiming = false;
-		}, CLAIM_MS);
-
 		channel.postMessage({t: "probe", s: id});
 		return NONE;
 	}
@@ -94,14 +78,18 @@ class HTML5LocalServer
 		switch (message.t)
 		{
 			case "probe":
-				// While both are claiming the name, the lower ID keeps it
-				if (message.s != id && (!claiming || id < message.s))
+				// Every server answers, as the one that probes cannot have heard the probe of a server
+				// that started before it
+				if (message.s != id)
 				{
+					probed.set(message.s, true);
 					channel.postMessage({t: "taken", s: id, to: message.s});
 				}
 
 			case "taken":
 				if (message.to != id) return;
+				// Two that each heard the other's probe started at once, and the lower ID keeps the name
+				if (probed.exists(message.s) && id < message.s) return;
 				close();
 				parent.error = NAME_IN_USE;
 				parent.name = null;

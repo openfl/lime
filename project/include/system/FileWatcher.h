@@ -30,18 +30,17 @@ namespace lime {
 
 		public:
 
-			FileWatcher (value callback);
+			FileWatcher ();
 			~FileWatcher ();
 
 			long AddDirectory (const std::string directory, bool recursive);
 			void QueueEvent (FileWatcherEvent event);
 			void RemoveDirectory (long watchID);
-			void Update ();
+			void TakeEvents (std::vector<FileWatcherEvent>* events);
 
 
 		private:
 
-			AutoGCRoot* callback;
 			void* fileWatcher;
 			Mutex* mutex;
 			std::vector<FileWatcherEvent> queue;

@@ -28,6 +28,7 @@ class CameraInputTest extends Test
 
 	#if (js && html5)
 	private var canvasTimer:Timer;
+	private var cleanups:Array<Void->Void> = [];
 	private var mediaDevices:Dynamic;
 	#end
 
@@ -51,6 +52,9 @@ class CameraInputTest extends Test
 		}
 
 		#if (js && html5)
+		for (cleanup in cleanups) cleanup();
+		cleanups = [];
+
 		if (canvasTimer != null)
 		{
 			canvasTimer.stop();
@@ -434,6 +438,38 @@ class CameraInputTest extends Test
 		});
 	}
 
+	// A disconnect kept the camera's handle and left disconnected set, so start() afterwards restarted the old
+	// capture and readFrame() refused every frame from then on (#2574). The camera here is still there, as when it
+	// is plugged back in, so starting again delivers frames
+	@:timeout(25000)
+	public function testStartingAgainAfterADisconnectDeliversFrames(async:Async):Void
+	{
+		if (!canCapture())
+		{
+			async.done();
+			return;
+		}
+
+		input = new CameraInput();
+		capture(null, function(frames, seconds) {}, function()
+		{
+			// What a lost camera leads to in readFrame(): the handle kept, disconnected set and the capture stopped
+			@:privateAccess input.__backend.disconnected = true;
+			input.stop();
+			// Compared as objects, since CFFIPointer's == does not find one equal to itself
+			var lost:Dynamic = @:privateAccess input.__backend.handle;
+
+			capture(async, function(frames, seconds)
+			{
+				Assert.isTrue(frames.length > 0, "started again after a disconnect, the camera delivered no frame");
+			}, function()
+			{
+				// Started again, the camera is opened again, as a lost one would have to be, not only marked as connected
+				Assert.isFalse(lost != null && lost == (@:privateAccess input.__backend.handle : Dynamic), "the camera started again on the handle it had lost");
+			});
+		});
+	}
+
 	/**
 		Starts `input` and reads frames for two seconds after the first, checks
 		each is newer than the last and is only read once, then calls `check`
@@ -476,8 +512,13 @@ class CameraInputTest extends Test
 			if (input.readFrame(frame))
 			{
 				if (frames.length > 0) Assert.isTrue(frame.time > frames[frames.length - 1].time, "a frame's time is not after the last one's");
-				// Only a frame newer than the last read is read
-				if (frames.length == 0) Assert.isFalse(input.readFrame(frame), "the same frame was read twice");
+				// Only a frame newer than the last read is read. The camera can deliver its next frame between the two
+				// reads, so a second read may give that one, but not the frame just read
+				if (frames.length == 0)
+				{
+					var firstTime = frame.time;
+					Assert.isTrue(!input.readFrame(frame) || frame.time > firstTime, "the same frame was read twice");
+				}
 
 				var copy = new VideoFrame();
 				copy.data = frame.data;
@@ -739,6 +780,148 @@ class CameraInputTest extends Test
 			Assert.equals(1, disconnects, "onDisconnect was not dispatched once");
 			Assert.isFalse(input.running);
 		});
+	}
+
+	/**
+		A camera whose video is paused as it starts, as `stop()` pauses it, rejects the video's
+		`play()`. The page is left no rejected promise that nothing handles, which the browser
+		reports as an uncaught error.
+	**/
+	@:timeout(5000)
+	public function testACameraVideoPausedAsItStartsLeavesNoUncaughtError(async:Async):Void
+	{
+		if (!stubCamera(function(_) {}, null))
+		{
+			async.done();
+			return;
+		}
+
+		var rejections = catchRejections();
+		pauseEachPlay();
+		input = new CameraInput();
+		input.start();
+
+		whenRunning(async, function() {}, function(done)
+		{
+			Timer.delay(function()
+			{
+				Assert.equals(0, rejections.length, "pausing the camera's video left " + rejections.join("; "));
+				done();
+			}, 300);
+		});
+	}
+
+	/**
+		stop() didn't cancel a request start() had made, and the callback only checked dispose(), so a camera the
+		browser gave after stop() was opened, and ran with the application thinking it stopped (#2572)
+	**/
+	@:timeout(5000)
+	public function testACameraGivenAfterStopIsNotOpened(async:Async):Void
+	{
+		var streams:Array<Dynamic> = [];
+		if (!stubCamera(function(_) {}, null, function(stream) streams.push(stream)))
+		{
+			async.done();
+			return;
+		}
+
+		var answers = holdAnswers();
+		input = new CameraInput();
+		input.start();
+		input.stop();
+		// Were start() to ask later, nothing would be answered and the test would pass untested
+		Assert.equals(1, answers.length, "start() didn't ask getUserMedia for the camera");
+		for (answer in answers) answer();
+
+		Timer.delay(function()
+		{
+			Assert.isFalse(input.running, "the camera given after stop() was opened");
+			Assert.equals("", liveTracks(streams), "tracks left live from a camera given after stop()");
+			async.done();
+		}, 300);
+	}
+
+	/**
+		stop() cleared the request start() had made, so starting again made a second, and open() put the second
+		stream over the first without stopping it, which kept the camera until the page closed (#2572)
+	**/
+	@:timeout(5000)
+	public function testStartingAgainBeforeTheCameraIsGivenLeavesOneStreamLive(async:Async):Void
+	{
+		var streams:Array<Dynamic> = [];
+		if (!stubCamera(function(_) {}, null, function(stream) streams.push(stream)))
+		{
+			async.done();
+			return;
+		}
+
+		var answers = holdAnswers();
+		input = new CameraInput();
+		input.start();
+		input.stop();
+		input.start();
+		for (answer in answers) answer();
+
+		Timer.delay(function()
+		{
+			Assert.isTrue(input.running, "the camera started again did not open");
+			var live = 0;
+			for (stream in streams) if (liveTracks([stream]) != "") live++;
+			Assert.equals(1, live, "streams live after start(), stop() and start(), of " + streams.length + " given");
+
+			input.stop();
+			Assert.equals("", liveTracks(streams), "tracks left live once the camera was stopped");
+			async.done();
+		}, 300);
+	}
+
+	/** Each getUserMedia answer waits, as while the browser asks the user, until its function is called **/
+	private function holdAnswers():Array<Void->Void>
+	{
+		var answers:Array<Void->Void> = [];
+		var answer:Dynamic = mediaDevices.getUserMedia;
+		mediaDevices.getUserMedia = function(constraints:Dynamic):Dynamic
+		{
+			return new js.lib.Promise(function(resolve, _)
+			{
+				answers.push(function() resolve(answer(constraints)));
+			});
+		};
+		return answers;
+	}
+
+	/** The video tracks of `streams` that are still live, by their ids **/
+	private static function liveTracks(streams:Array<Dynamic>):String
+	{
+		var live = [];
+		for (stream in streams)
+		{
+			var tracks:Array<Dynamic> = stream.getVideoTracks();
+			for (track in tracks) if (track.readyState != "ended") live.push(track.id);
+		}
+		return live.join(",");
+	}
+
+	/** What is rejected with nothing to handle it, until the test ends **/
+	private function catchRejections():Array<String>
+	{
+		var rejections:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			rejections.push(Std.string(event.reason));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("unhandledrejection", listener);
+		cleanups.push(function() js.Browser.window.removeEventListener("unhandledrejection", listener));
+		return rejections;
+	}
+
+	/** Each media element is paused just after play() is called, until the test ends **/
+	private function pauseEachPlay():Void
+	{
+		var play:Dynamic = js.Syntax.code("HTMLMediaElement.prototype.play");
+		js.Syntax.code("HTMLMediaElement.prototype.play = function () { var promise = {0}.apply(this, arguments); this.pause(); return promise; }", play);
+		cleanups.push(function() js.Syntax.code("HTMLMediaElement.prototype.play = {0}", play));
 	}
 
 	/**

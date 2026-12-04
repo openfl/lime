@@ -18,6 +18,7 @@ import lime.graphics.ImageBuffer;
 import lime.graphics.OpenGLRenderContext;
 import lime.graphics.PixelFormat;
 import lime.graphics.RenderContext;
+import lime.graphics.RenderContextAttributes;
 import lime.graphics.VulkanRenderContext;
 import lime.math.Rectangle;
 import lime.math.Vector2;
@@ -69,6 +70,8 @@ class NativeWindow
 	public var handle:Dynamic;
 
 	private var closing:Bool;
+	// The attributes the window's context was made with, which a restored context is given again
+	private var contextAttributes:RenderContextAttributes;
 	private var cursor:MouseCursor;
 	private var displayMode:DisplayMode;
 
@@ -94,7 +97,8 @@ class NativeWindow
 		cursor = DEFAULT;
 		displayMode = new DisplayMode(0, 0, 0, 0);
 		var attributes = parent.__attributes;
-		var contextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		var contextAttributes:RenderContextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		this.contextAttributes = contextAttributes;
 
 		var resolvedFrameRate = parent.application.__resolveFrameRate(attributes);
 		var resolvedVSyncMode = parent.application.__resolveVSyncMode(attributes);
@@ -178,6 +182,10 @@ class NativeWindow
 		#if lime_keep_compositor
 		flags |= cast WindowFlags.WINDOW_FLAG_KEEP_COMPOSITOR;
 		#end
+		// OpenGL ES 2.0 where the platform would give 3.0, as on Android (#1039)
+		#if gles2
+		flags |= cast WindowFlags.WINDOW_FLAG_GLES2;
+		#end
 
 		var width = Reflect.hasField(attributes, "width") ? attributes.width : #if desktop 800 #else 0 #end;
 
@@ -218,37 +226,8 @@ class NativeWindow
 		switch (contextType)
 
 		{
-			case "opengl":
-				var gl = new NativeOpenGLRenderContext();
-				useHardware = true;
-
-				// The new context is current. It may draw in software, as software-gl falls back
-				// to, or as a machine without a GPU does
-				contextAttributes.hardware = !isSoftwareRenderer(gl.getString(gl.RENDERER));
-				#if lime_opengl
-				context.gl = gl;
-				#end
-				context.gles2 = gl;
-				context.webgl = gl;
-				context.type = gl.type;
-
-				context.version = Std.string(gl.version);
-				if (gl.type == OPENGLES && gl.version >= 3)
-				{
-					context.gles3 = gl;
-					context.webgl2 = gl;
-				}
-				if (GL.context == null)
-				{
-					GL.context = gl;
-				}
-			case "vulkan":
-				useHardware = true;
-				contextAttributes.hardware = true;
-				context.vulkan = new VulkanRenderContext(handle);
-				context.type = VULKAN;
-				context.version = Reflect.hasField(contextAttributes, "version")
-					&& contextAttributes.version != null ? contextAttributes.version : "";
+			case "opengl", "vulkan":
+				__fillHardwareContext(context, contextType, contextAttributes);
 			default:
 				useHardware = false;
 
@@ -282,7 +261,85 @@ class NativeWindow
 		// candidate windows appearing unexpectedly when holding down a key.
 		// See, for example: openfl/openfl#2697
 		// it appears that SDL 3 may behave differently, if we ever upgrade.
-		setTextInputEnabled(false);
+		// SDL's text input is one for the process, so it is left on where another window has it, which opening a
+		// window stopped (#2578)
+		var othersOpen = false;
+		for (window in parent.application.windows)
+		{
+			if (window != parent) othersOpen = true;
+		}
+		if (!othersOpen || !getTextInputEnabled()) setTextInputEnabled(false);
+	}
+
+	// Fills a RenderContext for the window's OpenGL or Vulkan context, which is current, when the window is made and
+	// again once its context is restored
+	@:noCompletion private function __fillHardwareContext(context:RenderContext, contextType:String,
+			contextAttributes:RenderContextAttributes):Void
+	{
+		#if (!macro && lime_cffi)
+		switch (contextType)
+		{
+			case "opengl":
+				var gl = new NativeOpenGLRenderContext();
+				useHardware = true;
+
+				// The new context is current. It may draw in software, as software-gl falls back
+				// to, or as a machine without a GPU does
+				contextAttributes.hardware = !isSoftwareRenderer(gl.getString(gl.RENDERER));
+				#if lime_opengl
+				context.gl = gl;
+				#end
+				context.gles2 = gl;
+				context.webgl = gl;
+				context.type = gl.type;
+
+				context.version = Std.string(gl.version);
+				if (gl.type == OPENGLES && gl.version >= 3)
+				{
+					context.gles3 = gl;
+					context.webgl2 = gl;
+				}
+				if (GL.context == null)
+				{
+					GL.context = gl;
+				}
+			case "vulkan":
+				useHardware = true;
+				contextAttributes.hardware = true;
+				context.vulkan = new VulkanRenderContext(handle);
+				context.type = VULKAN;
+				context.version = Reflect.hasField(contextAttributes, "version")
+					&& contextAttributes.version != null ? contextAttributes.version : "";
+			default:
+		}
+		#end
+	}
+
+	/**
+		A RenderContext for the window's native context again, after a device reset dropped the one it had: the native
+		context survives the reset, and nothing made another, so onRenderContextRestored was given null and the window,
+		whose context stayed null, never rendered again (#2663).
+	**/
+	@:noCompletion private function __restoreRenderContext():RenderContext
+	{
+		#if (!macro && lime_cffi)
+		if (handle == null) return null;
+		if (parent.context != null) return parent.context;
+
+		var contextType:String = CFFI.stringValue(NativeCFFI.lime_window_get_context_type(handle));
+		if (contextType != "opengl" && contextType != "vulkan") return null;
+
+		contextMakeCurrent();
+		var context = new RenderContext();
+		context.window = parent;
+		__fillHardwareContext(context, contextType, contextAttributes);
+		contextAttributes.type = context.type;
+		context.attributes = contextAttributes;
+		parent.context = context;
+		return context;
+		#else
+		return null;
+		#end
 	}
 
 	public function alert(message:String, title:String):Void
@@ -573,10 +630,20 @@ class NativeWindow
 			var data = NativeMenu.encode(menu, items);
 			var atCursor = (x == null || y == null);
 			NativeMenu.setPopup(NativeMenu.SOURCE_WINDOW, parent.id, menu, items);
-			var id = NativeCFFI.lime_window_popup_menu(handle, data, atCursor ? 0 : Std.int(x), atCursor ? 0 : Std.int(y), atCursor);
+			NativeApplication.popupDepth++;
+			var id = try
+			{
+				NativeCFFI.lime_window_popup_menu(handle, data, atCursor ? 0 : Std.int(x), atCursor ? 0 : Std.int(y), atCursor);
+			}
+			catch (exception:Dynamic)
+			{
+				NativeApplication.popupDepth--;
+				throw exception;
+			}
+			NativeApplication.popupDepth--;
 
 			// What onOpen threw while the menu was shown is thrown from popup(), as onSelect's is
-			NativeApplication.throwDeferredException();
+			NativeApplication.throwDeferredException(false);
 
 			var item = NativeMenu.getItem(items, id);
 			if (item != null) item.__select();
@@ -586,76 +653,29 @@ class NativeWindow
 
 	public function readPixels(rect:Rectangle):Image
 	{
+		// Nothing after close(), when the handle is gone (#2573)
+		if (handle == null) return null;
+
 		var imageBuffer:ImageBuffer = null;
 
-		switch (parent.context.type)
+		// Every context type is read natively: an OpenGL window in its own context and default framebuffer, which the
+		// read here took from whichever context and framebuffer were current (#2649)
+		#if (!macro && lime_cffi)
+		#if !cs
+		imageBuffer = NativeCFFI.lime_window_read_pixels(handle, rect, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
+		#else
+		var data:Dynamic = NativeCFFI.lime_window_read_pixels(handle, rect, null);
 
+		if (data != null)
 		{
-			case OPENGL, OPENGLES, WEBGL:
-				var gl = parent.context.webgl;
-				var windowWidth = Std.int(parent.__width * parent.__scale);
-
-				var windowHeight = Std.int(parent.__height * parent.__scale);
-				var x:Int;
-				var y:Int;
-
-				var width:Int;
-				var height:Int;
-				if (rect != null)
-				{
-					x = Std.int(rect.x);
-
-					y = Std.int((windowHeight - rect.y) - rect.height);
-					width = Std.int(rect.width);
-					height = Std.int(rect.height);
-				}
-				else
-				{
-					x = 0;
-
-					y = 0;
-					width = windowWidth;
-					height = windowHeight;
-				}
-				var data = new UInt8Array(width * height * 4);
-				gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-				#if !js // TODO
-				var rowLength = width * 4;
-				var srcPosition = (height - 1) * rowLength;
-				var destPosition = 0;
-
-				var temp = Bytes.alloc(rowLength);
-				var buffer = data.buffer;
-				var rows = Std.int(height / 2);
-				while (rows-- > 0)
-				{
-					temp.blit(0, buffer, destPosition, rowLength);
-					buffer.blit(destPosition, buffer, srcPosition, rowLength);
-					buffer.blit(srcPosition, temp, 0, rowLength);
-
-					destPosition += rowLength;
-					srcPosition -= rowLength;
-				}
-				#end
-				imageBuffer = new ImageBuffer(data, width, height, 32, RGBA32);
-			default:
-				#if (!macro && lime_cffi)
-				#if !cs
-				imageBuffer = NativeCFFI.lime_window_read_pixels(handle, rect, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
-				#else
-				var data:Dynamic = NativeCFFI.lime_window_read_pixels(handle, rect, null);
-
-				if (data != null)
-				{
-					imageBuffer = new ImageBuffer(new UInt8Array(@:privateAccess new Bytes(data.data.length, data.data.b)), data.width, data.height,
-						data.bitsPerPixel);
-				}
-				#end
-				#end
-				if (imageBuffer != null)
-				{
-					imageBuffer.format = RGBA32;
-				}
+			imageBuffer = new ImageBuffer(new UInt8Array(@:privateAccess new Bytes(data.data.length, data.data.b)), data.width, data.height,
+				data.bitsPerPixel);
+		}
+		#end
+		#end
+		if (imageBuffer != null)
+		{
+			imageBuffer.format = RGBA32;
 		}
 		if (imageBuffer != null)
 		{
@@ -793,7 +813,9 @@ class NativeWindow
 
 	public function setCursor(value:MouseCursor):MouseCursor
 	{
-		if (cursor != value)
+		// Every set reaches SDL, as the cursor shown is one for the application, which another window may have changed
+		// since this one last set it (#2567), and none after close(), when the handle is gone (#2573)
+		if (handle != null)
 		{
 			if (value == null)
 			{
@@ -819,6 +841,7 @@ class NativeWindow
 					case WAIT: WAIT;
 					case WAIT_ARROW: WAIT_ARROW;
 					case CUSTOM: CUSTOM;
+					case NOT_ALLOWED: NOT_ALLOWED;
 					default: DEFAULT;
 				}
 				#if (!macro && lime_cffi)
@@ -965,14 +988,25 @@ class NativeWindow
 
 	public function setMouseLock(value:Bool):Bool
 	{
-		if (mouseLock != value)
+		// SDL's relative mouse mode is one for the process, so a value that matches this window's last one may still
+		// change it, where another window had set it since (#2578), and none after close() (#2573)
+		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
 			NativeCFFI.lime_window_set_mouse_lock(handle, value);
 			#end
-			mouseLock = value;
 		}
+		mouseLock = value;
 		return mouseLock;
+	}
+
+	public static function supportsScreenKeyboard():Bool
+	{
+		#if (!macro && lime_cffi)
+		return NativeCFFI.lime_window_supports_screen_keyboard();
+		#else
+		return false;
+		#end
 	}
 
 	public function setTextInputEnabled(value:Bool):Bool
@@ -1168,8 +1202,9 @@ class NativeWindow
 
 	public function warpMouse(x:Int, y:Int):Void
 	{
+		// Nothing after close(), when the handle is gone (#2573)
 		#if (!macro && lime_cffi)
-		NativeCFFI.lime_window_warp_mouse(handle, x, y);
+		if (handle != null) NativeCFFI.lime_window_warp_mouse(handle, x, y);
 		#end
 	}
 }
@@ -1190,6 +1225,7 @@ class NativeWindow
 	var WAIT = 11;
 	var WAIT_ARROW = 12;
 	var CUSTOM = 13;
+	var NOT_ALLOWED = 14;
 }
 
 #if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract WindowFlags(Int)
@@ -1217,4 +1253,5 @@ class NativeWindow
 	var WINDOW_FLAG_POSITION_X = 0x00100000;
 	var WINDOW_FLAG_POSITION_Y = 0x00200000;
 	var WINDOW_FLAG_KEEP_COMPOSITOR = 0x00400000;
+	var WINDOW_FLAG_GLES2 = 0x00800000;
 }

@@ -35,6 +35,7 @@ class NativeWebSocket
 	// Lime's own, so a library polling wsproto's shared loop from a thread
 	// of its own is not polled here as well
 	private static var loop:Loop;
+	private static inline var ABANDONED_POLL_MS = 1000.0;
 	#if (!macro && lime_cffi && lime_curl)
 	private static var trustedCertificates:sys.ssl.Certificate;
 	private static var trustedCertificatesLoaded:Bool = false;
@@ -300,7 +301,18 @@ class NativeWebSocket
 		{
 			loop = new Loop();
 			NativeApplication.__updateWebSockets = __update;
-			NativeApplication.__webSocketsActive = function() return loop.active;
+			NativeApplication.__webSocketsPollDelay = function()
+			{
+				if (@:privateAccess loop.__connections.length > 0 || @:privateAccess loop.__servers.length > 0) return 0.0;
+
+				// A connect given up on while its thread still waits, as for an
+				// address nobody answers, holds nothing the application hears
+				// of: the loop only closes what it opens, once it does. That can
+				// take the system's connect timeout, minutes on Linux, so it is
+				// looked at once a second, where each frame period kept an
+				// application at an idle frame rate awake for as long
+				return loop.active ? ABANDONED_POLL_MS : Math.POSITIVE_INFINITY;
+			};
 
 			#if (!macro && lime_cffi)
 			// Haxe's standard library has no secure source for a client's

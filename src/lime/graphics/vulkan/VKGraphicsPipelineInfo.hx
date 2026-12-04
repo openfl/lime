@@ -1,5 +1,10 @@
 package lime.graphics.vulkan;
 
+/**
+	What a Vulkan graphics pipeline is made with.
+
+	Vulkan support is experimental: this API can change in a minor release.
+**/
 class VKGraphicsPipelineInfo
 {
 	public var alphaBlendOp:Int = VK.BLEND_OP_ADD;

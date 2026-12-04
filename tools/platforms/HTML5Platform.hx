@@ -493,10 +493,13 @@ class HTML5Platform extends PlatformTarget
 						if (embedded) shouldEmbedFont = true;
 					}
 
+					// The template's copy of the path is standardized, and the font's may have the backslashes of an
+					// application path given on Windows, which left the font without its @font-face rule (#2747)
+					var sourcePath = Path.standardize(asset.sourcePath);
 					var embeddedAssets:Array<Dynamic> = cast context.assets;
 					for (embeddedAsset in embeddedAssets)
 					{
-						if (embeddedAsset.type == "font" && embeddedAsset.sourcePath == asset.sourcePath)
+						if (embeddedAsset.type == "font" && Path.standardize(embeddedAsset.sourcePath) == sourcePath)
 						{
 							#if lime
 							var font = Font.fromFile(asset.sourcePath);

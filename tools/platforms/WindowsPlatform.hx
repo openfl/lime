@@ -131,6 +131,13 @@ class WindowsPlatform extends PlatformTarget
 		defaults.merge(project);
 		project = defaults;
 
+		// High DPI is turned on by the application itself, from this define, where only Lime's own ApplicationMain
+		// template did it, so OpenFL's and a project's own didn't (#2606)
+		for (window in project.windows)
+		{
+			if (window.allowHighDPI) project.haxedefs.set("lime_allow_high_dpi", "1");
+		}
+
 		for (excludeArchitecture in project.excludeArchitectures)
 		{
 			project.architectures.remove(excludeArchitecture);
@@ -315,10 +322,21 @@ class WindowsPlatform extends PlatformTarget
 		}
 		else
 		{
+			// A library in an ndll folder, as lime-angle has one for each architecture, is copied only from the folder
+			// for the build's architecture
+			var libraryFolder = "Windows" + (is64 ? "64" : "");
+
 			for (dependency in project.dependencies)
 			{
 				if (StringTools.endsWith(dependency.path, ".dll"))
 				{
+					var folder = Path.withoutDirectory(Path.directory(dependency.path));
+
+					if ((folder == "Windows" || folder == "Windows64") && folder != libraryFolder)
+					{
+						continue;
+					}
+
 					var fileName = Path.withoutDirectory(dependency.path);
 					copyIfNewer(dependency.path, applicationDirectory + "/" + fileName);
 				}
@@ -1088,6 +1106,16 @@ class WindowsPlatform extends PlatformTarget
 			context.RC_FILE = rcString(context.APP_FILE);
 			context.RC_PACKAGE = rcString(context.APP_PACKAGE);
 			ProjectHelper.recursiveSmartCopyTemplate(project, "windows/resource", targetDirectory + "/obj", context);
+
+			// The executable's icon is given only by the resource file since 8.4, and one a project made
+			// from Lime 8.3's has no ICON line, so its executable would have no icon (#2604)
+			var resourceFile = System.findTemplate(project.templatePaths, "windows/resource/ApplicationMain.rc", false);
+			if (resourceFile != null && FileSystem.exists(resourceFile)
+				&& !~/\sICON\s/.match(File.getContent(resourceFile)))
+			{
+				Log.warn("The project's windows/resource/ApplicationMain.rc has no ICON line, so the executable has no icon. Add this line to it: "
+					+ "::if (HAS_ICON)::IDI_ICON1 ICON \"ApplicationMain.ico\" /* ::ICON_HASH:: */::end::");
+			}
 
 			if (project.targetFlags.exists("static"))
 			{

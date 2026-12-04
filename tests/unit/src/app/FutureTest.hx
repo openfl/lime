@@ -4,8 +4,11 @@ import haxe.Timer;
 import lime.app.Event;
 import lime.app.Future;
 import lime.app.Promise;
+import lime.graphics.Image;
+import lime.media.AudioBuffer;
 import lime.system.WorkOutput;
 import utest.Assert;
+import utest.Async;
 import utest.Test;
 
 /**
@@ -92,6 +95,61 @@ class FutureTest extends Test
 
 		Assert.isTrue(future.result(3000));
 	}
+
+	#if lime_cffi
+	@:timeout(20000)
+	public function testImagesAndSoundsLoadWhileAUserFutureRuns(async:Async):Void
+	{
+		// loadFromFile() decodes with new Future(work, true), on FutureWork's one thread, so every image
+		// and sound loaded by path waited behind the application's own futures (#2527)
+		var held = 5.0;
+		var released = false;
+		var userWork = new Future(function()
+		{
+			var end = Timer.stamp() + 10;
+			while (!released && Timer.stamp() < end)
+			{
+				Sys.sleep(0.01);
+			}
+			return true;
+		}, true);
+
+		var start = Timer.stamp();
+		var loaded = [];
+		var finished = false;
+
+		function finish():Void
+		{
+			if (finished) return;
+			finished = true;
+			released = true;
+			loaded.sort(Reflect.compare);
+			Assert.equals("image,sound", loaded.join(","),
+				"what loaded within " + held + " s while a user future ran was [" + loaded.join(",") + "], after "
+				+ Math.round((Timer.stamp() - start) * 1000) + " ms");
+			userWork.onComplete(function(_) async.done());
+		}
+
+		function heard(name:String):Void
+		{
+			if (finished) return;
+			loaded.push(name);
+			if (loaded.length == 2) finish();
+		}
+
+		Image.loadFromFile("assets/image-rgba.png").onComplete(function(image)
+		{
+			heard(image != null ? "image" : "null image");
+		}).onError(function(error) heard("image error " + error));
+
+		AudioBuffer.loadFromFile("assets/tone.wav").onComplete(function(buffer)
+		{
+			heard(buffer != null ? "sound" : "null sound");
+		}).onError(function(error) heard("sound error " + error));
+
+		Timer.delay(finish, Std.int(held * 1000));
+	}
+	#end
 
 	private static function countToThree(state:Dynamic, output:WorkOutput):Void
 	{

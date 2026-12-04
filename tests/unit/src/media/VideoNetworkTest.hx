@@ -132,16 +132,19 @@ class VideoNetworkTest extends Test
 			return;
 		}
 
+		#if (mac || ios)
+		// As in open()
+		trace("URLs are downloaded whole before decoding here, so a stream that stalls partway was not played");
+		Assert.pass();
+		server.stop();
+		return;
+		#end
+
 		var video = new VideoSource();
 
 		if (!video.open(server.url))
 		{
-			#if (mac || ios)
-			// Only local files are read here
-			Assert.pass();
-			#else
 			Assert.fail("Cannot open " + server.url);
-			#end
 			video.dispose();
 			server.stop();
 			return;
@@ -253,6 +256,103 @@ class VideoNetworkTest extends Test
 		Assert.isTrue(took < 1, "closing the stalled stream took " + took + " s");
 	}
 
+	// On macOS and iOS a failed open of a URL passed every network test, so a regression that stopped URLs opening there
+	// went unseen (#2658). A video from a server that doesn't stall opens and decodes everywhere
+	public function testANetworkVideoOpensAndDecodes():Void
+	{
+		if (!VideoDecoder.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+
+		entering("opening a network video that doesn't stall");
+		var server = new StallingServer(streamable(readAsset(PATH)));
+		server.stalls = false;
+		var decoder = new VideoDecoder();
+		var opened = decoder.open(server.url);
+		Assert.isTrue(opened, "Cannot open " + server.url);
+
+		if (opened)
+		{
+			entering("reading the network video");
+			Assert.isTrue(nextFrame(decoder, new VideoFrame()), "no frame was read from the network video");
+			decoder.close();
+		}
+
+		server.stop();
+	}
+
+	#if (mac || ios)
+	// A stalled download fails to open, within the download's 30 s idle timeout, rather than holding the open for good
+	public function testAStalledDownloadFailsToOpen():Void
+	{
+		if (!VideoDecoder.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+
+		entering("opening a network video whose download stalls");
+		var server = new StallingServer(streamable(readAsset(PATH)));
+		var decoder = new VideoDecoder();
+		var start = Timer.stamp();
+		var opened = decoder.open(server.url);
+		var took = Timer.stamp() - start;
+		if (opened) decoder.close();
+		server.stop();
+
+		Assert.isFalse(opened, "a video whose download stalled partway opened");
+		Assert.isTrue(took < 35, "the open of a stalled download took " + took + " s");
+	}
+
+	// A looping URL video opened its next loop from the URL, so each loop downloaded the whole file again, on the thread
+	// that opens every source's loops (#2561)
+	public function testALoopingNetworkVideoIsDownloadedOnce():Void
+	{
+		if (!VideoSource.isSupported)
+		{
+			Assert.pass();
+			return;
+		}
+
+		entering("opening a looping network video");
+		var server = new StallingServer(streamable(readAsset(PATH)));
+		server.stalls = false;
+		var video = new VideoSource();
+
+		if (!video.open(server.url))
+		{
+			Assert.fail("Cannot open " + server.url);
+			video.dispose();
+			server.stop();
+			return;
+		}
+
+		var completed = 0;
+		video.onComplete.add(function() completed++);
+		video.loops = 2;
+		video.gain = 0;
+		video.play();
+
+		entering("playing three times through");
+		var frame = new VideoFrame();
+		var end = Timer.stamp() + TIMEOUT * 2;
+
+		while (completed == 0 && Timer.stamp() < end)
+		{
+			video.readFrame(frame);
+			Sys.sleep(0.005);
+		}
+
+		video.dispose();
+		server.stop();
+
+		Assert.equals(1, completed, "the looping video did not complete");
+		Assert.equals(1, server.downloads, "a video played three times was downloaded " + server.downloads + " times");
+	}
+	#end
+
 	private static function findChunkOffsets(data:Bytes, start:Int, end:Int, entries:Array<Int>):Void
 	{
 		// Where each chunk offset is in the index
@@ -281,6 +381,96 @@ class VideoNetworkTest extends Test
 		}
 	}
 
+	#if windows
+	// Each read of an http or https video made an MFStreamRead with a buffer of its own, which held the async result
+	// that held it, so neither was ever freed, and the process grew by every byte streamed (#2540). The served file
+	// is about 25 MB, its chunks spread out with runs of zeros, so three reads through it that leaked would add
+	// some 75 MB
+	public function testReadingANetworkVideoFreesWhatItRead():Void
+	{
+		var file = streamable(readAsset(PATH));
+		var server = new StallingServer(file);
+		server.stalls = false;
+
+		// The first open loads Media Foundation's network source, which stays
+		entering("reading the network video once to warm up");
+		if (!readThrough(server))
+		{
+			server.stop();
+			return;
+		}
+
+		collect();
+		var before = privateBytes();
+
+		for (i in 0...3)
+		{
+			entering("reading the network video, " + (i + 1) + " of 3");
+			readThrough(server);
+		}
+
+		collect();
+		var after = privateBytes();
+		server.stop();
+
+		var streamed = 3.0 * file.length;
+		Assert.isTrue(before > 0 && after > 0, "the process's memory could not be read");
+		Assert.isTrue(after - before < streamed / 3, "the process grew by " + megabytes(after - before) + " over three reads of a "
+			+ megabytes(file.length) + " network video");
+	}
+
+	/** Opens the server's video and reads its frames to the end, saying when it closes, so a hang there names it **/
+	private function readThrough(server:StallingServer):Bool
+	{
+		var decoder = open(server);
+		if (decoder == null) return false;
+
+		var frame = new VideoFrame();
+		var frames = 0;
+		while (nextFrame(decoder, frame))
+		{
+			frames++;
+		}
+
+		entering("closing the network video after " + frames + " frames");
+		decoder.close();
+		Assert.isTrue(frames > 0, "no frame was read from the network video");
+		return frames > 0;
+	}
+
+	/** The process's private bytes, from Windows, read through PowerShell as the process that started it **/
+	private static function privateBytes():Float
+	{
+		var process = new sys.io.Process("powershell", [
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			"(Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).PrivateMemorySize64"
+		]);
+		var output = StringTools.trim(process.stdout.readAll().toString());
+		process.exitCode();
+		process.close();
+		var value = Std.parseFloat(output);
+		return Math.isNaN(value) ? 0 : value;
+	}
+
+	private static function collect():Void
+	{
+		#if cpp
+		cpp.vm.Gc.run(true);
+		#elseif neko
+		neko.vm.Gc.run(true);
+		#elseif hl
+		hl.Gc.major();
+		#end
+	}
+
+	private static function megabytes(bytes:Float):String
+	{
+		return (Math.round(bytes / 1048576 * 10) / 10) + " MB";
+	}
+	#end
+
 	private static function nextFrame(decoder:VideoDecoder, frame:VideoFrame):Bool
 	{
 		var end = Timer.stamp() + TIMEOUT;
@@ -302,20 +492,23 @@ class VideoNetworkTest extends Test
 			return null;
 		}
 
+		#if (mac || ios)
+		// A URL is downloaded whole before it is decoded here, so a stream that stalls partway is never read from.
+		// testAStalledDownloadFailsToOpen checks what happens instead (#2658)
+		trace("URLs are downloaded whole before decoding here, so reading a stream that stalls partway was not tested");
+		Assert.pass();
+		return null;
+		#else
 		var decoder = new VideoDecoder();
 
 		if (!decoder.open(server.url))
 		{
-			#if (mac || ios)
-			// Only local files are read here
-			Assert.pass();
-			#else
 			Assert.fail("Cannot open " + server.url);
-			#end
 			return null;
 		}
 
 		return decoder;
+		#end
 	}
 
 	private static function pause(seconds:Float):Void
@@ -324,6 +517,7 @@ class VideoNetworkTest extends Test
 		while (Timer.stamp() < end) Sys.sleep(0.01);
 	}
 
+	@:allow(media.VideoTextureOpenGLTest)
 	private static function readAsset(path:String):Bytes
 	{
 		// Where the decoder finds it, which tests can read before assets load,
@@ -378,6 +572,7 @@ class VideoNetworkTest extends Test
 		return -1;
 	}
 
+	@:allow(media.VideoTextureOpenGLTest)
 	private static function streamable(data:Bytes):ServedFile
 	{
 		// Files made for streaming have their index before the media, which
@@ -461,7 +656,7 @@ class VideoNetworkTest extends Test
 /**
 	A file made of pieces of other data and runs of zeros.
 **/
-private class ServedFile
+class ServedFile
 {
 	public var length(default, null):Int = 0;
 	public var stallAt:Int;
@@ -513,7 +708,7 @@ private class ServedFile
 	the file stop sending there, and hold the connection open, as a stalled
 	connection does. Requests from after it are sent in full.
 **/
-private class StallingServer
+class StallingServer
 {
 	/**
 		Whether requests are held without an answer, as when the network is down.
@@ -524,6 +719,17 @@ private class StallingServer
 		Whether requests from before the stall point stop there.
 	**/
 	public var stalls:Bool = true;
+
+	/**
+		How many requests asked for the file from its start, rather than a range of it further on.
+	**/
+	public var downloads:Int = 0;
+
+	/**
+		Whether ranges are served. Without them the file is always sent whole, and says nothing of ranges, as a live
+		stream does, so it can't be seeked.
+	**/
+	public var ranges:Bool = true;
 
 	public var url(default, null):String;
 
@@ -588,13 +794,15 @@ private class StallingServer
 
 			while ((line = connection.input.readLine()) != "")
 			{
-				if (range.match(line))
+				if (ranges && range.match(line))
 				{
 					ranged = true;
 					start = Std.parseInt(range.matched(1));
 					if (range.matched(2) != "") end = Std.int(Math.min(Std.parseInt(range.matched(2)), file.length - 1));
 				}
 			}
+
+			if (!head && start == 0) downloads++;
 
 			if (down)
 			{
@@ -603,7 +811,7 @@ private class StallingServer
 			else
 			{
 				var response = (ranged ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n")
-					+ "Content-Type: video/mp4\r\nAccept-Ranges: bytes\r\nConnection: close\r\n"
+					+ "Content-Type: video/mp4\r\n" + (ranges ? "Accept-Ranges: bytes\r\n" : "") + "Connection: close\r\n"
 					+ "Content-Length: " + (end - start + 1) + "\r\n"
 					+ (ranged ? "Content-Range: bytes " + start + "-" + end + "/" + file.length + "\r\n" : "")
 					+ "\r\n";

@@ -27,6 +27,7 @@
 #include <mfidl.h>
 #include <mferror.h>
 #include <mfreadwrite.h>
+#include <media/MediaFoundation.h>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -645,6 +646,16 @@ namespace lime {
 
 			}
 
+			// The result holds the read as its object, and the read the result, so once its caller has been called
+			// back, or never will be, the read lets go of it, and both are freed: each read leaked its buffer (#2540)
+			void ReleaseResult () {
+
+				IMFAsyncResult* released = result;
+				result = NULL;
+				if (released) released->Release ();
+
+			}
+
 			STDMETHODIMP QueryInterface (REFIID riid, void** value) {
 
 				if (riid == __uuidof (IUnknown)) {
@@ -785,6 +796,7 @@ namespace lime {
 
 							read->done = true;
 							Remove (read);
+							read->ReleaseResult ();
 
 						}
 
@@ -832,6 +844,7 @@ namespace lime {
 				for (MFStreamRead* read : ended) {
 
 					_MFInvokeCallback (read->result);
+					read->ReleaseResult ();
 					read->Release ();
 
 				}
@@ -875,7 +888,13 @@ namespace lime {
 					}
 				}
 
-				if (finished) _MFInvokeCallback (read->result);
+				if (finished) {
+
+					_MFInvokeCallback (read->result);
+					read->ReleaseResult ();
+
+				}
+
 				state->Release ();
 				return S_OK;
 
@@ -1502,6 +1521,8 @@ namespace lime {
 		}
 
 		UseMultithreadedApartment ();
+		// Inside the startup the process keeps, so closing the last video doesn't shut Media Foundation down (#2760)
+		KeepMediaFoundationStarted (_MFStartup);
 		started = SUCCEEDED (_MFStartup (MF_VERSION, MFSTARTUP_FULL));
 
 	}
@@ -2820,6 +2841,7 @@ namespace lime {
 		cropHeight = (int)height;
 
 		MFVideoArea area;
+		bool aperture = false;
 
 		if (SUCCEEDED (type->GetBlob (MF_MT_MINIMUM_DISPLAY_APERTURE, (UINT8*)&area, sizeof (area), NULL))) {
 
@@ -2832,6 +2854,7 @@ namespace lime {
 				cropY = y;
 				cropWidth = area.Area.cx;
 				cropHeight = area.Area.cy;
+				aperture = true;
 
 			}
 
@@ -2853,6 +2876,34 @@ namespace lime {
 		// stream's own media type
 		IMFMediaType* nativeType = NULL;
 		videoReader->GetNativeMediaType (MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READER_CURRENT_TYPE_INDEX, &nativeType);
+
+		// The VP9 decoder gives frames with even sides, padded, and no aperture, where the stream's own type has the
+		// picture's size, an odd one too (#2655). Only a size a little smaller is taken, as a turned one isn't
+		if (!aperture && nativeType) {
+
+			UINT32 nativeWidth = 0;
+			UINT32 nativeHeight = 0;
+			MFVideoArea nativeArea;
+
+			if (SUCCEEDED (nativeType->GetBlob (MF_MT_MINIMUM_DISPLAY_APERTURE, (UINT8*)&nativeArea, sizeof (nativeArea), NULL)) && nativeArea.OffsetX.value == 0 && nativeArea.OffsetY.value == 0) {
+
+				nativeWidth = (UINT32)nativeArea.Area.cx;
+				nativeHeight = (UINT32)nativeArea.Area.cy;
+
+			} else {
+
+				MFGetAttributeSize (nativeType, MF_MT_FRAME_SIZE, &nativeWidth, &nativeHeight);
+
+			}
+
+			if (nativeWidth > 0 && nativeHeight > 0 && nativeWidth <= width && nativeHeight <= height && width - nativeWidth < 16 && height - nativeHeight < 16) {
+
+				cropWidth = (int)nativeWidth;
+				cropHeight = (int)nativeHeight;
+
+			}
+
+		}
 
 		UINT32 matrix = MFGetAttributeUINT32 (type, MF_MT_YUV_MATRIX, MFVideoTransferMatrix_Unknown);
 		if (matrix == MFVideoTransferMatrix_Unknown && nativeType) matrix = MFGetAttributeUINT32 (nativeType, MF_MT_YUV_MATRIX, MFVideoTransferMatrix_Unknown);
@@ -3356,8 +3407,17 @@ namespace lime {
 
 			if (index < 0) {
 
-				// Frames that cannot be converted here are decoded into memory
+				// Frames that cannot be converted here are decoded into memory, from this one: the reader goes
+				// back to it, where this sample, released above, was lost, and a first frame that couldn't be a
+				// texture, as with no GPU, was never shown. Frames already returned are skipped
 				texturesFailed = true;
+
+				PROPVARIANT position;
+				PropVariantInit (&position);
+				position.vt = VT_I8;
+				position.hVal.QuadPart = timestamp;
+				if (SUCCEEDED (videoReader->SetCurrentPosition (TIME_FORMAT_100NS, position))) skipUntil = lastFrameTime;
+
 				return VIDEO_DECODE_OK;
 
 			}

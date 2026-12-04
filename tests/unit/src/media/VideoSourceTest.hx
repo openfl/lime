@@ -201,7 +201,10 @@ class VideoSourceTest extends Test
 		startPlaying(video, frame);
 
 		var clock = measureRate(video, frame, 1);
-		Assert.floatEquals(1, clock.rate, 0.1, "the clock ran at " + clock.rate + " times real time, standing still for up to " + clock.longestStill + " ms");
+		// A clock that stops, or runs at half or twice the time, is a quarter out at least. Within a tenth is held
+		// only where soak.py builds with lime_strict_timing, as a busy runner's stalls take it further, here and in
+		// every test of the clock's rate
+		Assert.floatEquals(1, clock.rate, StrictTiming.atMost(0.1, 0.25), "the clock ran at " + clock.rate + " times real time, standing still for up to " + clock.longestStill + " ms");
 		video.dispose();
 	}
 
@@ -225,7 +228,7 @@ class VideoSourceTest extends Test
 			if (rate < 1)
 			{
 				var clock = measureRate(video, frame, 1.2);
-				Assert.floatEquals(rate, clock.rate, rate * 0.15, "at rate " + rate + ", the clock ran at " + clock.rate + " times real time");
+				Assert.floatEquals(rate, clock.rate, rate * StrictTiming.atMost(0.15, 0.25), "at rate " + rate + ", the clock ran at " + clock.rate + " times real time");
 			}
 			else
 			{
@@ -271,7 +274,7 @@ class VideoSourceTest extends Test
 		waitForTime(video, frame, 1050);
 
 		var clock = measureRate(video, frame, 0.6);
-		Assert.floatEquals(1, clock.rate, 0.1, "after seeking, the clock ran at " + clock.rate + " times real time, standing still for up to " + clock.longestStill + " ms");
+		Assert.floatEquals(1, clock.rate, StrictTiming.atMost(0.1, 0.25), "after seeking, the clock ran at " + clock.rate + " times real time, standing still for up to " + clock.longestStill + " ms");
 		video.dispose();
 	}
 
@@ -310,7 +313,7 @@ class VideoSourceTest extends Test
 			// The audio clock moves in steps, a mix apart, which a second of readings
 			// fits less closely when mixes are 60 ms or more apart
 			var name = clockModeName(mode);
-			Assert.floatEquals(1, clock.rate, mode == VideoClockMode.AUDIO ? 0.15 : 0.1, "the " + name + " clock ran at " + clock.rate + " times real time");
+			Assert.floatEquals(1, clock.rate, StrictTiming.atMost(mode == VideoClockMode.AUDIO ? 0.15 : 0.1, 0.25), "the " + name + " clock ran at " + clock.rate + " times real time");
 
 			// The audio clock waits for each mix, and the interpolated one is set
 			// back to the sound at each, so only these two move on evenly
@@ -612,7 +615,10 @@ class VideoSourceTest extends Test
 		// or a blocking load, and the sound already queued keeps playing. Sound is
 		// queued as it is decoded, which can fall behind for a moment, so the
 		// pause starts once the updates have queued 0.4 s, as they should.
-		var result = Undisturbed.measure("the sound through a pause in updates", 3, function(attempt:Undisturbed):PausedSound
+		// Three attempts were all disturbed on about half the macOS runs, which left the test with no assertion (#2689),
+		// so there are more, and what each queued is checked even when none could be timed
+		var attempts:Array<PausedSound> = [];
+		var result = Undisturbed.measure("the sound through a pause in updates", 5, function(attempt:Undisturbed):PausedSound
 		{
 			var video = open();
 			if (video == null) return null;
@@ -637,6 +643,7 @@ class VideoSourceTest extends Test
 			var paused = Timer.stamp() - start;
 			var state = AL.getSourcei(@:privateAccess video.__backend.handle, AL.SOURCE_STATE);
 			video.dispose();
+			attempts.push({queued: queued, paused: paused, state: state});
 
 			// A busy machine can pause the test for longer than asked, or have its
 			// output catch up in a burst afterwards, which no queue survives
@@ -648,7 +655,18 @@ class VideoSourceTest extends Test
 			return {queued: queued, paused: paused, state: state};
 		});
 
-		if (result == null) return;
+		if (result == null)
+		{
+			// Every attempt was disturbed. Each still queued sound ahead before the pause, and one whose pause was well
+			// short of what it queued still played through it, overrun or not
+			for (attempt in attempts)
+			{
+				var described = Math.round(attempt.queued * 1000) + " ms queued, paused for " + Math.round(attempt.paused * 1000) + " ms";
+				Assert.isTrue(attempt.queued >= 0.4, "after up to " + TIMEOUT + " s of updates, only " + Math.round(attempt.queued * 1000) + " ms was queued");
+				if (attempt.paused < attempt.queued - 0.05) Assert.equals(AL.PLAYING, attempt.state, "the sound ran out with " + described);
+			}
+			return;
+		}
 
 		var described = Math.round(result.queued * 1000) + " ms queued, paused for " + Math.round(result.paused * 1000) + " ms";
 		Assert.isTrue(result.queued >= 0.4, "after up to " + TIMEOUT + " s of updates, only " + Math.round(result.queued * 1000) + " ms was queued");
@@ -948,7 +966,7 @@ class VideoSourceTest extends Test
 		video.dispose();
 
 		var gap = readings > 0 ? gaps / readings : Math.POSITIVE_INFINITY;
-		Assert.floatEquals(1, clock.rate, 0.1, "while the output stalled, the clock ran at " + clock.rate + " times real time");
+		Assert.floatEquals(1, clock.rate, StrictTiming.atMost(0.1, 0.25), "while the output stalled, the clock ran at " + clock.rate + " times real time");
 		Assert.isTrue(gap < 150, "after the output came back, the sound was " + Math.round(gap) + " ms from the clock on average");
 	}
 
@@ -971,7 +989,7 @@ class VideoSourceTest extends Test
 			// the most it learns, the smooth clock was 33 ms ahead of the sound
 			// here, as in a failure seen at idle. So each attempt starts from no
 			// rate, as the test that teaches it one does.
-			var heard = Undisturbed.measure("the " + name + " clock against the sound heard", 3, function(attempt:Undisturbed):HeardOffset
+			var heard = Undisturbed.measure("the " + name + " clock against the sound heard", 5, function(attempt:Undisturbed):HeardOffset
 			{
 				@:privateAccess lime._internal.backend.native.NativeVideoSource.timerDrift = 0;
 
@@ -998,22 +1016,42 @@ class VideoSourceTest extends Test
 				continue;
 			}
 
-			Assert.isTrue(Math.abs(heard.offset) < 10, "when the " + name + " clock's sound was mixed, the clock was " + heard.offset + " ms from what was heard ("
+			// A clock that follows what was mixed rather than what is heard is ahead by the output's latency, all but one
+			// of its periods: 21 ms with OpenAL Soft's three periods of 512 frames at 48 kHz. Within 10 ms is held where
+			// soak.py builds with lime_strict_timing, as a mixer that falls behind on a busy runner throws it off now and
+			// then, and within a period, half that latency, everywhere else, from five attempts at an undisturbed one.
+			// An output whose latency is an estimate, as Android's, counts it in whole periods, and the clock and the
+			// test each decide for themselves whether it is measured, so they can place the sound a period apart
+			// (#2761): there a period and a half is held, half a period more for the readings, which a clock that
+			// ignored the latency would still be out by all of
+			Assert.isTrue(Math.abs(heard.offset) < StrictTiming.atMost(10, Math.max(10, heard.estimated ? heard.period * 1.5 : heard.period)),
+				"when the " + name + " clock's sound was mixed, the clock was " + heard.offset + " ms from what was heard ("
 				+ heard.latency + ", reads " + heard.readGap + " ms apart, " + heard.detail + ")");
 		}
+	}
+
+	private static function isAndroidEmulator():Bool
+	{
+		#if android
+		var model = lime.system.System.deviceModel;
+		return model != null && (model.indexOf("SDK built for") > -1 || StringTools.startsWith(model, "sdk_gphone"));
+		#else
+		return false;
+		#end
 	}
 
 	public function testSmoothClockLearnsAnOutputThatRunsFast():Void
 	{
 		if (!hasAudioOutput()) return;
 
-		// Playing the sound 5% fast stands in for an output whose clock runs fast
-		// against the timer, as in some virtual machines. Steering alone would
-		// leave the clock behind by however far it takes to run that much faster.
+		// Playing the sound 8% fast stands in for an output whose clock runs fast
+		// against the timer, as in some virtual machines, within the 10% the clock
+		// can learn. Steering alone would leave the clock behind by however far it
+		// takes to run that much faster: 40 ms, 8% of the half second it steers over.
 		// The rate is learned during the first pass and kept from then on, through
 		// the loop. A mixer that falls behind while it is learned or measured
 		// throws it off, so each attempt plays the video afresh.
-		var heard = Undisturbed.measure("the smooth clock against sound played 5% fast", 3, function(attempt:Undisturbed):HeardOffset
+		var heard = Undisturbed.measure("the smooth clock against sound played 8% fast", 3, function(attempt:Undisturbed):HeardOffset
 		{
 			// What was learned would carry on to the next video
 			@:privateAccess lime._internal.backend.native.NativeVideoSource.timerDrift = 0;
@@ -1023,7 +1061,7 @@ class VideoSourceTest extends Test
 
 			var frame = new VideoFrame();
 			video.loops = 1;
-			AL.sourcef(@:privateAccess video.__backend.handle, AL.PITCH, 1.05);
+			AL.sourcef(@:privateAccess video.__backend.handle, AL.PITCH, 1.08);
 			startPlaying(video, frame);
 			run(video, frame, 2.2, attempt);
 
@@ -1036,10 +1074,13 @@ class VideoSourceTest extends Test
 		@:privateAccess lime._internal.backend.native.NativeVideoSource.timerDrift = 0;
 		if (heard == null) return;
 
-		// Outputs that mix further apart give fewer, rougher readings
-		var tolerance = Math.max(10, heard.period / 5);
+		// Outputs that mix further apart give fewer, rougher readings, and an Android emulator's, which is one of the
+		// virtual machines this stands in for, learned a rate a little off on CI (5.8% and 5.4% of 5%) and read 15 ms
+		// out. Those bounds are held where soak.py builds with lime_strict_timing, and everywhere else 20 ms, halfway to
+		// where steering alone leaves the clock
+		var tolerance = Math.max(StrictTiming.atMost(isAndroidEmulator() ? 20 : 10, 20), heard.period / 5);
 		Assert.isTrue(heard.moved >= 5, "the position of the sound only moved " + heard.moved + " times");
-		Assert.isTrue(Math.abs(heard.offset) < tolerance, "with the sound 5% fast, the clock was " + heard.offset + " ms from what was heard ("
+		Assert.isTrue(Math.abs(heard.offset) < tolerance, "with the sound 8% fast, the clock was " + heard.offset + " ms from what was heard ("
 			+ heard.latency + ", reads " + heard.readGap + " ms apart, " + heard.detail + ")");
 	}
 	#end
@@ -1235,9 +1276,25 @@ class VideoSourceTest extends Test
 			attempt.disturbed("the test read the sound a period or more apart at " + (moved - offsets.length) + " of " + moved + " mixes");
 		}
 
+		// What the clock decided about the latency, beside the test's own decision, so a run a period out says which
+		// of the two placed the sound where (#2761)
+		@:privateAccess backend.lockAudio();
+		var clockMeasured:Bool = @:privateAccess backend.audioLatencyMeasured;
+		var clockMost:Float = @:privateAccess backend.audioLatencyMost * 1000;
+		@:privateAccess backend.unlockAudio();
+
 		var measured = samples > 0 && belowMost / samples > 0.3;
 		var heard = [for (i in 0...offsets.length) offsets[i] + (measured ? latencies[i] : most + period)];
 		var half = heard.length >> 1;
+		var offset = heard.length > 0 ? mean(heard) : 0;
+		var decided = "the test took the latency as " + (measured ? "measured" : "estimated") + " with " + Math.round(most * 100) / 100
+			+ " ms the most seen, the clock as " + (clockMeasured ? "measured" : "estimated") + " with " + Math.round(clockMost * 100) / 100
+			+ " ms";
+
+		if (!measured && Math.abs(offset) > period / 2)
+		{
+			trace("The " + clockModeName(video.clockMode) + " clock was " + Math.round(offset * 100) / 100 + " ms from what was heard, " + decided + " (#2761)");
+		}
 
 		// Said when the clock is too far out: whether it was out from the start
 		// and closing, as after something that happened before the measurement,
@@ -1250,12 +1307,13 @@ class VideoSourceTest extends Test
 			+ Math.round(learned * 1000) / 10 + "% against the timer";
 
 		return {
-			offset: heard.length > 0 ? mean(heard) : 0,
+			offset: offset,
 			moved: moved,
 			period: period,
+			estimated: !measured,
 			latency: measured ? "measured latency" : "estimated latency, " + period + " ms periods",
 			readGap: offsets.length > 0 ? Math.round(gaps / offsets.length) : 0,
-			detail: detail
+			detail: detail + ", " + decided
 		};
 	}
 	#end
@@ -1627,6 +1685,8 @@ private typedef HeardOffset =
 	moved:Int,
 	offset:Float,
 	period:Float,
+	// Whether the test took the output's latency as an estimate rather than measured
+	estimated:Bool,
 	readGap:Int,
 	detail:String
 }

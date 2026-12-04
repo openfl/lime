@@ -16,6 +16,7 @@ namespace lime {
 			static SDL_Cursor* crosshairCursor;
 			static SDL_Cursor* customCursor;
 			static SDL_Cursor* moveCursor;
+			static SDL_Cursor* notAllowedCursor;
 			static SDL_Cursor* pointerCursor;
 			static SDL_Cursor* resizeNESWCursor;
 			static SDL_Cursor* resizeNSCursor;

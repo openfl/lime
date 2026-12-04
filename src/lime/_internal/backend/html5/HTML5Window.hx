@@ -55,6 +55,14 @@ import lime.ui.WindowHandle;
 @:access(lime.ui.Window)
 class HTML5Window
 {
+	/**
+		Whether the page is an Android System WebView's, as in Telegram's in-app browser. A WebView takes the
+		system's focus from a tap, and with it shows the keyboard for text input, only where neither the tap's
+		touchstart nor its touchend is cancelled, so there a touch is left to the WebView while text input is on
+		(#1941).
+	**/
+	@:noCompletion private static var androidWebView:Bool = isAndroidWebView(untyped #if haxe4 js.Syntax.code #else __js__ #end ("typeof navigator != 'undefined' ? navigator.userAgent : null"));
+
 	private static var dummyCharacter = String.fromCharCode(127);
 	private static var textArea:TextAreaElement;
 	private static var textInput:InputElement;
@@ -70,7 +78,13 @@ class HTML5Window
 	private var minimizeOnFocusLoss = true;
 	private var cacheElementWidth:Float;
 	private var cacheElementScale:Float;
+	// The scale the canvas has pixels for
+	private var canvasScale:Float;
 	// Reports changes of the element's size, where the browser has it, so the size isn't read every frame
+	private var elementSizeChanged:Bool;
+	// Whether the application wants the pointer locked, which a lock the browser grants later is held to
+	private var mouseLockWanted:Bool;
+	private var mouseLockListening:Bool;
 	private var elementSizeObserver:Dynamic;
 	private var cacheMouseX:Float;
 	private var cacheMouseY:Float;
@@ -97,6 +111,11 @@ class HTML5Window
 	private var textInputEnabled:Bool;
 	private var textInputRect:Rectangle;
 	private var unusedTouchesPool = new List<Touch>();
+	// The browser's VirtualKeyboard API, where it has it, and whether it has reported the keyboard on the
+	// screen, after which the visual viewport isn't read for it
+	private var virtualKeyboard:Dynamic;
+	private var virtualKeyboardReported:Bool = false;
+	private var visualViewport:Dynamic;
 
 	private var __focusPending:Bool;
 
@@ -165,12 +184,15 @@ class HTML5Window
 			var style = canvas.style;
 			style.setProperty("-webkit-transform", "translateZ(0)", null);
 			style.setProperty("transform", "translateZ(0)", null);
+			// A touch left to an Android WebView, while text input is on, doesn't scroll or zoom the page (#1941)
+			if (androidWebView) style.setProperty("touch-action", "none", null);
 		}
 		else if (div != null)
 		{
 			var style = div.style;
 			style.setProperty("-webkit-transform", "translate3D(0,0,0)", null);
 			style.setProperty("transform", "translate3D(0,0,0)", null);
+			if (androidWebView) style.setProperty("touch-action", "none", null);
 			// style.setProperty ("-webkit-transform-style", "preserve-3d", null);
 			// style.setProperty ("transform-style", "preserve-3d", null);
 			style.position = "relative";
@@ -206,7 +228,13 @@ class HTML5Window
 		// report comes after layout, so a change made between frames reaches the window a frame later.
 		if (element != null && untyped Browser.window.ResizeObserver != null)
 		{
-			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_) updateSize());
+			// Browsers report the size after the frame's animation callbacks, just before the page is
+			// painted, and a new size clears the canvas, so it is taken at the start of the next frame
+			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_)
+			{
+				elementSizeChanged = true;
+				if (parent.application != null) parent.application.requestFrame();
+			});
 			try
 			{
 				// The border box, as the client size also changes with the padding
@@ -222,6 +250,7 @@ class HTML5Window
 		{
 			canvas.width = Math.round(parent.__width * scale);
 			canvas.height = Math.round(parent.__height * scale);
+			canvasScale = scale;
 
 			canvas.style.width = parent.__width + "px";
 			canvas.style.height = parent.__height + "px";
@@ -288,6 +317,21 @@ class HTML5Window
 			Browser.window.addEventListener("gamepaddisconnected", handleGamepadEvent, true);
 		}
 
+		// The keyboard on the screen, from the browser's VirtualKeyboard API where it has it, and from the
+		// visual viewport, which the keyboard cuts short, where it doesn't or doesn't report through it
+		virtualKeyboard = (Browser.navigator : Dynamic).virtualKeyboard;
+		if (virtualKeyboard != null)
+		{
+			virtualKeyboard.addEventListener("geometrychange", handleVirtualKeyboardEvent);
+		}
+
+		visualViewport = (Browser.window : Dynamic).visualViewport;
+		if (visualViewport != null)
+		{
+			visualViewport.addEventListener("resize", handleVisualViewportEvent);
+			visualViewport.addEventListener("scroll", handleVisualViewportEvent);
+		}
+
 		createContext();
 
 		if (parent.context.type == WEBGL)
@@ -324,7 +368,38 @@ class HTML5Window
 			elementSizeObserver = null;
 		}
 
+		#if !lime_disable_window_scale_change
+		// A closed window has nothing to scale, and hears no more of the display
+		unwatchDevicePixelRatio();
+		#end
+
+		if (virtualKeyboard != null)
+		{
+			virtualKeyboard.removeEventListener("geometrychange", handleVirtualKeyboardEvent);
+			virtualKeyboard = null;
+		}
+
+		if (visualViewport != null)
+		{
+			visualViewport.removeEventListener("resize", handleVisualViewportEvent);
+			visualViewport.removeEventListener("scroll", handleVisualViewportEvent);
+			visualViewport = null;
+		}
+
 		var element = parent.element;
+
+		// The element stays in the page, and a lock on it would keep the pointer hidden over it
+		mouseLockWanted = false;
+		if (mouseLockListening)
+		{
+			Browser.document.removeEventListener("pointerlockchange", handlePointerLockChange, false);
+			mouseLockListening = false;
+		}
+		if (element != null && (untyped Browser.document.pointerLockElement) == element && (untyped Browser.document.exitPointerLock) != null)
+		{
+			(Browser.document : Dynamic).exitPointerLock();
+		}
+
 		if (element != null)
 		{
 			if (canvas != null)
@@ -670,11 +745,20 @@ class HTML5Window
 
 				var allowedActions = getAllowedActions(event.dataTransfer);
 				var position = getWindowPosition(event.clientX, event.clientY);
+
+				// A drag the window refused is dropped nowhere: not into the application, and not
+				// into the browser, which would open a dropped file in place of the page (#2563)
+				event.preventDefault();
+
+				if ((parent.dropAction : Int) & (allowedActions : Int) == 0)
+				{
+					parent.onDragLeave.dispatch();
+					return false;
+				}
+
 				var data = @:privateAccess DragData.__fromTransfer(event.dataTransfer, allowedActions);
 				parent.onDrop.dispatch(data, position[0], position[1]);
 				@:privateAccess data.__active = false;
-
-				event.preventDefault();
 
 				if ((parent.dropAction : Int) & (allowedActions : Int) != 0)
 				{
@@ -718,13 +802,10 @@ class HTML5Window
 			event.dataTransfer.dropEffect = action & DropAction.COPY != 0 ? "copy" : action & DropAction.MOVE != 0 ? "move" : action & DropAction.LINK != 0 ? "link" : "none";
 		}
 
-		if (action != 0)
-		{
-			event.preventDefault();
-			return false;
-		}
-
-		return true;
+		// Refused, the drag is still the window's, with the "none" effect, for which the browser gives
+		// no drop: left to it, the browser would open a dropped file in place of the page (#2563)
+		event.preventDefault();
+		return false;
 	}
 
 	private function dispatchDrop(event:DragEvent):Void
@@ -777,6 +858,20 @@ class HTML5Window
 			case "link": LINK;
 			default: NONE;
 		}
+	}
+
+	public static function supportsScreenKeyboard():Bool
+	{
+		// Phones and tablets, whose pointer is a finger, type on a keyboard on the screen
+		return (Browser.window : Dynamic).matchMedia != null && Browser.window.matchMedia("(pointer: coarse)").matches;
+	}
+
+	// The keyboard on the screen, in the page's client coordinates
+	private function setScreenKeyboard(x:Float, y:Float, width:Float, height:Float):Void
+	{
+		var topLeft = getWindowPosition(x, y);
+		var bottomRight = getWindowPosition(x + width, y + height);
+		parent.__setScreenKeyboard(true, topLeft[0], topLeft[1], bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1]);
 	}
 
 	private function getWindowPosition(clientX:Float, clientY:Float):Array<Float>
@@ -962,6 +1057,14 @@ class HTML5Window
 
 	private function handleMouseEvent(event:MouseEvent):Void
 	{
+		// The browser follows a touch left to an Android WebView with mouse events of its own, which say they come from
+		// touch, and which the touch has already given the application (#1941)
+		if (androidWebView)
+		{
+			var capabilities:Dynamic = untyped event.sourceCapabilities;
+			if (capabilities != null && capabilities.firesTouchEvents == true) return;
+		}
+
 		// The menu bar is in the element, but not part of the window's content, other than
 		// for a drag that started in the content
 		if (menus != null && event.currentTarget == parent.element && menus.isMenuBarTarget(cast event.target)
@@ -1198,6 +1301,43 @@ class HTML5Window
 		}
 	}
 
+	private function handleVirtualKeyboardEvent(event:js.html.Event):Void
+	{
+		if (virtualKeyboard == null) return;
+
+		var rect:Dynamic = virtualKeyboard.boundingRect;
+
+		if (rect != null && rect.width > 0 && rect.height > 0)
+		{
+			virtualKeyboardReported = true;
+			setScreenKeyboard(rect.x, rect.y, rect.width, rect.height);
+		}
+		else
+		{
+			parent.__setScreenKeyboard(false, 0, 0, 0, 0);
+		}
+	}
+
+	private function handleVisualViewportEvent(event:js.html.Event):Void
+	{
+		// A keyboard that overlays the page leaves the visual viewport as it is
+		if (visualViewport == null || virtualKeyboardReported || (virtualKeyboard != null && virtualKeyboard.overlaysContent == true)) return;
+
+		var bottom:Float = visualViewport.offsetTop + visualViewport.height;
+		var covered = Browser.window.innerHeight - bottom;
+
+		// A pinch that zooms in cuts it short too, so it is the keyboard only while text input is on and the
+		// page is at its own scale
+		if (textInputEnabled && covered >= 1 && Math.abs(visualViewport.scale - 1) < 0.01)
+		{
+			setScreenKeyboard(0, bottom, Browser.window.innerWidth, covered);
+		}
+		else
+		{
+			parent.__setScreenKeyboard(false, 0, 0, 0, 0);
+		}
+	}
+
 	private function handleResizeEvent(event:js.html.Event):Void
 	{
 		primaryTouch = null;
@@ -1209,8 +1349,33 @@ class HTML5Window
 		// Left to the browser, so that taps on the menu bar become clicks
 		if (menus != null && menus.isMenuBarTarget(cast event.target)) return;
 
-		if (event.cancelable) event.preventDefault();
+		// Cancelled, so the page doesn't scroll or zoom and the browser sends no mouse events of its own for the touch.
+		// An Android WebView decides once the touch has been dispatched, below
+		if (event.cancelable && !androidWebView) event.preventDefault();
 
+		if (!androidWebView)
+		{
+			dispatchTouchEvent(event);
+			return;
+		}
+
+		// An Android WebView is left the touch that turned text input on, and those while it is on, so the WebView takes
+		// the system's focus and shows the keyboard (#1941). Any other is cancelled, even where a listener throws
+		try
+		{
+			dispatchTouchEvent(event);
+		}
+		catch (e:Dynamic)
+		{
+			if (event.cancelable && !textInputEnabled) event.preventDefault();
+			throw e;
+		}
+
+		if (event.cancelable && !textInputEnabled) event.preventDefault();
+	}
+
+	private function dispatchTouchEvent(event:TouchEvent):Void
+	{
 		var rect = null;
 
 		if (parent.element != null)
@@ -1229,8 +1394,17 @@ class HTML5Window
 			}
 		}
 
-		var windowWidth:Float = setWidth;
-		var windowHeight:Float = setHeight;
+		// The window's own size, which a mouse event's position is in, where the element's rect is what a transform on
+		// it shows, so a window that fills a scaled element gave the first touch's mouse event in the page's pixels (#1437)
+		var windowWidth:Float = parent.__width;
+		var windowHeight:Float = parent.__height;
+
+		// A DOM window's mouse events are in the page's pixels, as its element shows them, and its touches with them
+		if (canvas == null && div != null && rect != null)
+		{
+			windowWidth = rect.width;
+			windowHeight = rect.height;
+		}
 
 		if (windowWidth == 0 || windowHeight == 0)
 		{
@@ -1355,6 +1529,15 @@ class HTML5Window
 				}
 			}
 		}
+	}
+
+	/**
+		Whether a user agent is an Android System WebView's, as in an application's in-app browser, by the "; wv)"
+		token the WebView adds. Chrome, Samsung Internet and Firefox on Android are browsers, not WebViews (#1941).
+	**/
+	public static function isAndroidWebView(userAgent:String):Bool
+	{
+		return userAgent != null && userAgent.indexOf("; wv)") > -1;
 	}
 
 	private function isDescendent(node:Node):Bool
@@ -1486,7 +1669,11 @@ class HTML5Window
 	{
 		if (cursor != value)
 		{
-			if (value == null)
+			if (parent.element == null)
+			{
+				// A window made without an element has nothing to show a cursor over, so it is only kept
+			}
+			else if (value == null)
 			{
 				parent.element.style.cursor = "none";
 			}
@@ -1504,7 +1691,9 @@ class HTML5Window
 					case RESIZE_WE: "ew-resize";
 					case TEXT: "text";
 					case WAIT: "wait";
-					case WAIT_ARROW: "wait";
+					// An arrow with a sign of work going on: the page can still be used
+					case WAIT_ARROW: "progress";
+					case NOT_ALLOWED: "not-allowed";
 					case CUSTOM: customCursor != null ? customCursor : "auto";
 					default: "auto";
 				}
@@ -1518,6 +1707,9 @@ class HTML5Window
 
 	public function setCustomCursor(image:Image, hotSpotX:Int, hotSpotY:Int):Bool
 	{
+		// With no element, there is nothing to show the cursor over (#2626)
+		if (parent.element == null || image == null) return false;
+
 		// a copy, as the image is converted to a canvas to be encoded
 		var copy = image.clone();
 		copy.premultiplied = false;
@@ -1691,9 +1883,18 @@ class HTML5Window
 		if (element == null) return;
 
 		var document:Dynamic = Browser.document;
+		mouseLockWanted = value;
 
 		if (value)
 		{
+			if (!mouseLockListening)
+			{
+				// A lock is granted after the request, by which time the application may have turned
+				// it off again (#2559)
+				Browser.document.addEventListener("pointerlockchange", handlePointerLockChange, false);
+				mouseLockListening = true;
+			}
+
 			if (document.pointerLockElement != element && element.requestPointerLock != null)
 			{
 				// Browsers lock the pointer only from a user input event, and some refuse with a
@@ -1703,6 +1904,17 @@ class HTML5Window
 			}
 		}
 		else if (document.pointerLockElement == element && document.exitPointerLock != null)
+		{
+			document.exitPointerLock();
+		}
+	}
+
+	private function handlePointerLockChange(_):Void
+	{
+		var element:Dynamic = parent.element;
+		var document:Dynamic = Browser.document;
+
+		if (!mouseLockWanted && element != null && document.pointerLockElement == element && document.exitPointerLock != null)
 		{
 			document.exitPointerLock();
 		}
@@ -1861,6 +2073,18 @@ class HTML5Window
 			parent.onDisplayScaleChange.dispatch();
 			updateSize();
 		}
+		unwatchDevicePixelRatio();
+		var mediaQueryString = '(resolution: ${scale}dppx)';
+		devicePixelRatioMediaQuery = Browser.window.matchMedia(mediaQueryString);
+		#if haxe4
+		devicePixelRatioMediaQuery.addEventListener("change", watchDevicePixelRatio);
+		#else
+		devicePixelRatioMediaQuery.addListener(watchDevicePixelRatio);
+		#end
+	}
+
+	private function unwatchDevicePixelRatio():Void
+	{
 		if (devicePixelRatioMediaQuery != null)
 		{
 			#if haxe4
@@ -1870,26 +2094,33 @@ class HTML5Window
 			#end
 			devicePixelRatioMediaQuery = null;
 		}
-		var mediaQueryString = '(resolution: ${scale}dppx)';
-		devicePixelRatioMediaQuery = Browser.window.matchMedia(mediaQueryString);
-		#if haxe4
-		devicePixelRatioMediaQuery.addEventListener("change", watchDevicePixelRatio);
-		#else
-		devicePixelRatioMediaQuery.addListener(watchDevicePixelRatio);
-		#end
 	}
 	#end
 
-	// The size, for a frame, where nothing reports when it changes. A window that fills the page hears
-	// of changes from the window's resize event.
+	// The size, for a frame, where nothing reports when it changes, or the element's observer has
+	// reported a change. A window that fills the page hears of changes from the window's resize event.
 	private function updateSizeForFrame():Void
 	{
-		if (elementSizeObserver == null && parent.element != null) updateSize();
+		if (elementSizeObserver != null)
+		{
+			if (!elementSizeChanged) return;
+			elementSizeChanged = false;
+		}
+		else if (parent.element == null)
+		{
+			return;
+		}
+
+		updateSize();
 	}
 
 	private function updateSize():Void
 	{
-		if (!parent.__resizable) return;
+		if (!parent.__resizable)
+		{
+			updateCanvasScale();
+			return;
+		}
 
 		var elementWidth:Float;
 		var elementHeight:Float;
@@ -1935,6 +2166,7 @@ class HTML5Window
 							{
 								canvas.width = Math.round(elementWidth * scale);
 								canvas.height = Math.round(elementHeight * scale);
+								canvasScale = scale;
 
 								canvas.style.width = elementWidth + "px";
 								canvas.style.height = elementHeight + "px";
@@ -1990,9 +2222,28 @@ class HTML5Window
 						div.style.marginLeft = marginLeft + "px";
 						div.style.marginTop = marginTop + "px";
 					}
+
+					updateCanvasScale();
 				}
 			}
 		}
+	}
+
+	// A window of a fixed size keeps its size in points, and its canvas has as many pixels for each
+	// as the scale gives, as when it opened. onResize lets what draws to it follow, as a resizable
+	// window's does, and as native targets report a change of scale.
+	private function updateCanvasScale():Void
+	{
+		if (canvas == null || canvasScale == scale) return;
+
+		canvasScale = scale;
+		canvas.width = Math.round(parent.__width * scale);
+		canvas.height = Math.round(parent.__height * scale);
+
+		parent.onResize.dispatch(parent.__width, parent.__height);
+
+		// Drawn at its new size without waiting out an idle frame
+		if (parent.application != null) parent.application.requestFrame();
 	}
 
 	// The browser starts a drag as the mouse moves with the button down on a draggable element

@@ -176,6 +176,21 @@ class Image
 	public var width:Int;
 
 	/**
+		Whether this image's pixels will be read often, as `getPixel()`,
+		`getPixels()` and `copyPixels()` from it read them.
+
+		On HTML5 its canvas then keeps its pixels in memory rather than on the
+		GPU, as the canvas option of the same name asks, so reading them is much
+		faster and drawing the canvas slower. A canvas takes the option only as
+		it is made, so setting this on an image that has one makes it again,
+		with the same pixels.
+
+		Other targets keep an image's pixels in memory already, so this is
+		always `false` there.
+	**/
+	public var willReadFrequently(get, set):Bool;
+
+	/**
 		A convenience property, unused internally, which may be helpful for different renderer
 		implementations
 	**/
@@ -186,6 +201,11 @@ class Image
 		implementations
 	**/
 	public var y:Float;
+
+	// Only on HTML5, as HashLink gives native code this object as a struct, which a field on every target would change
+	#if (js && html5)
+	@:noCompletion private var __willReadFrequently:Bool = false;
+	#end
 
 	#if commonjs
 	private static function __init__()
@@ -199,7 +219,8 @@ class Image
 				"premultiplied": {get: p.get_premultiplied, set: p.set_premultiplied},
 				"rect": {get: p.get_rect},
 				"src": {get: p.get_src, set: p.set_src},
-				"transparent": {get: p.get_transparent, set: p.set_transparent}
+				"transparent": {get: p.get_transparent, set: p.set_transparent},
+				"willReadFrequently": {get: p.get_willReadFrequently, set: p.set_willReadFrequently}
 			});
 	}
 	#end
@@ -306,6 +327,10 @@ class Image
 
 			var image = new Image(buffer.clone(), offsetX, offsetY, width, height, null, type);
 			image.version = version;
+			#if (js && html5)
+			// The cloned canvas is made without the option
+			image.willReadFrequently = __willReadFrequently;
+			#end
 			return image;
 		}
 		else
@@ -427,11 +452,14 @@ class Image
 		var clippedRect = __clipCopy(sourceImage, sourceRect, destPoint, clippedPoint);
 		if (clippedRect == null) return;
 
-		if (alphaPoint != null)
+		if (alphaImage != null || alphaPoint != null)
 		{
 			// The alpha image is read from alphaPoint at the corner of sourceRect, so
-			// it moves with whatever clipping cut from the corner
-			alphaPoint = new Vector2(alphaPoint.x + clippedRect.x - sourceRect.x, alphaPoint.y + clippedRect.y - sourceRect.y);
+			// it moves with whatever clipping cut from the corner. No alphaPoint is
+			// (0, 0), as in Flash, which moves too (#2555)
+			var alphaX = alphaPoint != null ? alphaPoint.x : 0;
+			var alphaY = alphaPoint != null ? alphaPoint.y : 0;
+			alphaPoint = new Vector2(alphaX + clippedRect.x - sourceRect.x, alphaY + clippedRect.y - sourceRect.y);
 		}
 
 		sourceRect = clippedRect;
@@ -1037,7 +1065,7 @@ class Image
 
 		return promise.future;
 		#else
-		return new Future(fromBytes.bind(bytes), true);
+		return Future.__decode(fromBytes.bind(bytes));
 		#end
 	}
 
@@ -1128,8 +1156,13 @@ class Image
 				ImageDataUtil.merge(this, sourceImage, sourceRect, destPoint, redMultiplier, greenMultiplier, blueMultiplier, alphaMultiplier);
 
 			case FLASH:
-				sourceRect.offset(offsetX, offsetY);
-				buffer.__srcBitmapData.merge(sourceImage.buffer.__srcBitmapData, sourceRect.__toFlashRectangle(), destPoint.__toFlashPoint(), redMultiplier,
+				// The source rectangle by the source's offsets and the point by this image's, as copyPixels does,
+				// where the rectangle took this image's and the point none (#2656)
+				var flashRect = sourceRect.clone();
+				flashRect.offset(sourceImage.offsetX, sourceImage.offsetY);
+				var flashPoint = destPoint.clone();
+				flashPoint.offset(offsetX, offsetY);
+				buffer.__srcBitmapData.merge(sourceImage.buffer.__srcBitmapData, flashRect.__toFlashRectangle(), flashPoint.__toFlashPoint(), redMultiplier,
 					greenMultiplier, blueMultiplier, alphaMultiplier);
 
 			default:
@@ -1145,6 +1178,27 @@ class Image
 	**/
 	public function resize(newWidth:Int, newHeight:Int):Void
 	{
+		if (buffer == null) return;
+
+		if (offsetX != 0 || offsetY != 0 || width != buffer.width || height != buffer.height)
+		{
+			// A window into a larger buffer is resized from its own pixels, in a buffer of its own, where it
+			// sampled the buffer from its start and replaced it under every other image over it (#2645)
+			var own = new Image(null, 0, 0, width, height, 0, type);
+
+			if (own.buffer != null)
+			{
+				own.buffer.format = buffer.format;
+				own.buffer.premultiplied = buffer.premultiplied;
+				own.buffer.transparent = buffer.transparent;
+				own.copyPixels(this, new Rectangle(0, 0, width, height), new Vector2());
+
+				buffer = own.buffer;
+				offsetX = 0;
+				offsetY = 0;
+			}
+		}
+
 		switch (type)
 		{
 			case CANVAS:
@@ -1242,7 +1296,7 @@ class Image
 					default: (color : RGBA);
 				}
 
-				buffer.__srcBitmapData.setPixel(x + offsetX, y + offsetX, argb);
+				buffer.__srcBitmapData.setPixel(x + offsetX, y + offsetY, argb);
 
 			default:
 		}
@@ -1296,6 +1350,12 @@ class Image
 	{
 		rect = __clipRect(rect);
 		if (buffer == null || rect == null) return;
+
+		// No bytes, or too few for the rectangle from their offset, write nothing, where the native code read past
+		// their end into the image (#2651)
+		if (bytePointer == null || bytePointer.bytes == null || bytePointer.offset < 0) return;
+		if ((bytePointer.bytes.length - bytePointer.offset : Float) < (Std.int(rect.width) : Float) * Std.int(rect.height) * 4) return;
+
 		if (endian == null) endian = BIG_ENDIAN;
 		// Set here, as the native code takes it as an Int, and on Neko null isn't RGBA32
 		if (format == null) format = RGBA32;
@@ -1607,7 +1667,7 @@ class Image
 	}
 	#end
 
-	@:noCompletion private function __fromBytes(bytes:Bytes, onload:Image->Void = null):Bool
+	@:noCompletion private function __fromBytes(bytes:Bytes, onload:Image->Void = null, onerror:Void->Void = null):Bool
 	{
 		#if (js && html5)
 		var type = "";
@@ -1671,6 +1731,7 @@ class Image
 		image.addEventListener("error", function(event)
 		{
 			js.html.URL.revokeObjectURL(url);
+			if (onerror != null) onerror();
 		}, false);
 		image.src = url;
 		return true;
@@ -2048,5 +2109,29 @@ class Image
 		// TODO, modify data to set transparency
 		if (buffer == null) return false;
 		return buffer.transparent = value;
+	}
+
+	@:noCompletion private function get_willReadFrequently():Bool
+	{
+		#if (js && html5)
+		return __willReadFrequently;
+		#else
+		return false;
+		#end
+	}
+
+	@:noCompletion private function set_willReadFrequently(value:Bool):Bool
+	{
+		#if (js && html5)
+		if (value != __willReadFrequently)
+		{
+			__willReadFrequently = value;
+			ImageCanvasUtil.remakeCanvas(this);
+		}
+
+		return value;
+		#else
+		return false;
+		#end
 	}
 }

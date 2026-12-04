@@ -24,6 +24,9 @@ class VideoSourceEventTest extends Test
 	private static inline var SETTLE = 300;
 
 	private var videos:Array<VideoSource> = [];
+	#if (js && html5)
+	private var cleanups:Array<Void->Void> = [];
+	#end
 
 	public function new()
 	{
@@ -38,6 +41,11 @@ class VideoSourceEventTest extends Test
 		}
 
 		videos = [];
+
+		#if (js && html5)
+		for (cleanup in cleanups) cleanup();
+		cleanups = [];
+		#end
 	}
 
 	#if (sys || (js && html5))
@@ -167,9 +175,23 @@ class VideoSourceEventTest extends Test
 		{
 			if (failed)
 			{
-				// utest takes a warning as a failure, so the test passes, saying why
-				trace("Cannot load " + PATH + " here, so loadFromFile was not tested");
-				Assert.pass();
+				// A failed load was taken as a skip wherever video was supported, so a loadFromFile() that always
+				// failed passed (#2689). Where a decoder is known to be there it fails, and elsewhere it skips only
+				// where the video can't be opened at all
+				var video = new VideoSource();
+				var opens = #if (js && html5) VideoSupport.decoderExpected() && #end video.open(PATH);
+				video.dispose();
+
+				if (opens || VideoSupport.decoderExpected())
+				{
+					Assert.fail("loadFromFile(" + PATH + ") failed, where " + (opens ? "open() of the same file works" : "an H.264 and AAC decoder is known to be there"));
+				}
+				else
+				{
+					// utest takes a warning as a failure, so the test passes, saying why
+					trace("Cannot decode H.264 and AAC here, so loadFromFile was not tested");
+					Assert.pass();
+				}
 			}
 			else
 			{
@@ -351,6 +373,72 @@ class VideoSourceEventTest extends Test
 			}, 1200);
 		});
 	}
+
+	/**
+		A loop's start that is paused as it comes, as `pause()` and `stop()` pause it, rejects the
+		video's `play()`. The page is left no rejected promise that nothing handles, which the browser
+		reports as an uncaught error.
+
+		Its three waits share one deadline, inside the test's timeout, so a video that doesn't play fails
+		here rather than asserting late into whichever class runs next.
+	**/
+	@:timeout(20000)
+	public function testALoopPausedAsItStartsLeavesNoUncaughtError(async:Async):Void
+	{
+		var video = track(new VideoSource());
+		var ready = false;
+		video.onReady.add(function() ready = true);
+		if (!openVideo(video, async)) return;
+
+		var rejections = catchRejections();
+		var deadline = Timer.stamp() + TIMEOUT / 1000;
+		var left = function() return Std.int(Math.max(0, deadline - Timer.stamp()) * 1000);
+
+		waitUntil(function() return ready, left(), function(_)
+		{
+			video.loops = 1;
+			video.currentTime = 1000;
+			video.play();
+
+			// Once it plays, so only the play that loops it is paused
+			waitUntil(function() return video.currentTime > 1100, left(), function(playing)
+			{
+				pauseEachPlay();
+
+				waitUntil(function() return video.currentTime < 500, left(), function(looped)
+				{
+					Timer.delay(function()
+					{
+						Assert.isTrue(playing && looped, "the video did not play to its end and back, at " + video.currentTime + " ms");
+						Assert.equals(0, rejections.length, "pausing the loop left " + rejections.join("; "));
+						async.done();
+					}, SETTLE);
+				});
+			});
+		});
+	}
+
+	/** What is rejected with nothing to handle it, until the test ends **/
+	private function catchRejections():Array<String>
+	{
+		var rejections:Array<String> = [];
+		var listener = function(event:Dynamic)
+		{
+			rejections.push(Std.string(event.reason));
+			event.preventDefault();
+		};
+		js.Browser.window.addEventListener("unhandledrejection", listener);
+		cleanups.push(function() js.Browser.window.removeEventListener("unhandledrejection", listener));
+		return rejections;
+	}
+
+	/** Each media element is paused just after play() is called, until the test ends **/
+	private function pauseEachPlay():Void
+	{
+		var play:Dynamic = js.Syntax.code("HTMLMediaElement.prototype.play");
+		js.Syntax.code("HTMLMediaElement.prototype.play = function () { var promise = {0}.apply(this, arguments); this.pause(); return promise; }", play);
+		cleanups.push(function() js.Syntax.code("HTMLMediaElement.prototype.play = {0}", play));
+	}
 	#end
 
 	#if sys
@@ -367,7 +455,8 @@ class VideoSourceEventTest extends Test
 	**/
 	private static function openVideo(video:VideoSource, async:Async):Bool
 	{
-		if (VideoSource.isSupported && video.open(PATH)) return true;
+		// A browser's open() takes any file, as it only sets the element's source
+		if (VideoSource.isSupported #if (js && html5) && VideoSupport.decoderExpected() #end && video.open(PATH)) return true;
 
 		// utest takes a warning as a failure, so the test passes, saying why
 		trace("Cannot decode H.264 and AAC here, so video events were not tested");

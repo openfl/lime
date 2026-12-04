@@ -1,0 +1,98 @@
+name: Soak
+on:
+  # Timing tests that fail now and then on the runners rarely fail twice in a row, so a single CI
+  # run says little of them. tests/unit/soak.py runs them over and over and counts the failures of
+  # each, once a week, or by hand (#2641)
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Runs of the tests
+        required: false
+        default: '20'
+      pattern:
+        description: The tests to run, as UTEST_PATTERN. Empty runs soak.py's own list
+        required: false
+        default: ''
+
+env:
+  HAXE_VERSION: 4.2.5
+  HXCPP_COMPILE_CACHE: ${{ github.workspace }}/.hxcpp_cache
+  HXCPP_NONINTERACTIVE: 1
+
+jobs:
+
+  linux:
+    # A fork's schedule runs too, where it is a fork's own business
+    if: github.event_name != 'schedule' || github.repository == 'openfl/lime'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
+          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav xvfb libgl1-mesa-dri
+          # OpenAL Soft needs C++20, and GCC 11 is the Ubuntu 22.04 default
+          sudo apt-get install -y g++-12
+          echo "CXX=g++-12" >> $GITHUB_ENV
+
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Set HAXEPATH
+        run: |
+          echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
+
+      - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            wsproto 1.1.2
+            crossbyte 1.0.1
+            haxelib 4.2.0
+            StageWebView 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
+
+      - uses: ./.github/actions/rebuild-lime-tools
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Set up Lime
+        run: |
+          haxelib run lime setup -alias -y -nocffi
+
+      - name: Rebuild Lime (Linux)
+        timeout-minutes: 90
+        run: |
+          lime rebuild linux -64 -release -nocolor -verbose -nocffi
+
+      - name: Soak the unit tests
+        working-directory: tests/unit
+        timeout-minutes: 120
+        env:
+          ALSOFT_DRIVERS: "null"
+          RUNS: ${{ inputs.runs || '20' }}
+          PATTERN: ${{ inputs.pattern }}
+        run: |
+          if [ -n "$PATTERN" ]; then
+            xvfb-run -a python3 soak.py --runs "$RUNS" --busy 2 --pattern "$PATTERN"
+          else
+            xvfb-run -a python3 soak.py --runs "$RUNS" --busy 2
+          fi

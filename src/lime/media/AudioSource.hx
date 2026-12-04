@@ -5,11 +5,6 @@ import lime.media.openal.AL;
 import lime.media.openal.ALSource;
 import lime.math.Vector4;
 
-#if !lime_debug
-@:fileXml('tags="haxe,release"')
-@:noDebug
-#end
-
 /**
 	The `AudioSource` class provides a way to control audio playback in a Lime application. 
 	It allows for playing, pausing, and stopping audio, as well as controlling various 
@@ -19,6 +14,10 @@ import lime.math.Vector4;
 
 	@see lime.media.AudioBuffer
 **/
+#if !lime_debug
+@:fileXml('tags="haxe,release"')
+@:noDebug
+#end
 class AudioSource
 {
 	/**
@@ -119,9 +118,12 @@ class AudioSource
 		period, often 10-20 ms, apart). Use it to start tracks that must stay aligned, such as a song's instrumental
 		and vocals. On HTML5 with Web Audio, they start on one `AudioContext` time, a moment ahead, so they begin on
 		the same sample. Sounds played through an HTML5 audio element, and sources on Flash, are played in turn.
+		Null sources are skipped, and a null array plays nothing.
 	**/
 	public static function playTogether(sources:Array<AudioSource>):Void
 	{
+		if (sources == null) return;
+
 		#if !flash
 		AudioSourceBackend.playTogether(sources);
 		#else

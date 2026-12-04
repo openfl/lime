@@ -27,10 +27,17 @@ import neko.vm.Thread;
 **/
 class SourceWatcher
 {
+	/**
+		The directories this watcher looks in, with the folders in them.
+	**/
 	public var directories(default, null):Array<String>;
 
 	private var files:Map<String, String>;
 
+	/**
+		Creates a watcher of the Haxe source files in `directories`, taking note
+		of them as they are now, so that `poll` reports what changes after.
+	**/
 	public function new(directories:Array<String>)
 	{
 		this.directories = directories;
@@ -240,12 +247,27 @@ class SourceWatcher
 **/
 class SourceWatcherRun
 {
+	/**
+		The process running the command.
+	**/
 	public var process(default, null):Process;
+	/**
+		Whether the process has ended.
+	**/
 	public var ended(default, null):Bool = false;
+	/**
+		The process's exit code once it has ended, or `null` before then or when
+		it can't be read.
+	**/
 	public var exitCode(default, null):Null<Int> = null;
 
 	private var waited:Lock;
 
+	/**
+		Starts `command` with `args`, each passed whole, or through the shell when
+		there are no `args`, and passes what it prints on to this process's
+		output.
+	**/
 	public function new(command:String, args:Array<String> = null)
 	{
 		process = new Process(command, args);
@@ -266,6 +288,10 @@ class SourceWatcherRun
 		});
 	}
 
+	/**
+		Closes the process once it has ended, waiting up to ten seconds for that.
+		A process still running then is left open.
+	**/
 	public function close():Void
 	{
 		// The wait ends once the process has, and the process is only closed after it

@@ -46,10 +46,17 @@
       *(void **)&lime::func = (void *)SDL_GL_GetProcAddress(#func);\
    }
 
+   #ifdef HX_WINDOWS
    #define EGL_EXT(func,ret,args) \
    {\
       *(void **)&lime::func = (void *)GetProcAddress((HMODULE)lime::OpenGLBindings::eglHandle, #func);\
    }
+   #else
+   #define EGL_EXT(func,ret,args) \
+   {\
+      *(void **)&lime::func = (void *)dlsym(lime::OpenGLBindings::eglHandle, #func);\
+   }
+   #endif
 #elif LIME_SDL
    #define OGL_EXT(func,ret,args) \
    {\
@@ -249,6 +256,12 @@ OGL_EXT(glVertexAttribIPointer, void, (GLuint index, GLint size, GLenum type, GL
 OGL_EXT(glVertexAttribI4i, void, (GLuint index, GLint v0, GLint v1, GLint v2, GLint v3));
 OGL_EXT(glVertexAttribI4iv, void, (GLuint index, const GLint *v));
 OGL_EXT(glVertexAttribI4uiv, void, (GLuint index, const GLuint *v));
+OGL_EXT(glBindVertexBuffer, void, (GLuint bindingindex, GLuint buffer, GLintptr offset, GLsizei stride));
+OGL_EXT(glVertexAttribFormat, void, (GLuint attribindex, GLint size, GLenum type, GLboolean normalized, GLuint relativeoffset));
+OGL_EXT(glVertexAttribIFormat, void, (GLuint attribindex, GLint size, GLenum type, GLuint relativeoffset));
+OGL_EXT(glVertexAttribLFormat, void, (GLuint attribindex, GLint size, GLenum type, GLuint relativeoffset));
+OGL_EXT(glVertexAttribBinding, void, (GLuint attribindex, GLuint bindingindex));
+OGL_EXT(glVertexBindingDivisor, void, (GLuint bindingindex, GLuint divisor));
 OGL_EXT(glWaitSync, void, (GLsync sync, GLbitfield flags, GLuint64 timeout));
 OGL_EXT(glDeleteSync, void, (GLsync sync));
 OGL_EXT(glDeleteQueries, void, (GLsizei n, const GLuint* ids));
@@ -276,6 +289,7 @@ OGL_EXT(glIsSync, GLboolean, (GLsync sync));
 OGL_EXT(glGetStringi, const GLubyte *, (GLenum name, GLuint index));
 OGL_EXT(glGetFragDataLocation, GLint, ( 	GLuint program, const char * name));
 OGL_EXT(glFenceSync, GLsync, (GLenum condition, GLbitfield flags));
+OGL_EXT(glGetSynciv, void, (GLsync sync, GLenum pname, GLsizei bufSize, GLsizei *length, GLint *values));
 
 
 #ifdef DYNAMIC_OGL

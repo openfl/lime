@@ -436,7 +436,9 @@ class ImageDataUtil
 							// TODO: Is this faster on HTML5 than the normal copy method?
 							destData.set(sourceData.subarray(sourcePosition, sourcePosition + destView.width * destBytesPerPixel), destPosition);
 							#else
-							destData.buffer.blit(destPosition, sourceData.buffer, sourcePosition, destView.width * destBytesPerPixel);
+							// The rows' positions are in the views, which can start partway into their buffers (#2642)
+							destData.buffer.blit(destData.byteOffset + destPosition, sourceData.buffer, sourceData.byteOffset + sourcePosition,
+								destView.width * destBytesPerPixel);
 							#end
 						}
 					}

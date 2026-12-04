@@ -27,6 +27,91 @@ namespace lime {
 	Mutex cairoObjects_Mutex;
 
 
+	// The wrapper made for a Cairo object, or 0, read under the lock the
+	// finalizers erase with, which lookups didn't take (#2571)
+	void* GetCairoObject (void* key) {
+
+		cairoObjects_Mutex.Lock ();
+		std::map<void*, void*>::iterator it = cairoObjects.find (key);
+		void* object = it != cairoObjects.end () ? it->second : 0;
+		cairoObjects_Mutex.Unlock ();
+		return object;
+
+	}
+
+
+	// Records a new wrapper, made without the lock, as making one can collect,
+	// whose finalizers take it. One that another thread recorded meanwhile is
+	// kept and returned, and the new one is left to its finalizer
+	void* SetCairoObject (void* key, void* object) {
+
+		cairoObjects_Mutex.Lock ();
+		std::map<void*, void*>::iterator it = cairoObjects.find (key);
+
+		if (it != cairoObjects.end ()) {
+
+			object = it->second;
+
+		} else {
+
+			cairoObjects[key] = object;
+
+		}
+
+		cairoObjects_Mutex.Unlock ();
+		return object;
+
+	}
+
+
+	// A finalizer forgets its object only where the wrapper recorded is its own
+	void EraseCairoObject (void* key, void* object) {
+
+		cairoObjects_Mutex.Lock ();
+		std::map<void*, void*>::iterator it = cairoObjects.find (key);
+		if (it != cairoObjects.end () && it->second == object) cairoObjects.erase (it);
+		cairoObjects_Mutex.Unlock ();
+
+	}
+
+
+	// Cairo copies a FreeType face's design coordinates when it first draws with
+	// it, and puts that copy back on the face for each glyph it loads, so a
+	// Font.setVariation () since then changed nothing Cairo drew and was undone
+	// for the Font too. The Font's coordinates are given to the context as its
+	// font options' variations, which Cairo applies over its copy (#2562)
+	static void ApplyCairoFontVariations (cairo_t* cairo) {
+
+		#ifdef LIME_FREETYPE
+		cairo_font_face_t* face = cairo_get_font_face (cairo);
+		if (!face || cairo_font_face_get_type (face) != CAIRO_FONT_TYPE_FT) return;
+
+		ValuePointer* fontReference = (ValuePointer*)cairo_font_face_get_user_data (face, &userData);
+		if (!fontReference) return;
+
+		Font* font = fontReference->IsHLValue () ? (Font*)((HL_CFFIPointer*)fontReference->Get ())->ptr : (Font*)val_data ((value)fontReference->Get ());
+		if (!font) return;
+
+		std::string variations = font->GetVariations ();
+		if (variations.empty ()) return;
+
+		cairo_font_options_t* options = cairo_font_options_create ();
+		cairo_get_font_options (cairo, options);
+		const char* current = cairo_font_options_get_variations (options);
+
+		if (!current || variations != current) {
+
+			cairo_font_options_set_variations (options, variations.c_str ());
+			cairo_set_font_options (cairo, options);
+
+		}
+
+		cairo_font_options_destroy (options);
+		#endif
+
+	}
+
+
 	struct HL_CairoGlyph {
 
 		hl_type* t;
@@ -42,9 +127,7 @@ namespace lime {
 		if (!val_is_null (handle)) {
 
 			cairo_t* cairo = (cairo_t*)val_data (handle);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects.erase (cairo);
-			cairoObjects_Mutex.Unlock ();
+			EraseCairoObject (cairo, handle);
 			cairo_destroy (cairo);
 
 		}
@@ -56,9 +139,7 @@ namespace lime {
 
 		cairo_t* cairo = (cairo_t*)handle->ptr;
 		handle->ptr = 0;
-		cairoObjects_Mutex.Lock ();
-		cairoObjects.erase (cairo);
-		cairoObjects_Mutex.Unlock ();
+		EraseCairoObject (cairo, handle);
 		cairo_destroy (cairo);
 
 	}
@@ -69,9 +150,7 @@ namespace lime {
 		if (!val_is_null (handle)) {
 
 			cairo_font_face_t* face = (cairo_font_face_t*)val_data (handle);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects.erase (face);
-			cairoObjects_Mutex.Unlock ();
+			EraseCairoObject (face, handle);
 			cairo_font_face_destroy (face);
 
 		}
@@ -83,9 +162,7 @@ namespace lime {
 
 		cairo_font_face_t* face = (cairo_font_face_t*)handle->ptr;
 		handle->ptr = 0;
-		cairoObjects_Mutex.Lock ();
-		cairoObjects.erase (face);
-		cairoObjects_Mutex.Unlock ();
+		EraseCairoObject (face, handle);
 		cairo_font_face_destroy (face);
 
 	}
@@ -117,9 +194,7 @@ namespace lime {
 		if (!val_is_null (handle)) {
 
 			cairo_pattern_t* pattern = (cairo_pattern_t*)val_data (handle);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects.erase (pattern);
-			cairoObjects_Mutex.Unlock ();
+			EraseCairoObject (pattern, handle);
 			cairo_pattern_destroy (pattern);
 
 		}
@@ -131,9 +206,7 @@ namespace lime {
 
 		cairo_pattern_t* pattern = (cairo_pattern_t*)handle->ptr;
 		handle->ptr = 0;
-		cairoObjects_Mutex.Lock ();
-		cairoObjects.erase (pattern);
-		cairoObjects_Mutex.Unlock ();
+		EraseCairoObject (pattern, handle);
 		cairo_pattern_destroy (pattern);
 
 	}
@@ -144,9 +217,7 @@ namespace lime {
 		if (!val_is_null (handle)) {
 
 			cairo_surface_t* surface = (cairo_surface_t*)val_data (handle);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects.erase (surface);
-			cairoObjects_Mutex.Unlock ();
+			EraseCairoObject (surface, handle);
 			cairo_surface_destroy (surface);
 
 		}
@@ -158,9 +229,7 @@ namespace lime {
 
 		cairo_surface_t* surface = (cairo_surface_t*)handle->ptr;
 		handle->ptr = 0;
-		cairoObjects_Mutex.Lock ();
-		cairoObjects.erase (surface);
-		cairoObjects_Mutex.Unlock ();
+		EraseCairoObject (surface, handle);
 		cairo_surface_destroy (surface);
 
 	}
@@ -719,21 +788,12 @@ namespace lime {
 
 		cairo_font_face_t* face = cairo_get_font_face ((cairo_t*)val_data (handle));
 
-		if (cairoObjects.find (face) != cairoObjects.end ()) {
+		void* found = GetCairoObject (face);
+		if (found) return (value)found;
 
-			return (value)cairoObjects[face];
-
-		} else {
-
-			cairo_font_face_reference (face);
-
-			value object = CFFIPointer (face, gc_cairo_font_face);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[face] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_font_face_reference (face);
+		value object = CFFIPointer (face, gc_cairo_font_face);
+		return (value)SetCairoObject (face, object);
 
 	}
 
@@ -742,21 +802,12 @@ namespace lime {
 
 		cairo_font_face_t* face = cairo_get_font_face ((cairo_t*)handle->ptr);
 
-		if (cairoObjects.find (face) != cairoObjects.end ()) {
+		void* found = GetCairoObject (face);
+		if (found) return (HL_CFFIPointer*)found;
 
-			return (HL_CFFIPointer*)cairoObjects[face];
-
-		} else {
-
-			cairo_font_face_reference (face);
-
-			HL_CFFIPointer* object = HLCFFIPointer (face, (hl_finalizer)hl_gc_cairo_font_face);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[face] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_font_face_reference (face);
+		HL_CFFIPointer* object = HLCFFIPointer (face, (hl_finalizer)hl_gc_cairo_font_face);
+		return (HL_CFFIPointer*)SetCairoObject (face, object);
 
 	}
 
@@ -784,21 +835,12 @@ namespace lime {
 
 		cairo_surface_t* surface = cairo_get_group_target ((cairo_t*)val_data (handle));
 
-		if (cairoObjects.find (surface) != cairoObjects.end ()) {
+		void* found = GetCairoObject (surface);
+		if (found) return (value)found;
 
-			return (value)cairoObjects[surface];
-
-		} else {
-
-			cairo_surface_reference (surface);
-
-			value object = CFFIPointer (surface, gc_cairo_surface);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[surface] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_surface_reference (surface);
+		value object = CFFIPointer (surface, gc_cairo_surface);
+		return (value)SetCairoObject (surface, object);
 
 	}
 
@@ -807,21 +849,12 @@ namespace lime {
 
 		cairo_surface_t* surface = cairo_get_group_target ((cairo_t*)handle->ptr);
 
-		if (cairoObjects.find (surface) != cairoObjects.end ()) {
+		void* found = GetCairoObject (surface);
+		if (found) return (HL_CFFIPointer*)found;
 
-			return (HL_CFFIPointer*)cairoObjects[surface];
-
-		} else {
-
-			cairo_surface_reference (surface);
-
-			HL_CFFIPointer* object = HLCFFIPointer (surface, (hl_finalizer)hl_gc_cairo_surface);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[surface] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_surface_reference (surface);
+		HL_CFFIPointer* object = HLCFFIPointer (surface, (hl_finalizer)hl_gc_cairo_surface);
+		return (HL_CFFIPointer*)SetCairoObject (surface, object);
 
 	}
 
@@ -926,21 +959,12 @@ namespace lime {
 
 		cairo_pattern_t* pattern = cairo_get_source ((cairo_t*)val_data (handle));
 
-		if (cairoObjects.find (pattern) != cairoObjects.end ()) {
+		void* found = GetCairoObject (pattern);
+		if (found) return (value)found;
 
-			return (value)cairoObjects[pattern];
-
-		} else {
-
-			cairo_pattern_reference (pattern);
-
-			value object = CFFIPointer (pattern, gc_cairo_pattern);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[pattern] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_pattern_reference (pattern);
+		value object = CFFIPointer (pattern, gc_cairo_pattern);
+		return (value)SetCairoObject (pattern, object);
 
 	}
 
@@ -949,21 +973,12 @@ namespace lime {
 
 		cairo_pattern_t* pattern = cairo_get_source ((cairo_t*)handle->ptr);
 
-		if (cairoObjects.find (pattern) != cairoObjects.end ()) {
+		void* found = GetCairoObject (pattern);
+		if (found) return (HL_CFFIPointer*)found;
 
-			return (HL_CFFIPointer*)cairoObjects[pattern];
-
-		} else {
-
-			cairo_pattern_reference (pattern);
-
-			HL_CFFIPointer* object = HLCFFIPointer (pattern, (hl_finalizer)hl_gc_cairo_pattern);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[pattern] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_pattern_reference (pattern);
+		HL_CFFIPointer* object = HLCFFIPointer (pattern, (hl_finalizer)hl_gc_cairo_pattern);
+		return (HL_CFFIPointer*)SetCairoObject (pattern, object);
 
 	}
 
@@ -972,21 +987,12 @@ namespace lime {
 
 		cairo_surface_t* surface = cairo_get_target ((cairo_t*)val_data (handle));
 
-		if (cairoObjects.find (surface) != cairoObjects.end ()) {
+		void* found = GetCairoObject (surface);
+		if (found) return (value)found;
 
-			return (value)cairoObjects[surface];
-
-		} else {
-
-			cairo_surface_reference (surface);
-
-			value object = CFFIPointer (surface, gc_cairo_surface);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[surface] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_surface_reference (surface);
+		value object = CFFIPointer (surface, gc_cairo_surface);
+		return (value)SetCairoObject (surface, object);
 
 	}
 
@@ -995,21 +1001,12 @@ namespace lime {
 
 		cairo_surface_t* surface = cairo_get_target ((cairo_t*)handle->ptr);
 
-		if (cairoObjects.find (surface) != cairoObjects.end ()) {
+		void* found = GetCairoObject (surface);
+		if (found) return (HL_CFFIPointer*)found;
 
-			return (HL_CFFIPointer*)cairoObjects[surface];
-
-		} else {
-
-			cairo_surface_reference (surface);
-
-			HL_CFFIPointer* object = HLCFFIPointer (surface, (hl_finalizer)hl_gc_cairo_surface);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[surface] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
-
-		}
+		cairo_surface_reference (surface);
+		HL_CFFIPointer* object = HLCFFIPointer (surface, (hl_finalizer)hl_gc_cairo_surface);
+		return (HL_CFFIPointer*)SetCairoObject (surface, object);
 
 	}
 
@@ -1655,21 +1652,19 @@ namespace lime {
 
 		cairo_pattern_t* pattern = cairo_pop_group ((cairo_t*)val_data (handle));
 
-		if (cairoObjects.find (pattern) != cairoObjects.end ()) {
+		// cairo_pop_group gives a reference of its own, which the wrapper takes,
+		// where it took another and every popped group leaked (#2588)
+		void* found = GetCairoObject (pattern);
 
-			return (value)cairoObjects[pattern];
+		if (found) {
 
-		} else {
-
-			cairo_pattern_reference (pattern);
-
-			value object = CFFIPointer (pattern, gc_cairo_pattern);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[pattern] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
+			cairo_pattern_destroy (pattern);
+			return (value)found;
 
 		}
+
+		value object = CFFIPointer (pattern, gc_cairo_pattern);
+		return (value)SetCairoObject (pattern, object);
 
 	}
 
@@ -1678,21 +1673,19 @@ namespace lime {
 
 		cairo_pattern_t* pattern = cairo_pop_group ((cairo_t*)handle->ptr);
 
-		if (cairoObjects.find (pattern) != cairoObjects.end ()) {
+		// cairo_pop_group gives a reference of its own, which the wrapper takes,
+		// where it took another and every popped group leaked (#2588)
+		void* found = GetCairoObject (pattern);
 
-			return (HL_CFFIPointer*)cairoObjects[pattern];
+		if (found) {
 
-		} else {
-
-			cairo_pattern_reference (pattern);
-
-			HL_CFFIPointer* object = HLCFFIPointer (pattern, (hl_finalizer)hl_gc_cairo_pattern);
-			cairoObjects_Mutex.Lock ();
-			cairoObjects[pattern] = object;
-			cairoObjects_Mutex.Unlock ();
-			return object;
+			cairo_pattern_destroy (pattern);
+			return (HL_CFFIPointer*)found;
 
 		}
+
+		HL_CFFIPointer* object = HLCFFIPointer (pattern, (hl_finalizer)hl_gc_cairo_pattern);
+		return (HL_CFFIPointer*)SetCairoObject (pattern, object);
 
 	}
 
@@ -1921,6 +1914,7 @@ namespace lime {
 	void lime_cairo_set_font_face (value handle, value face) {
 
 		cairo_set_font_face ((cairo_t*)val_data (handle), (cairo_font_face_t*)val_data (face));
+		ApplyCairoFontVariations ((cairo_t*)val_data (handle));
 
 	}
 
@@ -1928,6 +1922,7 @@ namespace lime {
 	HL_PRIM void HL_NAME(hl_cairo_set_font_face) (HL_CFFIPointer* handle, HL_CFFIPointer* face) {
 
 		cairo_set_font_face ((cairo_t*)handle->ptr, (cairo_font_face_t*)face->ptr);
+		ApplyCairoFontVariations ((cairo_t*)handle->ptr);
 
 	}
 
@@ -1948,27 +1943,10 @@ namespace lime {
 
 	void lime_cairo_set_font_size (value handle, double size) {
 
-		cairo_font_face_t* face = cairo_get_font_face ((cairo_t*)val_data (handle));
-
-		if (face) {
-
-			cairo_font_type_t type = cairo_font_face_get_type (face);
-
-			if (type == CAIRO_FONT_TYPE_FT) {
-
-				ValuePointer* fontReference = (ValuePointer*)cairo_font_face_get_user_data (face, &userData);
-
-				if (fontReference) {
-
-					Font* font = (Font*)val_data ((value)fontReference->Get ());
-					font->SetSize (size, 72);
-
-				}
-
-			}
-
-		}
-
+		// Only Cairo's size is set: sizing the Lime Font's face as well left it at
+		// another size than the one Cairo had set and remembered, so a scaled
+		// context drew its text at the wrong size (#2576)
+		ApplyCairoFontVariations ((cairo_t*)val_data (handle));
 		cairo_set_font_size ((cairo_t*)val_data (handle), size);
 
 	}
@@ -1976,27 +1954,10 @@ namespace lime {
 
 	HL_PRIM void HL_NAME(hl_cairo_set_font_size) (HL_CFFIPointer* handle, double size) {
 
-		cairo_font_face_t* face = cairo_get_font_face ((cairo_t*)handle->ptr);
-
-		if (face) {
-
-			cairo_font_type_t type = cairo_font_face_get_type (face);
-
-			if (type == CAIRO_FONT_TYPE_FT) {
-
-				ValuePointer* fontReference = (ValuePointer*)cairo_font_face_get_user_data (face, &userData);
-
-				if (fontReference) {
-
-					Font* font = (Font*)((HL_CFFIPointer*)fontReference->Get ())->ptr;
-					font->SetSize (size, 72);
-
-				}
-
-			}
-
-		}
-
+		// Only Cairo's size is set: sizing the Lime Font's face as well left it at
+		// another size than the one Cairo had set and remembered, so a scaled
+		// context drew its text at the wrong size (#2576)
+		ApplyCairoFontVariations ((cairo_t*)handle->ptr);
 		cairo_set_font_size ((cairo_t*)handle->ptr, size);
 
 	}
@@ -2293,7 +2254,7 @@ namespace lime {
 
 	void lime_cairo_show_text (value handle, HxString text) {
 
-		cairo_show_text ((cairo_t*)val_data (handle), (char*)text.__s);
+		cairo_show_text ((cairo_t*)val_data (handle), hxs_utf8 (text, nullptr));
 
 	}
 
@@ -2422,13 +2383,16 @@ namespace lime {
 
 	void lime_cairo_text_path (value handle, HxString text) {
 
-		cairo_text_path ((cairo_t*)val_data (handle), (char*)text.__s);
+		cairo_text_path ((cairo_t*)val_data (handle), hxs_utf8 (text, nullptr));
 
 	}
 
 
 	HL_PRIM void HL_NAME(hl_cairo_text_path) (HL_CFFIPointer* handle, hl_vstring* text) {
 
+		// A null String adds nothing, as on the other native targets, where it
+		// read the bytes of null (#2584)
+		if (!text) return;
 		cairo_text_path ((cairo_t*)handle->ptr, (char*)hl_to_utf8 ((const uchar*)text->bytes));
 
 	}

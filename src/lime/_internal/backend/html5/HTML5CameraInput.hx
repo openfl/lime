@@ -22,6 +22,9 @@ class HTML5CameraInput
 	private static var permissionState:PermissionStatus = UNDETERMINED;
 
 	private var disposed:Bool;
+	// The start() whose camera is wanted, so a camera the browser gives once stop() or another start() has
+	// come after it is closed, not opened (#2572)
+	private var request:Dynamic;
 	private var element:Dynamic;
 	private var frameTime:Float = -1;
 	private var mediaStream:Dynamic;
@@ -142,6 +145,8 @@ class HTML5CameraInput
 
 		var navigator:Dynamic = Browser.navigator;
 		var promise:Dynamic = navigator.mediaDevices.getUserMedia({video: video});
+		var thisRequest:Dynamic = {};
+		request = thisRequest;
 
 		queryPermission();
 		permissionRequests++;
@@ -149,20 +154,26 @@ class HTML5CameraInput
 		promise.then(function(stream)
 		{
 			permissionRequests--;
-			starting = false;
 			setPermissionState(GRANTED, true);
 
-			if (disposed)
+			if (disposed || request != thisRequest)
 			{
 				stopMediaStream(stream);
 				return;
 			}
 
+			starting = false;
+			request = null;
 			open(stream);
 		}, function(error)
 		{
 			permissionRequests--;
+
+			// A request stop() canceled is not the application's error
+			if (request != thisRequest) return;
+
 			starting = false;
+			request = null;
 
 			if (isPermissionError(error)) setPermissionState(DENIED, true);
 
@@ -177,6 +188,7 @@ class HTML5CameraInput
 	public function stop():Void
 	{
 		starting = false;
+		request = null;
 		stopMediaStream(mediaStream);
 		mediaStream = null;
 
@@ -193,6 +205,7 @@ class HTML5CameraInput
 
 	private function open(stream:Dynamic):Void
 	{
+		if (mediaStream != null && mediaStream != stream) stopMediaStream(mediaStream);
 		mediaStream = stream;
 
 		var tracks:Dynamic = stream.getVideoTracks();
@@ -223,7 +236,10 @@ class HTML5CameraInput
 		element.playsInline = true;
 		element.setAttribute("playsinline", "");
 		element.srcObject = stream;
-		element.play();
+
+		// stop() pausing it before it plays refuses the play, which needs nothing more
+		var playing:Dynamic = element.play();
+		if (playing != null) playing.then(null, function(_) {});
 
 		watchFrames(element);
 		refreshDevices();

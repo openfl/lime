@@ -19,9 +19,21 @@ class ObjectPoolTest extends Test
 		super();
 	}
 
+	private var throwErrors:Bool;
+
 	public function setup():Void
 	{
 		created = 0;
+
+		// Debug builds report a release of what isn't an active member as an error, which Log throws, so the tests,
+		// which look at what release() does after it, have it printed instead
+		throwErrors = lime.utils.Log.throwErrors;
+		lime.utils.Log.throwErrors = false;
+	}
+
+	public function teardown():Void
+	{
+		lime.utils.Log.throwErrors = throwErrors;
 	}
 
 	public function testGetCreatesObjectsThatAreActive():Void

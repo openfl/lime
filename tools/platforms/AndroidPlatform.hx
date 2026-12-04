@@ -710,7 +710,8 @@ class AndroidPlatform extends PlatformTarget
 
 		for (asset in project.assets)
 		{
-			if (asset.type != AssetType.TEMPLATE)
+			// An asset packed into its library's pack has no path, and no file of its own to copy (#2594)
+			if (asset.type != AssetType.TEMPLATE && asset.targetPath != null)
 			{
 				asset.targetPath = asset.resourceName;
 			}

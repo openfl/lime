@@ -54,16 +54,23 @@ namespace lime {
 			void RegisterWindow (SDLWindow *window);
 			void UnregisterWindow (SDLWindow *window);
 			static void NoteContextFlip ();
+			static void NoteUnpacedSwap ();
 			// Wakes a loop that is waiting for events or for a frame, from any thread
 			static void Wake ();
+			// Whether a request is from the main thread outside the loop's wait, which needs no Wake
+			bool CalledBeforeWait ();
 			static void EnterSwapBlocking ();
 			static void ExitSwapBlocking ();
 			static void CallFromEventPump (void (*callback) (void*), void* data);
+			static bool PushTestEvent (int type, int a, int b, int c, double x, double y, double z, const char* text);
+			static int GetTestWindowFlags (int windowID);
+			static bool TestReadICCProfile ();
 			static SDLApplication* GetCurrent () { return currentApplication; }
 #if defined(HX_WINDOWS) && !defined(HX_WINRT)
 			static void EnterNativeModalLoop ();
 			static void ExitNativeModalLoop ();
 			static void RunPendingModalFrame ();
+			static bool AdvanceModal (void* userData);
 			void SetModalCallbacks (ValuePointer* update, ValuePointer* render, ValuePointer* window, ValuePointer* rethrow);
 			void DeferModalException ();
 #endif
@@ -78,6 +85,7 @@ namespace lime {
 			void DispatchFrame (double now, bool renderFrame = true);
 			void DispatchIdle (double remaining);
 			void DispatchTimers ();
+			void DispatchToEachWindow (int type);
 			double GetCurrentTimeMs () const;
 			double GetDisplayRefreshRate () const;
 			Uint32 GetSleepGuardMs () const;
@@ -88,7 +96,7 @@ namespace lime {
 			double NextTimerTime () const;
 			bool IsSchedulerUnthrottled () const;
 			void MakeFrameDue (double now);
-			void PaceFrameAfterRender (bool swapped, double swapMs);
+			void PaceFrameAfterRender (bool swapped, double swapMs, bool unpaced);
 			void Reschedule ();
 			void TakeFrameRequest ();
 			void RefreshVSyncState ();

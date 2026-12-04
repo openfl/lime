@@ -29,4 +29,8 @@ rejection test also verifies that a subsequent accepted request still succeeds.
 `test-ca.pem` and `trusted-ca.pem` are the CAs of the HTTPS test certificates. The
 macOS CI job sets the first to Never Trust and the second to Always Trust in the
 system's trust settings, then sets `LIME_TEST_TRUST_SETTINGS`, so the tests can
-check that Lime follows them. Without that variable, the check is skipped.
+check that Lime follows them. The Windows CI job imports the first into the
+machine's `Root` and `Disallowed` stores and the second into `Root` alone, which is
+how Windows trusts and distrusts a CA, and sets the same variable. Without that
+variable, the check is skipped. Both change the runner's own trust, which is fine on
+a runner thrown away after the job, and not on a developer's machine.

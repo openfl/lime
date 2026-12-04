@@ -790,9 +790,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                                 SDLActivity.mFullscreenModeActive = false;
                             }
-                            if (Build.VERSION.SDK_INT >= 28 /* Android 9 (Pie) */) {
-                                window.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                            }
+                            // Lime: the cutout mode is the project's, which GameActivity sets, so it is left alone
+                            // here, where SDL 2.32 set SHORT_EDGES with every window style change
                         }
                     } else {
                         Log.e(TAG, "error handling message, getContext() returned no Activity");

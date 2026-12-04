@@ -820,4 +820,73 @@ class ScriptedResponse
 		}
 	}
 }
+/**
+	Counts the connections made to a local port, and closes each with an FTP
+	"service not available" reply
+**/
+class CountingListener
+{
+	public var port(default, null):Int;
+
+	private var count:Int = 0;
+	private var listener:sys.net.Socket;
+	private var lock = new sys.thread.Mutex();
+	private var stopped:Bool;
+
+	public function new()
+	{
+		listener = new sys.net.Socket();
+		listener.bind(new sys.net.Host("127.0.0.1"), 0);
+		listener.listen(8);
+		port = listener.host().port;
+		sys.thread.Thread.create(accept);
+	}
+
+	public function connections():Int
+	{
+		lock.acquire();
+		var value = count;
+		lock.release();
+		return value;
+	}
+
+	public function stop():Void
+	{
+		lock.acquire();
+		stopped = true;
+		lock.release();
+	}
+
+	private function isStopped():Bool
+	{
+		lock.acquire();
+		var value = stopped;
+		lock.release();
+		return value;
+	}
+
+	private function accept():Void
+	{
+		// Read under the lock, as it is written on another thread
+		while (!isStopped())
+		{
+			// Waits briefly, so stopping is seen
+			if (sys.net.Socket.select([listener], null, null, 0.1).read.length == 0) continue;
+
+			try
+			{
+				var connection = listener.accept();
+				lock.acquire();
+				count++;
+				lock.release();
+				connection.output.writeString("421 Service not available\r\n");
+				connection.close();
+			}
+			catch (e:Dynamic) {}
+		}
+
+		listener.close();
+	}
+}
+
 #end
