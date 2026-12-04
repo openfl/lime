@@ -205,6 +205,13 @@ class NativeWebSocket
 		#end
 	}
 
+	public function pong(data:Bytes):Void
+	{
+		#if (haxe4 && (cpp || hl || neko))
+		if (connection != null && connection.connected) connection.pong(data);
+		#end
+	}
+
 	public function send(data:Bytes, offset:Int, length:Int):Bool
 	{
 		#if (haxe4 && (cpp || hl || neko))
@@ -269,6 +276,7 @@ class NativeWebSocket
 		connection.onOpen = function() parent.onConnect.dispatch();
 		connection.onText = function(text) parent.onText.dispatch(text);
 		connection.onBinary = function(data) parent.onData.dispatch(data);
+		connection.onPong = function(data) parent.onPong.dispatch(data);
 		connection.onError = function(error, message) parent.onError.dispatch(toWebSocketError(error), message);
 		connection.onClose = function(code, reason) parent.onClose.dispatch(code, reason);
 	}
@@ -353,6 +361,7 @@ class NativeWebSocket
 		connection.onOpen = null;
 		connection.onText = null;
 		connection.onBinary = null;
+		connection.onPong = null;
 		connection.onError = null;
 		connection.onClose = null;
 		connection.close(1000);
