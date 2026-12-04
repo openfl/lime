@@ -57,7 +57,7 @@ jobs:
           libraries: |
             native-desktop 1.2.2
             native-ipc 1.0.0
-            wsproto 1.1.2
+            wsproto 1.2.0
             crossbyte 1.0.1
             haxelib 4.2.0
             StageWebView 1.1.2
