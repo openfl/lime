@@ -160,6 +160,7 @@ All changes:
 - Added a `FocusDirection` to `WebView.focus()`, to enter the page at its first or last element, as tabbing does. `focus()` no longer enters it at the last element on Windows.
 - Added `WebSocket` and `WebSocketServer` for `ws://` and `wss://` clients and servers, through the new wsproto dependency, which CrossByte's WebSocket also runs on. Native targets need Haxe 4 for them.
 - Added `WebSocketError.CERTIFICATE_REJECTED`, dispatched on native targets when a `wss://` server's certificate does not verify.
+- Added `WebSocket.pong()`, to send a pong the other end didn't ask for, as a heartbeat in one direction, and `WebSocket.onPong`, dispatched for each pong the other end sends, with its data: its answer to a ping, or a pong of its own. Both are for native targets: in a browser, `pong()` does nothing and `onPong` is not dispatched (#2759).
 - Added `AL.getSourcedvSOFT()` for OpenAL Soft's source latency extension.
 - Added `ALC.getStringList()` to list every audio output and input device.
 - Added `ALC.isExtensionPresent()`.
