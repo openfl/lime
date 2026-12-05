@@ -28,6 +28,23 @@ class ChildProcess
 	}
 
 	/**
+		Ends a copy that is still running. On C++, `Process.kill()` sends SIGTERM where there are signals,
+		which SDL takes for the application and hands to its event loop as a request to quit, so a copy whose
+		main thread is stuck never ends, and neither does the wait for the rest of its output. SIGKILL ends it.
+	**/
+	public static function end(process:Process):Void
+	{
+		if (Sys.systemName() == "Windows")
+		{
+			process.kill();
+		}
+		else
+		{
+			Sys.command("kill", ["-KILL", Std.string(process.getPid())]);
+		}
+	}
+
+	/**
 		Starts a copy with `environment` set, and gives what it wrote and how it ended. A copy still
 		running after `seconds` is killed, so a hang fails its test instead of stopping the run, and
 		`finished` is false.
@@ -75,7 +92,7 @@ class ChildProcess
 		var finished = output != null;
 		if (!finished)
 		{
-			process.kill();
+			ChildProcess.end(process);
 			output = read.pop(true);
 		}
 

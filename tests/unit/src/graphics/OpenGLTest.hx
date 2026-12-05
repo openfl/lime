@@ -1537,7 +1537,7 @@ varying vec4 vColor; void main () { gl_FragColor = vColor; }");
 		var ended:String;
 		if (output == null)
 		{
-			process.kill();
+			ChildProcess.end(process);
 			output = read.pop(true);
 			ended = "was killed after 20 s";
 		}

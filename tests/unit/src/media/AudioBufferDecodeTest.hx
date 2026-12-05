@@ -607,7 +607,7 @@ class AudioBufferDecodeTest extends Test
 
 		if (output == null)
 		{
-			process.kill();
+			ChildProcess.end(process);
 			finished.pop(true);
 			process.close();
 			return "no answer in 20 s";
