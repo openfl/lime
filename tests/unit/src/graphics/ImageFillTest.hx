@@ -528,6 +528,77 @@ class ImageFillTest extends Test
 		utest.Assert.same([], mismatches);
 	}
 
+	#if (sys && target.threaded && lime_cffi && !macro)
+	/**
+		Two threads transforming images of their own at once, each with a matrix of its own, have to
+		give the colors each gives alone, as `BitmapData.colorTransform` on two workers does.
+	**/
+	public function testColorTransformsOnTwoThreadsAtOnceGiveTheirOwnColors():Void
+	{
+		assertTransformsOnTwoThreads("");
+	}
+
+	private static function assertTransformsOnTwoThreads(where:String):Void
+	{
+		var matrices = [new ColorMatrix(), new ColorMatrix()];
+		matrices[0].redMultiplier = 0.5;
+		matrices[0].greenOffset = 40;
+		matrices[0].alphaMultiplier = 0.75;
+		matrices[1].redOffset = 100;
+		matrices[1].blueMultiplier = 0.25;
+		matrices[1].alphaOffset = -60;
+
+		var transform = function(matrix:ColorMatrix):String
+		{
+			var image = create(48, 48, 0xC0806040);
+			image.colorTransform(new Rectangle(0, 0, 48, 48), matrix);
+			return pixels(image).join(",");
+		};
+
+		var expected = [for (matrix in matrices) transform(matrix)];
+		var rounds = 150;
+		var results = new sys.thread.Deque<Int>();
+		var start = new sys.thread.Lock();
+
+		for (thread in 0...2)
+		{
+			sys.thread.Thread.create(function()
+			{
+				var wrong = 0;
+				start.wait();
+
+				for (round in 0...rounds)
+				{
+					try
+					{
+						if (transform(matrices[thread]) != expected[thread]) wrong++;
+					}
+					catch (e:Dynamic)
+					{
+						wrong++;
+					}
+				}
+
+				results.add(thread * 100000 + wrong);
+			});
+		}
+
+		start.release();
+		start.release();
+
+		var wrong = [0, 0];
+
+		for (i in 0...2)
+		{
+			var result = results.pop(true);
+			wrong[Std.int(result / 100000)] = result % 100000;
+		}
+
+		utest.Assert.equals(0, wrong[0], wrong[0] + " of " + rounds + " transforms" + where + " on the first thread gave other colors than alone");
+		utest.Assert.equals(0, wrong[1], wrong[1] + " of " + rounds + " transforms" + where + " on the second thread gave other colors than alone");
+	}
+	#end
+
 	private static function inside(rect:Rectangle, x:Int, y:Int):Bool
 	{
 		return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
