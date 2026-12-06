@@ -101,10 +101,13 @@ class AudioBuffer
 	// The readers of the streamed buffers readSamples read last. HashLink passes AudioBuffer's fields
 	// to native code, so a reader is kept here rather than in fields of its own.
 	@:noCompletion private static var __readers:Array<AudioBufferReader> = [];
-	#if (target.threaded && lime_cffi && !macro)
+	// Haxe 3 can't parse "target.threaded" inside parentheses.
+	#if (lime_cffi && !macro)
+	#if target.threaded
 	// readSamples may run on several threads at once. A reader is taken out of the list while it
 	// reads, so no other read can use it or close it.
 	@:noCompletion private static var __readersMutex:sys.thread.Mutex = new sys.thread.Mutex();
+	#end
 	#end
 
 	#if commonjs
@@ -873,15 +876,19 @@ class AudioBuffer
 
 	@:noCompletion private static inline function __lockReaders():Void
 	{
-		#if (target.threaded && lime_cffi && !macro)
+		#if (lime_cffi && !macro)
+		#if target.threaded
 		__readersMutex.acquire();
+		#end
 		#end
 	}
 
 	@:noCompletion private static inline function __unlockReaders():Void
 	{
-		#if (target.threaded && lime_cffi && !macro)
+		#if (lime_cffi && !macro)
+		#if target.threaded
 		__readersMutex.release();
+		#end
 		#end
 	}
 
