@@ -10,7 +10,7 @@ import utest.Test;
 	`BackgroundWorker` hands its worker's messages to the main thread as the application updates. Every
 	message has to arrive, in the order it was sent, with completion last. On C++, Neko and HashLink one
 	message is taken each frame, so a worker that reports progress often finishes long before its
-	completion is heard. Elsewhere the worker runs on the calling thread.
+	completion is heard. Elsewhere, WebAssembly included, the worker runs on the calling thread.
 **/
 class BackgroundWorkerTest extends Test
 {
@@ -19,7 +19,32 @@ class BackgroundWorkerTest extends Test
 		super();
 	}
 
-	#if (sys && target.threaded)
+	// Where there is no thread to run the work on, as on HTML5 and WebAssembly, run() does it on the calling thread and
+	// each message is heard as it is sent. On WebAssembly, a C++ target, run() threw "Threads are not supported on
+	// Emscripten" from Thread.create, where a ThreadPool job ran without a thread (#2787)
+	#if !(sys && target.threaded && !emscripten)
+	public function testWithoutAThreadTheWorkIsDoneBeforeRunReturns():Void
+	{
+		var worker = new BackgroundWorker();
+		var heard = [];
+
+		worker.doWork.add(function(message:Dynamic)
+		{
+			worker.sendProgress(message);
+			worker.sendComplete(message + 1);
+		});
+		worker.onProgress.add(function(message:Dynamic) heard.push("progress " + message));
+		worker.onError.add(function(message:Dynamic) heard.push("error " + message));
+		worker.onComplete.add(function(message:Dynamic) heard.push("complete " + message));
+
+		worker.run(41);
+
+		Assert.equals("progress 41, complete 42", heard.join(", "));
+		Assert.isTrue(worker.completed, "completed is false after sendComplete()");
+	}
+	#end
+
+	#if (sys && target.threaded && !emscripten)
 	@:timeout(30000)
 	public function testEveryProgressMessageArrivesInOrderBeforeCompletion(async:Async):Void
 	{
