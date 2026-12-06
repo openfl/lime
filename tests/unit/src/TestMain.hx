@@ -243,6 +243,7 @@ class TestMain extends Application
 		runner.addCase(new graphics.CairoWorkerTest());
 		runner.addCase(new graphics.ImageBlurTest());
 		runner.addCase(new graphics.ImageBlurNativeTest());
+		runner.addCase(new graphics.ImageBlurBoundsTest());
 		runner.addCase(new graphics.ImageAllocationTest());
 		runner.addCase(new graphics.ImageCodecTest());
 		runner.addCase(new graphics.ImageCopyTest());
