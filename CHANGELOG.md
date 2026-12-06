@@ -277,6 +277,7 @@ All changes:
 - Fixed `ALC.makeContextCurrent(null)` on Neko and C++, which kept the context that was current where it should leave none (#2754).
 - Fixed `AL.genBuffers()` and `AL.genSources()` giving null on Neko and C++ when no context is current, where HashLink gave an empty array (#2751).
 - Fixed `AL.isExtensionPresent()` giving false for every name where OpenAL is not OpenAL Soft: on iOS, tvOS, WebAssembly and `-static` desktop builds (#2753).
+- Fixed WebAssembly builds with `-D scriptable`, which lets cppia scripts call compiled code, failing to compile, as Haxe gave `HTTPRequest`'s fetch callbacks cppia wrappers that don't compile (#2786).
 - Fixed `AudioSource.currentTime` of a sound that is not streamed reading twice the time it had played, and a seek landing at half the time set, for 16-bit sound on MojoAL, which `-static` desktop, Switch and WinRT builds use (#2756).
 - Fixed `ALC.closeDevice()` forgetting a device OpenAL refused to close, as MojoAL does one with a buffer still on it, so the device of its context was then one Lime didn't know (#2755).
 - Fixed `Font.decompose()`, `getGlyphs()` and `getGlyphMetrics()`, and on HashLink the glyph renders and a HarfBuzz buffer's glyph infos and positions, reading a font or buffer that a collection inside the call had freed, when nothing else held it, as in `Font.fromFile(path).decompose()` (#2758).
