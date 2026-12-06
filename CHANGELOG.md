@@ -452,6 +452,7 @@ All changes:
 - Fixed a `once` listener that adds itself again while it runs being called again in the same dispatch.
 - Fixed a `ThreadPool` job canceled while it waited on the threads' queue still running, and a main thread job canceled by its own output holding up the next one.
 - Fixed a canceled `BackgroundWorker` run being heard as the next run, as runs shared their messages and canceled flag.
+- Fixed `BackgroundWorker.run()` throwing "Threads are not supported on Emscripten" on WebAssembly. There it does the work on the calling thread, as on HTML5 and as a `ThreadPool` job does (#2787).
 - Fixed removing the default asset library leaving what it cached under its bare IDs, a load started before `unload()` going on reporting to the library, so it didn't load again, and an asset a packed library doesn't hold whole, or that doesn't decompress, not failing its load.
 - Fixed the page keeping every message its HTML5 workers send after `onMessage` heard them, the HTML5 cursor setters throwing on a window with no element, and an HTML5 frame rate within 2 ms of a faster display's refresh not being capped.
 - Fixed the tools' version conditions not ordering pre-release versions as semver does and not ignoring build metadata, the application title not being escaped in Apple Info.plist files and Xcode projects, and a haxelib given a path of its own leaving out its dependencies' class paths.
