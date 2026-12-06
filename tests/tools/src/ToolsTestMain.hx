@@ -26,6 +26,7 @@ class ToolsTestMain
 		runner.addCase(new AssetEmbeddingTest());
 		runner.addCase(new NativeAssetOutputTest());
 		runner.addCase(new PackedLibraryTest());
+		runner.addCase(new CreateTemplateTest());
 		runner.addCase(new EmbeddedLibraryTest());
 		runner.addCase(new ConfigTest());
 		runner.addCase(new ProjectElementsTest());

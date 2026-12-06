@@ -487,6 +487,7 @@ All changes:
 - Fixed a thread spinning forever in Cairo on macOS, Linux, Android, iOS and tvOS when two threads made the application's first image surfaces at the same moment, as Cairo was built there without atomic operations.
 - Fixed `FileDialog` dialogs opened while another is open corrupting each other's paths and memory, as tinyfiledialogs keeps them in the same buffers. A dialog now opens once the one before it closes.
 - Fixed `AudioBuffer.readSamples()` of streamed buffers on two threads at once corrupting the list of open readers, so that reads failed or ended the application, and a read closing a reader another thread was decoding with.
+- Fixed `lime create project` from a haxelib install making a project that doesn't build, as the template's empty `Assets` folder wasn't in the package, and `lime create extension` leaving out the template's `.gitignore`.
 
 8.3.2 (05/13/2026)
 ------------------
