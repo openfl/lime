@@ -1,0 +1,71 @@
+name: Mutation testing
+on:
+  pull_request:
+    paths:
+      - src/lime/tools/**
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Files to mutate, separated by spaces, such as src/lime/tools/Asset.hx. Empty mutates all of src/lime/tools
+        required: false
+        default: ''
+
+jobs:
+  mutation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # hxmutate needs Haxe 4.3, and the Haxe 4.2.5 that Lime's other CI jobs build the tools on is too old
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+
+      - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            wsproto 1.2.0
+            crossbyte 1.0.1
+            haxelib 4.2.0
+            StageWebView 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            hxmutate 0.3.0
+
+      - name: Mutate
+        env:
+          BASE: ${{ github.base_ref }}
+          FILES: ${{ inputs.files }}
+        run: |
+          # A pull request mutates the files it changed, a manual run the files it was given
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            FILES="$(git diff --name-only --diff-filter=d "origin/$BASE...HEAD" -- 'src/lime/tools/*.hx')"
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -z "$FILES" ]; then echo "No .hx files changed"; exit 0; fi
+          args=()
+          for file in $FILES; do args+=(--mutate "$file"); done
+          # Survivors don't change the exit code. 2 means hxmutate could not run
+          haxelib run hxmutate "${args[@]}"
+          if [ -f reports/survivors.txt ]; then
+            total=$(wc -l < reports/survivors.txt)
+            { echo '### Surviving mutants'; echo '```'; head -n 300 reports/survivors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$total" -gt 300 ]; then
+              echo "$((total - 300)) more are in the mutation-reports artifact." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-reports
+          path: reports/
