@@ -58,6 +58,7 @@ class ToolsTestMain
 		runner.addCase(new SourceWatcherTest());
 		runner.addCase(new UnitTestSourcesTest());
 		runner.addCase(new ScriptableSourceTest());
+		runner.addCase(new HaxeThreeSourceTest());
 		runner.addCase(new WorkflowTest());
 		runner.addCase(new AndroidSourceTest());
 		runner.addCase(new ChangelogTest());

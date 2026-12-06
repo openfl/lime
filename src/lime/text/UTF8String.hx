@@ -2,7 +2,10 @@ package lime.text;
 
 // Haxe 4's UnicodeString counts code points only where target.unicode is
 // defined, which Neko doesn't, so Neko keeps this abstract
-#if !(haxe4 && target.unicode)
+// Haxe 3 can't parse "target.unicode" inside parentheses or after "!", and
+// doesn't define it, so it is asked alone, in two conditions.
+#if target.unicode
+#else
 // On Neko, Haxe 4's neko.Utf8 is the code haxe.Utf8 runs there, which Haxe 4 deprecates, so an application
 // isn't warned about Lime's own use of it
 #if (neko && haxe4)
@@ -1179,7 +1182,8 @@ private class Utf8Ext
 			map[0x1E922 + i] = 0x1E900 + i;
 	}
 }
-#else
+#end
+#if target.unicode
 import haxe.io.Bytes;
 import haxe.io.Encoding;
 import lime.system.Locale;
