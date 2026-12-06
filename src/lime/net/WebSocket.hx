@@ -8,11 +8,11 @@ import lime.utils.Bytes;
 	carries whole messages, text or binary, each way. A `WebSocketServer`
 	hands one to its `onConnect` for each client it takes.
 
-	The protocol is wsproto's, the library CrossByte's WebSocket runs on, so
-	a Lime application and a CrossByte one speak it from the same code. On
-	native targets the connection is a socket of Haxe's own (`sys.net`, and
-	`sys.ssl` for `wss://`), read and written as the application's loop runs;
-	in a browser it is the page's `WebSocket`.
+	The protocol is wsproto's, a library any Haxe program can use, so a Lime
+	application and any program built on it speak the protocol from the same
+	code. On native targets the connection is a socket of Haxe's own
+	(`sys.net`, and `sys.ssl` for `wss://`), read and written as the
+	application's loop runs; in a browser it is the page's `WebSocket`.
 
 	Example usage:
 	```haxe

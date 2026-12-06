@@ -11,9 +11,8 @@ import wsproto.socket.Loop;
 #end
 
 /**
-	A WebSocket's native side: a `Connection` of wsproto's, the library
-	CrossByte's WebSocket runs on, over a socket of Haxe's own, whose
-	callbacks become the `WebSocket`'s events.
+	A WebSocket's native side: a `Connection` of wsproto's over a socket of
+	Haxe's own, whose callbacks become the `WebSocket`'s events.
 
 	Every connection and server is on one loop of Lime's, which the
 	application's loop polls once a frame (`__update`) from the first one
