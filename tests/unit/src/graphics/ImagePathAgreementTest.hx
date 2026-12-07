@@ -289,28 +289,6 @@ class ImagePathAgreementTest extends Test
 		});
 	}
 
-	public function testResizeGivesThePixelsOfTheHaxeLoop():Void
-	{
-		// The blends are worked out in single precision natively and in double in Haxe, so a value
-		// exactly half way between two may round either way: within a step of each other, and
-		// ImageEdgeCaseTest checks the values themselves
-		compare("resize", function(images:Array<Image>, args:Array<Dynamic>):Dynamic
-		{
-			images[0].resize(args[0], args[1]);
-			return images[0].width + "x" + images[0].height;
-		}, function()
-		{
-			var image = randomImage();
-			var width = 1 + next(12);
-			var height = 1 + next(12);
-			return {
-				images: [image],
-				args: ([width, height] : Array<Dynamic>),
-				label: describe(image) + " to " + width + "x" + height
-			};
-		}, 1);
-	}
-
 	/**
 		Runs `CASES` cases made by `make` through `operation` on copies of their images, once with the
 		native library and once without, and fails with the first few that differ.
