@@ -336,6 +336,90 @@ class AudioStreamQueueTest extends Test
 		};
 	}
 
+	#if (lime_threads && !lime_audio_no_stream_thread)
+	/**
+		A stream's own thread refills it while the main thread seeks it, pauses and resumes it, and
+		stops and plays it, over and over. Each seek is to play from the time sought, a paused stream
+		holds its time, a stopped one is at its start, and the stream plays on after each.
+	**/
+	public function testAStreamHandledOnTheMainThreadWhileItsThreadFeedsItKeepsItsPlace():Void
+	{
+		var source = playingStream();
+		if (source == null) return;
+
+		var errors = [];
+
+		for (round in 0...120)
+		{
+			var time = 500 + (round * 1237) % 8000;
+			var during = record(function() source.currentTime = time);
+			var first = firstRefillTime(during);
+
+			if (Math.abs(first - time / 1000) >= 0.01) errors.push("round " + round + ": sought to " + time + " ms, " + during.join(", "));
+
+			var now = source.currentTime;
+			if (now < time - 1 || now >= time + 500) errors.push("round " + round + ": sought to " + time + " ms, at " + now + " ms");
+
+			switch (round % 3)
+			{
+				case 0:
+					source.pause();
+					var paused = source.currentTime;
+					Sys.sleep(0.03);
+					if (source.currentTime != paused) errors.push("round " + round + ": paused at " + paused + " ms, then at " + source.currentTime);
+					source.play();
+
+				case 1:
+					source.stop();
+					if (source.currentTime != 0) errors.push("round " + round + ": stopped, at " + source.currentTime + " ms");
+					source.play();
+
+				default:
+					// The feeding thread's interval is 20 ms
+					Sys.sleep(0.005 * (round % 7));
+			}
+
+			if (stateOf(source) != AL.PLAYING) errors.push("round " + round + ": not playing");
+			if (errors.length >= 5) break;
+		}
+
+		Assert.equals(0, errors.length, errors.join("; "));
+		source.dispose();
+	}
+
+	/**
+		Streams made, played and disposed of while the feeding thread refills the others. Each new
+		stream plays from its start, and every one disposed of is left alone.
+	**/
+	public function testStreamsDisposedWhileTheirThreadFeedsOthersLeaveThemPlaying():Void
+	{
+		if (!hasOutput()) return;
+
+		var bytes = AudioBufferTest.createWAV(AudioBufferTest.tone(SAMPLE_RATE * 10));
+		var steady = new AudioSource(AudioBuffer.fromBytesStream(bytes));
+		steady.play();
+
+		var errors = [];
+
+		for (round in 0...60)
+		{
+			var source = new AudioSource(AudioBuffer.fromBytesStream(bytes));
+			source.play();
+			Sys.sleep(0.002 * (round % 11));
+			var now = source.currentTime;
+			if (now < 0 || now > 500) errors.push("round " + round + ": a new stream was at " + now + " ms");
+			source.dispose();
+			if (stateOf(steady) != AL.PLAYING) errors.push("round " + round + ": the other stream stopped");
+			if (errors.length >= 5) break;
+		}
+
+		Sys.sleep(0.1);
+		Assert.equals(0, errors.length, errors.join("; "));
+		Assert.equals(AL.PLAYING, stateOf(steady), "the stream left playing stopped");
+		steady.dispose();
+	}
+	#end
+
 	// Helpers
 
 	/** A 10 second stream, playing, with a buffer or more played **/

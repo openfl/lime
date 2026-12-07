@@ -242,6 +242,7 @@ class TestMain extends Application
 		runner.addCase(new graphics.CairoTransformTest());
 		runner.addCase(new graphics.CairoWorkerTest());
 		runner.addCase(new graphics.ImageBlurTest());
+		runner.addCase(new graphics.ImageBufferViewTest());
 		runner.addCase(new graphics.ImageBlurNativeTest());
 		runner.addCase(new graphics.ImageBlurBoundsTest());
 		runner.addCase(new graphics.ImageAllocationTest());
@@ -250,11 +251,13 @@ class TestMain extends Application
 		runner.addCase(new graphics.ImageDataUtilTest());
 		runner.addCase(new graphics.ImageDecodeBufferTest());
 		runner.addCase(new graphics.ImageDecodeOutputTest());
+		runner.addCase(new graphics.ImageEdgeCaseTest());
 		runner.addCase(new graphics.ImageEncodeOutputTest());
 		runner.addCase(new graphics.ImageFillTest());
 		runner.addCase(new graphics.ImageFlatPrimTest());
 		runner.addCase(new graphics.ImageOperationCostTest());
 		runner.addCase(new graphics.ImageOperationOutputTest());
+		runner.addCase(new graphics.ImagePathAgreementTest());
 		runner.addCase(new graphics.ImagePixelTest());
 		runner.addCase(new graphics.ImageRegionTest());
 		runner.addCase(new graphics.ImageWorkerTest());
@@ -319,6 +322,7 @@ class TestMain extends Application
 		runner.addCase(new system.ClipboardFormatTest());
 		runner.addCase(new system.DisplayTest());
 		runner.addCase(new system.FileSystemInfoTest());
+		runner.addCase(new system.FileWatcherTest());
 		runner.addCase(new system.FinalizerTest());
 		runner.addCase(new system.FullPathTest());
 		runner.addCase(new system.GeolocationTest());
@@ -395,6 +399,7 @@ class TestMain extends Application
 		runner.addCase(new utils.DataViewTest());
 		runner.addCase(new system.ThreadPoolTest());
 		runner.addCase(new text.AndroidFontListTest());
+		runner.addCase(new text.FontCharacterTest());
 		runner.addCase(new text.SystemFontTest());
 		runner.addCase(new text.FontGlyphOutputTest());
 		runner.addCase(new text.FontTest());
