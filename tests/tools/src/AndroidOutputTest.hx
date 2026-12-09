@@ -608,6 +608,16 @@ class AndroidOutputTest extends Test
 		Assert.equals("35.0.0", properties(output.read("bin/gradle.properties")).get("ANDROID_BUILD_TOOLS_VERSION"));
 	}
 
+	// Gradle's own default, 512 MB, is too little to package a large debug build's native libraries
+	public function testGradleMayUseTwoGigabytes():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+		</project>');
+
+		Assert.equals("-Xmx2048m", properties(output.read("bin/gradle.properties")).get("org.gradle.jvmargs"));
+	}
+
 	// <gradle-properties org.gradle.jvmargs='-Xmx512m "-XX:MaxMetaspaceSize=384m"' />
 	public function testGradlePropertiesFromTheProjectAreWritten():Void
 	{
