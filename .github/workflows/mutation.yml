@@ -1,5 +1,7 @@
 name: Mutation testing
 on:
+  # A pull request mutates the tools files it changed. The unit tests take hours, so they run
+  # weekly and by hand
   pull_request:
     paths:
       - src/lime/tools/**
@@ -7,15 +9,56 @@ on:
     - cron: '0 3 * * 0'
   workflow_dispatch:
     inputs:
+      suite:
+        description: Which tests to mutate against
+        type: choice
+        options:
+          - all
+          - tools
+          - unit
+        default: all
       files:
-        description: Files to mutate, separated by spaces, such as src/lime/tools/Asset.hx. Empty mutates all of src/lime/tools
+        description: Tools files to mutate, separated by spaces, such as src/lime/tools/Asset.hx. Empty mutates all of src/lime/tools. The unit run always mutates the files in .github/mutation/unit.json
         required: false
         default: ''
 
+env:
+  HAXE_VERSION: 4.3.7
+  HXCPP_COMPILE_CACHE: ${{ github.workspace }}/.hxcpp_cache
+  HXCPP_NONINTERACTIVE: 1
+
 jobs:
-  mutation:
+
+  # A full run of the tools code is too long for one job, so it is split in 8 jobs. A pull request, or a manual
+  # run given files, is one
+  plan:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite != 'unit'
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - id: plan
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ -n "$FILES" ]; then
+            echo 'shards=[0]' >> "$GITHUB_OUTPUT"
+            echo 'count=1' >> "$GITHUB_OUTPUT"
+          else
+            echo 'shards=[0,1,2,3,4,5,6,7]' >> "$GITHUB_OUTPUT"
+            echo 'count=8' >> "$GITHUB_OUTPUT"
+          fi
+
+  # The tools tests: src/lime/tools, with the tests in tests/tools (hxmutate.json)
+  tools:
+    needs: plan
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
 
       - uses: actions/checkout@v6
@@ -25,7 +68,7 @@ jobs:
       # hxmutate needs Haxe 4.3, and the Haxe 4.2.5 that Lime's other CI jobs build the tools on is too old
       - uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: 4.3.7
+          haxe-version: ${{ env.HAXE_VERSION }}
 
       - name: Install Haxe dependencies
         uses: ./.github/actions/install-haxelib-libraries
@@ -40,32 +83,123 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            hxmutate 0.3.0
+            hxmutate 0.6.0
 
       - name: Mutate
         env:
           BASE: ${{ github.base_ref }}
           FILES: ${{ inputs.files }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ needs.plan.outputs.count }}
         run: |
-          # A pull request mutates the files it changed, a manual run the files it was given
+          # A pull request mutates the files it changed, a manual run the files it was given, and the weekly run all of them
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             FILES="$(git diff --name-only --diff-filter=d "origin/$BASE...HEAD" -- 'src/lime/tools/*.hx')"
+          elif [ -z "$FILES" ]; then
+            FILES="$(git ls-files 'src/lime/tools/*.hx')"
           fi
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -z "$FILES" ]; then echo "No .hx files changed"; exit 0; fi
+          # hxmutate 0.6.0 can't run HXProject.hx: the tests fail with a mutant in the build but none active
+          FILES="$(printf '%s\n' $FILES | grep -v '^src/lime/tools/HXProject.hx$' || true)"
+          # Each job of a full run takes every SHARDS-th file
+          FILES="$(printf '%s\n' $FILES | awk -v n="$SHARDS" -v s="$SHARD" 'NR % n == s')"
+          if [ -z "$FILES" ]; then echo "No .hx files to mutate"; exit 0; fi
           args=()
           for file in $FILES; do args+=(--mutate "$file"); done
           # Survivors don't change the exit code. 2 means hxmutate could not run
           haxelib run hxmutate "${args[@]}"
           if [ -f reports/survivors.txt ]; then
             total=$(wc -l < reports/survivors.txt)
-            { echo '### Surviving mutants'; echo '```'; head -n 300 reports/survivors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            { echo "### Surviving mutants: tools ($((SHARD + 1)) of $SHARDS)"; echo '```'; head -n 300 reports/survivors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             if [ "$total" -gt 300 ]; then
-              echo "$((total - 300)) more are in the mutation-reports artifact." >> "$GITHUB_STEP_SUMMARY"
+              echo "$((total - 300)) more are in the mutation-reports-tools-$SHARD artifact." >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mutation-reports
+          name: mutation-reports-tools-${{ matrix.shard }}
           path: reports/
+
+  # The unit tests: the runtime code in .github/mutation/unit.json, with the tests in tests/unit, built by Lime for Neko
+  unit:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.suite != 'tools')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libglu1-mesa-dev gcc-multilib libasound2-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libmbedtls-dev libpng-dev libturbojpeg-dev libuv1-dev libvorbis-dev libvulkan-dev
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          # OpenAL Soft needs C++20, and GCC 11 is the Ubuntu 22.04 default
+          sudo apt-get install -y g++-12
+          echo "CXX=g++-12" >> $GITHUB_ENV
+
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Set HAXEPATH
+        run: |
+          echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
+
+      - name: Install Haxe dependencies
+        uses: ./.github/actions/install-haxelib-libraries
+        with:
+          libraries: |
+            native-desktop 1.2.2
+            native-ipc 1.0.0
+            wsproto 1.2.0
+            crossbyte 1.0.1
+            haxelib 4.2.0
+            StageWebView 1.1.2
+            format 3.8.0
+            hxp 1.3.1
+            utest 1.13.2
+            libhxcpp 6.0.4
+            hxmutate 0.6.0
+
+      - name: Set up libhxcpp
+        shell: bash
+        run: haxelib run libhxcpp setup
+
+      # The Lime that hxmutate builds the unit tests with: the tools, then the native library the tests load on Neko
+      - uses: ./.github/actions/rebuild-lime-tools
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Set up Lime
+        run: |
+          haxelib run lime setup -alias -y -nocffi
+
+      - name: Rebuild Lime (Linux)
+        timeout-minutes: 90
+        run: |
+          lime rebuild linux -64 -release -nocolor -verbose -nocffi
+
+      # hxmutate reads hxmutate.json, which holds the tools run. This run is on Neko, not on Linux,
+      # as hxmutate's native Linux run can hang on CI
+      - name: Mutate
+        run: |
+          cp .github/mutation/unit.json hxmutate.json
+          # Survivors don't change the exit code. 2 means hxmutate could not run
+          xvfb-run -a haxelib run hxmutate
+          if [ -f reports-unit/survivors.txt ]; then
+            total=$(wc -l < reports-unit/survivors.txt)
+            { echo '### Surviving mutants: unit tests'; echo '```'; head -n 300 reports-unit/survivors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$total" -gt 300 ]; then
+              echo "$((total - 300)) more are in the mutation-reports-unit artifact." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-reports-unit
+          path: reports-unit/
