@@ -3,6 +3,7 @@ package graphics;
 import lime.app.Application;
 import lime.graphics.OpenGLRenderContext;
 import lime.graphics.WebGL2RenderContext;
+import lime.graphics.WebGLRenderContext;
 import lime.graphics.opengl.GLBuffer;
 import lime.graphics.opengl.GLFramebuffer;
 import lime.graphics.opengl.GLProgram;
@@ -588,6 +589,45 @@ varying vec4 vColor; void main () { gl_FragColor = vColor; }");
 		gl2.bufferData(gl.ARRAY_BUFFER, view, gl.STATIC_DRAW, 4);
 		uploaded = readArrayBuffer(gl);
 		Assert.same([5.0, 6], uploaded, "srcOffset 4 uploaded " + uploaded.join(", "));
+
+		finishBufferTest(gl, buffer);
+	}
+
+	public function testWebGL2BufferDataTakesASizeInBytes():Void
+	{
+		var gl2 = getWebGL2();
+		if (gl2 == null) return;
+
+		var gl = Application.current.window.context.gl;
+		var buffer = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+
+		gl2.bufferData(gl.ARRAY_BUFFER, 32, gl.DYNAMIC_DRAW);
+		Assert.equals(32, gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE));
+
+		// What is written into it afterwards is kept, as in a buffer filled from a view
+		gl2.bufferSubData(gl.ARRAY_BUFFER, 0, floatsAt(new ArrayBuffer(32), 0, [1, 2, 3, 4, 5, 6, 7, 8]));
+		Assert.same([1.0, 2, 3, 4, 5, 6, 7, 8], readArrayBuffer(gl));
+
+		// null is no size, and still empties the buffer
+		gl2.bufferData(gl.ARRAY_BUFFER, null, gl.DYNAMIC_DRAW);
+		Assert.equals(0, gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE));
+
+		finishBufferTest(gl, buffer);
+	}
+
+	public function testWebGLBufferDataTakesASizeInBytes():Void
+	{
+		var gl2 = getWebGL2();
+		if (gl2 == null) return;
+
+		var gl = Application.current.window.context.gl;
+		var webgl:WebGLRenderContext = gl2;
+		var buffer = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+
+		webgl.bufferData(gl.ARRAY_BUFFER, 16, gl.DYNAMIC_DRAW);
+		Assert.equals(16, gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE));
 
 		finishBufferTest(gl, buffer);
 	}
@@ -2177,6 +2217,49 @@ varying vec4 vColor; void main () { gl_FragColor = vColor; }");
 		// Does nothing, rather than failing
 		lime.graphics.opengl.GL.polygonMode(lime.graphics.opengl.GL.FRONT_AND_BACK, lime.graphics.opengl.GL.LINE);
 		Assert.equals(0x1B01, lime.graphics.opengl.GL.LINE);
+	}
+
+	@:timeout(10000)
+	public function testWebGLBufferDataTakesASizeInBytes(async:utest.Async):Void
+	{
+		withWindow(function()
+		{
+			var context = Application.current.window.context;
+			var webgl:WebGLRenderContext = context.webgl;
+
+			if (webgl == null)
+			{
+				trace("The window has no WebGL context, so a buffer made from a size was not tested");
+				Assert.pass();
+				async.done();
+				return;
+			}
+
+			var buffer = webgl.createBuffer();
+			webgl.bindBuffer(webgl.ARRAY_BUFFER, buffer);
+
+			webgl.bufferData(webgl.ARRAY_BUFFER, 32, webgl.DYNAMIC_DRAW);
+			Assert.equals(32, webgl.getBufferParameter(webgl.ARRAY_BUFFER, webgl.BUFFER_SIZE));
+
+			var webgl2:WebGL2RenderContext = context.webgl2;
+
+			if (webgl2 != null)
+			{
+				webgl2.bufferData(webgl.ARRAY_BUFFER, 16, webgl.DYNAMIC_DRAW);
+				Assert.equals(16, webgl.getBufferParameter(webgl.ARRAY_BUFFER, webgl.BUFFER_SIZE));
+			}
+
+			webgl.bindBuffer(webgl.ARRAY_BUFFER, null);
+			webgl.deleteBuffer(buffer);
+			async.done();
+		});
+	}
+
+	/** The tests can start before the application has made its window **/
+	private static function withWindow(done:Void->Void):Void
+	{
+		if (Application.current.window != null) done();
+		else haxe.Timer.delay(withWindow.bind(done), 50);
 	}
 	#end
 }
