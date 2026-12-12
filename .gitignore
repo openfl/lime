@@ -35,3 +35,6 @@ node_modules
 tests/**/bin/
 templates/mbedtls/include/
 templates/mbedtls/config/
+.hxmutate/
+reports/
+reports-unit/
