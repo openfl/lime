@@ -362,6 +362,13 @@ abstract ConfigData(Dynamic) to Dynamic from Dynamic
 			var hasChildren = child.x.elements().hasNext();
 			var hasAttributes = child.x.attributes().hasNext();
 
+			// setNode already appends repeated scalar values to their array.
+			if (!hasChildren && !hasAttributes)
+			{
+				parseValue(child, bucket, substitute);
+				continue;
+			}
+
 			if (Reflect.hasField(bucket, child.name))
 			{
 				var array:Array<Dynamic> = Reflect.field(bucket, ARRAY + child.name);
@@ -383,30 +390,18 @@ abstract ConfigData(Dynamic) to Dynamic from Dynamic
 				{
 					parseChildren(child, arrayBucket, d, substitute);
 				}
-
-				if (!hasChildren && !hasAttributes)
-				{
-					parseValue(child, arrayBucket, substitute);
-				}
 			}
 
-			if (!hasChildren && !hasAttributes)
+			var childBucket = addBucket(child.name, bucket);
+
+			if (hasAttributes)
 			{
-				parseValue(child, bucket, substitute);
+				parseAttributes(child, childBucket, substitute);
 			}
-			else
+
+			if (hasChildren)
 			{
-				var childBucket = addBucket(child.name, bucket);
-
-				if (hasAttributes)
-				{
-					parseAttributes(child, childBucket, substitute);
-				}
-
-				if (hasChildren)
-				{
-					parseChildren(child, childBucket, d, substitute);
-				}
+				parseChildren(child, childBucket, d, substitute);
 			}
 		}
 	}

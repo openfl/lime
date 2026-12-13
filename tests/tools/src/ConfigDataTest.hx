@@ -379,6 +379,15 @@ class ConfigDataTest extends Test
 		Assert.equals("false", Fixture.valueOf(properties, "org.gradle.daemon"));
 	}
 
+	public function testParseKeepsRepeatedTextChildrenInOrder():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:ios><linker-flags>-ObjC</linker-flags><linker-flags></linker-flags><linker-flags>-lz</linker-flags></config:ios>'));
+
+		Fixture.assertSame(["-ObjC", "-lz"], config.getArray("ios.linker-flags"));
+		Assert.equals("-lz", config.getString("ios.linker-flags"));
+	}
+
 	public function testParseSubstitutesValues():Void
 	{
 		var config = new ConfigData();
