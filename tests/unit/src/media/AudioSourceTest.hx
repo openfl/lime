@@ -249,6 +249,39 @@ class AudioSourceTest extends Test
 			});
 	}
 
+	@:timeout(5000)
+	public function testShorteningAPlayingSourcePastItsPlayheadCompletesIt(async:utest.Async):Void
+	{
+		if (!hasOutput("a playing source shortened past its playhead"))
+		{
+			async.done();
+			return;
+		}
+
+		var source = new AudioSource(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2))));
+		var completions = 0;
+		var playingAtCompletion = false;
+		source.onComplete.add(function()
+		{
+			completions++;
+			playingAtCompletion = stateOf(source) == AL.PLAYING;
+		});
+
+		source.currentTime = 500;
+		source.play();
+		Assert.isTrue(source.currentTime > 200);
+		source.length = 200;
+		Assert.equals(0, completions, "completion was dispatched from inside the setter");
+
+		Timer.delay(function()
+		{
+			Assert.equals(1, completions, "the shortened source did not complete once");
+			Assert.isFalse(playingAtCompletion, "OpenAL was still playing when the source completed");
+			source.dispose();
+			async.done();
+		}, 200);
+	}
+
 	// A sound with no length completes once OpenAL has played all of it and stopped it, not on the clock, which keeps
 	// ahead of what the output has played and cut off its last milliseconds (#838)
 	@:timeout(10000)

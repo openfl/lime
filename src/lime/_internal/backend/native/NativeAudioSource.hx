@@ -1983,7 +1983,8 @@ class NativeAudioSource
 		if (playing && length != value)
 		{
 			length = value;
-			startCompletionTimer(Std.int((value - __getCurrentTime()) / getPitch()));
+			var remaining = Std.int((value - __getCurrentTime()) / getPitch());
+			startCompletionTimer(!stream && remaining <= 0 ? 1 : remaining);
 		}
 
 		length = value;
