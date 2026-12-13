@@ -356,6 +356,101 @@ class ConfigDataTest extends Test
 		Assert.equals("-lz", config.getString("ios.linker-flags"));
 	}
 
+	// <config:android><permission>android.permission.INTERNET</permission>...</config:android>, #2804
+	public function testParseKeepsEveryValueOfARepeatedChildElement():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:android>
+			<permission>android.permission.INTERNET</permission>
+			<permission>android.permission.VIBRATE</permission>
+			<permission>android.permission.CAMERA</permission>
+		</config:android>'));
+
+		Fixture.assertSame(["android.permission.INTERNET", "android.permission.VIBRATE", "android.permission.CAMERA"], config.getArray("android.permission"));
+		Assert.equals("android.permission.CAMERA", config.getString("android.permission"));
+
+		config.parse(element('<config:ios><linker-flags>-ObjC</linker-flags><linker-flags>-lz</linker-flags></config:ios>'));
+
+		Fixture.assertSame(["-ObjC", "-lz"], config.getArray("ios.linker-flags"));
+		Assert.equals("-lz", config.getString("ios.linker-flags"));
+	}
+
+	// The same, from a project and a file it includes
+	public function testParseKeepsEveryValueOfAChildElementInEachConfig():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:ios><linker-flags>-ObjC</linker-flags></config:ios>'));
+		config.parse(element('<config:ios><linker-flags>-lz</linker-flags></config:ios>'));
+
+		Fixture.assertSame(["-ObjC", "-lz"], config.getArray("ios.linker-flags"));
+	}
+
+	// A child element and an attribute are two ways to give the same setting
+	public function testParseKeepsTheValuesOfChildElementsAndAttributesAlike():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:android permission="android.permission.INTERNET"><permission>android.permission.VIBRATE</permission></config:android>'));
+		config.parse(element('<config:android permission="android.permission.CAMERA" />'));
+		config.parse(element('<config:android><permission>android.permission.RECORD_AUDIO</permission></config:android>'));
+
+		Fixture.assertSame([
+			"android.permission.INTERNET",
+			"android.permission.VIBRATE",
+			"android.permission.CAMERA",
+			"android.permission.RECORD_AUDIO"
+		], config.getArray("android.permission"));
+	}
+
+	// An empty element gives no value, whether it comes first or later
+	public function testParseSkipsAnEmptyChildElement():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:ios>
+			<linker-flags />
+			<linker-flags>-ObjC</linker-flags>
+			<linker-flags></linker-flags>
+			<linker-flags />
+		</config:ios>'));
+
+		Fixture.assertSame(["-ObjC"], config.getArray("ios.linker-flags"));
+	}
+
+	// <config:air><extension name="..." path="..." /><extension name="..." path="..." /></config:air>
+	public function testParseKeepsEveryGroupOfARepeatedChildElement():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:air>
+			<extension name="com.example.One" path="one.ane" />
+			<extension name="com.example.Two" path="two.ane" />
+			<extension name="com.example.Three" path="three.ane" />
+		</config:air>'));
+
+		Fixture.assertSame(["com.example.One", "com.example.Two", "com.example.Three"], config.getArrayString("air.extension", "name"));
+		Fixture.assertSame(["one.ane", "two.ane", "three.ane"], config.getArrayString("air.extension", "path"));
+		// The group itself holds the last value of each attribute
+		Assert.equals("com.example.Three", config.getString("air.extension.name"));
+	}
+
+	// A group after a value takes its place, as in merge(), and the list keeps both
+	public function testParseGivesAGroupThePlaceOfAValue():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:air><extension>com.example.One</extension><extension name="com.example.Two" /></config:air>'));
+
+		Assert.equals("com.example.Two", config.getString("air.extension.name"));
+
+		var pairs = config.getKeyValueArray("air.extension");
+
+		Assert.equals(1, pairs.length);
+		Assert.equals("com.example.Two", Fixture.valueOf(pairs, "name"));
+
+		var extensions = config.getArray("air.extension");
+
+		Assert.equals(2, extensions.length);
+		Assert.equals("com.example.One", extensions[0]);
+		Assert.equals("com.example.Two", Reflect.field(extensions[1], "name"));
+	}
+
 	// <config:project><rebuild path="project" file="Build.xml" fullDebug="true" /></config:project>
 	public function testParseStoresAChildElementAsAGroup():Void
 	{
@@ -406,6 +501,16 @@ class ConfigDataTest extends Test
 		config.merge(other);
 
 		Assert.equals("game", Fixture.valueOf(config.getKeyValueArray("android.application"), "android:appCategory"));
+	}
+
+	// ...nor a child element that holds text, which is left out as an attribute is
+	public function testAChildElementValueDoesNotReplaceAGroup():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:android><application android:appCategory="game" /><application>oops</application></config:android>'));
+
+		Assert.equals("game", Fixture.valueOf(config.getKeyValueArray("android.application"), "android:appCategory"));
+		Assert.equals(1, config.getArray("android.application").length);
 	}
 
 	private function element(xml:String):Access

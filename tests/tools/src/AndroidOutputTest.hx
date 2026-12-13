@@ -110,6 +110,21 @@ class AndroidOutputTest extends Test
 		Fixture.assertSame(["android.permission.INTERNET", "android.permission.CAMERA"], permissions(manifest()));
 	}
 
+	// <config:android><permission>android.permission.INTERNET</permission>...</config:android>, #2804
+	public function testPermissionElementsAreOneTagEach():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+			<config:android>
+				<permission>android.permission.INTERNET</permission>
+				<permission>android.permission.VIBRATE</permission>
+				<permission>android.permission.CAMERA</permission>
+			</config:android>
+		</project>');
+
+		Fixture.assertSame(["android.permission.INTERNET", "android.permission.VIBRATE", "android.permission.CAMERA"], permissions(manifest()));
+	}
+
 	public function testTheApplicationAndActivityAreLabelledWithTheTitle():Void
 	{
 		output.update('<project>
