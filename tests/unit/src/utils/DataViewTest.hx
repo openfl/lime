@@ -338,4 +338,102 @@ class DataViewTest extends Test
 				'Uint32 big endian: expected byte 3 to be ${StringTools.hex(expectedBytesBE[3])} but got ${StringTools.hex(valueBytes[3])} at index $i');
 		}
 	}
+
+	public function testGetFloat32ReadsBigEndianBytes():Void
+	{
+		// 1.5 is 0x3fc00000, and -2.25 is 0xc0100000
+		Assert.equals(1.5, viewOf([0x3f, 0xc0, 0x00, 0x00]).getFloat32(0, false));
+		Assert.equals(-2.25, viewOf([0xc0, 0x10, 0x00, 0x00]).getFloat32(0, false));
+		Assert.equals(1.5, viewOf([0x00, 0x00, 0xc0, 0x3f]).getFloat32(0));
+		Assert.equals(1.5, viewOf([0x00, 0x00, 0xc0, 0x3f]).getFloat32(0, true));
+	}
+
+	public function testGetFloat64ReadsBigEndianBytes():Void
+	{
+		// 1.5 is 0x3ff8000000000000, and -2.25 is 0xc002000000000000
+		Assert.equals(1.5, viewOf([0x3f, 0xf8, 0, 0, 0, 0, 0, 0]).getFloat64(0, false));
+		Assert.equals(-2.25, viewOf([0xc0, 0x02, 0, 0, 0, 0, 0, 0]).getFloat64(0, false));
+		Assert.equals(1.5, viewOf([0, 0, 0, 0, 0, 0, 0xf8, 0x3f]).getFloat64(0));
+		Assert.equals(1.5, viewOf([0, 0, 0, 0, 0, 0, 0xf8, 0x3f]).getFloat64(0, true));
+	}
+
+	public function testSetFloat32WritesBigEndianBytes():Void
+	{
+		var view = new DataView(new ArrayBuffer(4));
+
+		view.setFloat32(0, 1.5, false);
+		Assert.same([0x3f, 0xc0, 0x00, 0x00], bytesOf(view, 4));
+
+		view.setFloat32(0, -2.25, false);
+		Assert.same([0xc0, 0x10, 0x00, 0x00], bytesOf(view, 4));
+
+		view.setFloat32(0, 1.5);
+		Assert.same([0x00, 0x00, 0xc0, 0x3f], bytesOf(view, 4));
+
+		view.setFloat32(0, 1.5, true);
+		Assert.same([0x00, 0x00, 0xc0, 0x3f], bytesOf(view, 4));
+	}
+
+	public function testSetFloat64WritesBigEndianBytes():Void
+	{
+		var view = new DataView(new ArrayBuffer(8));
+
+		view.setFloat64(0, 1.5, false);
+		Assert.same([0x3f, 0xf8, 0, 0, 0, 0, 0, 0], bytesOf(view, 8));
+
+		view.setFloat64(0, -2.25, false);
+		Assert.same([0xc0, 0x02, 0, 0, 0, 0, 0, 0], bytesOf(view, 8));
+
+		view.setFloat64(0, 1.5);
+		Assert.same([0, 0, 0, 0, 0, 0, 0xf8, 0x3f], bytesOf(view, 8));
+
+		view.setFloat64(0, 1.5, true);
+		Assert.same([0, 0, 0, 0, 0, 0, 0xf8, 0x3f], bytesOf(view, 8));
+	}
+
+	public function testBigEndianFloatsRoundTripAtAnOffset():Void
+	{
+		var view = new DataView(new ArrayBuffer(16));
+
+		view.setFloat32(1, 3.140625, false);
+		Assert.equals(3.140625, view.getFloat32(1, false));
+
+		view.setFloat64(5, -1234.5678, false);
+		Assert.equals(-1234.5678, view.getFloat64(5, false));
+		Assert.equals(3.140625, view.getFloat32(1, false), "a neighbouring write changed the Float32");
+	}
+
+	public function testBigEndianFloatsReadBackSwappedAsLittleEndian():Void
+	{
+		var view = new DataView(new ArrayBuffer(8));
+
+		view.setFloat32(0, 1.5, false);
+		Assert.equals(viewOf([0x3f, 0xc0, 0x00, 0x00]).getFloat32(0, true), view.getFloat32(0, true));
+		Assert.equals(1.5, viewOf([0x00, 0x00, 0xc0, 0x3f]).getFloat32(0, true));
+		Assert.notEquals(1.5, view.getFloat32(0, true));
+
+		view.setFloat64(0, 1.5, false);
+		Assert.notEquals(1.5, view.getFloat64(0, true));
+		Assert.equals(1.5, view.getFloat64(0, false));
+
+		view.setFloat64(0, 1.5, true);
+		Assert.notEquals(1.5, view.getFloat64(0, false));
+	}
+
+	private function viewOf(bytes:Array<Int>):DataView
+	{
+		var view = new DataView(new ArrayBuffer(bytes.length));
+
+		for (i in 0...bytes.length)
+		{
+			view.setUint8(i, bytes[i]);
+		}
+
+		return view;
+	}
+
+	private function bytesOf(view:DataView, count:Int):Array<Int>
+	{
+		return [for (i in 0...count) view.getUint8(i)];
+	}
 }
