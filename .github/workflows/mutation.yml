@@ -83,7 +83,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            hxmutate 0.6.0
+            hxmutate 0.9.0
 
       - name: Mutate
         env:
@@ -98,8 +98,6 @@ jobs:
           elif [ -z "$FILES" ]; then
             FILES="$(git ls-files 'src/lime/tools/*.hx')"
           fi
-          # hxmutate 0.6.0 can't run HXProject.hx: the tests fail with a mutant in the build but none active
-          FILES="$(printf '%s\n' $FILES | grep -v '^src/lime/tools/HXProject.hx$' || true)"
           # Each job of a full run takes every SHARDS-th file
           FILES="$(printf '%s\n' $FILES | awk -v n="$SHARDS" -v s="$SHARD" 'NR % n == s')"
           if [ -z "$FILES" ]; then echo "No .hx files to mutate"; exit 0; fi
@@ -163,7 +161,7 @@ jobs:
             hxp 1.3.1
             utest 1.13.2
             libhxcpp 6.0.4
-            hxmutate 0.6.0
+            hxmutate 0.9.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -183,13 +181,11 @@ jobs:
         run: |
           lime rebuild linux -64 -release -nocolor -verbose -nocffi
 
-      # hxmutate reads hxmutate.json, which holds the tools run. This run is on Neko, not on Linux,
-      # as hxmutate's native Linux run can hang on CI
+      # hxmutate reads hxmutate.json for the tools run, and .github/mutation/unit.json for this one, on Neko
       - name: Mutate
         run: |
-          cp .github/mutation/unit.json hxmutate.json
           # Survivors don't change the exit code. 2 means hxmutate could not run
-          xvfb-run -a haxelib run hxmutate
+          xvfb-run -a haxelib run hxmutate --config .github/mutation/unit.json
           if [ -f reports-unit/survivors.txt ]; then
             total=$(wc -l < reports-unit/survivors.txt)
             { echo '### Surviving mutants: unit tests'; echo '```'; head -n 300 reports-unit/survivors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

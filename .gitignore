@@ -38,3 +38,4 @@ templates/mbedtls/config/
 .hxmutate/
 reports/
 reports-unit/
+.hxmutate-*/
