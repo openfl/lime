@@ -290,11 +290,68 @@ class AudioSourceTest extends Test
 		};
 	}
 
+	// A length set while a source plays, to a time it has already played past, stops and completes it on the next
+	// update. The completion timer was dropped instead, so a sound played on to its end and never completed, and a
+	// stream completed only at its end (#2762)
+	@:timeout(10000)
+	public function testALengthSetToATimeASourceHasPassedStopsAndCompletesIt(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound given a length of 100 ms 300 ms in", false, function(buffer) return new AudioSource(buffer), 300,
+			function(source)
+			{
+				source.length = 100;
+			}, 300);
+	}
+
+	@:timeout(10000)
+	public function testALengthSetToATimeAStreamHasPassedStopsAndCompletesIt(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s stream given a length of 100 ms 300 ms in", true, function(buffer) return new AudioSource(buffer), 300,
+			function(source)
+			{
+				source.length = 100;
+			}, 300);
+	}
+
+	// A source that loops plays its next loop from there, to its new length
+	@:timeout(10000)
+	public function testALengthSetToATimeASourceThatLoopsHasPassedPlaysItsNextLoop(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound that loops once, given a length of 100 ms 300 ms in", false,
+			function(buffer) return new AudioSource(buffer, 0, null, 1), 300, function(source)
+			{
+				source.length = 100;
+			}, 400);
+	}
+
+	// A pitch set once OpenAL has played a sound to its end, while its timer waits for that (#838), has no time left to
+	// time, and dropped the timer the same way
+	@:timeout(10000)
+	public function testAPitchSetOnceASoundHasEndedCompletesIt(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound OpenAL ended 100 ms in, given a pitch then", false, function(buffer) return new AudioSource(buffer), 100,
+			function(source)
+			{
+				AL.sourceStop(handleOf(source));
+				source.pitch = 1.5;
+			}, 100);
+	}
+
 	/**
 		Plays a 2 s sound through the source `make` gives, `change` made to it 100 ms in, and checks that it completes
 		about 500 ms after it started, stopped by Lime rather than still playing
 	**/
 	private static function completesAtItsLength(async:utest.Async, what:String, make:AudioBuffer->AudioSource, change:AudioSource->Void):Void
+	{
+		completesAt(async, what, false, make, 100, change, 500);
+	}
+
+	/**
+		Plays a 2 s sound, streamed or not, through the source `make` gives, `change` made to it `changeAt` ms in, and
+		checks that it completes about `at` ms after it started, stopped by Lime rather than still playing
+	**/
+	private static function completesAt(async:utest.Async, what:String, stream:Bool, make:AudioBuffer->AudioSource, changeAt:Int,
+			change:AudioSource->Void, at:Int):Void
 	{
 		if (!hasOutput("sources that end before their sound"))
 		{
@@ -302,7 +359,8 @@ class AudioSourceTest extends Test
 			return;
 		}
 
-		var source = make(AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2))));
+		var bytes = AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2));
+		var source = make(stream ? AudioBuffer.fromBytesStream(bytes) : AudioBuffer.fromBytes(bytes));
 		var completedAt = -1.0;
 		var playingAt = false;
 		var started = Timer.stamp();
@@ -313,7 +371,7 @@ class AudioSourceTest extends Test
 			playingAt = stateOf(source) == AL.PLAYING;
 		});
 		source.play();
-		if (change != null) Timer.delay(function() change(source), 100);
+		if (change != null) Timer.delay(function() change(source), changeAt);
 
 		var timer = new Timer(20);
 		timer.run = function()
@@ -325,10 +383,10 @@ class AudioSourceTest extends Test
 			Assert.isTrue(completedAt >= 0, what + " never completed");
 			if (completedAt >= 0)
 			{
-				var at = Math.round(completedAt);
-				Assert.isTrue(completedAt >= StrictTiming.atLeast(480, 400), what + " completed after " + at + " ms");
-				Assert.isTrue(completedAt <= StrictTiming.atMost(650, 800), what + " completed after " + at + " ms, playing on past its length");
-				Assert.isFalse(playingAt, what + " was still playing as it completed, after " + at + " ms");
+				var took = Math.round(completedAt);
+				Assert.isTrue(completedAt >= StrictTiming.atLeast(at - 20, at - 100), what + " completed after " + took + " ms");
+				Assert.isTrue(completedAt <= StrictTiming.atMost(at + 150, at + 300), what + " completed after " + took + " ms, playing on past its length");
+				Assert.isFalse(playingAt, what + " was still playing as it completed, after " + took + " ms");
 			}
 			async.done();
 		};

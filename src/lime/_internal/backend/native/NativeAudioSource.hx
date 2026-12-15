@@ -1991,6 +1991,9 @@ class NativeAudioSource
 		return value;
 	}
 
+	// Times the end of a playing source from now. One with no time left, as one given a length it has already played
+	// past, completes on the next update: without a timer, OpenAL played it on to the end of its data, and a sound
+	// that isn't streamed never completed (#2762)
 	private function startCompletionTimer(timeRemaining:Int):Void
 	{
 		if (timer != null)
@@ -1998,15 +2001,16 @@ class NativeAudioSource
 			timer.stop();
 		}
 
-		// A stream that loops inline counts its loops as it queues them, and completes when it runs out
-		if (timeRemaining > 0 && !shouldLoopStreamInline())
+		// A stream that loops inline counts its loops as it queues them, and completes when it runs out, as does one
+		// whose end isn't known
+		if (shouldLoopStreamInline() || (stream && getLength() <= 0))
 		{
-			timer = new Timer(timeRemaining);
-			timer.run = timer_onRun;
+			timer = null;
 		}
 		else
 		{
-			timer = null;
+			timer = new Timer(timeRemaining > 0 ? timeRemaining : 0);
+			timer.run = timer_onRun;
 		}
 	}
 
