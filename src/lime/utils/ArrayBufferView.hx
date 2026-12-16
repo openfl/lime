@@ -5,6 +5,7 @@ typedef ArrayBufferView = #if haxe4 js.lib.ArrayBufferView #else js.html.ArrayBu
 #else
 import lime.system.System;
 import lime.system.Endian;
+import haxe.io.FPHelper;
 
 #if !lime_debug
 @:fileXml('tags="haxe,release"')
@@ -812,11 +813,7 @@ abstract TypedArrayType(Int) from Int to Int
 	#end
 	public static function getFloat32_BE(buffer:ArrayBuffer, byteOffset:Int):Float
 	{
-		#if cpp
-		untyped return __global__.__hxcpp_memory_get_float(buffer.getData(), byteOffset);
-		#else
-		return buffer.getFloat(byteOffset);
-		#end
+		return FPHelper.i32ToFloat(getInt32_BE(buffer, byteOffset));
 	}
 
 	#if !no_typedarray_inline
@@ -841,14 +838,11 @@ abstract TypedArrayType(Int) from Int to Int
 	#end
 	public static function setFloat32_BE(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
-		#if cpp
-		untyped __global__.__hxcpp_memory_set_float(buffer.getData(), byteOffset, value);
-		#else
 		#if neko
 		if (value == null) value = 0;
 		#end
-		buffer.setFloat(byteOffset, value);
-		#end
+
+		setInt32_BE(buffer, byteOffset, FPHelper.floatToI32(value));
 	}
 
 	#if !no_typedarray_inline
@@ -870,11 +864,8 @@ abstract TypedArrayType(Int) from Int to Int
 	#end
 	public static function getFloat64_BE(buffer:ArrayBuffer, byteOffset:Int):Float
 	{
-		#if cpp
-		untyped return __global__.__hxcpp_memory_get_double(buffer.getData(), byteOffset);
-		#else
-		return buffer.getDouble(byteOffset);
-		#end
+		// The high word comes first
+		return FPHelper.i64ToDouble(getInt32_BE(buffer, byteOffset + 4), getInt32_BE(buffer, byteOffset));
 	}
 
 	#if !no_typedarray_inline
@@ -899,14 +890,15 @@ abstract TypedArrayType(Int) from Int to Int
 	#end
 	public static function setFloat64_BE(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
-		#if cpp
-		untyped __global__.__hxcpp_memory_set_double(buffer.getData(), byteOffset, value);
-		#else
 		#if neko
 		if (value == null) value = 0;
 		#end
-		buffer.setDouble(byteOffset, value);
-		#end
+
+		var bits = FPHelper.doubleToI64(value);
+
+		// The high word comes first
+		setInt32_BE(buffer, byteOffset, bits.high);
+		setInt32_BE(buffer, byteOffset + 4, bits.low);
 	}
 
 	// Internal
