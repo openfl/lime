@@ -2135,7 +2135,6 @@ class HTML5Window
 		if (elementSizeObserver != null)
 		{
 			if (!elementSizeChanged) return;
-			elementSizeChanged = false;
 		}
 		else if (parent.element == null)
 		{
@@ -2143,6 +2142,7 @@ class HTML5Window
 		}
 
 		updateSize();
+		elementSizeChanged = false;
 	}
 
 	private function updateSize():Void
@@ -2174,7 +2174,7 @@ class HTML5Window
 		}
 
 		var scaleChanged = scale != cacheElementScale;
-		if (elementWidth != cacheElementWidth || elementHeight != cacheElementHeight || scaleChanged)
+		if (elementWidth != cacheElementWidth || elementHeight != cacheElementHeight || scaleChanged || elementSizeChanged)
 		{
 			cacheElementWidth = elementWidth;
 			cacheElementHeight = elementHeight;
@@ -2186,7 +2186,7 @@ class HTML5Window
 			{
 				if (stretch)
 				{
-					if (parent.__width != elementWidth || parent.__height != elementHeight || scaleChanged)
+					if (parent.__width != elementWidth || parent.__height != elementHeight || scaleChanged || elementSizeChanged)
 					{
 						parent.__width = Std.int(elementWidth);
 						parent.__height = Std.int(elementHeight);
