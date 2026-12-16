@@ -1104,22 +1104,29 @@ namespace lime {
 
 		int sourceIndex, sourceIndexX, sourceIndexY, sourceIndexXY, index;
 		int sourceX, sourceY;
-		float u, v, uRatio, vRatio, uOpposite, vOpposite;
+		float uRatio, vRatio, uOpposite, vOpposite;
+
+		// Each sample is at ((x + 0.5) / newWidth) * imageWidth - 0.5, worked out as the whole numbers
+		// (2x + 1) * imageWidth - newWidth over 2 * newWidth, as the Haxe code does. Rounded, a sample on
+		// a source pixel could fall a hair before it, and take its alpha from the pixel before (#2808)
+		double u, v;
+		double uSpan = 2.0 * newWidth;
+		double vSpan = 2.0 * newHeight;
 
 		for (int y = 0; y < newHeight; y++) {
 
 			for (int x = 0; x < newWidth; x++) {
 
-				u = ((x + 0.5) / newWidth) * imageWidth - 0.5;
-				v = ((y + 0.5) / newHeight) * imageHeight - 0.5;
+				u = (2.0 * x + 1) * imageWidth - newWidth;
+				v = (2.0 * y + 1) * imageHeight - newHeight;
 
 				// Samples before the first pixel are held at the edge, as at the right and
 				// bottom, rather than extrapolated past it
 				if (u < 0) u = 0;
 				if (v < 0) v = 0;
 
-				sourceX = int (u);
-				sourceY = int (v);
+				sourceX = int (u / uSpan);
+				sourceY = int (v / vSpan);
 
 				sourceIndex = (sourceY * imageWidth + sourceX) * 4;
 				sourceIndexX = (sourceX < imageWidth - 1) ? sourceIndex + 4 : sourceIndex;
@@ -1128,8 +1135,8 @@ namespace lime {
 
 				index = (y * newWidth + x) * 4;
 
-				uRatio = u - sourceX;
-				vRatio = v - sourceY;
+				uRatio = (u - sourceX * uSpan) / uSpan;
+				vRatio = (v - sourceY * vSpan) / vSpan;
 				uOpposite = 1 - uRatio;
 				vOpposite = 1 - vRatio;
 
