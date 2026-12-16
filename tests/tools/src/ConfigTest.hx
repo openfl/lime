@@ -54,6 +54,19 @@ class ConfigTest extends Test
 		Fixture.assertSame(["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"], project.config.getArrayString("android.permission"));
 	}
 
+	// <config:android><permission>android.permission.INTERNET</permission>...</config:android>, #2804
+	public function testEveryPermissionElementIsKept():Void
+	{
+		var project = fixture.parse('<project>
+			<config:android>
+				<permission>android.permission.INTERNET</permission>
+				<permission>android.permission.VIBRATE</permission>
+			</config:android>
+		</project>');
+
+		Fixture.assertSame(["android.permission.INTERNET", "android.permission.VIBRATE"], project.config.getArrayString("android.permission"));
+	}
+
 	// "If you define the same value more than once, the last definition will be used."
 	public function testTheLastValueIsUsed():Void
 	{

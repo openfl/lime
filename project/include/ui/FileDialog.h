@@ -9,8 +9,8 @@
 namespace lime {
 
 
-	// Functions in this class return pointers to externally owned memory, which will be reused automatically
-	// for future dialogs and should not be freed.
+	// Functions in this class return copies of what the dialog chose, empty where nothing was chosen.
+	// Dialogs open one at a time, from any thread.
 	class FileDialog {
 
 		public:
@@ -21,24 +21,10 @@ namespace lime {
 			using char_t = char;
 #endif
 
-			static const char_t* OpenDirectory(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
-			static const char_t* OpenFile(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
-
-			// Use actual string view once we can use c++17
-			class string_view {
-			public:
-				string_view(const char_t* c_str, size_t length) : c_str(c_str), length(length) {}
-
-				const char_t* data() const { return c_str; }
-				size_t size() const { return length; }
-
-			private:
-				const char_t* c_str;
-				size_t length;
-			};
-
-			static std::vector<string_view> OpenFiles(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
-			static const char_t* SaveFile(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
+			static std::basic_string<char_t> OpenDirectory(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
+			static std::basic_string<char_t> OpenFile(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
+			static std::vector<std::basic_string<char_t>> OpenFiles(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
+			static std::basic_string<char_t> SaveFile(const char_t* title = nullptr, const char_t* filter = nullptr, const char_t* defaultPath = nullptr);
 
 	};
 

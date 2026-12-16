@@ -559,7 +559,7 @@ namespace lime {
 
 	// StackBlur.__stackBlurCanvasRGBA, step for step, so that it writes the same bytes.
 	// Its BlurStack rings are arrays here, walked by an index that wraps.
-	static void GaussianBlurRGBA (uint8_t* px, int width, int height, int radiusX, int radiusY, int iterations) {
+	static void GaussianBlurRGBA (uint8_t* px, int width, int height, int radiusX, int radiusY, int iterations, int ai, int ci) {
 
 		int x, y, i, p, yp, yi, yw, sx, sy, si;
 		int r, g, b, a, pr, pg, pb, pa;
@@ -594,10 +594,10 @@ namespace lime {
 
 			do {
 
-				r = rxp1 * (pr = px[yi]);
-				g = rxp1 * (pg = px[yi + 1]);
-				b = rxp1 * (pb = px[yi + 2]);
-				a = rxp1 * (pa = px[yi + 3]);
+				r = rxp1 * (pr = px[yi + ci]);
+				g = rxp1 * (pg = px[yi + ci + 1]);
+				b = rxp1 * (pb = px[yi + ci + 2]);
+				a = rxp1 * (pa = px[yi + ai]);
 				sx = 0;
 				i = rxp1;
 
@@ -614,10 +614,10 @@ namespace lime {
 				for (i = 1; i < rxp1; i++) {
 
 					p = yi + ((w1 < i ? w1 : i) << 2);
-					r += (ssx[sx].r = px[p]);
-					g += (ssx[sx].g = px[p + 1]);
-					b += (ssx[sx].b = px[p + 2]);
-					a += (ssx[sx].a = px[p + 3]);
+					r += (ssx[sx].r = px[p + ci]);
+					g += (ssx[sx].g = px[p + ci + 1]);
+					b += (ssx[sx].b = px[p + ci + 2]);
+					a += (ssx[sx].a = px[p + ai]);
 					if (++sx == divx) sx = 0;
 
 				}
@@ -626,21 +626,21 @@ namespace lime {
 
 				for (x = 0; x < w; x++) {
 
-					px[yi] = ((unsigned int)(r * ms)) >> ss;
-					px[yi + 1] = ((unsigned int)(g * ms)) >> ss;
-					px[yi + 2] = ((unsigned int)(b * ms)) >> ss;
-					px[yi + 3] = ((unsigned int)(a * ms)) >> ss;
+					px[yi + ci] = ((unsigned int)(r * ms)) >> ss;
+					px[yi + ci + 1] = ((unsigned int)(g * ms)) >> ss;
+					px[yi + ci + 2] = ((unsigned int)(b * ms)) >> ss;
+					px[yi + ai] = ((unsigned int)(a * ms)) >> ss;
 					yi += 4;
 					p = x + radiusX + 1;
 					p = (yw + (p < w1 ? p : w1)) << 2;
-					r -= ssx[si].r - px[p];
-					ssx[si].r = px[p];
-					g -= ssx[si].g - px[p + 1];
-					ssx[si].g = px[p + 1];
-					b -= ssx[si].b - px[p + 2];
-					ssx[si].b = px[p + 2];
-					a -= ssx[si].a - px[p + 3];
-					ssx[si].a = px[p + 3];
+					r -= ssx[si].r - px[p + ci];
+					ssx[si].r = px[p + ci];
+					g -= ssx[si].g - px[p + ci + 1];
+					ssx[si].g = px[p + ci + 1];
+					b -= ssx[si].b - px[p + ci + 2];
+					ssx[si].b = px[p + ci + 2];
+					a -= ssx[si].a - px[p + ai];
+					ssx[si].a = px[p + ai];
 					if (++si == divx) si = 0;
 
 				}
@@ -655,10 +655,10 @@ namespace lime {
 			for (x = 0; x < w; x++) {
 
 				yi = x << 2;
-				r = ryp1 * (pr = px[yi]);
-				g = ryp1 * (pg = px[yi + 1]);
-				b = ryp1 * (pb = px[yi + 2]);
-				a = ryp1 * (pa = px[yi + 3]);
+				r = ryp1 * (pr = px[yi + ci]);
+				g = ryp1 * (pg = px[yi + ci + 1]);
+				b = ryp1 * (pb = px[yi + ci + 2]);
+				a = ryp1 * (pa = px[yi + ai]);
 				sy = 0;
 
 				for (i = 0; i < ryp1; i++) {
@@ -671,15 +671,16 @@ namespace lime {
 
 				}
 
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 
 				for (i = 1; i < radiusY + 1; i++) {
 
 					yi = (yp + x) << 2;
-					r += (ssy[sy].r = px[yi]);
-					g += (ssy[sy].g = px[yi + 1]);
-					b += (ssy[sy].b = px[yi + 2]);
-					a += (ssy[sy].a = px[yi + 3]);
+					r += (ssy[sy].r = px[yi + ci]);
+					g += (ssy[sy].g = px[yi + ci + 1]);
+					b += (ssy[sy].b = px[yi + ci + 2]);
+					a += (ssy[sy].a = px[yi + ai]);
 					if (++sy == divy) sy = 0;
 
 					if (i < h1) {
@@ -696,15 +697,15 @@ namespace lime {
 				for (y = 0; y < h; y++) {
 
 					p = yi << 2;
-					px[p + 3] = pa = ((unsigned int)(a * ms)) >> ss;
+					px[p + ai] = pa = ((unsigned int)(a * ms)) >> ss;
 
 					if (pa > 0) {
 
 						if (iterations > 0) {
 
-							px[p] = ((unsigned int)(r * ms)) >> ss;
-							px[p + 1] = ((unsigned int)(g * ms)) >> ss;
-							px[p + 2] = ((unsigned int)(b * ms)) >> ss;
+							px[p + ci] = ((unsigned int)(r * ms)) >> ss;
+							px[p + ci + 1] = ((unsigned int)(g * ms)) >> ss;
+							px[p + ci + 2] = ((unsigned int)(b * ms)) >> ss;
 
 						} else {
 
@@ -713,28 +714,28 @@ namespace lime {
 							pr = (int)((((unsigned int)(r * ms)) >> ss) * f);
 							pg = (int)((((unsigned int)(g * ms)) >> ss) * f);
 							pb = (int)((((unsigned int)(b * ms)) >> ss) * f);
-							px[p] = pr > 255 ? 255 : pr;
-							px[p + 1] = pg > 255 ? 255 : pg;
-							px[p + 2] = pb > 255 ? 255 : pb;
+							px[p + ci] = pr > 255 ? 255 : pr;
+							px[p + ci + 1] = pg > 255 ? 255 : pg;
+							px[p + ci + 2] = pb > 255 ? 255 : pb;
 
 						}
 
 					} else {
 
-						px[p] = px[p + 1] = px[p + 2] = 0;
+						px[p + ci] = px[p + ci + 1] = px[p + ci + 2] = 0;
 
 					}
 
 					p = y + ryp1;
 					p = (x + ((p < h1 ? p : h1) * w)) << 2;
-					r -= ssy[si].r - px[p];
-					ssy[si].r = px[p];
-					g -= ssy[si].g - px[p + 1];
-					ssy[si].g = px[p + 1];
-					b -= ssy[si].b - px[p + 2];
-					ssy[si].b = px[p + 2];
-					a -= ssy[si].a - px[p + 3];
-					ssy[si].a = px[p + 3];
+					r -= ssy[si].r - px[p + ci];
+					ssy[si].r = px[p + ci];
+					g -= ssy[si].g - px[p + ci + 1];
+					ssy[si].g = px[p + ci + 1];
+					b -= ssy[si].b - px[p + ci + 2];
+					ssy[si].b = px[p + ci + 2];
+					a -= ssy[si].a - px[p + ai];
+					ssy[si].a = px[p + ai];
 					if (++si == divy) si = 0;
 					yi += w;
 
@@ -748,7 +749,7 @@ namespace lime {
 
 
 	// StackBlur.__stackBlurCanvasAlpha, step for step, so that it writes the same bytes
-	static void GaussianBlurAlpha (uint8_t* px, int width, int height, int radiusX, int radiusY, int iterations) {
+	static void GaussianBlurAlpha (uint8_t* px, int width, int height, int radiusX, int radiusY, int iterations, int ai, int ci) {
 
 		int x, y, i, p, yp, yi, yw, sx, sy, si;
 		int a, pa;
@@ -782,7 +783,7 @@ namespace lime {
 
 			do {
 
-				a = rxp1 * (pa = px[yi + 3]);
+				a = rxp1 * (pa = px[yi + ai]);
 				sx = 0;
 				i = rxp1;
 
@@ -796,7 +797,7 @@ namespace lime {
 				for (i = 1; i < rxp1; i++) {
 
 					p = yi + ((w1 < i ? w1 : i) << 2);
-					a += (ssx[sx] = px[p + 3]);
+					a += (ssx[sx] = px[p + ai]);
 					if (++sx == divx) sx = 0;
 
 				}
@@ -805,11 +806,11 @@ namespace lime {
 
 				for (x = 0; x < w; x++) {
 
-					px[yi + 3] = ((unsigned int)(a * ms)) >> ss;
+					px[yi + ai] = ((unsigned int)(a * ms)) >> ss;
 					yi += 4;
 					p = x + radiusX + 1;
 					p = (yw + (p < w1 ? p : w1)) << 2;
-					pa = px[p + 3];
+					pa = px[p + ai];
 					a -= ssx[si] - pa;
 					ssx[si] = pa;
 					if (++si == divx) si = 0;
@@ -826,7 +827,7 @@ namespace lime {
 			for (x = 0; x < w; x++) {
 
 				yi = x << 2;
-				a = ryp1 * (pa = px[yi + 3]);
+				a = ryp1 * (pa = px[yi + ai]);
 				sy = 0;
 
 				for (i = 0; i < ryp1; i++) {
@@ -836,12 +837,13 @@ namespace lime {
 
 				}
 
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 
 				for (i = 1; i < radiusY + 1; i++) {
 
 					yi = (yp + x) << 2;
-					a += (ssy[sy] = px[yi + 3]);
+					a += (ssy[sy] = px[yi + ai]);
 					if (++sy == divy) sy = 0;
 
 					if (i < h1) {
@@ -858,11 +860,11 @@ namespace lime {
 				for (y = 0; y < h; y++) {
 
 					p = yi << 2;
-					px[p] = px[p + 1] = px[p + 2] = 0;
-					px[p + 3] = ((unsigned int)(a * ms)) >> ss;
+					px[p + ci] = px[p + ci + 1] = px[p + ci + 2] = 0;
+					px[p + ai] = ((unsigned int)(a * ms)) >> ss;
 					p = y + ryp1;
 					p = (x + ((p < h1 ? p : h1) * w)) << 2;
-					pa = px[p + 3];
+					pa = px[p + ai];
 					a -= ssy[si] - pa;
 					ssy[si] = pa;
 					if (++si == divy) si = 0;
@@ -886,9 +888,8 @@ namespace lime {
 		if (image->buffer->data->buffer->length < length) length = image->buffer->data->buffer->length;
 
 		// StackBlur blurs the first width * height pixels of the data, as rows width
-		// long, and with a height of 1 also reads the row after the first
-		int64_t rows = (height == 1 && radiusY > 0) ? 2 : height;
-		if (!data || width <= 0 || height <= 0 || (int64_t)width * rows * 4 > length) return;
+		// long
+		if (!data || width <= 0 || height <= 0 || (int64_t)width * height * 4 > length) return;
 
 		if (radiusX > gaussianBlurMaxRadius) radiusX = gaussianBlurMaxRadius;
 		if (radiusY > gaussianBlurMaxRadius) radiusY = gaussianBlurMaxRadius;
@@ -899,13 +900,18 @@ namespace lime {
 			if (iterations < 1) iterations = 1;
 			if (iterations > 3) iterations = 3;
 
+			// The byte of each pixel that holds its alpha, and the first of the three that hold
+			// its colors, as StackBlur takes them: ARGB32 keeps the alpha first
+			int ai = (image->buffer->format == ARGB32 ? 0 : 3);
+			int ci = (ai == 0 ? 1 : 0);
+
 			if (alphaOnly) {
 
-				GaussianBlurAlpha (data, width, height, radiusX, radiusY, iterations);
+				GaussianBlurAlpha (data, width, height, radiusX, radiusY, iterations, ai, ci);
 
 			} else {
 
-				GaussianBlurRGBA (data, width, height, radiusX, radiusY, iterations);
+				GaussianBlurRGBA (data, width, height, radiusX, radiusY, iterations, ai, ci);
 
 			}
 

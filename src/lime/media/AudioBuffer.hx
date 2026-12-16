@@ -101,6 +101,14 @@ class AudioBuffer
 	// The readers of the streamed buffers readSamples read last. HashLink passes AudioBuffer's fields
 	// to native code, so a reader is kept here rather than in fields of its own.
 	@:noCompletion private static var __readers:Array<AudioBufferReader> = [];
+	// Haxe 3 can't parse "target.threaded" inside parentheses.
+	#if (lime_cffi && !macro)
+	#if target.threaded
+	// readSamples may run on several threads at once. A reader is taken out of the list while it
+	// reads, so no other read can use it or close it.
+	@:noCompletion private static var __readersMutex:sys.thread.Mutex = new sys.thread.Mutex();
+	#end
+	#end
 
 	#if commonjs
 	private static function __init__()
@@ -825,14 +833,20 @@ class AudioBuffer
 		#if lime_sdl_sound
 		if (__srcSDLSoundBytes != null || __srcSDLSoundPath != null)
 		{
-			return __readSDLSoundSamples(position, count, output, outputOffset, frameSize);
+			var reader = __getReader();
+			var read = __readSDLSoundSamples(reader, position, count, output, outputOffset, frameSize);
+			__putReader(reader);
+			return read;
 		}
 		#end
 
 		#if lime_vorbis
 		if (__srcVorbisBytes != null || __srcVorbisPath != null || __srcVorbisFile != null)
 		{
-			return __readVorbisSamples(position, count, output, outputOffset, frameSize);
+			var reader = __getReader();
+			var read = __readVorbisSamples(reader, position, count, output, outputOffset, frameSize);
+			__putReader(reader);
+			return read;
 		}
 		#end
 		#end
@@ -842,46 +856,85 @@ class AudioBuffer
 
 	@:noCompletion private function __closeReader():Void
 	{
-		for (reader in __readers)
+		// Reads on two threads at once can each have opened one, and one being read with is closed
+		// as it is put back
+		__lockReaders();
+		var closed = [for (reader in __readers) if (reader.buffer == this) reader];
+
+		for (reader in closed)
 		{
-			if (reader.buffer == this)
-			{
-				reader.close();
-				__readers.remove(reader);
-				break;
-			}
+			__readers.remove(reader);
+		}
+
+		__unlockReaders();
+
+		for (reader in closed)
+		{
+			reader.close();
 		}
 	}
 
+	@:noCompletion private static inline function __lockReaders():Void
+	{
+		#if (lime_cffi && !macro)
+		#if target.threaded
+		__readersMutex.acquire();
+		#end
+		#end
+	}
+
+	@:noCompletion private static inline function __unlockReaders():Void
+	{
+		#if (lime_cffi && !macro)
+		#if target.threaded
+		__readersMutex.release();
+		#end
+		#end
+	}
+
 	#if (!macro && lime_cffi)
+	// Takes this buffer's reader out of the list, or makes one, to be put back by __putReader
 	@:noCompletion private function __getReader():AudioBufferReader
 	{
+		__lockReaders();
+
 		for (reader in __readers)
 		{
 			if (reader.buffer == this)
 			{
-				// The one read last goes to the end, and the oldest is closed first
 				__readers.remove(reader);
-				__readers.push(reader);
+				__unlockReaders();
 				return reader;
 			}
 		}
 
-		if (__readers.length >= AudioBufferReader.MAX_OPEN)
+		__unlockReaders();
+		return new AudioBufferReader(this);
+	}
+
+	@:noCompletion private function __putReader(reader:AudioBufferReader):Void
+	{
+		var closed = null;
+		__lockReaders();
+
+		if (__isDisposed)
 		{
-			__readers.shift().close();
+			closed = reader;
+		}
+		else
+		{
+			// The one read last goes to the end, and the oldest is closed first
+			if (__readers.length >= AudioBufferReader.MAX_OPEN) closed = __readers.shift();
+			__readers.push(reader);
 		}
 
-		var reader = new AudioBufferReader(this);
-		__readers.push(reader);
-		return reader;
+		__unlockReaders();
+		if (closed != null) closed.close();
 	}
 
 	#if lime_sdl_sound
-	@:noCompletion private function __readSDLSoundSamples(position:Int, count:Int, output:Bytes, outputOffset:Int, frameSize:Int):Int
+	@:noCompletion private function __readSDLSoundSamples(reader:AudioBufferReader, position:Int, count:Int, output:Bytes, outputOffset:Int, frameSize:Int):Int
 	{
-		var reader = __getReader();
-
 		if (reader.sdlSound == null)
 		{
 			reader.sdlSound = (__srcSDLSoundBytes != null) ? NativeCFFI.lime_sdl_sound_stream_from_bytes(__srcSDLSoundBytes) : NativeCFFI.lime_sdl_sound_stream_from_file(__srcSDLSoundPath);
@@ -910,7 +963,7 @@ class AudioBuffer
 				// A stream that cannot seek is decoded again from its start
 				NativeCFFI.lime_sdl_sound_stream_clear(reader.sdlSound);
 				reader.sdlSound = null;
-				return __readSDLSoundSamples(position, count, output, outputOffset, frameSize);
+				return __readSDLSoundSamples(reader, position, count, output, outputOffset, frameSize);
 			}
 		}
 
@@ -946,10 +999,8 @@ class AudioBuffer
 	#end
 
 	#if lime_vorbis
-	@:noCompletion private function __readVorbisSamples(position:Int, count:Int, output:Bytes, outputOffset:Int, frameSize:Int):Int
+	@:noCompletion private function __readVorbisSamples(reader:AudioBufferReader, position:Int, count:Int, output:Bytes, outputOffset:Int, frameSize:Int):Int
 	{
-		var reader = __getReader();
-
 		if (reader.vorbisFile == null)
 		{
 			if (__srcVorbisBytes != null) reader.vorbisFile = VorbisFile.fromBytes(__srcVorbisBytes);

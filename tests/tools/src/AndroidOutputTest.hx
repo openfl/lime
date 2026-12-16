@@ -110,6 +110,21 @@ class AndroidOutputTest extends Test
 		Fixture.assertSame(["android.permission.INTERNET", "android.permission.CAMERA"], permissions(manifest()));
 	}
 
+	// <config:android><permission>android.permission.INTERNET</permission>...</config:android>, #2804
+	public function testPermissionElementsAreOneTagEach():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+			<config:android>
+				<permission>android.permission.INTERNET</permission>
+				<permission>android.permission.VIBRATE</permission>
+				<permission>android.permission.CAMERA</permission>
+			</config:android>
+		</project>');
+
+		Fixture.assertSame(["android.permission.INTERNET", "android.permission.VIBRATE", "android.permission.CAMERA"], permissions(manifest()));
+	}
+
 	public function testTheApplicationAndActivityAreLabelledWithTheTitle():Void
 	{
 		output.update('<project>
@@ -606,6 +621,16 @@ class AndroidOutputTest extends Test
 		</project>');
 
 		Assert.equals("35.0.0", properties(output.read("bin/gradle.properties")).get("ANDROID_BUILD_TOOLS_VERSION"));
+	}
+
+	// Gradle's own default, 512 MB, is too little to package a large debug build's native libraries
+	public function testGradleMayUseTwoGigabytes():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+		</project>');
+
+		Assert.equals("-Xmx2048m", properties(output.read("bin/gradle.properties")).get("org.gradle.jvmargs"));
 	}
 
 	// <gradle-properties org.gradle.jvmargs='-Xmx512m "-XX:MaxMetaspaceSize=384m"' />

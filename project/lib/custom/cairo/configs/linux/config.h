@@ -53,6 +53,9 @@
 #define HAVE_UINT64_T 1
 
 
+// The compiler's __atomic builtins. With no atomic operations, Cairo waits for another thread's
+// one-time setup in a loop over a plain read, which compilers turn into a loop that never ends
+#define HAVE_CXX11_ATOMIC_PRIMITIVES 1
 // #define HAVE_INTEL_ATOMIC_PRIMITIVES 1
 // #define HAVE_LIB_ATOMIC_OPS 1
 // #define HAVE_OS_ATOMIC_OPS 1

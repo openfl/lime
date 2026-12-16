@@ -230,10 +230,11 @@ class Timer
 	public function new(time:Float)
 	{
 		mTime = time;
-		// Queued for the main thread, which alone changes the running timers (#2628)
-		lime._internal.backend.native.NativeTimers.add(this);
 		mFireAt = getMS() + mTime;
 		mRunning = true;
+		// Queued for the main thread, which alone changes the running timers (#2628), once it is set up, as
+		// the main thread may take it at once, and drops a timer that isn't running
+		lime._internal.backend.native.NativeTimers.add(this);
 
 		// Timers run from the application's updates. With an idle frame rate the next update
 		// may be a long way off, so the loop is told when this one is due

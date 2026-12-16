@@ -8,11 +8,11 @@ import lime.utils.Bytes;
 	carries whole messages, text or binary, each way. A `WebSocketServer`
 	hands one to its `onConnect` for each client it takes.
 
-	The protocol is wsproto's, the library CrossByte's WebSocket runs on, so
-	a Lime application and a CrossByte one speak it from the same code. On
-	native targets the connection is a socket of Haxe's own (`sys.net`, and
-	`sys.ssl` for `wss://`), read and written as the application's loop runs;
-	in a browser it is the page's `WebSocket`.
+	The protocol is wsproto's, a library any Haxe program can use, so a Lime
+	application and any program built on it speak the protocol from the same
+	code. On native targets the connection is a socket of Haxe's own
+	(`sys.net`, and `sys.ssl` for `wss://`), read and written as the
+	application's loop runs; in a browser it is the page's `WebSocket`.
 
 	Example usage:
 	```haxe
@@ -153,6 +153,15 @@ class WebSocket
 	public var onError(default, null) = new Event<WebSocketError->String->Void>();
 
 	/**
+		Dispatched for each pong the other end sends, with the data it
+		carries: its answer to a `ping`, which carries what the ping did, its
+		answer to one of the pings a quiet connection sends by itself every
+		`pingInterval`, which carries none, or a pong it sent of its own
+		accord. Native targets only: a browser keeps pongs to itself.
+	**/
+	public var onPong(default, null) = new Event<Bytes->Void>();
+
+	/**
 		Dispatched for each text message.
 	**/
 	public var onText(default, null) = new Event<String->Void>();
@@ -200,13 +209,26 @@ class WebSocket
 
 	/**
 		Pings the other end, which answers with a pong carrying `data` (at
-		most 125 bytes, none by default). Native targets only: a browser pings
-		as it sees fit.
+		most 125 bytes, none by default), dispatched as `onPong`. Native
+		targets only: a browser pings as it sees fit.
 	**/
 	public function ping(data:Bytes = null):Void
 	{
 		if (data != null && data.length > 125) return;
 		__backend.ping(data);
+	}
+
+	/**
+		Sends a pong nobody asked for, carrying `data` (at most 125 bytes, none
+		by default): a heartbeat in one direction, which RFC 6455 allows and the
+		other end does not answer, where it is dispatched as `onPong`. A ping
+		is answered without this. Native targets only: a browser sends pongs as
+		it sees fit.
+	**/
+	public function pong(data:Bytes = null):Void
+	{
+		if (data != null && data.length > 125) return;
+		__backend.pong(data);
 	}
 
 	/**

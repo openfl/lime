@@ -8,6 +8,12 @@
 		<depend name="${NATIVE_TOOLKIT_PATH}/cairo/src/cairo-version.h" />
 		<depend name="${NATIVE_TOOLKIT_PATH}/custom/pixman/pixman/pixman-version.h" />
 
+		<!-- The same goes for the config.h the files are built with, which is Lime's own -->
+		<depend name="${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/default/config.h" unless="windows || mac || linux" />
+		<depend name="${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/linux/config.h" if="linux" />
+		<depend name="${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/windows/config.h" if="windows" />
+		<depend name="${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/mac/config.h" if="mac" />
+
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/src/" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/default/" unless="windows || mac || linux" />
 		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/linux/" if="linux" />

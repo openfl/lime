@@ -65,7 +65,7 @@ class TestChild
 
 		if (output == null)
 		{
-			process.kill();
+			ChildProcess.end(process);
 			stdout.pop(true);
 			stderr.pop(true);
 			process.close();

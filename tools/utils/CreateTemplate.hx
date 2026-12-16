@@ -4,6 +4,7 @@ import hxp.*;
 import lime.tools.HXProject;
 import lime.tools.ProjectHelper;
 import sys.FileSystem;
+import sys.io.File;
 
 @:access(lime.tools.HXProject)
 class CreateTemplate
@@ -59,6 +60,12 @@ class CreateTemplate
 				+ "/dependencies/android/src/main/java/org/haxe/extension/"
 				+ file
 				+ ".java");
+		}
+
+		// The template keeps it without its dot, as the haxelib package leaves out hidden files
+		if (FileSystem.exists(title + "/gitignore"))
+		{
+			FileSystem.rename(title + "/gitignore", title + "/.gitignore");
 		}
 
 		if (FileSystem.exists(title))
@@ -255,6 +262,15 @@ class CreateTemplate
 
 				System.mkdir(folder);
 				ProjectHelper.recursiveSmartCopyTemplate(project, "project", folder, context);
+
+				// The template's Assets folder holds only a hidden file, which keeps it in git and
+				// isn't in the haxelib package, so the folder the project names is made here
+				var projectXML = Path.combine(folder, "project.xml");
+
+				if (FileSystem.exists(projectXML) && File.getContent(projectXML).indexOf("<assets path=\"Assets\"") > -1)
+				{
+					System.mkdir(Path.combine(folder, "Assets"));
+				}
 
 				try
 				{
