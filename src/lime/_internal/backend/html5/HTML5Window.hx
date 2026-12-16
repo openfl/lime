@@ -2203,8 +2203,8 @@ class HTML5Window
 				{
 					if (parent.__width != elementWidth || parent.__height != elementHeight || scaleChanged || elementSizeChanged)
 					{
-						parent.__width = Math.floor(elementWidth) + 1;
-						parent.__height = Math.floor(elementHeight) + 1;
+						parent.__width = Math.floor(elementWidth);
+						parent.__height = Math.floor(elementHeight);
 
 						if (canvas != null)
 						{
