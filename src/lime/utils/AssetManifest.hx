@@ -115,7 +115,15 @@ class AssetManifest
 			var assets:Dynamic = manifestData.assets;
 			if (Reflect.hasField(manifestData, "version") && manifestData.version <= 2)
 			{
+				#if lime_asset_access
+				// A serialized asset list can name classes and enums, which the unserializer makes by name, so each is
+				// asked about as a class a manifest names for its library is (AssetAccessMacro)
+				var unserializer = new Unserializer(assets);
+				unserializer.setResolver({resolveClass: __resolveClass, resolveEnum: __resolveEnum});
+				manifest.assets = unserializer.unserialize();
+				#else
 				manifest.assets = Unserializer.run(assets);
+				#end
 			}
 			else
 			{
@@ -165,6 +173,24 @@ class AssetManifest
 
 	// A path that a root path shouldn't be put in front of: one from the root of
 	// the file system or a drive, a network share or a URL
+	#if (lime_asset_access && !macro)
+	@:noCompletion private static function __resolveClass(name:String):Class<Dynamic>
+	{
+		var refusal = @:privateAccess AssetLibrary.__classRefusal(name);
+		if (refusal != null) throw refusal;
+
+		return Type.resolveClass(name);
+	}
+
+	@:noCompletion private static function __resolveEnum(name:String):Enum<Dynamic>
+	{
+		var refusal = @:privateAccess AssetLibrary.__classRefusal(name);
+		if (refusal != null) throw refusal;
+
+		return Type.resolveEnum(name);
+	}
+	#end
+
 	@:noCompletion @:allow(lime.utils) private static function __isAbsolutePath(path:String):Bool
 	{
 		if (path == null || path == "") return false;

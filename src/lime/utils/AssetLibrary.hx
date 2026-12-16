@@ -112,6 +112,11 @@ class AssetLibrary
 				}
 				else
 				{
+					#if lime_asset_access
+					var refusal = __classRefusal(manifest.libraryType);
+					if (refusal != null) throw refusal;
+					#end
+
 					var libraryClass = Type.resolveClass(manifest.libraryType);
 
 					if (libraryClass != null)
@@ -150,6 +155,11 @@ class AssetLibrary
 		}
 		else
 		{
+			#if lime_asset_access
+			var refusal = __classRefusal(manifest.libraryType);
+			if (refusal != null) throw refusal;
+			#end
+
 			var libraryClass = Type.resolveClass(manifest.libraryType);
 
 			if (libraryClass != null)
@@ -216,7 +226,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return AudioBuffer.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return AudioBuffer.fromFile(path);
 		}
 	}
 
@@ -257,11 +271,19 @@ class AssetLibrary
 		{
 			if (pathGroups.exists(id))
 			{
-				return AudioBuffer.fromFilesStream(pathGroups.get(id));
+				var group = pathGroups.get(id);
+				#if lime_asset_access
+				__checkPaths(group);
+				#end
+				return AudioBuffer.fromFilesStream(group);
 			}
 			else
 			{
-				return AudioBuffer.fromFileStream(getPath(id));
+				var path = getPath(id);
+				#if lime_asset_access
+				__checkPath(path);
+				#end
+				return AudioBuffer.fromFileStream(path);
 			}
 		}
 	}
@@ -301,7 +323,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return Bytes.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return Bytes.fromFile(path);
 		}
 	}
 
@@ -338,7 +364,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return Font.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return Font.fromFile(path);
 		}
 	}
 
@@ -371,7 +401,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return Image.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return Image.fromFile(path);
 		}
 	}
 
@@ -594,11 +628,21 @@ class AssetLibrary
 		{
 			if (pathGroups.exists(id))
 			{
-				return AudioBuffer.loadFromFiles(pathGroups.get(id));
+				var group = pathGroups.get(id);
+				#if lime_asset_access
+				var refusal = __pathsRefusal(group);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFiles(group);
 			}
 			else
 			{
-				return AudioBuffer.loadFromFile(paths.get(id));
+				var path = paths.get(id);
+				#if lime_asset_access
+				var refusal = __pathRefusal(path);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFile(path);
 			}
 		}
 	}
@@ -637,11 +681,21 @@ class AssetLibrary
 		{
 			if (pathGroups.exists(id))
 			{
-				return AudioBuffer.loadFromFilesStream(pathGroups.get(id));
+				var group = pathGroups.get(id);
+				#if lime_asset_access
+				var refusal = __pathsRefusal(group);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFilesStream(group);
 			}
 			else
 			{
-				return AudioBuffer.loadFromFileStream(paths.get(id));
+				var path = paths.get(id);
+				#if lime_asset_access
+				var refusal = __pathRefusal(path);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFileStream(path);
 			}
 		}
 	}
@@ -667,7 +721,12 @@ class AssetLibrary
 		}
 		else
 		{
-			return Bytes.loadFromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			return Bytes.loadFromFile(path);
 		}
 	}
 
@@ -700,10 +759,15 @@ class AssetLibrary
 		}
 		else
 		{
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if (js && html5)
-			return Font.loadFromName(getPath(id));
+			return Font.loadFromName(path);
 			#else
-			return Font.loadFromFile(getPath(id));
+			return Font.loadFromFile(path);
 			#end
 		}
 	}
@@ -726,6 +790,12 @@ class AssetLibrary
 
 	public static function loadFromManifest(manifest:AssetManifest):Future<AssetLibrary>
 	{
+		#if lime_asset_access
+		// Asked here first, so that a refusal ends this load in an error, where fromManifest() throws it
+		var refusal = __manifestRefusal(manifest);
+		if (refusal != null) return cast Future.withError(refusal);
+		#end
+
 		var library = fromManifest(manifest);
 
 		if (library != null)
@@ -761,7 +831,12 @@ class AssetLibrary
 		}
 		else
 		{
-			return Image.loadFromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			return Image.loadFromFile(path);
 		}
 	}
 
@@ -788,8 +863,13 @@ class AssetLibrary
 		}
 		else
 		{
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			var request = new HTTPRequest<String>();
-			return request.load(getPath(id));
+			return request.load(path);
 		}
 	}
 
@@ -878,6 +958,90 @@ class AssetLibrary
 	{
 		return Assets.__cacheBreak(path, version);
 	}
+
+	#if lime_asset_access
+	// An application built with -D lime_asset_access=<class> decides what its asset libraries may reach. Each path
+	// a library is about to read, and each class a manifest names, is given to that class's check(), which returns
+	// null to go on or the text of an error (AssetAccessMacro). It is asked here, where a library acts, and not
+	// where a library is made, and in no method a subclass could override, so its answer holds however a library
+	// came by a path or a manifest
+	@:noCompletion private static function __accessRefusal(kind:String, value:String):String
+	{
+		#if macro
+		return null;
+		#else
+		return lime._internal.macros.AssetAccessMacro.check(kind, value);
+		#end
+	}
+
+	// A bundle's manifest can name a class for its library
+	@:noCompletion private static function __bundleRefusal(bundle:AssetBundle):String
+	{
+		if (bundle == null || !bundle.data.exists("library.json")) return null;
+
+		var manifest = AssetManifest.fromBytes(bundle.data.get("library.json"));
+		return manifest == null ? null : __classRefusal(manifest.libraryType);
+	}
+
+	@:noCompletion private static function __checkPath(path:String):Void
+	{
+		var refusal = __pathRefusal(path);
+		if (refusal != null) throw refusal;
+	}
+
+	@:noCompletion private static function __checkPaths(paths:Array<String>):Void
+	{
+		var refusal = __pathsRefusal(paths);
+		if (refusal != null) throw refusal;
+	}
+
+	@:noCompletion private static function __classRefusal(name:String):String
+	{
+		return name == null ? null : __accessRefusal("class", name);
+	}
+
+	// Every class a manifest names: one for its library, and one for an asset
+	@:noCompletion private static function __manifestRefusal(manifest:AssetManifest):String
+	{
+		if (manifest == null) return null;
+
+		var refusal = __classRefusal(manifest.libraryType);
+		if (refusal != null || manifest.assets == null) return refusal;
+
+		for (asset in manifest.assets)
+		{
+			if (Reflect.hasField(asset, "className"))
+			{
+				refusal = __classRefusal(Reflect.field(asset, "className"));
+				if (refusal != null) return refusal;
+			}
+		}
+
+		return null;
+	}
+
+	// An address is what a request sends to the network, a URL whose scheme is http or https in any case, as
+	// NativeHTTPRequest tells one, and every other path is a file
+	@:noCompletion private static function __pathRefusal(path:String):String
+	{
+		if (path == null) return null;
+
+		return __accessRefusal(~/^https?:\/\//i.match(path) ? "address" : "file", path);
+	}
+
+	@:noCompletion private static function __pathsRefusal(paths:Array<String>):String
+	{
+		if (paths == null) return null;
+
+		for (path in paths)
+		{
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return refusal;
+		}
+
+		return null;
+	}
+	#end
 
 	@:noCompletion private function __fromBundle(bundle:AssetBundle, manifest:AssetManifest = null):Void
 	{
@@ -969,7 +1133,14 @@ class AssetLibrary
 
 			if (Reflect.hasField(asset, "className"))
 			{
-				classRef = Type.resolveClass(Reflect.field(asset, "className"));
+				var className:String = Reflect.field(asset, "className");
+
+				#if lime_asset_access
+				var refusal = __classRefusal(className);
+				if (refusal != null) throw refusal;
+				#end
+
+				classRef = Type.resolveClass(className);
 
 				#if (js && html5 && modular)
 				if (classRef == null)
