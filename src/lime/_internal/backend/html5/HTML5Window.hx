@@ -372,15 +372,17 @@ class HTML5Window
 		observedHeight = height;
 		elementSizeChanged = true;
 		isObservedSizeValid = true;
-		#if !lime_disable_window_scale_change
+		#if lime_disable_window_scale_change
 		if (highDPI)
 		{
 			scale = Browser.window.devicePixelRatio;
 		}
-		parent.__scale = scale;
+		if (parent.__scale != scale)
+		{
+			parent.__scale = scale;
+			parent.onDisplayScaleChange.dispatch();
+		}
 		#end
-		//elementSizeChanged = false;
-		//isObservedSizeValid = false;
 		if (parent.application != null) parent.application.requestFrame();
 	}
 
@@ -2201,8 +2203,8 @@ class HTML5Window
 				{
 					if (parent.__width != elementWidth || parent.__height != elementHeight || scaleChanged || elementSizeChanged)
 					{
-						parent.__width = Std.int(elementWidth);
-						parent.__height = Std.int(elementHeight);
+						parent.__width = Math.floor(elementWidth) + 1;
+						parent.__height = Math.floor(elementHeight) + 1;
 
 						if (canvas != null)
 						{
