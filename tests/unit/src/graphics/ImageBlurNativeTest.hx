@@ -17,8 +17,9 @@ import utest.Assert;
 import utest.Test;
 
 /**
-	`ImageDataUtil.gaussianBlur`, which runs natively where it can, against the blur in
-	Haxe that it ran before: each byte of each buffer must be the one the Haxe blur writes.
+	`ImageDataUtil.gaussianBlur`, which runs natively where it can, against the same blur
+	with the native library turned off: each byte of each buffer must be the one the Haxe
+	blur writes.
 
 	The images are random, seeded so that a failure comes back the same, and their
 	pixels are mostly semi-transparent. On a target with no native code both sides run
@@ -98,7 +99,7 @@ class ImageBlurNativeTest extends Test
 					var dest = randomImage(26, 21, format, premultiplied);
 					var source = randomImage(24, 18, FORMATS[next(3)], next(2) == 0);
 
-					// One row: StackBlur also reads the row after it, which the buffer holds
+					// One row, which StackBlur blurs down with itself alone
 					check(label + ", one row", dest, source, new Rectangle(1, 4, 20, 1), new Vector2(2, 5), 6, 6, 2, 1, alphaOnly);
 					check(label + ", one row, no blur down", dest, source, new Rectangle(1, 4, 20, 1), new Vector2(2, 5), 6, 0, 2, 1.5, alphaOnly);
 					check(label + ", one column", dest, source, new Rectangle(5, 1, 1, 15), new Vector2(0, 3), 6, 6, 3, 1, alphaOnly);
@@ -309,29 +310,24 @@ class ImageBlurNativeTest extends Test
 		}
 	}
 
-	// ImageDataUtil.gaussianBlur as it was before it ran natively
+	// ImageDataUtil.gaussianBlur through StackBlur, with the native library turned off
 	private static function haxeGaussianBlur(image:Image, sourceImage:Image, sourceRect:Rectangle, destPoint:Vector2, blurX:Float, blurY:Float,
 			quality:Int, strength:Float, alphaOnly:Bool):Image
 	{
-		var imagePremultiplied = !alphaOnly && image.premultiplied;
-		if (imagePremultiplied) image.premultiplied = false;
+		var enabled = CFFI.enabled;
+		CFFI.enabled = false;
 
-		if (alphaOnly)
+		try
 		{
-			StackBlur.blurAlpha(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+			ImageDataUtil.gaussianBlur(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality, strength, null, alphaOnly);
 		}
-		else
+		catch (e:Dynamic)
 		{
-			StackBlur.blur(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+			CFFI.enabled = enabled;
+			throw e;
 		}
 
-		applyStrength(image, sourceRect, strength);
-
-		image.dirty = true;
-		image.version++;
-
-		if (imagePremultiplied) image.premultiplied = true;
-
+		CFFI.enabled = enabled;
 		return image;
 	}
 

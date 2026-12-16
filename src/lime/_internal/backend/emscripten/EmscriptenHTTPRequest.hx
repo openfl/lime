@@ -12,6 +12,14 @@ import lime._internal.backend.emscripten.EmscriptenFetch.EmscriptenFetchAttrType
 import lime._internal.backend.emscripten.EmscriptenFetch.EmscriptenFetchType;
 import lime.net.HTTPRequest._HTTPRequestErrorResponse;
 
+// emscripten_fetch() calls these with the fetch's address, which they hand on as a cpp::Pointer. With -D scriptable,
+// Haxe's C++ generator writes a cppia wrapper for every static function, and the one for a function that takes a
+// raw pointer (cpp.Star) does not compile. A cpp::Pointer keeps the whole address and its type, and its wrapper compiles.
+@:cppFileCode("
+static void lime_fetch_on_success(emscripten_fetch_t *fetch) { ::lime::_internal::backend::emscripten::EmscriptenHTTPRequest_obj::onFetchSuccess(::cpp::Pointer<emscripten_fetch_t>(fetch)); }
+static void lime_fetch_on_progress(emscripten_fetch_t *fetch) { ::lime::_internal::backend::emscripten::EmscriptenHTTPRequest_obj::onFetchProgress(::cpp::Pointer<emscripten_fetch_t>(fetch)); }
+static void lime_fetch_on_error(emscripten_fetch_t *fetch) { ::lime::_internal::backend::emscripten::EmscriptenHTTPRequest_obj::onFetchError(::cpp::Pointer<emscripten_fetch_t>(fetch)); }
+")
 @:access(lime.graphics.ImageBuffer)
 @:access(lime.graphics.Image)
 class EmscriptenHTTPRequest
@@ -86,9 +94,9 @@ class EmscriptenHTTPRequest
 		untyped __cpp__('strcpy({0}, {1})', attr.requestMethod, method);
 
 		// Set callbacks
-		attr.onsuccess = untyped __cpp__("onFetchSuccess");
-		attr.onprogress = untyped __cpp__("onFetchProgress");
-		attr.onerror = untyped __cpp__("onFetchError");
+		attr.onsuccess = untyped __cpp__("lime_fetch_on_success");
+		attr.onprogress = untyped __cpp__("lime_fetch_on_progress");
+		attr.onerror = untyped __cpp__("lime_fetch_on_error");
 
 		// Store fetch ID in userData
 		var idPointer:Star<cpp.Int32> = untyped __cpp__('(int*)malloc(sizeof(int))');
@@ -104,9 +112,9 @@ class EmscriptenHTTPRequest
 	}
 
 	@:keep
-	private static function onFetchSuccess(fetchPtr:Star<EmscriptenFetchType>):Void
+	private static function onFetchSuccess(fetchPtr:Pointer<EmscriptenFetchType>):Void
 	{
-		var fetch:EmscriptenFetchType = Pointer.fromStar(fetchPtr).value;
+		var fetch:EmscriptenFetchType = fetchPtr.value;
 		var idPointer:Star<cpp.Int32> = cast fetch.userData;
 		var id:Int = untyped __cpp__('*(int*){0}', idPointer);
 
@@ -115,7 +123,7 @@ class EmscriptenHTTPRequest
 
 		if (!activeFetches.exists(id))
 		{
-			EmscriptenFetch.emscripten_fetch_close(Pointer.fromStar(fetchPtr));
+			EmscriptenFetch.emscripten_fetch_close(fetchPtr);
 			return;
 		}
 
@@ -144,7 +152,7 @@ class EmscriptenHTTPRequest
 			bytes = Bytes.alloc(0);
 		}
 
-		EmscriptenFetch.emscripten_fetch_close(Pointer.fromStar(fetchPtr));
+		EmscriptenFetch.emscripten_fetch_close(fetchPtr);
 
 		// Complete promise based on load type
 		if (fetch.status >= 200 && fetch.status < 400)
@@ -184,9 +192,9 @@ class EmscriptenHTTPRequest
 	}
 
 	@:keep
-	private static function onFetchProgress(fetchPtr:Star<EmscriptenFetchType>):Void
+	private static function onFetchProgress(fetchPtr:Pointer<EmscriptenFetchType>):Void
 	{
-		var fetch:EmscriptenFetchType = Pointer.fromStar(fetchPtr).value;
+		var fetch:EmscriptenFetchType = fetchPtr.value;
 		var idPointer:Star<cpp.Int32> = cast fetch.userData;
 		var id:Int = untyped __cpp__('*(int*){0}', idPointer);
 
@@ -203,9 +211,9 @@ class EmscriptenHTTPRequest
 	}
 
 	@:keep
-	private static function onFetchError(fetchPtr:Star<EmscriptenFetchType>):Void
+	private static function onFetchError(fetchPtr:Pointer<EmscriptenFetchType>):Void
 	{
-		var fetch:EmscriptenFetchType = Pointer.fromStar(fetchPtr).value;
+		var fetch:EmscriptenFetchType = fetchPtr.value;
 		var idPointer:Star<cpp.Int32> = cast fetch.userData;
 		var id:Int = untyped __cpp__('*(int*){0}', idPointer);
 
@@ -213,7 +221,7 @@ class EmscriptenHTTPRequest
 
 		if (!activeFetches.exists(id))
 		{
-			EmscriptenFetch.emscripten_fetch_close(Pointer.fromStar(fetchPtr));
+			EmscriptenFetch.emscripten_fetch_close(fetchPtr);
 			return;
 		}
 
@@ -222,7 +230,7 @@ class EmscriptenHTTPRequest
 
 		context.parent.responseStatus = fetch.status;
 
-		EmscriptenFetch.emscripten_fetch_close(Pointer.fromStar(fetchPtr));
+		EmscriptenFetch.emscripten_fetch_close(fetchPtr);
 
 		var errorResponse = new _HTTPRequestErrorResponse(fetch.status, null);
 		if (context.loadType == LoadType.BINARY) cast(context.promise, Promise<Bytes>).error(errorResponse);

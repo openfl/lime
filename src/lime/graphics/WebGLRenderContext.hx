@@ -76,7 +76,7 @@ import lime.utils.Float32Array;
 @:transitive
 abstract WebGLRenderContext(WebGL2RenderContext)
 {
-	public function bufferData(target:Int, srcData:#if (!js || !html5 || display) ArrayBufferView #else Dynamic #end, usage:Int):Void
+	public function bufferData(target:Int, srcData:#if (!js || !html5 || display) GLBufferDataSource #else Dynamic #end, usage:Int):Void
 	{
 		this.bufferData(target, srcData, usage);
 	}

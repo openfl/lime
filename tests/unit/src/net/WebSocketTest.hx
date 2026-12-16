@@ -19,7 +19,6 @@ import utest.Test;
 @:access(lime._internal.backend.native.NativeWebSocket)
 @:access(lime.net.WebSocket)
 @:access(net.HTTPSTest)
-@:access(wsproto.Session)
 class WebSocketTest extends Test
 {
 	public function new()
@@ -240,17 +239,55 @@ class WebSocketTest extends Test
 	public function testAPingIsAnswered():Void
 	{
 		var server = echoServer();
+		var heard:Array<Bytes> = [];
+		server.onConnect.add(function(socket) socket.onPong.add(function(data) heard.push(data)));
 		var client = track(new WebSocket());
 		var connected = false;
+		var pongs:Array<Bytes> = [];
 		client.onConnect.add(function() connected = true);
+		client.onPong.add(function(data) pongs.push(data));
 		client.connect("ws://127.0.0.1:" + server.localPort + "/");
 		Assert.isTrue(pump(function() return connected));
 
-		var native:lime._internal.backend.native.NativeWebSocket = client.__backend;
-		var connection = native.connection;
-		connection.__hasTimeoutPotential = true;
+		// The pong that answers a ping carries what the ping did
 		client.ping(Bytes.ofString("are you there"));
-		Assert.isTrue(pump(function() return !connection.__hasTimeoutPotential), "no pong came back");
+		Assert.isTrue(pump(function() return pongs.length == 1), "no pong came back");
+		Assert.equals("are you there", pongs[0].toString());
+
+		client.ping();
+		Assert.isTrue(pump(function() return pongs.length == 2), "no pong came back for a ping with no data");
+		Assert.equals(0, pongs[1].length);
+
+		// The end that answered heard pings, and no pong
+		Assert.equals(0, heard.length);
+	}
+
+	public function testAPongIsSent():Void
+	{
+		var server = echoServer();
+		var heard:Array<Bytes> = [];
+		server.onConnect.add(function(socket) socket.onPong.add(function(data) heard.push(data)));
+		var client = track(new WebSocket());
+		var connected = false;
+		var answers = 0;
+		client.onConnect.add(function() connected = true);
+		client.onPong.add(function(_) answers++);
+		client.connect("ws://127.0.0.1:" + server.localPort + "/");
+		Assert.isTrue(pump(function() return connected));
+
+		// The server's end hears each pong, with what it carries
+		client.pong(Bytes.ofString("still here"));
+		client.pong();
+		Assert.isTrue(pump(function() return heard.length == 2), "the pongs did not arrive");
+		Assert.equals("still here", heard[0].toString());
+		Assert.equals(0, heard[1].length);
+
+		// More than a control frame carries is not sent, and nothing answers a pong
+		client.pong(Bytes.alloc(126));
+		pump(function() return false, 0.2);
+		Assert.equals(2, heard.length);
+		Assert.equals(0, answers);
+		Assert.isTrue(client.connected);
 	}
 
 	public function testAMessageTooLongClosesWith1009():Void

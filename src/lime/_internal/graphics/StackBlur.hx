@@ -1,6 +1,7 @@
 package lime._internal.graphics;
 
 import lime.graphics.Image;
+import lime.graphics.PixelFormat;
 import lime.math.Rectangle;
 import lime.math.Vector2;
 
@@ -60,6 +61,12 @@ class StackBlur
 		if (iterations > 3) iterations = 3;
 
 		var px = image.data;
+		// Rows width pixels long from the start of the data, which has to hold them
+		if (px == null || width <= 0 || height <= 0 || (width : Float) * height * 4 > px.length) return;
+		// The byte of each pixel that holds its alpha, and the first of the three that hold its
+		// colors: ARGB32 keeps the alpha first
+		var ai = image.buffer.format == ARGB32 ? 0 : 3;
+		var ci = ai == 0 ? 1 : 0;
 		var x:Int, y:Int, i:Int, p:Int, yp:Int, yi:Int, yw:Int;
 		var a:Int, pa:Int;
 
@@ -91,7 +98,7 @@ class StackBlur
 			y = h;
 			do
 			{
-				a = rxp1 * (pa = px[yi + 3]);
+				a = rxp1 * (pa = px[yi + ai]);
 				sx = 0;
 				i = rxp1;
 				do
@@ -104,17 +111,17 @@ class StackBlur
 				for (i in 1...rxp1)
 				{
 					p = yi + ((w1 < i ? w1 : i) << 2);
-					a += (ssx[sx] = px[p + 3]);
+					a += (ssx[sx] = px[p + ai]);
 					if (++sx == divx) sx = 0;
 				}
 
 				si = 0;
 				for (x in 0...w)
 				{
-					px[yi + 3] = (a * ms) >>> ss;
+					px[yi + ai] = (a * ms) >>> ss;
 					yi += 4;
 					p = (yw + ((p = x + radiusX + 1) < w1 ? p : w1)) << 2;
-					pa = px[p + 3];
+					pa = px[p + ai];
 					a -= ssx[si] - pa;
 					ssx[si] = pa;
 					if (++si == divx) si = 0;
@@ -128,18 +135,19 @@ class StackBlur
 			for (x in 0...w)
 			{
 				yi = x << 2;
-				a = ryp1 * (pa = px[yi + 3]);
+				a = ryp1 * (pa = px[yi + ai]);
 				sy = 0;
 				for (i in 0...ryp1)
 				{
 					ssy[sy] = pa;
 					if (++sy == divy) sy = 0;
 				}
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 				for (i in 1...(radiusY + 1))
 				{
 					yi = (yp + x) << 2;
-					a += (ssy[sy] = px[yi + 3]);
+					a += (ssy[sy] = px[yi + ai]);
 					if (++sy == divy) sy = 0;
 					if (i < h1)
 					{
@@ -152,10 +160,10 @@ class StackBlur
 				for (y in 0...h)
 				{
 					p = yi << 2;
-					px[p] = px[p + 1] = px[p + 2] = 0;
-					px[p + 3] = (a * ms) >>> ss;
+					px[p + ci] = px[p + ci + 1] = px[p + ci + 2] = 0;
+					px[p + ai] = (a * ms) >>> ss;
 					p = (x + (((p = y + ryp1) < h1 ? p : h1) * w)) << 2;
-					pa = px[p + 3];
+					pa = px[p + ai];
 					a -= ssy[si] - pa;
 					ssy[si] = pa;
 					if (++si == divy) si = 0;
@@ -167,7 +175,6 @@ class StackBlur
 
 	private static function __stackBlurCanvasRGBA(image:Image, width:Int, height:Int, blurX:Float, blurY:Float, quality:Int)
 	{
-		// TODO: Handle pixel order
 		// TODO: Support blur without unmultiplying alpha
 
 		var radiusX = Math.round(blurX) >> 1;
@@ -183,6 +190,12 @@ class StackBlur
 		if (iterations > 3) iterations = 3;
 
 		var px = image.data;
+		// Rows width pixels long from the start of the data, which has to hold them
+		if (px == null || width <= 0 || height <= 0 || (width : Float) * height * 4 > px.length) return;
+		// The byte of each pixel that holds its alpha, and the first of the three that hold its
+		// colors: ARGB32 keeps the alpha first
+		var ai = image.buffer.format == ARGB32 ? 0 : 3;
+		var ci = ai == 0 ? 1 : 0;
 		var x:Int, y:Int, i:Int, p:Int, yp:Int, yi:Int, yw:Int;
 		var r:Int, g:Int, b:Int, a:Int, pr:Int, pg:Int, pb:Int, pa:Int;
 		var f:Float;
@@ -229,10 +242,10 @@ class StackBlur
 			y = h;
 			do
 			{
-				r = rxp1 * (pr = px[yi]);
-				g = rxp1 * (pg = px[yi + 1]);
-				b = rxp1 * (pb = px[yi + 2]);
-				a = rxp1 * (pa = px[yi + 3]);
+				r = rxp1 * (pr = px[yi + ci]);
+				g = rxp1 * (pg = px[yi + ci + 1]);
+				b = rxp1 * (pb = px[yi + ci + 2]);
+				a = rxp1 * (pa = px[yi + ai]);
 				sx = ssx;
 				i = rxp1;
 				do
@@ -248,25 +261,26 @@ class StackBlur
 				for (i in 1...rxp1)
 				{
 					p = yi + ((w1 < i ? w1 : i) << 2);
-					r += (sx.r = px[p]);
-					g += (sx.g = px[p + 1]);
-					b += (sx.b = px[p + 2]);
-					a += (sx.a = px[p + 3]);
+					r += (sx.r = px[p + ci]);
+					g += (sx.g = px[p + ci + 1]);
+					b += (sx.b = px[p + ci + 2]);
+					a += (sx.a = px[p + ai]);
 					sx = sx.n;
 				}
 
 				si = ssx;
 				for (x in 0...w)
 				{
-					px[yi++] = (r * ms) >>> ss;
-					px[yi++] = (g * ms) >>> ss;
-					px[yi++] = (b * ms) >>> ss;
-					px[yi++] = (a * ms) >>> ss;
+					px[yi + ci] = (r * ms) >>> ss;
+					px[yi + ci + 1] = (g * ms) >>> ss;
+					px[yi + ci + 2] = (b * ms) >>> ss;
+					px[yi + ai] = (a * ms) >>> ss;
+					yi += 4;
 					p = (yw + ((p = x + radiusX + 1) < w1 ? p : w1)) << 2;
-					r -= si.r - (si.r = px[p]);
-					g -= si.g - (si.g = px[p + 1]);
-					b -= si.b - (si.b = px[p + 2]);
-					a -= si.a - (si.a = px[p + 3]);
+					r -= si.r - (si.r = px[p + ci]);
+					g -= si.g - (si.g = px[p + ci + 1]);
+					b -= si.b - (si.b = px[p + ci + 2]);
+					a -= si.a - (si.a = px[p + ai]);
 					si = si.n;
 				}
 				yw += w;
@@ -278,10 +292,10 @@ class StackBlur
 			for (x in 0...w)
 			{
 				yi = x << 2;
-				r = ryp1 * (pr = px[yi]);
-				g = ryp1 * (pg = px[yi + 1]);
-				b = ryp1 * (pb = px[yi + 2]);
-				a = ryp1 * (pa = px[yi + 3]);
+				r = ryp1 * (pr = px[yi + ci]);
+				g = ryp1 * (pg = px[yi + ci + 1]);
+				b = ryp1 * (pb = px[yi + ci + 2]);
+				a = ryp1 * (pa = px[yi + ai]);
 				sy = ssy;
 				for (i in 0...ryp1)
 				{
@@ -291,14 +305,15 @@ class StackBlur
 					sy.a = pa;
 					sy = sy.n;
 				}
-				yp = w;
+				// The row after the first, or the first again where there is no other
+				yp = h1 > 0 ? w : 0;
 				for (i in 1...(radiusY + 1))
 				{
 					yi = (yp + x) << 2;
-					r += (sy.r = px[yi]);
-					g += (sy.g = px[yi + 1]);
-					b += (sy.b = px[yi + 2]);
-					a += (sy.a = px[yi + 3]);
+					r += (sy.r = px[yi + ci]);
+					g += (sy.g = px[yi + ci + 1]);
+					b += (sy.b = px[yi + ci + 2]);
+					a += (sy.a = px[yi + ai]);
 					sy = sy.n;
 					if (i < h1)
 					{
@@ -313,22 +328,22 @@ class StackBlur
 					for (y in 0...h)
 					{
 						p = yi << 2;
-						px[p + 3] = pa = (a * ms) >>> ss;
+						px[p + ai] = pa = (a * ms) >>> ss;
 						if (pa > 0)
 						{
-							px[p] = ((r * ms) >>> ss);
-							px[p + 1] = ((g * ms) >>> ss);
-							px[p + 2] = ((b * ms) >>> ss);
+							px[p + ci] = ((r * ms) >>> ss);
+							px[p + ci + 1] = ((g * ms) >>> ss);
+							px[p + ci + 2] = ((b * ms) >>> ss);
 						}
 						else
 						{
-							px[p] = px[p + 1] = px[p + 2] = 0;
+							px[p + ci] = px[p + ci + 1] = px[p + ci + 2] = 0;
 						}
 						p = (x + (((p = y + ryp1) < h1 ? p : h1) * w)) << 2;
-						r -= si.r - (si.r = px[p]);
-						g -= si.g - (si.g = px[p + 1]);
-						b -= si.b - (si.b = px[p + 2]);
-						a -= si.a - (si.a = px[p + 3]);
+						r -= si.r - (si.r = px[p + ci]);
+						g -= si.g - (si.g = px[p + ci + 1]);
+						b -= si.b - (si.b = px[p + ci + 2]);
+						a -= si.a - (si.a = px[p + ai]);
 						si = si.n;
 						yi += w;
 					}
@@ -338,26 +353,26 @@ class StackBlur
 					for (y in 0...h)
 					{
 						p = yi << 2;
-						px[p + 3] = pa = (a * ms) >>> ss;
+						px[p + ai] = pa = (a * ms) >>> ss;
 						if (pa > 0)
 						{
 							f = 255 / pa;
 							pr = Std.int(((r * ms) >>> ss) * f);
 							pg = Std.int(((g * ms) >>> ss) * f);
 							pb = Std.int(((b * ms) >>> ss) * f);
-							px[p] = pr > 255 ? 255 : pr;
-							px[p + 1] = pg > 255 ? 255 : pg;
-							px[p + 2] = pb > 255 ? 255 : pb;
+							px[p + ci] = pr > 255 ? 255 : pr;
+							px[p + ci + 1] = pg > 255 ? 255 : pg;
+							px[p + ci + 2] = pb > 255 ? 255 : pb;
 						}
 						else
 						{
-							px[p] = px[p + 1] = px[p + 2] = 0;
+							px[p + ci] = px[p + ci + 1] = px[p + ci + 2] = 0;
 						}
 						p = (x + (((p = y + ryp1) < h1 ? p : h1) * w)) << 2;
-						r -= si.r - (si.r = px[p]);
-						g -= si.g - (si.g = px[p + 1]);
-						b -= si.b - (si.b = px[p + 2]);
-						a -= si.a - (si.a = px[p + 3]);
+						r -= si.r - (si.r = px[p + ci]);
+						g -= si.g - (si.g = px[p + ci + 1]);
+						b -= si.b - (si.b = px[p + ci + 2]);
+						a -= si.a - (si.a = px[p + ai]);
 						si = si.n;
 						yi += w;
 					}

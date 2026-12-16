@@ -26,6 +26,7 @@ class ToolsTestMain
 		runner.addCase(new AssetEmbeddingTest());
 		runner.addCase(new NativeAssetOutputTest());
 		runner.addCase(new PackedLibraryTest());
+		runner.addCase(new CreateTemplateTest());
 		runner.addCase(new EmbeddedLibraryTest());
 		runner.addCase(new ConfigTest());
 		runner.addCase(new ProjectElementsTest());
@@ -56,6 +57,8 @@ class ToolsTestMain
 		runner.addCase(new WebServerTest());
 		runner.addCase(new SourceWatcherTest());
 		runner.addCase(new UnitTestSourcesTest());
+		runner.addCase(new ScriptableSourceTest());
+		runner.addCase(new HaxeThreeSourceTest());
 		runner.addCase(new WorkflowTest());
 		runner.addCase(new AndroidSourceTest());
 		runner.addCase(new ChangelogTest());

@@ -23,7 +23,8 @@ abstract ConfigData(Dynamic) to Dynamic from Dynamic
 
 	private function addBucket(bucket:String, parent:Dynamic):Dynamic
 	{
-		if (!Reflect.hasField(parent, bucket))
+		// A group takes the place of a value, as it does in merge()
+		if (Type.typeof(Reflect.field(parent, bucket)).getName() != "TObject")
 		{
 			log("config data > adding a bucketType " + bucket);
 			Reflect.setField(parent, bucket, {});
@@ -362,6 +363,15 @@ abstract ConfigData(Dynamic) to Dynamic from Dynamic
 			var hasChildren = child.x.elements().hasNext();
 			var hasAttributes = child.x.attributes().hasNext();
 
+			// An element with only text is a value, as an attribute is, and setNode adds a repeated one to its list
+			if (!hasChildren && !hasAttributes)
+			{
+				parseValue(child, bucket, substitute);
+				continue;
+			}
+
+			// Any other element is a group. A repeated one is added to its list as a group of its own, and
+			// merged into the group under its name, which holds the last value of each setting
 			if (Reflect.hasField(bucket, child.name))
 			{
 				var array:Array<Dynamic> = Reflect.field(bucket, ARRAY + child.name);
@@ -383,30 +393,18 @@ abstract ConfigData(Dynamic) to Dynamic from Dynamic
 				{
 					parseChildren(child, arrayBucket, d, substitute);
 				}
-
-				if (!hasChildren && !hasAttributes)
-				{
-					parseValue(child, arrayBucket, substitute);
-				}
 			}
 
-			if (!hasChildren && !hasAttributes)
+			var childBucket = addBucket(child.name, bucket);
+
+			if (hasAttributes)
 			{
-				parseValue(child, bucket, substitute);
+				parseAttributes(child, childBucket, substitute);
 			}
-			else
+
+			if (hasChildren)
 			{
-				var childBucket = addBucket(child.name, bucket);
-
-				if (hasAttributes)
-				{
-					parseAttributes(child, childBucket, substitute);
-				}
-
-				if (hasChildren)
-				{
-					parseChildren(child, childBucket, d, substitute);
-				}
+				parseChildren(child, childBucket, d, substitute);
 			}
 		}
 	}
