@@ -264,8 +264,8 @@ class HTML5Window
 
 		if (canvas != null)
 		{
-			canvas.width = Math.round(parent.__width * scale);
-			canvas.height = Math.round(parent.__height * scale);
+			canvas.width = Math.floor(parent.__width * scale);
+			canvas.height = Math.floor(parent.__height * scale);
 			canvasScale = scale;
 
 			canvas.style.width = parent.__width + "px";
@@ -2278,8 +2278,8 @@ class HTML5Window
 			canvas.width = observedWidth;
 			canvas.height = observedHeight;
 		} else {
-			canvas.width = Math.round(parent.__width * scale);
-			canvas.height = Math.round(parent.__height * scale);
+			canvas.width = Math.floor(parent.__width * scale);
+			canvas.height = Math.floor(parent.__height * scale);
 		}
 
 		parent.onResize.dispatch(parent.__width, parent.__height);
