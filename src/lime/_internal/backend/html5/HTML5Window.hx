@@ -372,6 +372,15 @@ class HTML5Window
 		observedHeight = height;
 		elementSizeChanged = true;
 		isObservedSizeValid = true;
+		#if !lime_disable_window_scale_change
+		if (highDPI)
+		{
+			scale = Browser.window.devicePixelRatio;
+		}
+		parent.__scale = scale;
+		#end
+		//elementSizeChanged = false;
+		//isObservedSizeValid = false;
 		if (parent.application != null) parent.application.requestFrame();
 	}
 
@@ -2155,15 +2164,20 @@ class HTML5Window
 		var elementWidth:Float;
 		var elementHeight:Float;
 
-		if (parent.element != null)
-		{
-			elementWidth = parent.element.clientWidth;
-			elementHeight = parent.element.clientHeight;
-		}
-		else
-		{
-			elementWidth = Browser.window.innerWidth;
-			elementHeight = Browser.window.innerHeight;
+		if (isObservedSizeValid && scale != 0) {
+			elementWidth = observedWidth / scale;
+			elementHeight = observedHeight / scale;
+		} else {
+			if (parent.element != null)
+			{
+				elementWidth = parent.element.clientWidth;
+				elementHeight = parent.element.clientHeight;
+			}
+			else
+			{
+				elementWidth = Browser.window.innerWidth;
+				elementHeight = Browser.window.innerHeight;
+			}
 		}
 
 		// The content goes below the menu bar
