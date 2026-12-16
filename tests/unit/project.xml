@@ -22,6 +22,8 @@
 	<haxelib name="format" />
 	<!-- AudioStreamQueueTest reads what each stream queues through NativeAudioSource's test hooks -->
 	<haxedef name="lime_audio_test_hooks" />
+	<!-- AssetAccessTest tells this class what to refuse, and it lets every other test's libraries read as they did -->
+	<haxedef name="lime_asset_access" value="utils.AssetAccessGate" />
 	<!-- Available before Lime's asset library has been initialized. -->
 	<haxeflag name="-resource" value="fixtures/tls_server.py@lime-test-tls-server" if="neko" />
 

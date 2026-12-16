@@ -370,6 +370,7 @@ class TestMain extends Application
 		runner.addCase(new ui.WindowTest());
 		runner.addCase(new ui.WindowStateTest());
 		runner.addCase(new utils.ArrayBufferTest());
+		runner.addCase(new utils.AssetAccessTest());
 		runner.addCase(new utils.AssetBundleTest());
 		runner.addCase(new utils.AssetCacheTest());
 		runner.addCase(new utils.AssetLibraryTest());
