@@ -355,6 +355,7 @@ All changes:
 - Fixed a leak when a PNG fails to decode, and JPEG decoding reading past the end of its data when a marker claims more than is left.
 - Fixed PNG and JPEG `encode()` of an image that is part of a larger buffer encoding more than the image, and BMP `encode()` leaving 24-bit rows unpadded and writing ICO masks a byte per pixel.
 - Fixed `Image.resize()` truncating its colours, and wrapping the right and bottom edges' colours onto the left and top when scaling up.
+- Fixed `Image.resize()` taking a pixel's alpha from the source pixel before it for some sizes, such as a width of 7 or 11 kept as it was, and the native and Haxe code disagreeing on which pixels.
 - Fixed `Image.getPixels()` and `setPixels()` without a format not using RGBA32 on every target.
 - Fixed `Image.copyPixels()` and `fillRect()` taking whole-image shortcuts where they give a different result.
 - Fixed `Image.merge()`, `copyChannel()` and `threshold()` with a destination point or rectangle past an edge shifting pixels and changing their arguments, and `copyPixels()` reading the alpha image from the wrong point.

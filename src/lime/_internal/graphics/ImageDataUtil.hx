@@ -1167,22 +1167,28 @@ class ImageDataUtil
 			var sourceX:Int, sourceY:Int;
 			var u:Float, v:Float, uRatio:Float, vRatio:Float, uOpposite:Float, vOpposite:Float;
 
+			// Each sample is at ((x + 0.5) / newWidth) * imageWidth - 0.5, worked out as the whole numbers
+			// (2x + 1) * imageWidth - newWidth over 2 * newWidth, as the native code does. Rounded, a sample on
+			// a source pixel could fall a hair before it, and take its alpha from the pixel before (#2808)
+			var uSpan:Float = 2.0 * newWidth;
+			var vSpan:Float = 2.0 * newHeight;
+
 			for (y in 0...newHeight)
 			{
 				for (x in 0...newWidth)
 				{
 					// TODO: Handle more color formats
 
-					u = ((x + 0.5) / newWidth) * imageWidth - 0.5;
-					v = ((y + 0.5) / newHeight) * imageHeight - 0.5;
+					u = (2.0 * x + 1) * imageWidth - newWidth;
+					v = (2.0 * y + 1) * imageHeight - newHeight;
 
 					// Samples before the first pixel are held at the edge, as at the right and
 					// bottom, rather than extrapolated past it
 					if (u < 0) u = 0;
 					if (v < 0) v = 0;
 
-					sourceX = Std.int(u);
-					sourceY = Std.int(v);
+					sourceX = Std.int(u / uSpan);
+					sourceY = Std.int(v / vSpan);
 
 					sourceIndex = (sourceY * imageWidth + sourceX) * 4;
 					sourceIndexX = (sourceX < imageWidth - 1) ? sourceIndex + 4 : sourceIndex;
@@ -1191,8 +1197,8 @@ class ImageDataUtil
 
 					index = (y * newWidth + x) * 4;
 
-					uRatio = u - sourceX;
-					vRatio = v - sourceY;
+					uRatio = (u - sourceX * uSpan) / uSpan;
+					vRatio = (v - sourceY * vSpan) / vSpan;
 					uOpposite = 1 - uRatio;
 					vOpposite = 1 - vRatio;
 
