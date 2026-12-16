@@ -11,7 +11,8 @@ import haxe.macro.Expr;
 	An application built with `-D lime_asset_access=my.pack.AssetAccess` decides what its asset libraries may
 	reach. `AssetLibrary` and `PackedAssetLibrary` give that class's `check` each path they are about to read, and
 	each class a manifest names: one for its library, one for an asset, and any class or enum in the serialized
-	asset list of a manifest of version 2 or earlier.
+	asset list of a manifest of version 2 or earlier. A class a library holds for an asset is asked about again
+	where an object of it is made, however it came to be held.
 
 	```haxe
 	class AssetAccess
