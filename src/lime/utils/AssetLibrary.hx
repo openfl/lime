@@ -208,12 +208,16 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
 			var buffer = new AudioBuffer();
-			buffer.src = cast(Type.createInstance(classTypes.get(id), []), Sound);
+			buffer.src = cast(Type.createInstance(type, []), Sound);
 			return buffer;
 			#else
-			return AudioBuffer.fromBytes(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+			return AudioBuffer.fromBytes(cast(Type.createInstance(type, []), Bytes));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -255,12 +259,16 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
 			var buffer = new AudioBuffer();
-			buffer.src = cast(Type.createInstance(classTypes.get(id), []), Sound);
+			buffer.src = cast(Type.createInstance(type, []), Sound);
 			return buffer;
 			#else
-			return AudioBuffer.fromBytesStream(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+			return AudioBuffer.fromBytesStream(cast(Type.createInstance(type, []), Bytes));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -302,23 +310,27 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
-			var data = Type.createInstance(classTypes.get(id), []);
+			var data = Type.createInstance(type, []);
 
 			switch (types.get(id))
 			{
 				case TEXT, BINARY:
-					return Bytes.ofData(cast(Type.createInstance(classTypes.get(id), []), flash.utils.ByteArray));
+					return Bytes.ofData(cast(Type.createInstance(type, []), flash.utils.ByteArray));
 
 				case IMAGE:
-					var bitmapData = cast(Type.createInstance(classTypes.get(id), []), BitmapData);
+					var bitmapData = cast(Type.createInstance(type, []), BitmapData);
 					return Bytes.ofData(bitmapData.getPixels(bitmapData.rect));
 
 				default:
 					return null;
 			}
 			#else
-			return cast(Type.createInstance(classTypes.get(id), []), Bytes);
+			return cast(Type.createInstance(type, []), Bytes);
 			#end
 		}
 		else
@@ -339,14 +351,18 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
-			var src = Type.createInstance(classTypes.get(id), []);
+			var src = Type.createInstance(type, []);
 
 			var font = new Font(src.fontName);
 			font.src = src;
 			return font;
 			#else
-			return cast(Type.createInstance(classTypes.get(id), []), Font);
+			return cast(Type.createInstance(type, []), Font);
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -380,10 +396,14 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
-			return Image.fromBitmapData(cast(Type.createInstance(classTypes.get(id), []), BitmapData));
+			return Image.fromBitmapData(cast(Type.createInstance(type, []), BitmapData));
 			#else
-			return cast(Type.createInstance(classTypes.get(id), []), Image);
+			return cast(Type.createInstance(type, []), Image);
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -604,11 +624,16 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if (!flash && !(js && html5))
 			// Decoded on a worker, as loading by path is
-			return @:privateAccess AudioBuffer.__decodeOnWorker(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+			return @:privateAccess AudioBuffer.__decodeOnWorker(cast(Type.createInstance(type, []), Bytes));
 			#else
-			return Future.withValue(AudioBuffer.fromBytes(cast(Type.createInstance(classTypes.get(id), []), Bytes)));
+			return Future.withValue(AudioBuffer.fromBytes(cast(Type.createInstance(type, []), Bytes)));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -667,10 +692,15 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if flash
 			return Future.withValue(getAudioBufferStream(id));
 			#else
-			return Future.withValue(AudioBuffer.fromBytesStream(cast(Type.createInstance(classTypes.get(id), []), Bytes)));
+			return Future.withValue(AudioBuffer.fromBytesStream(cast(Type.createInstance(type, []), Bytes)));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -713,10 +743,15 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if flash
-			return Future.withValue(Bytes.ofData(Type.createInstance(classTypes.get(id), [])));
+			return Future.withValue(Bytes.ofData(Type.createInstance(type, [])));
 			#else
-			return Future.withValue(Type.createInstance(classTypes.get(id), []));
+			return Future.withValue(Type.createInstance(type, []));
 			#end
 		}
 		else
@@ -738,7 +773,12 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
-			var font:Font = Type.createInstance(classTypes.get(id), []);
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			var font:Font = Type.createInstance(type, []);
 
 			#if (js && html5)
 			return font.__loadFromName(font.name);
@@ -816,7 +856,12 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
-			return Future.withValue(Type.createInstance(classTypes.get(id), []));
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			return Future.withValue(Type.createInstance(type, []));
 		}
 		else if (cachedBytes.exists(id))
 		{
@@ -848,6 +893,15 @@ class AssetLibrary
 		}
 		else if (cachedBytes.exists(id) || classTypes.exists(id))
 		{
+			#if lime_asset_access
+			// Asked here first, so that a refusal ends this load in an error, where getBytes() throws it
+			if (!cachedBytes.exists(id))
+			{
+				var refusal = __classTypeRefusal(classTypes.get(id));
+				if (refusal != null) return cast Future.withError(refusal);
+			}
+			#end
+
 			var bytes = getBytes(id);
 
 			if (bytes == null)
@@ -995,9 +1049,23 @@ class AssetLibrary
 		if (refusal != null) throw refusal;
 	}
 
+	@:noCompletion private static function __checkClassType(type:Class<Dynamic>):Void
+	{
+		var refusal = __classTypeRefusal(type);
+		if (refusal != null) throw refusal;
+	}
+
 	@:noCompletion private static function __classRefusal(name:String):String
 	{
 		return name == null ? null : __accessRefusal("class", name);
+	}
+
+	// A class a library holds for an asset is asked about again where an object of it is made, since a class can come
+	// to be held without a manifest naming it. The caller reads the class once, and makes an object of the one asked
+	// about
+	@:noCompletion private static function __classTypeRefusal(type:Class<Dynamic>):String
+	{
+		return type == null ? null : __accessRefusal("class", Type.getClassName(type));
 	}
 
 	// Every class a manifest names: one for its library, and one for an asset

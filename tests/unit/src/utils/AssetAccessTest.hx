@@ -4,6 +4,7 @@ package utils;
 import haxe.Json;
 import haxe.Serializer;
 import haxe.crypto.Crc32;
+import haxe.ds.StringMap;
 import haxe.io.Bytes;
 import haxe.io.BytesOutput;
 import haxe.zip.Entry;
@@ -31,8 +32,8 @@ import utest.Test;
 	An application built with `-D lime_asset_access=<class>` decides what its
 	asset libraries may reach. The class's `check` is given each path a library
 	is about to read, as a `"file"` or, for an `http` or `https` URL, an
-	`"address"`, and each `"class"` a manifest names. `null` lets the library go
-	on. Any other text is an error: a call that gets an asset throws it, a call
+	`"address"`, each `"class"` a manifest names, and each class a library holds,
+	where an object of it is made. `null` lets the library go on. Any other text is an error: a call that gets an asset throws it, a call
 	that loads one ends in it, and nothing is read, requested or made.
 
 	The class is asked where a library acts, so its answer holds however the
@@ -325,6 +326,92 @@ class AssetAccessTest extends Test
 		Assert.same([], AssetAccessGate.asked);
 	}
 
+	// An enum is made by its name as a class is, and asked about as one
+	public function testAnEnumASerializedAssetListNamesIsAsked():Void
+	{
+		var named = Json.stringify({version: 2, assets: Serializer.run([AssetAccessKind.Named])});
+
+		refuse(["class"]);
+		Assert.equals(REFUSED, thrown(function() AssetManifest.parse(named)));
+		Assert.same(["class utils.AssetAccessKind"], AssetAccessGate.asked);
+
+		listen();
+		var manifest = AssetManifest.parse(named);
+		Assert.notNull(manifest);
+		Assert.equals(AssetAccessKind.Named, manifest.assets[0]);
+		Assert.same(["class utils.AssetAccessKind"], AssetAccessGate.asked);
+	}
+
+	// A class the library holds for an asset is asked about where an object of it is made, however it came there
+	public function testEachCallThatGetsAHeldClassThatIsRefusedThrowsTheError():Void
+	{
+		var library = holding(AssetAccessHeld);
+		var made = AssetAccessHeld.made;
+
+		refuse(["class"]);
+		Assert.equals(REFUSED, thrown(function() library.getBytes("held")));
+		Assert.equals(REFUSED, thrown(function() library.getText("held")));
+		Assert.equals(REFUSED, thrown(function() library.getAsset("held", "BINARY")));
+		Assert.equals(REFUSED, thrown(function() library.getImage("held")));
+		Assert.equals(REFUSED, thrown(function() library.getFont("held")));
+		Assert.equals(REFUSED, thrown(function() library.getAudioBuffer("held")));
+		Assert.equals(REFUSED, thrown(function() library.getAudioBufferStream("held")));
+
+		Assert.equals(made, AssetAccessHeld.made);
+		Assert.same([for (i in 0...7) "class utils.AssetAccessHeld"], AssetAccessGate.asked);
+	}
+
+	public function testEachCallThatLoadsAHeldClassThatIsRefusedEndsInTheError():Void
+	{
+		var library = holding(AssetAccessHeld);
+		var made = AssetAccessHeld.made;
+
+		refuse(["class"]);
+		Assert.equals(REFUSED, failed(library.loadBytes("held")));
+		Assert.equals(REFUSED, failed(library.loadText("held")));
+		Assert.equals(REFUSED, failed(library.loadAsset("held", "BINARY")));
+		Assert.equals(REFUSED, failed(library.loadImage("held")));
+		Assert.equals(REFUSED, failed(library.loadFont("held")));
+		Assert.equals(REFUSED, failed(library.loadAudioBuffer("held")));
+		Assert.equals(REFUSED, failed(library.loadAudioBufferStream("held")));
+
+		Assert.equals(made, AssetAccessHeld.made);
+		Assert.same([for (i in 0...7) "class utils.AssetAccessHeld"], AssetAccessGate.asked);
+	}
+
+	public function testAHeldClassTheClassLetsThroughIsMade():Void
+	{
+		var library = holding(AssetAccessHeld);
+		var made = AssetAccessHeld.made;
+
+		listen();
+		var value:Dynamic = null;
+		// Dynamic, as a callback that takes Bytes is given null for another object on a C++ target
+		library.loadBytes("held").onComplete(function(made:Dynamic) value = made);
+
+		Assert.isTrue(Std.isOfType(value, AssetAccessHeld));
+		Assert.equals(made + 1, AssetAccessHeld.made);
+		Assert.same(["class utils.AssetAccessHeld"], AssetAccessGate.asked);
+	}
+
+	// The class that is asked about is the one made, even where the library's classes give another each time they are read
+	public function testTheHeldClassThatIsAskedIsTheOneMade():Void
+	{
+		var library = holding(AssetAccessHeld);
+		var switching:StringMap<Class<Dynamic>> = new AssetAccessSwitchingMap("held", [AssetAccessSerialized, AssetAccessHeld]);
+		@:privateAccess library.classTypes = switching;
+		var made = AssetAccessHeld.made;
+
+		refuseWhere(function(kind, value) return value == "utils.AssetAccessHeld");
+		var value:Dynamic = null;
+		var error:Dynamic = null;
+		library.loadBytes("held").onComplete(function(made:Dynamic) value = made).onError(function(e) error = e);
+
+		Assert.equals(made, AssetAccessHeld.made);
+		Assert.isTrue(value == null || Std.isOfType(value, AssetAccessSerialized), "loadBytes() gave: " + value);
+		Assert.isTrue(value != null || error == REFUSED, "loadBytes() ended in: " + error);
+	}
+
 	public function testAPackedLibraryIsAskedForItsPack():Void
 	{
 		var manifest = AssetTestFiles.manifest(files.directory, []);
@@ -403,6 +490,14 @@ class AssetAccessTest extends Test
 		#end
 
 		return AssetTestFiles.library(files.directory, assets);
+	}
+
+	// A library that holds `type` for the asset "held", as one made from a manifest that names it for an asset does
+	private function holding(type:Class<Dynamic>):AssetLibrary
+	{
+		var library = AssetTestFiles.library(files.directory, []);
+		@:privateAccess library.classTypes.set("held", type);
+		return library;
 	}
 
 	// The error a Future has already ended in, or null
@@ -516,5 +611,54 @@ class AssetAccessTest extends Test
 	public var value:Int = 7;
 
 	public function new() {}
+}
+
+/**
+	An enum a serialized asset list can name.
+**/
+@:keep enum AssetAccessKind
+{
+	Named;
+}
+
+/**
+	A class a library can hold for an asset, which counts how many of it were made.
+**/
+@:keep class AssetAccessHeld
+{
+	public static var made:Int = 0;
+
+	public function new()
+	{
+		made++;
+	}
+}
+
+/**
+	A library's map of classes that holds one asset and gives the next of its
+	classes each time that asset is read, so a test can tell whether the class
+	a library asks about is the one it makes. A subclass of `StringMap`, which
+	is what a library's own map is on a C++ target.
+**/
+@:keep class AssetAccessSwitchingMap extends StringMap<Class<Dynamic>>
+{
+	private var types:Array<Class<Dynamic>>;
+	private var reads:Int = 0;
+
+	public function new(id:String, types:Array<Class<Dynamic>>)
+	{
+		super();
+		this.types = types;
+		set(id, types[0]);
+	}
+
+	public override function get(key:String):Null<Class<Dynamic>>
+	{
+		if (!exists(key)) return null;
+
+		var type = types[reads < types.length ? reads : types.length - 1];
+		reads++;
+		return type;
+	}
 }
 #end
