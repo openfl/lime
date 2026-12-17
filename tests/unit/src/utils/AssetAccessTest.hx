@@ -395,10 +395,11 @@ class AssetAccessTest extends Test
 	}
 
 	// The class that is asked about is the one made, even where the library's classes give another each time they are read
+	#if !neko // A library's map is a StringMap there, whose get() is inline, so it gives what it holds
 	public function testTheHeldClassThatIsAskedIsTheOneMade():Void
 	{
 		var library = holding(AssetAccessHeld);
-		var switching:StringMap<Class<Dynamic>> = new AssetAccessSwitchingMap("held", [AssetAccessSerialized, AssetAccessHeld]);
+		var switching:StringMap<Class<Dynamic>> = new AssetAccessSwitchingMap("held", [AssetAccessOther, AssetAccessHeld]);
 		@:privateAccess library.classTypes = switching;
 		var made = AssetAccessHeld.made;
 
@@ -408,9 +409,10 @@ class AssetAccessTest extends Test
 		library.loadBytes("held").onComplete(function(made:Dynamic) value = made).onError(function(e) error = e);
 
 		Assert.equals(made, AssetAccessHeld.made);
-		Assert.isTrue(value == null || Std.isOfType(value, AssetAccessSerialized), "loadBytes() gave: " + value);
+		Assert.isTrue(value == null || Std.isOfType(value, AssetAccessOther), "loadBytes() gave: " + value);
 		Assert.isTrue(value != null || error == REFUSED, "loadBytes() ended in: " + error);
 	}
+	#end
 
 	public function testAPackedLibraryIsAskedForItsPack():Void
 	{
@@ -622,18 +624,43 @@ class AssetAccessTest extends Test
 }
 
 /**
+	Empty bytes, as a class a library holds for an asset is: a subclass of
+	`Bytes`, which `loadBytes()` makes. HashLink won't take another object
+	where it returns `Bytes`.
+**/
+@:keep class AssetAccessBytes extends Bytes
+{
+	public function new()
+	{
+		var data = Bytes.alloc(0).getData();
+		#if hl
+		super(data, 0);
+		#else
+		super(0, data);
+		#end
+	}
+}
+
+/**
 	A class a library can hold for an asset, which counts how many of it were made.
 **/
-@:keep class AssetAccessHeld
+@:keep class AssetAccessHeld extends AssetAccessBytes
 {
 	public static var made:Int = 0;
 
 	public function new()
 	{
+		super();
 		made++;
 	}
 }
 
+/**
+	Another class a library can hold for an asset.
+**/
+@:keep class AssetAccessOther extends AssetAccessBytes {}
+
+#if !neko
 /**
 	A library's map of classes that holds one asset and gives the next of its
 	classes each time that asset is read, so a test can tell whether the class
@@ -661,4 +688,5 @@ class AssetAccessTest extends Test
 		return type;
 	}
 }
+#end
 #end
