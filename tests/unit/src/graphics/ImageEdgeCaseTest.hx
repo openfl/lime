@@ -205,6 +205,73 @@ class ImageEdgeCaseTest extends Test
 		});
 	}
 
+	public function testResizeTakesAlphaFromThePixelEachSampleFallsOn():Void
+	{
+		// resize() takes alpha from the source pixel at or before each sample, not blended, while no
+		// pixel around it is transparent. A sample that falls on a source pixel is that pixel: one
+		// worked out a hair before it took its alpha from the pixel before, for some sizes only (#2808).
+		// Keeping a width, 7 and 11 among them, keeps every column's alpha.
+		forEachPath(function(path)
+		{
+			var seed = 11;
+			var failures = [];
+			var differing = 0;
+			var sizes = [[11, 1, 11, 2], [7, 5, 7, 9], [9, 1, 3, 1], [1, 11, 2, 11], [9, 9, 9, 4]];
+
+			for (round in 0...60)
+			{
+				seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+				var size = round < sizes.length ? sizes[round] : [
+					1 + (seed >> 8) % 16,
+					1 + (seed >> 12) % 16,
+					1 + (seed >> 16) % 16,
+					1 + (seed >> 20) % 16
+				];
+				var width = size[0], height = size[1], newWidth = size[2], newHeight = size[3];
+
+				var image = create(width, height);
+				var alphas = [];
+				for (i in 0...width * height)
+				{
+					seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+					var alpha = 1 + (seed >> 16) % 255;
+					alphas.push(alpha);
+					poke(image, i % width, Std.int(i / width), argb(alpha, 0x40, 0x40, 0x40));
+				}
+
+				image.resize(newWidth, newHeight);
+
+				for (y in 0...newHeight)
+				{
+					// v = ((y + 0.5) / newHeight) * height - 0.5, as vn / vd, held at 0
+					var vn = (2 * y + 1) * height - newHeight;
+					var sy = vn < 0 ? 0 : Std.int(vn / (2 * newHeight));
+
+					for (x in 0...newWidth)
+					{
+						var un = (2 * x + 1) * width - newWidth;
+						var sx = un < 0 ? 0 : Std.int(un / (2 * newWidth));
+
+						var expected = alphas[sy * width + sx];
+						var value = peek(image, x, y) >>> 24;
+
+						if (value != expected)
+						{
+							differing++;
+							if (failures.length < 4)
+							{
+								failures.push(width + "x" + height + " to " + newWidth + "x" + newHeight + " at " + x + "," + y + ": alpha " + value
+									+ ", not " + expected + ", source pixel " + sx + "," + sy + "'s");
+							}
+						}
+					}
+				}
+			}
+
+			Assert.isTrue(differing == 0, path + ": " + differing + " alphas differ, such as " + failures.join("; "));
+		});
+	}
+
 	public function testResizeOfAPartOfABufferScalesOnlyThatPart():Void
 	{
 		// An image that is part of a larger buffer is its own pixels alone, as every other operation

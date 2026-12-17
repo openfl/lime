@@ -590,6 +590,18 @@ class Assets
 					return;
 				}
 
+				#if lime_asset_access
+				// A class the bundle's manifest names is asked about first, so that a refusal fails this load, where
+				// fromBundle() throws it
+				var refusal = @:privateAccess AssetLibrary.__bundleRefusal(bundle);
+
+				if (refusal != null)
+				{
+					promise.error(refusal);
+					return;
+				}
+				#end
+
 				var library = AssetLibrary.fromBundle(bundle);
 
 				if (library == null)
@@ -635,6 +647,17 @@ class Assets
 					promise.error("Cannot parse asset manifest \"" + path + "\" for library \"" + id + "\": it is empty or isn't a manifest");
 					return;
 				}
+
+				#if lime_asset_access
+				// As for a bundle above, where fromManifest() throws it
+				var refusal = @:privateAccess AssetLibrary.__manifestRefusal(manifest);
+
+				if (refusal != null)
+				{
+					promise.error(refusal);
+					return;
+				}
+				#end
 
 				var library = AssetLibrary.fromManifest(manifest);
 

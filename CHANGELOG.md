@@ -77,6 +77,7 @@ All changes:
 - Added SDL_sound decoding and streaming, including inline stream playback, streams with unknown length, and loop counts.
 - Added `AudioBuffer.fromFileStream()`, `AudioBuffer.fromFilesStream()`, `AudioBuffer.fromBytesStream()`, `AudioBuffer.loadFromFileStream()`, and `AudioBuffer.loadFromFilesStream()`, which stream through SDL_sound, or Ogg Vorbis without it.
 - Added `Assets.getAudioBufferStream()` and `Assets.loadAudioBufferStream()` for streamed sound assets.
+- Added the `lime_asset_access` define, which names a class of the application that decides what its asset libraries may reach. `-D lime_asset_access=my.pack.AssetAccess` gives `AssetAccess.check(kind, value)` each file and each `http` or `https` address a library is about to read, each class a manifest names, and each class a library holds before it makes an object of it, as `"file"`, `"address"` or `"class"`. It returns `null` to go on, or the text of an error, which a call that gets an asset throws and a call that loads one ends in. Without the define, nothing changes.
 - Added progressive streaming of URLs to `AudioBuffer.loadFromFileStream()` on native targets with SDL_sound: the sound is given once enough of it has arrived and plays while the rest downloads, and a source that catches up with the download waits for more. Until all of it has arrived, `duration` is 0 and sources seek no further than they have reached. Disposing the buffer stops the download. A source played before any of the sound can be decoded starts once there is data to play, also with `AudioSource.playTogether()` (#2750).
 - Added `AudioBuffer.readSamples()`, which reads PCM from any position of a decoded buffer, and of a streamed one on native targets.
 - Added `AudioBuffer.duration`, the length of a sound in milliseconds, decoded or streamed, on every target, where the length had to be worked out from the buffer's data or read from each backend's own object.
@@ -354,6 +355,7 @@ All changes:
 - Fixed a leak when a PNG fails to decode, and JPEG decoding reading past the end of its data when a marker claims more than is left.
 - Fixed PNG and JPEG `encode()` of an image that is part of a larger buffer encoding more than the image, and BMP `encode()` leaving 24-bit rows unpadded and writing ICO masks a byte per pixel.
 - Fixed `Image.resize()` truncating its colours, and wrapping the right and bottom edges' colours onto the left and top when scaling up.
+- Fixed `Image.resize()` taking a pixel's alpha from the source pixel before it for some sizes, such as a width of 7 or 11 kept as it was, and the native and Haxe code disagreeing on which pixels.
 - Fixed `Image.getPixels()` and `setPixels()` without a format not using RGBA32 on every target.
 - Fixed `Image.copyPixels()` and `fillRect()` taking whole-image shortcuts where they give a different result.
 - Fixed `Image.merge()`, `copyChannel()` and `threshold()` with a destination point or rectangle past an edge shifting pixels and changing their arguments, and `copyPixels()` reading the alpha image from the wrong point.

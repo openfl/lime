@@ -112,6 +112,11 @@ class AssetLibrary
 				}
 				else
 				{
+					#if lime_asset_access
+					var refusal = __classRefusal(manifest.libraryType);
+					if (refusal != null) throw refusal;
+					#end
+
 					var libraryClass = Type.resolveClass(manifest.libraryType);
 
 					if (libraryClass != null)
@@ -150,6 +155,11 @@ class AssetLibrary
 		}
 		else
 		{
+			#if lime_asset_access
+			var refusal = __classRefusal(manifest.libraryType);
+			if (refusal != null) throw refusal;
+			#end
+
 			var libraryClass = Type.resolveClass(manifest.libraryType);
 
 			if (libraryClass != null)
@@ -198,12 +208,16 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
 			var buffer = new AudioBuffer();
-			buffer.src = cast(Type.createInstance(classTypes.get(id), []), Sound);
+			buffer.src = cast(Type.createInstance(type, []), Sound);
 			return buffer;
 			#else
-			return AudioBuffer.fromBytes(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+			return AudioBuffer.fromBytes(cast(Type.createInstance(type, []), Bytes));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -216,7 +230,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return AudioBuffer.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return AudioBuffer.fromFile(path);
 		}
 	}
 
@@ -241,12 +259,16 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
 			var buffer = new AudioBuffer();
-			buffer.src = cast(Type.createInstance(classTypes.get(id), []), Sound);
+			buffer.src = cast(Type.createInstance(type, []), Sound);
 			return buffer;
 			#else
-			return AudioBuffer.fromBytesStream(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+			return AudioBuffer.fromBytesStream(cast(Type.createInstance(type, []), Bytes));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -257,11 +279,19 @@ class AssetLibrary
 		{
 			if (pathGroups.exists(id))
 			{
-				return AudioBuffer.fromFilesStream(pathGroups.get(id));
+				var group = pathGroups.get(id);
+				#if lime_asset_access
+				__checkPaths(group);
+				#end
+				return AudioBuffer.fromFilesStream(group);
 			}
 			else
 			{
-				return AudioBuffer.fromFileStream(getPath(id));
+				var path = getPath(id);
+				#if lime_asset_access
+				__checkPath(path);
+				#end
+				return AudioBuffer.fromFileStream(path);
 			}
 		}
 	}
@@ -280,28 +310,36 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
-			var data = Type.createInstance(classTypes.get(id), []);
+			var data = Type.createInstance(type, []);
 
 			switch (types.get(id))
 			{
 				case TEXT, BINARY:
-					return Bytes.ofData(cast(Type.createInstance(classTypes.get(id), []), flash.utils.ByteArray));
+					return Bytes.ofData(cast(Type.createInstance(type, []), flash.utils.ByteArray));
 
 				case IMAGE:
-					var bitmapData = cast(Type.createInstance(classTypes.get(id), []), BitmapData);
+					var bitmapData = cast(Type.createInstance(type, []), BitmapData);
 					return Bytes.ofData(bitmapData.getPixels(bitmapData.rect));
 
 				default:
 					return null;
 			}
 			#else
-			return cast(Type.createInstance(classTypes.get(id), []), Bytes);
+			return cast(Type.createInstance(type, []), Bytes);
 			#end
 		}
 		else
 		{
-			return Bytes.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return Bytes.fromFile(path);
 		}
 	}
 
@@ -313,14 +351,18 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
-			var src = Type.createInstance(classTypes.get(id), []);
+			var src = Type.createInstance(type, []);
 
 			var font = new Font(src.fontName);
 			font.src = src;
 			return font;
 			#else
-			return cast(Type.createInstance(classTypes.get(id), []), Font);
+			return cast(Type.createInstance(type, []), Font);
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -338,7 +380,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return Font.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return Font.fromFile(path);
 		}
 	}
 
@@ -350,10 +396,14 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			__checkClassType(type);
+			#end
 			#if flash
-			return Image.fromBitmapData(cast(Type.createInstance(classTypes.get(id), []), BitmapData));
+			return Image.fromBitmapData(cast(Type.createInstance(type, []), BitmapData));
 			#else
-			return cast(Type.createInstance(classTypes.get(id), []), Image);
+			return cast(Type.createInstance(type, []), Image);
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -371,7 +421,11 @@ class AssetLibrary
 		}
 		else
 		{
-			return Image.fromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			__checkPath(path);
+			#end
+			return Image.fromFile(path);
 		}
 	}
 
@@ -570,11 +624,16 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if (!flash && !(js && html5))
 			// Decoded on a worker, as loading by path is
-			return @:privateAccess AudioBuffer.__decodeOnWorker(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+			return @:privateAccess AudioBuffer.__decodeOnWorker(cast(Type.createInstance(type, []), Bytes));
 			#else
-			return Future.withValue(AudioBuffer.fromBytes(cast(Type.createInstance(classTypes.get(id), []), Bytes)));
+			return Future.withValue(AudioBuffer.fromBytes(cast(Type.createInstance(type, []), Bytes)));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -594,11 +653,21 @@ class AssetLibrary
 		{
 			if (pathGroups.exists(id))
 			{
-				return AudioBuffer.loadFromFiles(pathGroups.get(id));
+				var group = pathGroups.get(id);
+				#if lime_asset_access
+				var refusal = __pathsRefusal(group);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFiles(group);
 			}
 			else
 			{
-				return AudioBuffer.loadFromFile(paths.get(id));
+				var path = paths.get(id);
+				#if lime_asset_access
+				var refusal = __pathRefusal(path);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFile(path);
 			}
 		}
 	}
@@ -623,10 +692,15 @@ class AssetLibrary
 		}
 		if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if flash
 			return Future.withValue(getAudioBufferStream(id));
 			#else
-			return Future.withValue(AudioBuffer.fromBytesStream(cast(Type.createInstance(classTypes.get(id), []), Bytes)));
+			return Future.withValue(AudioBuffer.fromBytesStream(cast(Type.createInstance(type, []), Bytes)));
 			#end
 		}
 		else if (cachedBytes.exists(id))
@@ -637,11 +711,21 @@ class AssetLibrary
 		{
 			if (pathGroups.exists(id))
 			{
-				return AudioBuffer.loadFromFilesStream(pathGroups.get(id));
+				var group = pathGroups.get(id);
+				#if lime_asset_access
+				var refusal = __pathsRefusal(group);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFilesStream(group);
 			}
 			else
 			{
-				return AudioBuffer.loadFromFileStream(paths.get(id));
+				var path = paths.get(id);
+				#if lime_asset_access
+				var refusal = __pathRefusal(path);
+				if (refusal != null) return cast Future.withError(refusal);
+				#end
+				return AudioBuffer.loadFromFileStream(path);
 			}
 		}
 	}
@@ -659,15 +743,25 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if flash
-			return Future.withValue(Bytes.ofData(Type.createInstance(classTypes.get(id), [])));
+			return Future.withValue(Bytes.ofData(Type.createInstance(type, [])));
 			#else
-			return Future.withValue(Type.createInstance(classTypes.get(id), []));
+			return Future.withValue(Type.createInstance(type, []));
 			#end
 		}
 		else
 		{
-			return Bytes.loadFromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			return Bytes.loadFromFile(path);
 		}
 	}
 
@@ -679,7 +773,12 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
-			var font:Font = Type.createInstance(classTypes.get(id), []);
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			var font:Font = Type.createInstance(type, []);
 
 			#if (js && html5)
 			return font.__loadFromName(font.name);
@@ -700,10 +799,15 @@ class AssetLibrary
 		}
 		else
 		{
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			#if (js && html5)
-			return Font.loadFromName(getPath(id));
+			return Font.loadFromName(path);
 			#else
-			return Font.loadFromFile(getPath(id));
+			return Font.loadFromFile(path);
 			#end
 		}
 	}
@@ -726,6 +830,12 @@ class AssetLibrary
 
 	public static function loadFromManifest(manifest:AssetManifest):Future<AssetLibrary>
 	{
+		#if lime_asset_access
+		// Asked here first, so that a refusal ends this load in an error, where fromManifest() throws it
+		var refusal = __manifestRefusal(manifest);
+		if (refusal != null) return cast Future.withError(refusal);
+		#end
+
 		var library = fromManifest(manifest);
 
 		if (library != null)
@@ -746,7 +856,12 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
-			return Future.withValue(Type.createInstance(classTypes.get(id), []));
+			var type = classTypes.get(id);
+			#if lime_asset_access
+			var refusal = __classTypeRefusal(type);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			return Future.withValue(Type.createInstance(type, []));
 		}
 		else if (cachedBytes.exists(id))
 		{
@@ -761,7 +876,12 @@ class AssetLibrary
 		}
 		else
 		{
-			return Image.loadFromFile(getPath(id));
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
+			return Image.loadFromFile(path);
 		}
 	}
 
@@ -773,6 +893,15 @@ class AssetLibrary
 		}
 		else if (cachedBytes.exists(id) || classTypes.exists(id))
 		{
+			#if lime_asset_access
+			// Asked here first, so that a refusal ends this load in an error, where getBytes() throws it
+			if (!cachedBytes.exists(id))
+			{
+				var refusal = __classTypeRefusal(classTypes.get(id));
+				if (refusal != null) return cast Future.withError(refusal);
+			}
+			#end
+
 			var bytes = getBytes(id);
 
 			if (bytes == null)
@@ -788,8 +917,13 @@ class AssetLibrary
 		}
 		else
 		{
+			var path = getPath(id);
+			#if lime_asset_access
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return cast Future.withError(refusal);
+			#end
 			var request = new HTTPRequest<String>();
-			return request.load(getPath(id));
+			return request.load(path);
 		}
 	}
 
@@ -878,6 +1012,104 @@ class AssetLibrary
 	{
 		return Assets.__cacheBreak(path, version);
 	}
+
+	#if lime_asset_access
+	// An application built with -D lime_asset_access=<class> decides what its asset libraries may reach. Each path
+	// a library is about to read, and each class a manifest names, is given to that class's check(), which returns
+	// null to go on or the text of an error (AssetAccessMacro). It is asked here, where a library acts, and not
+	// where a library is made, and in no method a subclass could override, so its answer holds however a library
+	// came by a path or a manifest
+	@:noCompletion private static function __accessRefusal(kind:String, value:String):String
+	{
+		#if macro
+		return null;
+		#else
+		return lime._internal.macros.AssetAccessMacro.check(kind, value);
+		#end
+	}
+
+	// A bundle's manifest can name a class for its library
+	@:noCompletion private static function __bundleRefusal(bundle:AssetBundle):String
+	{
+		if (bundle == null || !bundle.data.exists("library.json")) return null;
+
+		var manifest = AssetManifest.fromBytes(bundle.data.get("library.json"));
+		return manifest == null ? null : __classRefusal(manifest.libraryType);
+	}
+
+	@:noCompletion private static function __checkPath(path:String):Void
+	{
+		var refusal = __pathRefusal(path);
+		if (refusal != null) throw refusal;
+	}
+
+	@:noCompletion private static function __checkPaths(paths:Array<String>):Void
+	{
+		var refusal = __pathsRefusal(paths);
+		if (refusal != null) throw refusal;
+	}
+
+	@:noCompletion private static function __checkClassType(type:Class<Dynamic>):Void
+	{
+		var refusal = __classTypeRefusal(type);
+		if (refusal != null) throw refusal;
+	}
+
+	@:noCompletion private static function __classRefusal(name:String):String
+	{
+		return name == null ? null : __accessRefusal("class", name);
+	}
+
+	// A class a library holds for an asset is asked about again where an object of it is made, since a class can come
+	// to be held without a manifest naming it. The caller reads the class once, and makes an object of the one asked
+	// about
+	@:noCompletion private static function __classTypeRefusal(type:Class<Dynamic>):String
+	{
+		return type == null ? null : __accessRefusal("class", Type.getClassName(type));
+	}
+
+	// Every class a manifest names: one for its library, and one for an asset
+	@:noCompletion private static function __manifestRefusal(manifest:AssetManifest):String
+	{
+		if (manifest == null) return null;
+
+		var refusal = __classRefusal(manifest.libraryType);
+		if (refusal != null || manifest.assets == null) return refusal;
+
+		for (asset in manifest.assets)
+		{
+			if (Reflect.hasField(asset, "className"))
+			{
+				refusal = __classRefusal(Reflect.field(asset, "className"));
+				if (refusal != null) return refusal;
+			}
+		}
+
+		return null;
+	}
+
+	// An address is what a request sends to the network, a URL whose scheme is http or https in any case, as
+	// NativeHTTPRequest tells one, and every other path is a file
+	@:noCompletion private static function __pathRefusal(path:String):String
+	{
+		if (path == null) return null;
+
+		return __accessRefusal(~/^https?:\/\//i.match(path) ? "address" : "file", path);
+	}
+
+	@:noCompletion private static function __pathsRefusal(paths:Array<String>):String
+	{
+		if (paths == null) return null;
+
+		for (path in paths)
+		{
+			var refusal = __pathRefusal(path);
+			if (refusal != null) return refusal;
+		}
+
+		return null;
+	}
+	#end
 
 	@:noCompletion private function __fromBundle(bundle:AssetBundle, manifest:AssetManifest = null):Void
 	{
@@ -969,7 +1201,14 @@ class AssetLibrary
 
 			if (Reflect.hasField(asset, "className"))
 			{
-				classRef = Type.resolveClass(Reflect.field(asset, "className"));
+				var className:String = Reflect.field(asset, "className");
+
+				#if lime_asset_access
+				var refusal = __classRefusal(className);
+				if (refusal != null) throw refusal;
+				#end
+
+				classRef = Type.resolveClass(className);
 
 				#if (js && html5 && modular)
 				if (classRef == null)
