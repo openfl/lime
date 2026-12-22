@@ -78,6 +78,8 @@ class WebServer extends HostApplication
 			var config = new HTTPServerConfig(host, candidate, new File(FileSystem.fullPath(path)));
 			config.directoryIndex = ["index.html"];
 			config.corsEnabled = true;
+			// A refresh asks for every asset again, and the default is 240 requests a minute
+			config.rateLimiter = null;
 			config.customHeaders = [new URLRequestHeader("Cache-Control", "no-store")];
 
 			if (Log.verbose)
