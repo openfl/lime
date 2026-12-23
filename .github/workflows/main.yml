@@ -98,7 +98,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -517,7 +517,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -746,7 +746,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -827,7 +827,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
             lime-moltenvk 1.0.0
 
       - name: Set up libhxcpp
@@ -983,7 +983,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
             lime-moltenvk 1.0.0
 
       - name: Set up libhxcpp
@@ -1248,7 +1248,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -1426,7 +1426,7 @@ jobs:
             format 3.8.0
             hxp 1.3.1
             utest 1.13.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -1763,7 +1763,7 @@ jobs:
             wsproto 1.2.0
             format 3.8.0
             hxp 1.3.1
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -1855,7 +1855,7 @@ jobs:
             wsproto 1.2.0
             format 3.8.0
             hxp 1.3.1
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
             utest 1.13.2
 
       - name: Set up libhxcpp
@@ -2004,7 +2004,7 @@ jobs:
             wsproto 1.2.0
             format 3.8.0
             hxp 1.3.1
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
             utest 1.13.2
             lime-moltenvk 1.0.0
 
@@ -2132,7 +2132,7 @@ jobs:
             hxp 1.3.1
             svg 1.2.0
             openfl 9.5.2
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Set up libhxcpp
         shell: bash
@@ -2382,7 +2382,7 @@ jobs:
             wsproto 1.2.0
             format 3.8.0
             hxp 1.3.1
-            libhxcpp 6.0.4
+            libhxcpp 6.1.0
 
       - name: Install Haxe dependencies from git
         shell: bash
@@ -2772,7 +2772,7 @@ jobs:
     runs-on: ubuntu-22.04
     needs: [gate, package-haxelib, docs, android, flash-samples, air-samples, hashlink-samples, hashlinkc-samples, html5-samples, ios, linux, linux-arm64, vulkan-smoke, macos-natives, macos, macos-intel, neko-samples, webassembly, windows]
     # Reports failures too, which is when it matters most
-    if: ${{ always() && needs.gate.outputs.run == 'true' && github.repository == 'openfl/lime' && github.event_name != 'pull_request' }}
+    if: false
     steps:
       - name: Notify Discord
         env:
