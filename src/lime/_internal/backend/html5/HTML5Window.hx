@@ -238,14 +238,17 @@ class HTML5Window
 			// Browsers report the size after the frame's animation callbacks, just before the page is
 			// painted, and a new size clears the canvas, so it is taken at the start of the next frame
 			var observeF: Int->Int->Void = onResizeObserved;
+			var observeF: Int->Int->Void = onResizeObserved;
+			var observeErrorF: Void->Void = () -> isObservedSizeValid = false;
 			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end 
 			("
 				new ResizeObserver((entries) => {
-					if (entries[0] !== undefined && entries[0].devicePixelContentBoxSize?.[0]) {
-						observeF(
-							entries[0].devicePixelContentBoxSize[0].inlineSize,
-							entries[0].devicePixelContentBoxSize[0].blockSize
-						);
+					try {
+						const width = entries[0].devicePixelContentBoxSize[0].inlineSize;
+						const height = entries[0].devicePixelContentBoxSize[0].blockSize;
+						observeF(width, height);
+					} catch (error) {
+						observeErrorF();
 					}
 				});
 			");
