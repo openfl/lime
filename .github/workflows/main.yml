@@ -27,7 +27,7 @@ on:
 # A newer run of the same kind on the same branch or pull request replaces one still
 # going. Push and pull request runs are kept apart, so neither cancels the other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.jobs }}
   cancel-in-progress: true
 
 env:

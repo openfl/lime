@@ -61,7 +61,9 @@ runs:
             (
               cd "$RUNNER_TEMP"
               curl -fsSL --retry 5 -o libhxcpp-6.1.0.zip https://github.com/openfl/libhxcpp/releases/download/v6.1.0/libhxcpp-6.1.0.zip
-              echo "02d2641f340beea9dfbd831bc186f9da8dd1fded18f06b6f625faa81d0177dda  libhxcpp-6.1.0.zip" | shasum -a 256 -c -
+              # macOS has shasum, Git Bash on the Windows runners only sha256sum
+              if command -v sha256sum > /dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+              echo "02d2641f340beea9dfbd831bc186f9da8dd1fded18f06b6f625faa81d0177dda  libhxcpp-6.1.0.zip" | $sum -c -
               haxelib install libhxcpp-6.1.0.zip --quiet < /dev/null
             )
           else
