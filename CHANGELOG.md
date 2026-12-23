@@ -377,6 +377,7 @@ All changes:
 - Fixed `Matrix4.appendRotation()` and `prependRotation()` not turning about the pivot point, and `pointAt()`, `deltaTransformVector()` and `interpolate()` not doing what Flash's `Matrix3D` does.
 - Fixed `Vector4.angleBetween()` giving NaN for parallel and opposite vectors.
 - Fixed typed arrays on native targets throwing when made from another type, copying past the view, writing `set()` at the wrong offset, and taking `subarray()` indices outside the view, and `UInt8ClampedArray` not clamping negative values to 0 on every CPU. Element access outside a view is ignored in debug builds.
+- Fixed `DataView`'s `getFloat32()`, `getFloat64()`, `setFloat32()` and `setFloat64()` using little-endian order with `littleEndian` set to `false`, on every target but HTML5. Floats an earlier version wrote that way are little-endian, so read them with `littleEndian` set to `true`.
 - Fixed the `WebGL2RenderContext` overloads that take `srcOffset`, `srcLength` or `length` counting bytes rather than elements on native targets.
 - Fixed `GL.getUniform()` on native targets reading another uniform, or with the wrong type, where the driver's locations differ from the indices.
 - Fixed `GL.getActiveAttrib()` and `GL.getActiveUniform()` on native targets sizing the name's buffer from a GL constant rather than the longest name the program has, and leaking the name on HashLink.

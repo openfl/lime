@@ -22,6 +22,7 @@ import utest.Test;
 **/
 class WebServerTest extends Test
 {
+	private static inline var REFRESH_REQUESTS = 600;
 	private static inline var SIZE = 1000;
 
 	private var data:Bytes;
@@ -173,6 +174,31 @@ class WebServerTest extends Test
 
 		Assert.equals(416, response.status);
 		Assert.equals("bytes */" + SIZE, response.header("content-range"));
+	}
+
+	// openfl/lime#2818: the browser asks for every asset again on each refresh, as nothing is cached,
+	// and CrossByte's server takes 240 requests a minute from one address unless told otherwise
+	public function testRefreshingAPageWithManyAssetsIsNeverRefused():Void
+	{
+		if (server == null)
+		{
+			skipped();
+			return;
+		}
+
+		for (i in 0...REFRESH_REQUESTS)
+		{
+			var response = request("/index.html");
+			if (response == null) return;
+
+			if (response.status != 200)
+			{
+				Assert.fail("request " + (i + 1) + " of " + REFRESH_REQUESTS + " was answered " + response.status);
+				return;
+			}
+		}
+
+		Assert.pass();
 	}
 
 	// Another device reaches the server only when --host lets it

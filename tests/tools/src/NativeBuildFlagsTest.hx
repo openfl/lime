@@ -40,4 +40,21 @@ class NativeBuildFlagsTest extends Test
 		}
 		Assert.isFalse(builtSingleThreaded && !documented, "HarfBuzz is built with HB_NO_MT, and HB, HBFace and HBFont don't say they aren't safe across threads");
 	}
+
+	// zlib-ng makes its own vld1q_u8_x4, vld1q_u16_x4 and vst1q_u16_x4 unless it is told the compiler has them. It
+	// takes away those of Clang before 20 itself, but with a later one, as in NDK 29, the two clashed in ARMv7
+	// builds (#2816). Each group of files has its own flags
+	public function testZlibUsesTheNEONLoadsOfAndroidsCompiler():Void
+	{
+		var files = File.getContent(Path.combine(LimeRepo.path(), "project/lib/zlib-files.xml"));
+		var sections = files.split('<section if="LIME_ZLIB_ARM32">');
+		sections.shift();
+		Assert.isTrue(sections.length > 0, "zlib-files.xml has no flags for 32-bit ARM");
+
+		for (i in 0...sections.length)
+		{
+			var section = sections[i].substring(0, sections[i].indexOf("</section>"));
+			Assert.isTrue(~/<compilerflag value="-DARM_NEON_HASLD4" if="android"/.match(section), "32-bit ARM section " + (i + 1) + " doesn't define ARM_NEON_HASLD4 for Android");
+		}
+	}
 }
