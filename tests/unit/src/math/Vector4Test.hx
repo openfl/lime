@@ -109,6 +109,17 @@ class Vector4Test extends Test
 		vector3(0, 0, 1, result);
 	}
 
+	public function testCrossProductCanFillEitherVector():Void
+	{
+		var a = new Vector4(1, 2, 3), b = new Vector4(4, 5, 7);
+		a.crossProduct(b, a);
+		vector3(-1, 5, -3, a, "into the first");
+
+		a = new Vector4(1, 2, 3);
+		a.crossProduct(b, b);
+		vector3(-1, 5, -3, b, "into the second");
+	}
+
 	public function testDotProductIgnoresW():Void
 	{
 		near(32, new Vector4(1, 2, 3, 10).dotProduct(new Vector4(4, 5, 6, 10)));
@@ -144,6 +155,21 @@ class Vector4Test extends Test
 		// The unit vectors' dot product can round to just above 1, which has no arccosine
 		near(0, Vector4.angleBetween(new Vector4(1, 2, 3), new Vector4(2, 4, 6)), "(1, 2, 3) and (2, 4, 6)");
 		near(0, Vector4.angleBetween(new Vector4(1, 0, 5), new Vector4(2, 0, 10)), "(1, 0, 5) and (2, 0, 10)");
+	}
+
+	public function testAngleBetweenOppositeVectorsIsHalfATurn():Void
+	{
+		// The dot product can round to just below -1 too, for some of these
+		for (x in 0...6)
+		{
+			for (y in 0...6)
+			{
+				for (z in 1...6)
+				{
+					near(Math.PI, Vector4.angleBetween(new Vector4(x, y, z), new Vector4(-x * 3, -y * 3, -z * 3)), "(" + x + ", " + y + ", " + z + ")");
+				}
+			}
+		}
 	}
 
 	public function testDistanceIgnoresW():Void

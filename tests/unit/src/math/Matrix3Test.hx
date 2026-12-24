@@ -1,6 +1,7 @@
 package math;
 
 import lime.math.Matrix3;
+import lime.math.Rectangle;
 import lime.math.Vector2;
 import lime.math.Vector4;
 import lime.utils.Float32Array;
@@ -372,6 +373,42 @@ class Matrix3Test extends Test
 		near(50, m.ty, "rotation does not move the centre");
 	}
 
+	public function testTransformRectGivesTheBoundsOfTheFourCorners():Void
+	{
+		// Each corner is the furthest one on each side for some of these
+		var matrices = [
+			new Matrix3(1, 0, 0, 1, 3, 4), new Matrix3(-2, 0, 0, 3, 3, 4), new Matrix3(2, 0, 0, -3, 3, 4), new Matrix3(-2, 0, 0, -3, 3, 4),
+			new Matrix3(0, 2, 3, 0, 3, 4), new Matrix3(0, -2, 3, 0, 3, 4), new Matrix3(0, 2, -3, 0, 3, 4), new Matrix3(0, -2, -3, 0, 3, 4),
+			new Matrix3(1, 2, 3, 4, 5, 6), new Matrix3(1, -2, -3, 4, 5, 6), new Matrix3(-1, 2, 3, -4, 5, 6), new Matrix3(-1, -2, -3, -4, 5, 6),
+			new Matrix3(1, 2, -3, -4, 5, 6), new Matrix3(-1, -2, 3, 4, 5, 6)
+		];
+
+		for (m in matrices)
+		{
+			var rect = new Rectangle(10, 20, 30, 40);
+			var corners = [
+				m.transformVector(new Vector2(10, 20)),
+				m.transformVector(new Vector2(40, 20)),
+				m.transformVector(new Vector2(40, 60)),
+				m.transformVector(new Vector2(10, 60))
+			];
+
+			var left = corners[0].x, right = corners[0].x, top = corners[0].y, bottom = corners[0].y;
+			for (corner in corners)
+			{
+				left = Math.min(left, corner.x);
+				right = Math.max(right, corner.x);
+				top = Math.min(top, corner.y);
+				bottom = Math.max(bottom, corner.y);
+			}
+
+			rectangle(left, top, right - left, bottom - top, m.transformRect(rect), m.toString());
+
+			// Into the rectangle it is given, which can be the same one
+			m.transformRect(rect, rect);
+			rectangle(left, top, right - left, bottom - top, rect, m.toString() + " in place");
+		}
+	}
 
 	public function testCopyColumnToFollowsTheDocumentedLayout():Void
 	{

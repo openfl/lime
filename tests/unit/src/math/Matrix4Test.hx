@@ -275,6 +275,22 @@ class Matrix4Test extends Test
 		vector3(11, 1, 0, m.transformVector(new Vector4(1, 1, 0)), "the pivot only moves by the translation");
 	}
 
+	public function testRotationLeavesItsPivotPointWhereItIs():Void
+	{
+		var pivot = new Vector4(3, -4, 5);
+
+		for (axis in [new Vector4(1, 0, 0), new Vector4(0, 1, 0), new Vector4(0, 0, 1)])
+		{
+			var appended = new Matrix4();
+			appended.appendRotation(50, axis, pivot);
+			vector3(3, -4, 5, appended.transformVector(pivot), "appendRotation");
+
+			var prepended = new Matrix4();
+			prepended.prependRotation(50, axis, pivot);
+			vector3(3, -4, 5, prepended.transformVector(pivot), "prependRotation");
+		}
+	}
+
 	public function testDeterminant():Void
 	{
 		near(1, new Matrix4().determinant, "identity");
@@ -406,6 +422,58 @@ class Matrix4Test extends Test
 		near(1, m.determinant, "a rotation keeps volume");
 	}
 
+	public function testInterpolateTurnsTheShorterWayAboutEachAxis():Void
+	{
+		var angles = [-170, -135, -90, -45, -5, 0, 5, 60, 90, 120, 170];
+
+		for (axis in [new Vector4(1, 0, 0), new Vector4(0, 1, 0), new Vector4(0, 0, 1)])
+		{
+			for (start in angles)
+			{
+				for (end in angles)
+				{
+					var turn = end - start;
+					if (turn > 180) turn -= 360;
+					if (turn < -180) turn += 360;
+					// Neither way is shorter
+					if (turn == 180 || turn == -180) continue;
+
+					for (percent in [0, 0.25, 0.5, 1])
+					{
+						sameMatrix4(rotation(start + turn * percent, axis), Matrix4.interpolate(rotation(start, axis), rotation(end, axis), percent),
+							percent + " of the way from " + start + " to " + end + " about " + axis);
+					}
+				}
+			}
+		}
+	}
+
+	public function testInterpolateScalesLinearly():Void
+	{
+		var axis = new Vector4(0, 0.6, 0.8);
+		var from = rotation(70, axis);
+		from.prependScale(1, 2, 3);
+		var to = rotation(70, axis);
+		to.prependScale(3, 6, 1);
+
+		var expected = rotation(70, axis);
+		expected.prependScale(2, 4, 2);
+		sameMatrix4(expected, Matrix4.interpolate(from, to, 0.5));
+	}
+
+	public function testInterpolateStartsAndEndsAtMirroredMatrices():Void
+	{
+		for (scale in [[-1.0, 1.0, 1.0], [1.0, -1.0, 1.0], [2.0, 3.0, -4.0], [-1.0, -1.0, -1.0]])
+		{
+			var m = rotation(100, new Vector4(0.6, 0, 0.8));
+			m.prependScale(scale[0], scale[1], scale[2]);
+			var other = rotation(-30, new Vector4(0, 1, 0));
+
+			sameMatrix4(m, Matrix4.interpolate(m, other, 0), "from a scale of " + scale);
+			sameMatrix4(m, Matrix4.interpolate(other, m, 1), "to a scale of " + scale);
+		}
+	}
+
 	public function testInterpolateStartsAndEndsAtFlattenedMatrices():Void
 	{
 		// An object that grows from nothing along an axis has a scale of 0 there, and its other axes still say how
@@ -428,6 +496,7 @@ class Matrix4Test extends Test
 			}
 		}
 	}
+
 	public function testInterpolateGrowsAFlattenedMatrixWithoutTurningIt():Void
 	{
 		var axis = new Vector4(0, 0, 1);
@@ -441,6 +510,7 @@ class Matrix4Test extends Test
 			sameMatrix4(expected, Matrix4.interpolate(flat, rotation(90, axis), 0.5), "from a scale of " + scale);
 		}
 	}
+
 	public function testInterpolateFillsTheResultGiven():Void
 	{
 		var result = fromRows(DENSE);
@@ -493,6 +563,69 @@ class Matrix4Test extends Test
 		forward.normalize();
 		vector3(0, 1, 0, forward, "the at vector points at the target");
 		near(1, m.determinant, "a rotation, not a mirror or a scale");
+	}
+
+	public function testPointAtKeepsThePositionAndEachAxisScale():Void
+	{
+		var m = rotation(35, new Vector4(0.6, 0.8, 0));
+		m.prependScale(2, 3, 4);
+		m.appendTranslation(5, 6, 7);
+
+		m.pointAt(new Vector4(1, -2, 3));
+
+		vector3(5, 6, 7, m.position);
+		near(2, m.deltaTransformVector(new Vector4(1, 0, 0)).length, "x");
+		near(3, m.deltaTransformVector(new Vector4(0, 1, 0)).length, "y");
+		near(4, m.deltaTransformVector(new Vector4(0, 0, 1)).length, "z");
+	}
+
+	public function testPointAtTurnsUpTowardUp():Void
+	{
+		var up = new Vector4(0, 1, 0);
+
+		for (target in [new Vector4(3, 0, 0), new Vector4(-1, 2, 5), new Vector4(4, -3, -2)])
+		{
+			var m = new Matrix4();
+			m.pointAt(target, new Vector4(0, 0, 1), up);
+
+			var direction = target.clone();
+			direction.normalize();
+			var forward = m.deltaTransformVector(new Vector4(0, 0, 1));
+			vector3(direction.x, direction.y, direction.z, forward, "at");
+
+			// As close to up as a direction at a right angle to the target can be
+			var turnedUp = m.deltaTransformVector(up);
+			near(0, turnedUp.dotProduct(direction), "up is at a right angle to the target");
+			near(Math.sqrt(1 - direction.y * direction.y), turnedUp.dotProduct(up), "up is as close to up as it can be");
+			near(1, m.determinant, "a turn, with no mirror");
+		}
+	}
+
+	public function testPointAtStraightAlongUpStillTurns():Void
+	{
+		// Up says nothing of how to turn about the target here, so any turn that points there will do
+		for (axis in [new Vector4(1, 0, 0), new Vector4(0, 1, 0), new Vector4(0, 0, 1), new Vector4(0, -1, 0)])
+		{
+			var target = axis.clone();
+			target.scaleBy(5);
+
+			var m = new Matrix4();
+			m.pointAt(target, new Vector4(0, 0, 1), axis);
+
+			vector3(axis.x, axis.y, axis.z, m.deltaTransformVector(new Vector4(0, 0, 1)), "at " + axis);
+			near(1, m.determinant, "a turn at " + axis);
+			near(1, m.deltaTransformVector(new Vector4(1, 0, 0)).length, "x at " + axis);
+			near(1, m.deltaTransformVector(new Vector4(0, 1, 0)).length, "y at " + axis);
+		}
+	}
+
+	public function testPointAtItsOwnPositionChangesNothing():Void
+	{
+		var m = rotation(35, new Vector4(0.6, 0.8, 0));
+		m.appendTranslation(5, 6, 7);
+		var before = m.clone();
+		m.pointAt(m.position);
+		sameMatrix4(before, m);
 	}
 
 	public function testCreateOrthoMatchesGlOrtho():Void
