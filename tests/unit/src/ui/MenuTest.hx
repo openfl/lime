@@ -59,6 +59,38 @@ class MenuTest extends Test
 		super();
 	}
 
+	public function testAMenuBarReplacedIsNoLongerTheApplications():Void
+	{
+		var application = lime.app.Application.current;
+		if (application == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		@:privateAccess {
+			var before = application.__menu;
+			var first = new Menu();
+			first.add(new MenuItem("First"));
+			var second = new Menu();
+			second.add(new MenuItem("Second"));
+
+			application.menu = first;
+			Assert.equals(first, application.menu);
+
+			// A change to the first would otherwise put it back in the place of the second
+			application.menu = second;
+			Assert.equals(second, application.menu);
+			Assert.isNull(first.__application);
+			Assert.equals(application, second.__application);
+
+			application.menu = null;
+			Assert.isNull(second.__application);
+
+			application.menu = before;
+		}
+	}
+
 	public function testAddItemsInOrder():Void
 	{
 		var menu = new Menu();
