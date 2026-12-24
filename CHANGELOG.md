@@ -544,6 +544,7 @@ All changes:
 - Fixed `Image.threshold()` with a color that has no alpha, such as `0xFF0000`, making pixels of an image that is not transparent see-through, and black in a premultiplied one. They are opaque, as `setPixel32()` and `fillRect()` make them.
 - Fixed `Image.threshold()` with `copySource` leaving the image's `dirty` and `version` as they were when it copied pixels but none passed the test, so a texture made from the image was not updated.
 - Fixed `Image.copyPixels()` on an HTML5 canvas clearing other pixels than those it copied to, when `destPoint` was not in whole pixels or the image was part of a larger buffer, and `Image.fillRect()` there filling past its rectangle in an image that is part of a larger buffer.
+- Fixed `AudioBuffer.dispose()` on HTML5 throwing for a buffer that has no Howl, such as one made with `new AudioBuffer()` and given its own `data`.
 
 8.3.2 (05/13/2026)
 ------------------

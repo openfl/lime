@@ -59,11 +59,9 @@ class AudioBufferReadSamplesTest extends Test
 		Assert.equals(0, buffer.readSamples(0, 1, output, -1));
 		Assert.equals(0, buffer.readSamples(0, 1, output, 40));
 
-		// HTML5's dispose() unloads a Howl, which a buffer made here has not
-		#if !(js && html5)
+		// HTML5's dispose() unloads a Howl, which a buffer made here has not, and threw
 		buffer.dispose();
 		Assert.equals(0, buffer.readSamples(0, 1, output));
-		#end
 	}
 
 	public function testAnEmptyBufferHasNothingToRead():Void

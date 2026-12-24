@@ -143,7 +143,7 @@ class AudioBuffer
 		#end
 
 		#if (js && html5 && lime_howlerjs)
-		__srcHowl.unload();
+		if (__srcHowl != null) __srcHowl.unload();
 		#end
 
 		__closeReader();
