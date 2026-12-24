@@ -533,6 +533,7 @@ All changes:
 - Fixed the `type` of a `<certificate>` in an included file being lost when the project had a certificate already, or when a project was cloned, so AIR packages were signed as the wrong type.
 - Fixed `lime config` and `lime setup` writing a value with an `&`, a `<` or a quote, such as a path under `C:\R&D`, as it was, which left a Lime config that isn't XML, so every command ended with an error.
 - Fixed `Application.createWindow()` throwing when `context` was given as `null` in its attributes, on native targets and HTML5.
+- Fixed `Window.setIcon()` on native targets giving the wrong colors for an image with BGRA or premultiplied pixels, as an OpenFL `BitmapData` has, the whole sheet for an image that is part of a larger one, and crashing for one without pixels.
 
 8.3.2 (05/13/2026)
 ------------------

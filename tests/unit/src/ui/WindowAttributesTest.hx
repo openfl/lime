@@ -2,6 +2,8 @@ package ui;
 
 import lime.app.Application;
 import lime.app.VSyncMode;
+import lime.graphics.Image;
+import lime.graphics.PixelFormat;
 import lime.graphics.RenderContextAttributes;
 import lime.graphics.RenderContextType;
 import lime.ui.Window;
@@ -18,8 +20,8 @@ import sys.thread.Thread;
 
 /**
 	What a window is made with. A window's `context.attributes` say what its context has: what was asked for, or the
-	documented default for what was not. On Windows the system is asked what it shows of a window, as its title is not
-	read back.
+	documented default for what was not. On Windows the system is asked what it shows of a window, as its title and
+	icon are not read back.
 **/
 class WindowAttributesTest extends Test
 {
@@ -179,6 +181,75 @@ class WindowAttributesTest extends Test
 	}
 
 	#if windows
+	/**
+		The icon is drawn from any image, as an OpenFL BitmapData's, which has premultiplied BGRA pixels, or one frame
+		of a sheet.
+	**/
+	@:timeout(40000)
+	public function testTheIconHasTheImagesColors(async:Async):Void
+	{
+		var straight = image(16);
+		var bitmapData = image(16);
+		bitmapData.format = BGRA32;
+		bitmapData.premultiplied = true;
+
+		// The frame is the second of three
+		var sheet = new Image(null, 0, 0, 48, 16, 0xFFFFFFFF);
+		sheet.copyPixels(image(16), new lime.math.Rectangle(0, 0, 16, 16), new lime.math.Vector2(16, 0));
+		var frame = new Image(sheet.buffer, 16, 0, 16, 16);
+
+		var windows = [];
+		for (icon in [straight, bitmapData, frame])
+		{
+			var window = create({});
+			if (window == null)
+			{
+				async.done();
+				return;
+			}
+
+			window.setIcon(icon);
+			windows.push(window);
+		}
+
+		Assert.equals(PixelFormat.BGRA32, bitmapData.format, "the image given was changed");
+		Assert.isTrue(bitmapData.premultiplied, "the image given was changed");
+
+		// WM_GETICON with ICON_BIG
+		var script = "Add-Type -AssemblyName System.Drawing\n"
+			+ "foreach ($window in " + handles(windows) + ") {\n"
+			+ "  $icon = [LimeTest.Windows]::Send([IntPtr][Int64]$window, 0x7F, 1)\n"
+			+ "  if ($icon -eq [IntPtr]::Zero) { 'none'; continue }\n"
+			+ "  $bitmap = [System.Drawing.Icon]::FromHandle($icon).ToBitmap()\n"
+			+ "  '' + $bitmap.Width + 'x' + $bitmap.Height + ' ' + $bitmap.GetPixel(4, 8).ToArgb().ToString('X8') + ' ' + $bitmap.GetPixel(12, 8).ToArgb().ToString('X8')\n"
+			+ "}\n";
+
+		ask(script, function(lines)
+		{
+			// Red on the left, and half transparent green on the right
+			Assert.same(["16x16 FFFF0000 8000FF00", "16x16 FFFF0000 8000FF00", "16x16 FFFF0000 8000FF00"], lines);
+			async.done();
+		});
+	}
+
+	public function testAnImageWithoutPixelsIsNotAnIcon():Void
+	{
+		var window = create({});
+		if (window == null) return;
+
+		try
+		{
+			window.setIcon(image(16));
+			window.setIcon(new Image());
+			window.setIcon(null);
+			Assert.pass();
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("setIcon() threw " + e);
+		}
+	}
+
 	@:timeout(40000)
 	public function testTheSystemShowsWhatWasAskedFor(async:Async):Void
 	{
@@ -216,6 +287,13 @@ class WindowAttributesTest extends Test
 		});
 	}
 
+	private static function image(size:Int):Image
+	{
+		var image = new Image(null, 0, 0, size, size, 0xFF0000FF);
+		image.fillRect(new lime.math.Rectangle(size / 2, 0, size / 2, size), 0x00FF0080);
+		return image;
+	}
+
 	private static function handles(windows:Array<Window>):String
 	{
 		return "@(" + [for (window in windows) "'" + Int64.toStr(window.nativeHandle.window) + "'"].join(",") + ")";
@@ -228,8 +306,12 @@ class WindowAttributesTest extends Test
 	private static function ask(script:String, then:Array<String>->Void):Void
 	{
 		script = "Add-Type -Namespace LimeTest -Name Windows -MemberDefinition @'\n"
+			+ "[DllImport(\"user32.dll\")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);\n"
 			+ "[DllImport(\"user32.dll\")] public static extern bool IsWindowVisible(IntPtr hWnd);\n"
 			+ "[DllImport(\"user32.dll\", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int length);\n"
+			+ "public static IntPtr Send(IntPtr hWnd, uint msg, int wParam) {\n"
+			+ "  IntPtr result; SendMessageTimeout(hWnd, msg, new IntPtr(wParam), IntPtr.Zero, 0, 5000, out result); return result;\n"
+			+ "}\n"
 			+ "'@\n"
 			+ script;
 

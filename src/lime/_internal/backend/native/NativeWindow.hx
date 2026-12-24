@@ -1118,7 +1118,9 @@ class NativeWindow
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
-			NativeCFFI.lime_window_set_icon(handle, image.buffer);
+			// Native code reads straight RGBA pixels that cover the whole buffer
+			var buffer = NativeTrayIcon.getIconBuffer(image);
+			if (buffer != null) NativeCFFI.lime_window_set_icon(handle, buffer);
 			#end
 		}
 	}
