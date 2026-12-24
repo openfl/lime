@@ -398,6 +398,24 @@ class HXProjectTest extends Test
 		Environment.restore(name, previous);
 	}
 
+	// The environment an HXP project ends with is put back by the tools that ran it, so a variable the project
+	// emptied must not have its old value there
+	public function testSetenvToAnEmptyValueReplacesTheOldOne():Void
+	{
+		fixture.prepare();
+		var name = "LIME_TOOLS_TEST_SETENV";
+		var previous = Sys.getEnv(name);
+		var project = new HXProject();
+
+		project.setenv(name, "first");
+		project.setenv(name, "");
+
+		Assert.isTrue(isEmpty(Sys.getEnv(name)));
+		Assert.isTrue(isEmpty(project.environment.get(name)), "the environment still has \"" + project.environment.get(name) + "\"");
+
+		Environment.restore(name, previous);
+	}
+
 	// A project.hxp runs in a process of its own, and its setenv() calls count in the tools as a project.xml's
 	// <setenv> tags do: in the commands they run, and in the platform's project, which it is merged into
 	public function testTheEnvironmentOfAnHxpProjectIsTheOneTheToolsGoOnWith():Void

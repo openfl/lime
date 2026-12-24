@@ -1086,6 +1086,10 @@ class HXProject extends Script
 			environment.remove(name);
 			value = "";
 		}
+		else
+		{
+			environment.set(name, value);
+		}
 
 		if (name == "HAXELIB_PATH")
 		{
@@ -1117,11 +1121,6 @@ class HXProject extends Script
 		else
 		{
 			Sys.putEnv(name, value);
-		}
-
-		if (value != "")
-		{
-			environment.set(name, value);
 		}
 	}
 

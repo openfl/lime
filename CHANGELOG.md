@@ -511,6 +511,7 @@ All changes:
 - Fixed a system environment variable named after a target, such as `android`, still making `if="android"` hold in builds for other targets.
 - Fixed a system environment variable that a project removes with `<unset>` still reaching its templates.
 - Fixed `setenv()` in HXP projects not replacing a variable the system had already set in what the platform and its templates read, such as `ANDROID_SDK`, and not removing one given `null`.
+- Fixed `HXProject.setenv()` with an empty value leaving the variable's old value in the project's environment.
 
 8.3.2 (05/13/2026)
 ------------------
