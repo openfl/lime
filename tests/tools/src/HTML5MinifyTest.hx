@@ -100,7 +100,7 @@ class HTML5MinifyTest extends Test
 	// became. The map of the script before it was minified names lines that are gone
 	public function testTheSourceMapFollowsTheMinifiedScript():Void
 	{
-		for (minifier in ["npx"])
+		for (minifier in ["npx", "terser"])
 		{
 			fixture.write("bin/My App.js", "original();\n");
 			fixture.write("bin/My App.js.map", "the map of the original script");
@@ -114,6 +114,10 @@ class HTML5MinifyTest extends Test
 	{
 		Assert.isTrue(FileSystem.exists(script + ".map"), message + ": there is no source map");
 		if (FileSystem.exists(script + ".map")) Assert.equals("the map of the minified script", File.getContent(script + ".map"), message);
+
+		// On a line of its own, as terser ends its output without a new one
+		var lines = [for (line in File.getContent(script).split("\n")) if (line != "") line];
+		Fixture.assertSame(["minified();", "//# sourceMappingURL=My%20App.js.map"], lines);
 	}
 
 	private function minify(flags:Array<String>):Bool

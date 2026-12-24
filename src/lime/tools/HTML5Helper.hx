@@ -215,19 +215,19 @@ class HTML5Helper
 				}
 
 				System.runCommand("", executable, args);
+			}
 
-				if (FileSystem.exists(tempFile + ".map"))
-				{
-					// closure does not include a sourceMappingURL in the created .js, we do it here
-					#if !nodejs
-					var f = File.append(tempFile);
-					f.writeString("//# sourceMappingURL=" + StringTools.urlEncode(Path.withoutDirectory(sourceFile)) + ".map");
-					f.close();
-					#end
+			if (FileSystem.exists(tempFile + ".map"))
+			{
+				// neither closure nor terser includes a sourceMappingURL in the created .js, we do it here
+				#if !nodejs
+				var f = File.append(tempFile);
+				f.writeString("\n//# sourceMappingURL=" + StringTools.urlEncode(Path.withoutDirectory(sourceFile)) + ".map");
+				f.close();
+				#end
 
-					File.copy(tempFile + ".map", sourceFile + ".map");
-					FileSystem.deleteFile(tempFile + ".map");
-				}
+				File.copy(tempFile + ".map", sourceFile + ".map");
+				FileSystem.deleteFile(tempFile + ".map");
 			}
 
 			FileSystem.deleteFile(sourceFile);
