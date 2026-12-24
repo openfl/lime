@@ -408,6 +408,32 @@ class FontTest extends Test
 		Assert.isNull(plain.stemDarkeningParameters);
 	}
 
+	public function testAFontWithoutDataHasNoGlyphs():Void
+	{
+		// Each of these threw an access violation on HashLink, and getGlyph(null) ended the application on Neko
+		var empty = new Font();
+		Assert.equals(0, (empty.getGlyph("a") : Int));
+		Assert.equals(0, empty.getGlyphs("ab").length);
+		Assert.isNull(empty.getGlyphMetrics(cast 34));
+		Assert.isNull(empty.renderGlyph(cast 34, 20));
+		Assert.isNull(empty.renderGlyphs([cast 34], 20));
+
+		var font = Font.fromFile(PATH);
+		Assert.equals(0, (font.getGlyph(null) : Int));
+		Assert.equals(0, (font.getGlyph("") : Int));
+		Assert.equals(0, font.getGlyphs("").length);
+		Assert.isNull(font.renderGlyphs(null, 20));
+	}
+
+	public function testAGlyphTheFontDoesNotHaveHasNoMetrics():Void
+	{
+		var font = Font.fromFile(PATH);
+		Assert.isNull(font.getGlyphMetrics(cast font.numGlyphs));
+		Assert.isNull(font.getGlyphMetrics(cast -1));
+		Assert.isNull(font.renderGlyph(cast font.numGlyphs, 20));
+		Assert.notNull(font.getGlyphMetrics(cast font.numGlyphs - 1));
+	}
+
 	public function testNoFontIsGivenForNoData():Void
 	{
 		Assert.isNull(Font.fromBytes(null));

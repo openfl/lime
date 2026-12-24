@@ -556,6 +556,7 @@ All changes:
 - Fixed `ThreadPool.activeJob.duration` being the time on the computer's clock, in seconds, rather than 0 for a job on a thread in `onRun`, and for one canceled with an error before a thread took it.
 - Fixed `BackgroundWorker.completed` being `true` while a run was going on, once a canceled run before it sent its completion.
 - Fixed a copy of a `Font`, which is what OpenFL's fonts are, having no `strikethroughPosition` or `strikethroughThickness`.
+- Fixed `Font.getGlyph(null)` ending the application on Neko and throwing an access violation on HashLink, where `getGlyph()`, `getGlyphs()`, `getGlyphMetrics()`, `renderGlyph()` and `renderGlyphs()` also threw one for a font that has no data, as `new Font()` has none. They give glyph 0, no glyphs or `null`. `getGlyphMetrics()` gives `null` for a glyph the font does not have, where it threw.
 
 8.3.2 (05/13/2026)
 ------------------
