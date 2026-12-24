@@ -159,6 +159,73 @@ class FileWatcherTest extends Test
 		clear(busy);
 	}
 
+	public function testAWatcherIsUpdatedOnlyWhileItWatches():Void
+	{
+		var root = Path.join([Sys.getCwd(), "FileWatcherTest"]);
+		var folders = [Path.join([root, "first"]), Path.join([root, "second"])];
+		for (directory in [root].concat(folders))
+		{
+			if (!FileSystem.exists(directory)) FileSystem.createDirectory(directory);
+		}
+
+		var watcher = new FileWatcher();
+		Assert.isFalse(watcher.addDirectory(null), "null was watched");
+		Assert.isFalse(watcher.addDirectory(Path.join([root, "missing"])), "a folder that does not exist was watched");
+		Assert.isFalse(isUpdated(watcher), "a watcher of nothing is updated");
+
+		if (!watcher.addDirectory(folders[0], false) || !watcher.addDirectory(folders[1], false))
+		{
+			watcher.dispose();
+			trace("The directories could not be watched, so when a watcher is updated was not tested");
+			return;
+		}
+
+		Assert.isTrue(isUpdated(watcher));
+		Assert.isFalse(watcher.removeDirectory(Path.join([root, "missing"])), "a folder that was not watched was removed");
+		Assert.isTrue(watcher.removeDirectory(folders[0]));
+		Assert.isFalse(watcher.removeDirectory(folders[0]), "a folder was removed twice");
+		Assert.isTrue(isUpdated(watcher), "removing one of two folders stopped the watcher");
+		Assert.isTrue(watcher.removeDirectory(folders[1]));
+		Assert.isFalse(isUpdated(watcher), "a watcher whose folders were removed is updated");
+
+		Assert.isTrue(watcher.addDirectory(folders[0], false), "a folder could not be watched again");
+		Assert.isTrue(isUpdated(watcher));
+
+		watcher.dispose();
+		watcher.dispose();
+		Assert.isFalse(isUpdated(watcher), "a watcher that was disposed of is updated");
+		Assert.isFalse(watcher.addDirectory(folders[0], false), "a watcher that was disposed of watched a folder");
+		Assert.isFalse(watcher.removeDirectory(folders[0]));
+	}
+
+	public function testEachChangeGoesToItsEventWithItsPath():Void
+	{
+		var separator = #if windows "\\" #else "/" #end;
+		var watcher = new FileWatcher();
+		var heard = [];
+		watcher.onAdd.add(function(path) heard.push("add " + path));
+		watcher.onDelete.add(function(path) heard.push("delete " + path));
+		watcher.onModify.add(function(path) heard.push("modify " + path));
+		watcher.onMove.add(function(from, to) heard.push("move " + from + " to " + to));
+
+		@:privateAccess
+		{
+			watcher.this_onChange("folder", "new.txt", 1, null);
+			watcher.this_onChange("folder/", "old.txt", 2, null);
+			watcher.this_onChange("folder/", "/changed.txt", 3, null);
+			watcher.this_onChange("folder", "/after.txt", 4, "before.txt");
+		}
+
+		Assert.equals("add folder" + separator + "new.txt,delete folder/old.txt,modify folder/changed.txt,move folder" + separator
+			+ "before.txt to folder/after.txt", heard.join(","));
+		watcher.dispose();
+	}
+
+	private static function isUpdated(watcher:FileWatcher):Bool
+	{
+		return Application.current.onUpdate.has(@:privateAccess watcher.this_onUpdate);
+	}
+
 	private static function clear(directory:String):Void
 	{
 		for (name in FileSystem.readDirectory(directory))
