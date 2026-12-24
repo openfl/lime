@@ -247,20 +247,16 @@ class HXProject extends Script
 		project.config = config.clone();
 		project.debug = debug;
 
-		for (key in defines.keys())
-		{
-			project.defines.set(key, defines.get(key));
-		}
+		// A new project starts with values for its target, any of which this one may have removed
+		project.defines = MapTools.copy(defines);
 
 		for (dependency in dependencies)
 		{
 			project.dependencies.push(dependency.clone());
 		}
 
-		for (key in environment.keys())
-		{
-			project.environment.set(key, environment.get(key));
-		}
+		// Projects the tools make share one environment until they are cloned
+		project.environment = MapTools.copy(environment);
 
 		project.excludeArchitectures = excludeArchitectures.copy();
 
@@ -332,10 +328,7 @@ class HXProject extends Script
 
 		project.target = target;
 
-		for (key in targetFlags.keys())
-		{
-			project.targetFlags.set(key, targetFlags.get(key));
-		}
+		project.targetFlags = MapTools.copy(targetFlags);
 
 		for (key in targetHandlers.keys())
 		{

@@ -441,6 +441,66 @@ class HXProjectTest extends Test
 		Assert.equals("project.xml", project.projectFilePath);
 	}
 
+	public function testCloneIsEqualAndIndependent():Void
+	{
+		var project = create(IOS, ["simulator"]);
+		project.window.width = 800;
+		project.windows.push({title: "Second"});
+		project.defines.set("color", "red");
+		project.haxedefs.set("level", "3");
+		project.keystore = new Keystore("app.p12", "1234");
+		project.keystore.type = "pkcs12";
+		project.launchStoryboard = new LaunchStoryboard();
+		project.launchStoryboard.template = "launch.storyboard";
+		project.sources.push("src");
+		project.environment.set("COLOR", "red");
+
+		var clone = project.clone();
+
+		Assert.equals(800, clone.window.width);
+		Assert.equals(2, clone.windows.length);
+		Assert.equals("Second", clone.windows[1].title);
+		Assert.equals("red", clone.defines.get("color"));
+		Assert.equals("3", clone.haxedefs.get("level"));
+		Assert.equals("app.p12", clone.keystore.path);
+		Assert.equals("pkcs12", clone.keystore.type);
+		Assert.equals("launch.storyboard", clone.launchStoryboard.template);
+		Assert.isTrue(clone.targetFlags.exists("simulator"));
+		Assert.equals("red", clone.environment.get("COLOR"));
+
+		clone.window.width = 1024;
+		clone.windows[1].title = "Changed";
+		clone.defines.set("color", "blue");
+		clone.keystore.path = "other.p12";
+		clone.launchStoryboard.template = "other.storyboard";
+		clone.sources.push("more");
+		clone.targetFlags.set("ipad", "");
+		clone.environment.set("COLOR", "blue");
+
+		Assert.equals(800, project.window.width);
+		Assert.equals("Second", project.windows[1].title);
+		Assert.equals("red", project.defines.get("color"));
+		Assert.equals("app.p12", project.keystore.path);
+		Assert.equals("launch.storyboard", project.launchStoryboard.template);
+		Fixture.assertSame(["src"], project.sources);
+		Assert.isFalse(project.targetFlags.exists("ipad"));
+		Assert.equals("red", project.environment.get("COLOR"), "a change to the clone's environment reached the project");
+	}
+
+	// <unset name="web" /> removes a value, one the project starts with too, and a clone doesn't have it either
+	public function testCloneLeavesOutValuesTheProjectRemoved():Void
+	{
+		fixture.target = HTML5;
+		fixture.targetFlags.set("minify", "");
+		var project = fixture.parse('<project><unset name="web" /></project>');
+		project.targetFlags.remove("minify");
+		Assert.isFalse(project.defines.exists("web"));
+
+		var clone = project.clone();
+		Assert.isFalse(clone.defines.exists("web"), "the clone has a value the project removed");
+		Assert.isFalse(clone.targetFlags.exists("minify"), "the clone has a target flag the project removed");
+	}
+
 	public function testSetenvSetsAndRemovesAVariable():Void
 	{
 		fixture.prepare();
