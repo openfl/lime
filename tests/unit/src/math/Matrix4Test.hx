@@ -406,6 +406,41 @@ class Matrix4Test extends Test
 		near(1, m.determinant, "a rotation keeps volume");
 	}
 
+	public function testInterpolateStartsAndEndsAtFlattenedMatrices():Void
+	{
+		// An object that grows from nothing along an axis has a scale of 0 there, and its other axes still say how
+		// it is turned
+		for (scale in [[0.0, 2.0, 3.0], [2.0, 0.0, 3.0], [2.0, 3.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0], [0.0, 0.0, 0.0]])
+		{
+			for (degrees in [30, 90, 170])
+			{
+				for (axis in [new Vector4(1, 0, 0), new Vector4(0, 1, 0), new Vector4(0, 0, 1), new Vector4(0.48, 0.6, 0.64)])
+				{
+					var m = rotation(degrees, axis);
+					m.prependScale(scale[0], scale[1], scale[2]);
+					m.appendTranslation(5, 6, 7);
+					var other = rotation(-40, new Vector4(0, 0, 1));
+
+					var name = "a scale of " + scale + " turned " + degrees + " about " + axis;
+					sameMatrix4(m, Matrix4.interpolate(m, other, 0), "from " + name);
+					sameMatrix4(m, Matrix4.interpolate(other, m, 1), "to " + name);
+				}
+			}
+		}
+	}
+	public function testInterpolateGrowsAFlattenedMatrixWithoutTurningIt():Void
+	{
+		var axis = new Vector4(0, 0, 1);
+		for (scale in [[0.0, 1.0], [1.0, 0.0]])
+		{
+			var flat = rotation(90, axis);
+			flat.prependScale(scale[0], scale[1], 1);
+
+			var expected = rotation(90, axis);
+			expected.prependScale(scale[0] == 0 ? 0.5 : 1, scale[1] == 0 ? 0.5 : 1, 1);
+			sameMatrix4(expected, Matrix4.interpolate(flat, rotation(90, axis), 0.5), "from a scale of " + scale);
+		}
+	}
 	public function testInterpolateFillsTheResultGiven():Void
 	{
 		var result = fromRows(DENSE);
@@ -549,6 +584,13 @@ class Matrix4Test extends Test
 			}
 		}
 		return new Matrix4(data);
+	}
+
+	private static function rotation(degrees:Float, axis:Vector4):Matrix4
+	{
+		var m = new Matrix4();
+		m.appendRotation(degrees, axis);
+		return m;
 	}
 
 	private static function translation(x:Float, y:Float, z:Float):Matrix4

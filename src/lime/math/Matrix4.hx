@@ -656,6 +656,39 @@ abstract Matrix4(Float32Array) from Float32Array to Float32Array
 		var r01 = sy != 0 ? m[4] / sy : 0.0, r11 = sy != 0 ? m[5] / sy : 1.0, r21 = sy != 0 ? m[6] / sy : 0.0;
 		var r02 = sz != 0 ? m[8] / sz : 0.0, r12 = sz != 0 ? m[9] / sz : 0.0, r22 = sz != 0 ? m[10] / sz : 1.0;
 
+		if (sx == 0 || sy == 0 || sz == 0)
+		{
+			// An axis with no length is put at a right angle to those that have one, as they say how it is turned
+			var x = new Vector4(r00, r10, r20), y = new Vector4(r01, r11, r21), z = new Vector4(r02, r12, r22);
+
+			if (sx == 0)
+			{
+				if (sy != 0 && sz != 0) x = y.crossProduct(z);
+				else if (sy != 0 || sz != 0) x = __perpendicular(x, sy != 0 ? y : z);
+				x.normalize();
+			}
+			if (sy == 0)
+			{
+				y = sz != 0 ? z.crossProduct(x) : __perpendicular(y, x);
+				y.normalize();
+			}
+			if (sz == 0)
+			{
+				z = x.crossProduct(y);
+				z.normalize();
+			}
+
+			r00 = x.x;
+			r10 = x.y;
+			r20 = x.z;
+			r01 = y.x;
+			r11 = y.y;
+			r21 = y.z;
+			r02 = z.x;
+			r12 = z.y;
+			r22 = z.z;
+		}
+
 		var qx:Float, qy:Float, qz:Float, qw:Float;
 		var trace = r00 + r11 + r22;
 
