@@ -1,6 +1,7 @@
 package graphics;
 
 import graphics.ImageFixture.*;
+import haxe.crypto.Base64;
 import haxe.io.Bytes;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
@@ -215,6 +216,16 @@ class ImageArgumentTest extends Test
 			}
 		});
 	}
+
+	#if !(js && html5)
+	public function testBase64ThatIsNotAnImageGivesNull():Void
+	{
+		// The documentation: "or returns `null` if this is not possible"
+		Assert.isNull(Image.fromBase64(Base64.encode(Bytes.ofString("This is not an image, only some text")), "image/png"));
+		Assert.isNull(Image.fromBase64("", "image/png"));
+		Assert.isNull(Image.fromBase64(null, "image/png"));
+	}
+	#end
 
 	public function testPowerOfTwoGrowsTheBufferAroundThePixels():Void
 	{

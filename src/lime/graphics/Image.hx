@@ -662,6 +662,9 @@ class Image
 		if (base64 == null) return null;
 		var image = new Image();
 		image.__fromBase64(base64, type);
+		#if !(js && html5)
+		if (image.buffer == null) return null;
+		#end
 		return image;
 	}
 

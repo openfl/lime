@@ -550,6 +550,7 @@ All changes:
 - Fixed `Matrix3.concat()` giving a wrong matrix when given the matrix itself, and `transformVector()` and `deltaTransformVector()` giving a wrong `y` when `result` is the vector they transform.
 - Fixed `Image.merge()` and `Image.threshold()` with the image itself as the source, and `Image.copyPixels()` with the image itself as the alpha image, reading pixels they had already written when the pixels moved by less than their size.
 - Fixed `Image.getPixels()` with a rectangle of negative width or height failing to allocate its bytes, or giving bytes of 0 where both were negative. It gives no bytes, as for other rectangles with nothing in the image.
+- Fixed `Image.fromBase64()` on native targets giving an image without a buffer for data that is not an image, where its documentation says `null`.
 
 8.3.2 (05/13/2026)
 ------------------
