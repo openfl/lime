@@ -530,6 +530,7 @@ All changes:
 - Fixed the tools ending with "launchStoryboard is missing attribute width" for an `<imageset>` whose width or height isn't a number, where they meant to warn and go on.
 - Fixed `if` and `unless` being ignored on the `<arg>` tags of `<prebuild>` and `<postbuild>` commands, so every argument was passed.
 - Fixed `${...}` not being replaced in the `team-id` and `identity` of `<certificate>`, so the Xcode project was given the text as it was.
+- Fixed the `type` of a `<certificate>` in an included file being lost when the project had a certificate already, or when a project was cloned, so AIR packages were signed as the wrong type.
 
 8.3.2 (05/13/2026)
 ------------------

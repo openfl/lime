@@ -599,6 +599,23 @@ class ProjectElementsTest extends Test
 		Assert.equals("4321", project.keystore.aliasPassword);
 	}
 
+	// AIR signs with the certificate's type, wherever the project it is in was read from
+	public function testACertificateKeepsItsType():Void
+	{
+		fixture.write("signing.xml", '<project>
+			<certificate path="release.jks" type="jks" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<certificate path="debug.p12" type="pkcs12" password="1234" />
+			<include path="signing.xml" />
+		</project>');
+
+		Assert.equals("release.jks", project.keystore.path);
+		Assert.equals("jks", project.keystore.type, "an included certificate's type was lost");
+		Assert.equals("jks", project.clone().keystore.type, "a cloned project's certificate has no type");
+	}
+
 	// "iOS does not use a certificate path and password, but instead uses a team-id attribute", so there is no keystore
 	public function testCertificateGivesTheAppleTeamAndIdentity():Void
 	{
