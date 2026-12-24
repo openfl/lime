@@ -122,6 +122,39 @@ class ConfigHelperTest extends Test
 		Assert.equals("other", value);
 	}
 
+	// Without one it is ~/.lime/config.xml, which starts with the SDK paths hxcpp was set up with
+	public function testTheConfigIsInTheHomeFolder():Void
+	{
+		var names = ["LIME_CONFIG", "HXCPP_CONFIG", "HOME"];
+		var previous = [for (name in names) Sys.getEnv(name)];
+		var home = fixture.directory + "/home";
+		fixture.write("home/.hxcpp_config.xml", '<xml><set name="ANDROID_SDK" value="C:/sdk" /><set name="lower" value="1" /></xml>');
+
+		@:privateAccess ConfigHelper.configPath = null;
+		Environment.restore("LIME_CONFIG", null);
+		Environment.restore("HXCPP_CONFIG", null);
+		Sys.putEnv("HOME", home);
+
+		var unset = !Sys.environment().exists("LIME_CONFIG") && !Sys.environment().exists("HXCPP_CONFIG");
+		var found = unset ? ConfigHelper.getConfigPath() : null;
+		var sdk = unset ? ConfigHelper.getConfigValue("ANDROID_SDK") : null;
+		var lower = unset ? ConfigHelper.getConfigValue("lower") : null;
+		var named = Sys.getEnv("LIME_CONFIG");
+		for (i in 0...names.length) Environment.restore(names[i], previous[i]);
+
+		// Neko before 2.4 can't remove a variable, so there is nothing to see there
+		if (!unset)
+		{
+			Assert.pass();
+			return;
+		}
+
+		Assert.equals(home + "/.lime/config.xml", StringTools.replace(found, "\\", "/"));
+		Assert.equals("C:/sdk", sdk);
+		Assert.isNull(lower);
+		Assert.equals(found, named);
+	}
+
 	// The tools end on a config that isn't XML, so it is read here first
 	private function assertReadable(value:String, ?pos:haxe.PosInfos):Void
 	{

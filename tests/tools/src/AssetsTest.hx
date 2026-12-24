@@ -758,4 +758,25 @@ class AssetsTest extends Test
 			Assert.isTrue(printed.indexOf(asset[1]) > -1, asset[0] + " printed: " + printed);
 		}
 	}
+
+	// "Specifying the path attribute will grab assets from the desired folder", however deep they are in it
+	public function testAFolderIsReadToItsDeepestFolder():Void
+	{
+		fixture.write("assets/deep/one/two/three/four.txt", "four");
+
+		var project = fixture.parse('<project>
+			<assets path="assets/deep" rename="deep" />
+		</project>');
+
+		Fixture.assertSame(["deep/one/two/three/four.txt"], Fixture.targetPaths(project));
+	}
+
+	public function testAnAssetWithoutARenameKeepsItsPath():Void
+	{
+		var asset = new Asset("assets/images/a.png");
+
+		Assert.equals("assets/images/a.png", asset.targetPath);
+		Assert.equals("assets/images/a.png", asset.id);
+		Assert.equals("other/b.png", new Asset("assets/images/a.png", "other/b.png").targetPath);
+	}
 }

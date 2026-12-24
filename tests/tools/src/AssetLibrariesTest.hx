@@ -386,6 +386,17 @@ class AssetLibrariesTest extends Test
 		Assert.isFalse(Reflect.hasField(entry(manifest, "made/SOUND"), "versionGroup"));
 	}
 
+	// What is in the pack isn't copied beside it as well, a font included
+	public function testNativePackedAssetsHaveNoFileOfTheirOwn():Void
+	{
+		var project = process(parse(WINDOWS, '<library name="default" type="pak" />
+			<assets path="assets" />'));
+
+		var packed = [for (asset in project.assets) if (asset.sourcePath != null && asset.sourcePath.indexOf("assets/") > -1) asset];
+		Assert.equals(6, packed.length);
+		for (asset in packed) Assert.isNull(asset.targetPath, asset.id + " is copied to " + asset.targetPath);
+	}
+
 	// ::title:: in a file is filled in for a template alone
 	public function testOnlyTemplatesAreFilledIn():Void
 	{
