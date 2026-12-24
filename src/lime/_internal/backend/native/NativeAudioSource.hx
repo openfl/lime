@@ -94,7 +94,8 @@ class NativeAudioSource
 	private var ownsVorbisStream:Bool;
 	private var playing:Bool;
 	// A time set while the source isn't playing: OpenAL reports a rewound source's offset as 0 until it plays,
-	// so play() would otherwise start from the beginning
+	// so play() would otherwise start from the beginning. While it plays, a time past its end, where it stands until it
+	// completes on the next update
 	private var pendingTime:Int = -1;
 	// A stream paused by pause() and not sought since, which play() resumes as it is
 	private var resumable:Bool = false;
@@ -1734,9 +1735,9 @@ class NativeAudioSource
 		{
 			return getLength();
 		}
-		else if (!playing && pendingTime >= 0)
+		else if (pendingTime >= 0)
 		{
-			return pendingTime;
+			return playing ? Std.int(Math.max(0, Math.min(pendingTime, getLength()))) : pendingTime;
 		}
 		else if (handle != null)
 		{
@@ -1811,7 +1812,17 @@ class NativeAudioSource
 
 		if (handle != null)
 		{
-			if (stream && !playing)
+			if (playing && isAtEnd(value))
+			{
+				// OpenAL takes no offset at the end of its data, and would play the sound from its beginning, so the source
+				// is left stopped until it completes, or plays its next loop
+				AL.sourceStop(handle);
+				if (stream) clearQueuedBuffers();
+				pendingTime = value < 0 ? 0 : value;
+				startCompletionTimer(0);
+				return value;
+			}
+			else if (stream && !playing)
 			{
 				// A stream that isn't playing is sought and filled when it plays, so
 				// stopping or disposing one doesn't decode buffers that are thrown away
@@ -1889,30 +1900,20 @@ class NativeAudioSource
 	// Times the end of a playing source from value, its current time
 	private function scheduleCompletion(value:Int):Void
 	{
-		if (timer != null)
+		completed = false;
+		startCompletionTimer(Std.int((getLength() - value) / getPitch()));
+	}
+
+	// Whether a time is at or past the end of the source: the length set, or the end of the sound's data, where a
+	// stream's is known
+	private function isAtEnd(time:Int):Bool
+	{
+		if (length != null && time >= length)
 		{
-			timer.stop();
+			return true;
 		}
 
-		var totalLength = getLength();
-		var timeRemaining = Std.int((totalLength - value) / getPitch());
-
-		if (timeRemaining > 0 && !shouldLoopStreamInline())
-		{
-			completed = false;
-			timer = new Timer(timeRemaining);
-			timer.run = timer_onRun;
-		}
-		else if (stream && (totalLength <= 0 || shouldLoopStreamInline()))
-		{
-			completed = false;
-			timer = null;
-		}
-		else
-		{
-			playing = false;
-			completed = true;
-		}
+		return (!stream || samples > 0) && parent.buffer != null && time >= getDataLength();
 	}
 
 	public function getGain():Float
@@ -1983,7 +1984,16 @@ class NativeAudioSource
 		if (playing && length != value)
 		{
 			length = value;
-			startCompletionTimer(Std.int((value - __getCurrentTime()) / getPitch()));
+
+			if (pendingTime >= 0)
+			{
+				// Sought past the length it had, it may not be past this one
+				__setCurrentTime(pendingTime);
+			}
+			else
+			{
+				startCompletionTimer(Std.int((value - __getCurrentTime()) / getPitch()));
+			}
 		}
 
 		length = value;
@@ -2002,8 +2012,8 @@ class NativeAudioSource
 		}
 
 		// A stream that loops inline counts its loops as it queues them, and completes when it runs out, as does one
-		// whose end isn't known
-		if (shouldLoopStreamInline() || (stream && getLength() <= 0))
+		// whose end isn't known. One sought past its end has nothing queued to run out
+		if (pendingTime < 0 && (shouldLoopStreamInline() || (stream && getLength() <= 0)))
 		{
 			timer = null;
 		}
@@ -2024,7 +2034,7 @@ class NativeAudioSource
 		lockAll();
 		loops = value;
 
-		if (playing && timer != null && shouldLoopStreamInline())
+		if (playing && timer != null && pendingTime < 0 && shouldLoopStreamInline())
 		{
 			timer.stop();
 			timer = null;

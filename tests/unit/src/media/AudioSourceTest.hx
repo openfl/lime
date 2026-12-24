@@ -337,6 +337,81 @@ class AudioSourceTest extends Test
 			}, 100);
 	}
 
+	// A source sought to its end while it plays has ended, so it stops and completes on the next update, as a video and
+	// a sound on HTML5 do. OpenAL takes no offset at the end of its data, so it played the whole sound again from the
+	// start, and as Lime took the source as ended without saying so, it never completed
+	@:timeout(10000)
+	public function testSeekingASourceToItsEndStopsAndCompletesIt(async:utest.Async):Void
+	{
+		seeksToTheEnd(async, "a 2 s sound sought to its end 300 ms in", false, function(buffer) return new AudioSource(buffer), 2000);
+	}
+
+	@:timeout(10000)
+	public function testSeekingAStreamPastItsEndStopsAndCompletesIt(async:utest.Async):Void
+	{
+		seeksToTheEnd(async, "a 2 s stream sought to 3 s 300 ms in", true, function(buffer) return new AudioSource(buffer), 3000);
+	}
+
+	// The end is where the length set is, though the sound goes on past it
+	@:timeout(10000)
+	public function testSeekingASourcePastTheLengthSetStopsAndCompletesIt(async:utest.Async):Void
+	{
+		seeksToTheEnd(async, "a 2 s sound with a length of 1 s sought to 1.5 s 300 ms in", false,
+			function(buffer) return new AudioSource(buffer, 0, 1000), 1500);
+	}
+
+	@:timeout(10000)
+	public function testSeekingASourceThatLoopsToItsEndPlaysItsNextLoop(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound that loops once, sought to its end 300 ms in", false, function(buffer) return new AudioSource(buffer, 0, null, 1),
+			300, function(source) source.currentTime = 2000, 2300);
+	}
+
+	@:timeout(10000)
+	public function testSeekingAStreamThatLoopsToItsEndPlaysItsNextLoop(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s stream that loops once, sought to its end 300 ms in", true, function(buffer) return new AudioSource(buffer, 0, null, 1),
+			300, function(source) source.currentTime = 2000, 2300);
+	}
+
+	// A source moved to another part of its sound can be given the time before the length, as an audio sprite's can
+	@:timeout(10000)
+	public function testASourceSoughtPastItsLengthPlaysOnceItIsGivenALongerOne(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound with a length of 500 ms, sought to 1 s 300 ms in and then given a length of 1.5 s", false,
+			function(buffer) return new AudioSource(buffer, 0, 500), 300, function(source)
+			{
+				source.currentTime = 1000;
+				source.length = 1500;
+				Assert.equals(AL.PLAYING, stateOf(source), "the source did not play from the time set");
+				Assert.isTrue(source.currentTime >= 1000 && source.currentTime < 1400, "the source is at " + source.currentTime + " ms");
+			}, 800);
+	}
+
+	// A source that starts past the end of its sound has nothing to play
+	@:timeout(10000)
+	public function testASourceWithAnOffsetPastItsSoundCompletesWithoutPlaying(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound played from 3 s", false, function(buffer) return new AudioSource(buffer, 3000), 0, null, 0);
+	}
+
+	@:timeout(10000)
+	public function testAStreamWithAnOffsetPastItsSoundCompletesWithoutPlaying(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s stream played from 3 s", true, function(buffer) return new AudioSource(buffer, 3000), 0, null, 0);
+	}
+
+	/** Seeks a 2 s sound to `time`, its end or past it, 300 ms in, and checks that it completes then **/
+	private static function seeksToTheEnd(async:utest.Async, what:String, stream:Bool, make:AudioBuffer->AudioSource, time:Int):Void
+	{
+		completesAt(async, what, stream, make, 300, function(source)
+		{
+			source.currentTime = time;
+			Assert.notEquals(AL.PLAYING, stateOf(source), what + " plays on in OpenAL");
+			Assert.equals(source.length, source.currentTime, what + " is not at its end");
+		}, 300);
+	}
+
 	/**
 		Plays a 2 s sound through the source `make` gives, `change` made to it 100 ms in, and checks that it completes
 		about 500 ms after it started, stopped by Lime rather than still playing
