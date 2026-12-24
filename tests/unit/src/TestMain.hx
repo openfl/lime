@@ -217,6 +217,7 @@ class TestMain extends Application
 		runner.addCase(new app.ApplicationEventTest());
 		runner.addCase(new app.ApplicationTest());
 		runner.addCase(new app.EventTest());
+		runner.addCase(new app.FrameConfigurationTest());
 		runner.addCase(new app.FrameLoopTest());
 		runner.addCase(new app.FrameOptionsTest());
 		runner.addCase(new app.FrameSwapCollectorTest());
