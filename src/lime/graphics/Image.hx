@@ -473,6 +473,10 @@ class Image
 			alphaPoint = null;
 		}
 
+		// The pixels written would change the alpha still to be read
+		if (alphaImage == this
+			&& __writesOver(new Rectangle(alphaPoint.x, alphaPoint.y, sourceRect.width, sourceRect.height), destPoint)) alphaImage = clone();
+
 		if (sourceImage == this && destPoint.x < sourceRect.right && destPoint.y < sourceRect.bottom)
 		{
 			// The pixels written would overwrite some still to be read, so the
@@ -1141,6 +1145,8 @@ class Image
 		if (sourceRect == null) return;
 		destPoint = clippedPoint;
 
+		if (sourceImage == this && __writesOver(sourceRect, destPoint)) sourceImage = clone();
+
 		switch (type)
 		{
 			case CANVAS:
@@ -1470,6 +1476,8 @@ class Image
 		if (sourceRect == null) return 0;
 		destPoint = clippedPoint;
 
+		if (sourceImage == this && __writesOver(sourceRect, destPoint)) sourceImage = clone();
+
 		switch (type)
 		{
 			case CANVAS, DATA:
@@ -1586,6 +1594,14 @@ class Image
 
 		clippedPoint.setTo(destX, destY);
 		return new Rectangle(x, y, w, h);
+	}
+
+	// Whether pixels of rect written at destPoint, in the same image, change some of rect before they are read
+	@:noCompletion private static function __writesOver(rect:Rectangle, destPoint:Vector2):Bool
+	{
+		return (destPoint.x != rect.x || destPoint.y != rect.y)
+			&& destPoint.x < rect.right && destPoint.y < rect.bottom
+			&& destPoint.x + rect.width > rect.x && destPoint.y + rect.height > rect.y;
 	}
 
 	@:noCompletion private function __clipRect(r:Rectangle):Rectangle
