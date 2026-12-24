@@ -200,6 +200,10 @@ class AudioManager
 			cleanupTimer = null;
 		}
 
+		#if (lime_cffi && !macro && lime_openal)
+		NativeAudioSource.audioContextClosed();
+		#end
+
 		if (context != null && context.type == OPENAL)
 		{
 			var alc = context.openal;

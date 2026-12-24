@@ -74,8 +74,8 @@ class NativeAudioSource
 	// The sources from play() until stop() or dispose(), which a lost output's recovery carries on. A source only
 	// in the application's hands can be collected with its OpenAL source, so it isn't held here (#2537)
 	private static var activeSources:Array<NativeAudioSource> = [];
-	// Counts the OpenAL contexts made again after a lost output, so a source that wasn't playing then makes its
-	// own OpenAL source again when it is next used
+	// Counts the OpenAL contexts made again after a lost output or closed by AudioManager.shutdown(), so a source
+	// that wasn't playing then makes its own OpenAL source again when it is next used
 	private static var contextGeneration:Int = 0;
 
 	private var handleGeneration:Int = 0;
@@ -271,7 +271,7 @@ class NativeAudioSource
 
 		try
 		{
-			if (playing && stream && handle != null && !feedFailed) refillBuffersLocked(null, true);
+			if (playing && stream && handle != null && handleGeneration == contextGeneration && !feedFailed) refillBuffersLocked(null, true);
 		}
 		catch (e:Dynamic)
 		{
@@ -291,6 +291,13 @@ class NativeAudioSource
 		{
 			source.prepareAudioContextRecoverySource();
 		}
+	}
+
+	// The next context gives the ids of this one's sources to its own
+	@:allow(lime.media.AudioManager)
+	private static function audioContextClosed():Void
+	{
+		contextGeneration++;
 	}
 
 	@:allow(lime.media.AudioManager)
@@ -1213,6 +1220,7 @@ class NativeAudioSource
 			clearVorbisStream();
 
 			__init();
+			waitingForContext = handle == null && ALC.getCurrentContext() == null;
 
 			completed = wasCompleted;
 			length = wasLength;
@@ -1603,7 +1611,7 @@ class NativeAudioSource
 	{
 		stopFeeding();
 
-		if (playing && handle != null && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.PLAYING)
+		if (playing && handle != null && handleGeneration == contextGeneration && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.PLAYING)
 		{
 			AL.sourceStop(handle);
 		}

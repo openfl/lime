@@ -546,6 +546,7 @@ All changes:
 - Fixed `Image.copyPixels()` on an HTML5 canvas clearing other pixels than those it copied to, when `destPoint` was not in whole pixels or the image was part of a larger buffer, and `Image.fillRect()` there filling past its rectangle in an image that is part of a larger buffer.
 - Fixed `AudioBuffer.dispose()` on HTML5 throwing for a buffer that has no Howl, such as one made with `new AudioBuffer()` and given its own `data`.
 - Fixed an audio output that opens but gives no OpenAL context being left open by `AudioManager.init()`, which on HashLink then threw an access violation. It is closed, and tried again as a missing output is.
+- Fixed an `AudioSource` on native targets made before `AudioManager.shutdown()` stopping a sound made after `AudioManager.init()` when it was sought, stopped or disposed, as OpenAL gives both the same id. It plays through the new output instead, with the gain it had.
 
 8.3.2 (05/13/2026)
 ------------------

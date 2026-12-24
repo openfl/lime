@@ -894,6 +894,49 @@ class AudioSourceTest extends Test
 		after.dispose();
 	}
 
+	// AudioManager.shutdown() and init() make a new context too, which gave the ids of the sources made before to those
+	// made after, so moving or disposing an old one stopped a new one that was playing
+	public function testASourceFromBeforeAudioWasStartedAgainLeavesThoseMadeSinceAlone():Void
+	{
+		if (!hasOutput("sources through a restart of audio")) return;
+
+		var buffer = AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2)));
+		var old = [for (i in 0...4) new AudioSource(buffer)];
+		old[3].gain = 0.5;
+		// Playing as audio is closed, which stops them
+		var playing = [new AudioSource(buffer), new AudioSource(AudioBuffer.fromFileStream("assets/tone.wav"), 0, null, 100)];
+		for (source in playing) source.play();
+		AudioManager.shutdown();
+		AudioManager.init();
+
+		var made = [for (i in 0...8) new AudioSource(buffer, 0, null, 10)];
+		for (source in made) source.play();
+		old[0].currentTime = 0;
+		old[1].dispose();
+		old[2].stop();
+		playing[1].currentTime;
+		Sys.sleep(0.1);
+		for (source in playing) source.stop();
+
+		for (i in 0...made.length)
+		{
+			Assert.equals(AL.PLAYING, stateOf(made[i]), "sound " + i + " stopped");
+		}
+
+		// It plays again, as it was set
+		old[3].play();
+		Assert.equals(AL.PLAYING, stateOf(old[3]));
+		Assert.floatEquals(0.5, old[3].gain);
+
+		for (source in playing)
+		{
+			source.play();
+			Assert.equals(AL.PLAYING, stateOf(source));
+		}
+
+		for (source in made.concat(old).concat(playing)) source.dispose();
+	}
+
 	// Since only playing sources are listed for recovery (#2537), one that isn't playing when a lost output is
 	// recovered on a new context keeps the OpenAL source of the old one, whose id the new context gives to a source of
 	// its own. Its play() and gain and pitch make it a new one, but setting its time rewound, and setting its position
