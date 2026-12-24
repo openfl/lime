@@ -864,9 +864,13 @@ class Font
 			src = other.src;
 			underlinePosition = other.underlinePosition;
 			underlineThickness = other.underlineThickness;
+			strikethroughPosition = other.strikethroughPosition;
+			strikethroughThickness = other.strikethroughThickness;
 			unitsPerEM = other.unitsPerEM;
 			isBold = other.isBold;
 			isItalic = other.isItalic;
+			stemDarkening = other.stemDarkening;
+			if (other.stemDarkeningParameters != null) stemDarkeningParameters = other.stemDarkeningParameters;
 
 			__fontID = other.__fontID;
 			__fontPath = other.__fontPath;

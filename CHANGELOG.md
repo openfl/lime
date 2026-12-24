@@ -555,6 +555,7 @@ All changes:
 - Fixed a `ThreadPool` job on the main thread still running after an `onRun` listener canceled it, and a job that calls `cancel()` on its own pool throwing at the next event it sent. The event is ignored, and the job goes on to its end.
 - Fixed `ThreadPool.activeJob.duration` being the time on the computer's clock, in seconds, rather than 0 for a job on a thread in `onRun`, and for one canceled with an error before a thread took it.
 - Fixed `BackgroundWorker.completed` being `true` while a run was going on, once a canceled run before it sent its completion.
+- Fixed a copy of a `Font`, which is what OpenFL's fonts are, having no `strikethroughPosition` or `strikethroughThickness`.
 
 8.3.2 (05/13/2026)
 ------------------

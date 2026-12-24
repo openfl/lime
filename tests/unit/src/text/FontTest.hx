@@ -384,6 +384,64 @@ class FontTest extends Test
 		Assert.isTrue(at96.buffer.data.toBytes().compare(image.buffer.data.toBytes()) == 0, "renderGlyph() and renderGlyphWithLoadFlags() at 96 DPI differ");
 	}
 
+	public function testACopyHasEveryMetricAndSetting():Void
+	{
+		// OpenFL's fonts are copies of the ones Lime loads
+		var font = Font.fromFile(PATH);
+		font.stemDarkening = true;
+		font.stemDarkeningParameters = [500, 400, 1000, 275, 1667, 275, 2333, 0];
+		Assert.isTrue(font.strikethroughPosition > 0 && font.strikethroughThickness > 0);
+
+		var copy = new Font();
+		@:privateAccess copy.__copyFrom(font);
+
+		for (field in ["name", "ascender", "descender", "height", "numGlyphs", "unitsPerEM", "underlinePosition", "underlineThickness",
+			"strikethroughPosition", "strikethroughThickness", "isBold", "isItalic", "stemDarkening"])
+		{
+			Assert.equals(Reflect.getProperty(font, field), Reflect.getProperty(copy, field), field + " was not copied");
+		}
+		Assert.same(font.stemDarkeningParameters, copy.stemDarkeningParameters);
+
+		var plain = new Font();
+		@:privateAccess plain.__copyFrom(Font.fromFile(PATH));
+		Assert.isFalse(plain.stemDarkening == true);
+		Assert.isNull(plain.stemDarkeningParameters);
+	}
+
+	public function testNoFontIsGivenForNoData():Void
+	{
+		Assert.isNull(Font.fromBytes(null));
+		Assert.isNull(Font.fromBytes(haxe.io.Bytes.alloc(0)));
+		Assert.isNull(Font.fromBytes(haxe.io.Bytes.ofString("not a font")));
+		Assert.isNull(Font.fromFile(null));
+		Assert.isNull(Font.fromFile(""));
+		Assert.isNull(Font.fromFile("assets/missing.ttf"));
+		Assert.isNull(Font.fromFile(PATH, 5), "a font the file does not have was given");
+		Assert.isNull(Font.fromSystem(null));
+		Assert.isNull(Font.fromSystem(""));
+		Assert.isNull(Font.fromSystemFallback(null));
+		Assert.isNull(Font.fromSystemFallback(""));
+	}
+
+	public function testStemDarkeningParametersAreEightNumbers():Void
+	{
+		var font = Font.fromFile(PATH);
+		for (parameters in [null, [], [500, 400]])
+		{
+			var threw = false;
+			try
+			{
+				font.stemDarkeningParameters = parameters;
+			}
+			catch (e:Dynamic)
+			{
+				threw = true;
+			}
+			Assert.isTrue(threw, parameters + " was taken");
+			Assert.isNull(font.stemDarkeningParameters);
+		}
+	}
+
 	public function testDecomposeUnhintedGivesTheSameGlyphs():Void
 	{
 		var font = new OverridingFont();
