@@ -369,6 +369,41 @@ class NativeSourcesTest extends Test
 		Fixture.assertSame(["project/lib/zlib"], NativeSourcesHelper.getChanges(path));
 	}
 
+	// Before it is committed, as well as after
+	public function testASubmoduleAddedOrRemovedMakesTheLibraryStale():Void
+	{
+		library.addSubmodule("project/lib/zlib");
+		library.rebuild(["Windows64/lime.ndll"]);
+		var path = library.path("ndll/Windows64/lime.ndll");
+
+		library.git(["rm", "-q", "-f", "project/lib/zlib"]);
+		Assert.isTrue(NativeSourcesHelper.getChanges(path).indexOf("project/lib/zlib") > -1, "removed: " + NativeSourcesHelper.getChanges(path));
+
+		library.rebuild(["Windows64/lime.ndll"]);
+		library.git(["commit", "-q", "-m", "Remove zlib"]);
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+
+		library.addSubmodule("project/lib/png", false);
+		Assert.isTrue(NativeSourcesHelper.getChanges(path).indexOf("project/lib/png") > -1, "added: " + NativeSourcesHelper.getChanges(path));
+
+		library.rebuild(["Windows64/lime.ndll"]);
+		library.git(["commit", "-q", "-m", "Add png"]);
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+	}
+
+	// The usual way of updating a submodule: check out the new commit, rebuild, test, then commit it
+	public function testCommittingTheSubmoduleALibraryWasBuiltWithLeavesItCurrent():Void
+	{
+		library.addSubmodule("project/lib/zlib");
+		library.moveSubmodule("project/lib/zlib");
+		library.rebuild(["Windows64/lime.ndll"]);
+
+		library.git(["add", "project/lib/zlib"]);
+		library.git(["commit", "-q", "-m", "Update zlib"]);
+
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(library.path("ndll/Windows64/lime.ndll")));
+	}
+
 	public function testSubmodulesAtTheirPinsAreNotReported():Void
 	{
 		library.addSubmodule("project/lib/zlib");
@@ -465,7 +500,7 @@ private class GitLibrary
 		git(["commit", "-q", "-m", "Library"]);
 	}
 
-	public function addSubmodule(relative:String):Void
+	public function addSubmodule(relative:String, commit:Bool = true):Void
 	{
 		var repository = root + "-submodule-" + submodules.length;
 		submodules.push(repository);
@@ -476,7 +511,7 @@ private class GitLibrary
 		run(repository, ["commit", "-q", "-m", "Submodule"]);
 
 		git(["-c", "protocol.file.allow=always", "submodule", "add", "-q", repository, relative]);
-		git(["commit", "-q", "-m", "Add " + relative]);
+		if (commit) git(["commit", "-q", "-m", "Add " + relative]);
 	}
 
 	// What a submodule left at an older commit, or moved by hand, looks like
