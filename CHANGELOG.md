@@ -547,6 +547,7 @@ All changes:
 - Fixed `AudioBuffer.dispose()` on HTML5 throwing for a buffer that has no Howl, such as one made with `new AudioBuffer()` and given its own `data`.
 - Fixed an audio output that opens but gives no OpenAL context being left open by `AudioManager.init()`, which on HashLink then threw an access violation. It is closed, and tried again as a missing output is.
 - Fixed an `AudioSource` on native targets made before `AudioManager.shutdown()` stopping a sound made after `AudioManager.init()` when it was sought, stopped or disposed, as OpenAL gives both the same id. It plays through the new output instead, with the gain it had.
+- Fixed `Matrix3.concat()` giving a wrong matrix when given the matrix itself, and `transformVector()` and `deltaTransformVector()` giving a wrong `y` when `result` is the vector they transform.
 
 8.3.2 (05/13/2026)
 ------------------

@@ -144,6 +144,18 @@ class Matrix3Test extends Test
 		vector2(1, 2, point);
 	}
 
+	public function testAVectorCanBeTransformedInPlace():Void
+	{
+		var m = new Matrix3(2, 3, 4, 5, 6, 7);
+		var point = new Vector2(1, 10);
+		m.transformVector(point, point);
+		vector2(48, 60, point, "transformVector");
+
+		point = new Vector2(1, 10);
+		m.deltaTransformVector(point, point);
+		vector2(42, 53, point, "deltaTransformVector");
+	}
+
 	public function testTranslateAddsToTheTranslationOnly():Void
 	{
 		// Flash's translate() moves tx and ty, whatever the matrix scales by
@@ -240,6 +252,18 @@ class Matrix3Test extends Test
 		matrix3(1 * 7 + 2 * 9, 1 * 8 + 2 * 10, 3 * 7 + 4 * 9, 3 * 8 + 4 * 10, 5 * 7 + 6 * 9 + 11, 5 * 8 + 6 * 10 + 12, product);
 		vector2(expected.x, expected.y, product.transformVector(point));
 		matrix3(7, 8, 9, 10, 11, 12, m2, "the second matrix is not modified");
+	}
+
+	public function testConcatWithItselfAppliesTheTransformTwice():Void
+	{
+		var m = new Matrix3(2, 3, 4, 5, 6, 7);
+		var twice = m.clone();
+		twice.concat(m.clone());
+
+		m.concat(m);
+		sameMatrix3(twice, m);
+		// (2, 3, 4, 5, 6, 7) puts (1, 10) at (48, 60), and (48, 60) at (342, 451)
+		vector2(342, 451, m.transformVector(new Vector2(1, 10)));
 	}
 
 	public function testInvertUndoesTheTransform():Void
@@ -347,6 +371,7 @@ class Matrix3Test extends Test
 		near(100, m.tx, "rotation does not move the centre");
 		near(50, m.ty, "rotation does not move the centre");
 	}
+
 
 	public function testCopyColumnToFollowsTheDocumentedLayout():Void
 	{
