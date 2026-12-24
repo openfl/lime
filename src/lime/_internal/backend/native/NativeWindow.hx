@@ -375,6 +375,8 @@ class NativeWindow
 					NativeCFFI.lime_window_close(handle);
 					#end
 
+					NativeMenu.setInstalled(NativeMenu.SOURCE_WINDOW, parent.id, null, null);
+					menuItems = null;
 					handle = null;
 
 					// Closing the window whose context was current leaves none current
