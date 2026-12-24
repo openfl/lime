@@ -1925,14 +1925,14 @@ class ProjectXMLParser extends HXProject
 
 					if (element.has.identity)
 					{
-						config.set("ios.identity", element.att.identity);
-						config.set("tvos.identity", element.att.identity);
+						config.set("ios.identity", substitute(element.att.identity));
+						config.set("tvos.identity", substitute(element.att.identity));
 					}
 
 					if (element.has.resolve("team-id"))
 					{
-						config.set("ios.team-id", element.att.resolve("team-id"));
-						config.set("tvos.team-id", element.att.resolve("team-id"));
+						config.set("ios.team-id", substitute(element.att.resolve("team-id")));
+						config.set("tvos.team-id", substitute(element.att.resolve("team-id")));
 					}
 
 				case "dependency":

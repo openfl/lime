@@ -529,6 +529,7 @@ All changes:
 - Fixed a `<window background="..." />` that isn't a hexadecimal color, such as `white`, being read as black. It is ignored with a warning, as other values that can't be read are.
 - Fixed the tools ending with "launchStoryboard is missing attribute width" for an `<imageset>` whose width or height isn't a number, where they meant to warn and go on.
 - Fixed `if` and `unless` being ignored on the `<arg>` tags of `<prebuild>` and `<postbuild>` commands, so every argument was passed.
+- Fixed `${...}` not being replaced in the `team-id` and `identity` of `<certificate>`, so the Xcode project was given the text as it was.
 
 8.3.2 (05/13/2026)
 ------------------

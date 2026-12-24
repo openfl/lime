@@ -599,6 +599,29 @@ class ProjectElementsTest extends Test
 		Assert.equals("4321", project.keystore.aliasPassword);
 	}
 
+	// "iOS does not use a certificate path and password, but instead uses a team-id attribute", so there is no keystore
+	public function testCertificateGivesTheAppleTeamAndIdentity():Void
+	{
+		var project = fixture.parse('<project>
+			<set name="team" value="SK12FH34" />
+			<certificate team-id="$${team}" identity="$${team} Developer" />
+		</project>');
+
+		Assert.isNull(project.keystore);
+
+		for (target in ["ios", "tvos"])
+		{
+			Assert.equals("SK12FH34", project.config.getString(target + ".team-id"));
+			Assert.equals("SK12FH34 Developer", project.config.getString(target + ".identity"));
+		}
+
+		project = fixture.parse('<project>
+			<certificate path="to/certificate.crt" />
+		</project>');
+		Assert.isFalse(project.config.exists("ios.team-id"));
+		Assert.isFalse(project.config.exists("ios.identity"));
+	}
+
 	// "every node in the project file format supports if and unless attributes"
 	public function testCommandArgumentsHonourIfAndUnless():Void
 	{
