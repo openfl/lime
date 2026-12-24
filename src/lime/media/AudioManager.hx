@@ -496,6 +496,9 @@ class AudioManager
 			device = alc.openDevice();
 		}
 
+		// init() found no output to ask
+		if (device != null && outputDevice == null) contextAttributes = getContextAttributes(device);
+
 		var currentContext = device != null ? alc.createContext(device, contextAttributes) : null;
 
 		// Where OpenAL refused to close the old output, as MojoAL does while a buffer is on it, and a new one can't be used,

@@ -176,6 +176,26 @@ class AudioOutputChangeTest extends Test
 		check("Monitor", 1);
 	}
 
+	// With no output as the application starts, the first one that comes is opened as init() opens one
+	public function testTheFirstOutputToComeIsOpenedAsAtTheStart():Void
+	{
+		if (noOutput()) return;
+		var attributes = @:privateAccess AudioManager.contextAttributes;
+		var before = outputs.names.copy();
+		startWithoutOutput();
+		Assert.isNull(AudioManager.currentOutputDevice);
+
+		outputs.names = before;
+		wait();
+		update();
+		check("Speakers", 1);
+		Assert.equals(Std.string(attributes), Std.string(@:privateAccess AudioManager.contextAttributes));
+
+		outputs.setDefault("Monitor");
+		update();
+		check("Monitor", 2);
+	}
+
 	public function testAudioStartedAgainAfterSuspendIsNotSuspended():Void
 	{
 		if (noOutput()) return;
