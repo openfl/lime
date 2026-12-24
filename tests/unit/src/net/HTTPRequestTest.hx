@@ -330,6 +330,37 @@ class HTTPRequestTest extends Test
 		next();
 	}
 
+	@:timeout(10000)
+	public function testAQueryIsNoPartOfAFilesPath(async:Async):Void
+	{
+		// As HTML5 and Flash take "assets/data.txt?version=2", which there gets past a cache
+		var path = Sys.getCwd() + "lime-test-http-request-query.txt";
+		sys.io.File.saveContent(path, "queried");
+		var urlPath = StringTools.replace(path, "\\", "/");
+		if (!StringTools.startsWith(urlPath, "/")) urlPath = "/" + urlPath;
+		var urls = [path + "?version=2", path + "?", path + "?a=1?b=2", "file://" + urlPath + "?version=2"];
+
+		#if windows
+		// A file URL that names no drive, whose first slash is the root of the current one
+		var drive = ~/^\/[A-Za-z]:/;
+		if (drive.match(urlPath)) urls.push("file://" + drive.replace(urlPath, ""));
+		#end
+
+		net.ScriptedServer.each(urls, function(url, next)
+		{
+			net.ScriptedServer.LoadOutcome.watch(new HTTPRequest<String>().load(url), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, url + " " + outcome);
+				Assert.equals("queried", outcome.value, url);
+				next();
+			});
+		}, function()
+		{
+			sys.FileSystem.deleteFile(path);
+			async.done();
+		});
+	}
+
 	private static function pathHeader(headers:Array<lime.net.HTTPRequestHeader>):String
 	{
 		var path = null;

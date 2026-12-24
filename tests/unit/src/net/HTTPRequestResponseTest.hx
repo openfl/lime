@@ -561,6 +561,43 @@ class HTTPRequestResponseTest extends Test
 		});
 	}
 
+	@:timeout(15000)
+	public function testTextIsDecodedAsBrowsersDecodeIt(async:Async):Void
+	{
+		// The Encoding Standard's UTF-8 decode, with the first and last of each length of sequence and each range
+		// of lead bytes (table 3-7 of the Unicode Standard), and for what is invalid, one U+FFFD for each part of
+		// a sequence that could have gone on, and for each other byte
+		var bad = "EFBFBD";
+		var cases = [
+			// What is valid is kept
+			["C280", "C280"], ["DFBF", "DFBF"], ["E0A080", "E0A080"], ["ED9FBF", "ED9FBF"], ["EE8080", "EE8080"], ["EFBFBF", "EFBFBF"],
+			["F0908080", "F0908080"], ["F3BFBFBF", "F3BFBFBF"], ["F48FBFBF", "F48FBFBF"],
+			// A byte order mark is dropped once, and only at the start
+			["EFBBBF", ""], ["EFBBBF41", "41"], ["EFBBBFEFBBBF", "EFBBBF"], ["41EFBBBF", "41EFBBBF"], ["E1BBBF", "E1BBBF"], ["EFBCBF", "EFBCBF"],
+			// Overlong forms, surrogates and past U+10FFFF
+			["C080", bad + bad], ["C1BF", bad + bad], ["E08080", bad + bad + bad], ["E09FBF", bad + bad + bad], ["EDA080", bad + bad + bad],
+			["F0808080", bad + bad + bad + bad], ["F08FBFBF", bad + bad + bad + bad], ["F4908080", bad + bad + bad + bad],
+			["F5808080", bad + bad + bad + bad], ["FF", bad],
+			// Continuation bytes with no lead byte, and one too many
+			["80", bad], ["C28080", "C280" + bad], ["E282AC80", "E282AC" + bad],
+			// Cut short by the end, and by what follows
+			["C2", bad], ["41E282", "41" + bad], ["F09F98", bad], ["E28241", bad + "41"], ["F09F9841", bad + "41"], ["E2C280", bad + "C280"],
+			["41FF42FF43", "41" + bad + "42" + bad + "43"], ["FF41", bad + "41"], ["EFBBBFFF41", bad + "41"]
+		];
+
+		var server = serve(function(request) return ScriptedResponse.bytes(200, Bytes.ofHex(cases[Std.parseInt(request.path.substr(1))][0])));
+
+		ScriptedServer.each([for (i in 0...cases.length) i], function(index, next)
+		{
+			LoadOutcome.watch(new HTTPRequest<String>().load(server.url("/" + index)), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, cases[index][0] + " " + outcome);
+				var decoded = outcome.value == null ? "null" : Bytes.ofString(outcome.value).toHex().toUpperCase();
+				Assert.equals(cases[index][1], decoded, cases[index][0] + " was decoded as " + decoded);
+				next();
+			});
+		}, function() async.done());
+	}
 
 	@:timeout(10000)
 	public function testACharsetParameterIsUnderstood(async:Async):Void
@@ -645,8 +682,64 @@ class HTTPRequestResponseTest extends Test
 		});
 	}
 
+	@:timeout(10000)
+	public function testWhatIsNoFieldIsNoResponseHeader(async:Async):Void
+	{
+		// RFC 9112 section 5.1: a field has a name of at least one character
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok", ["X-Before: 1", ": nameless", "X-After: 2"]));
+		var request = new HTTPRequest<String>();
+		request.enableResponseHeaders = true;
+		LoadOutcome.watch(request.load(server.url("/nameless")), async, function(outcome)
+		{
+			// A client can refuse the response, too
+			if (outcome.completed)
+			{
+				Assert.same(["1"], values(request.responseHeaders, "X-Before"), describeHeaders(request.responseHeaders));
+				Assert.same(["2"], values(request.responseHeaders, "X-After"), describeHeaders(request.responseHeaders));
+			}
+			Assert.same([], values(request.responseHeaders, ""), describeHeaders(request.responseHeaders));
+			async.done();
+		});
+	}
 
+	@:timeout(10000)
+	public function testAFoldedResponseHeaderIsOneValue(async:Async):Void
+	{
+		// RFC 9112 section 5.2: a user agent replaces each obs-fold with spaces before it reads the value
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok", ["X-Folded: one\r\n two: 2\r\n\tthree", "X-After: 2"]));
+		var request = new HTTPRequest<String>();
+		request.enableResponseHeaders = true;
+		LoadOutcome.watch(request.load(server.url("/folded")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			var folded = values(request.responseHeaders, "X-Folded").join("|");
+			Assert.equals("one two: 2 three", ~/[ \t]+/g.replace(folded, " "), describeHeaders(request.responseHeaders));
+			Assert.same([], values(request.responseHeaders, "two"), describeHeaders(request.responseHeaders));
+			Assert.same(["2"], values(request.responseHeaders, "X-After"), describeHeaders(request.responseHeaders));
+			async.done();
+		});
+	}
 
+	@:timeout(15000)
+	public function testALoadThatFailsHasNoneOfTheLastOnesHeaders(async:Async):Void
+	{
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok", ["X-First: yes"]));
+		var request = new HTTPRequest<String>();
+		request.enableResponseHeaders = true;
+		LoadOutcome.watch(request.load(server.url("/first")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			Assert.same(["yes"], values(request.responseHeaders, "X-First"));
+
+			LoadOutcome.watch(request.load(ScriptedServer.refusedURL()), async, function(outcome)
+			{
+				Assert.isTrue(outcome.failed, Std.string(outcome));
+				Assert.equals(0, request.responseStatus);
+				Assert.same([], values(request.responseHeaders, "X-First"), "the refused load kept " + describeHeaders(request.responseHeaders));
+				async.done();
+			});
+		});
+	}
 
 	@:timeout(10000)
 	public function testResponseHeadersAreLeftOutUnlessEnabled(async:Async):Void
