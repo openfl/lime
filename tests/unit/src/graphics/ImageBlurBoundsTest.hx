@@ -188,6 +188,81 @@ class ImageBlurBoundsTest extends Test
 		}
 	}
 
+	/**
+		A blur into a part of an image: the pixels there are those of the same blur in an image of their
+		own, and no other pixel changes. OpenFL's `DropShadowFilter` blurs a bitmap to its distance from the
+		corner, which is rarely a whole number of pixels.
+	**/
+	public function testABlurIntoAPartOfAnImageBlursThatPartAlone():Void
+	{
+		var cases = [
+			{name: "moved by a shadow's distance", rect: new Rectangle(0, 0, 14, 11), point: new Vector2(2.83, 2.83), x: 3, y: 3, width: 11, height: 8},
+			{name: "a part to the corner", rect: new Rectangle(4, 3, 6, 5), point: new Vector2(), x: 0, y: 0, width: 6, height: 5},
+			{name: "a part to the middle", rect: new Rectangle(1, 2, 7, 6), point: new Vector2(5, 3), x: 5, y: 3, width: 7, height: 6},
+			{name: "whole rows below the first", rect: new Rectangle(0, 0, 14, 11), point: new Vector2(0, 4), x: 0, y: 4, width: 14, height: 7}
+		];
+
+		for (native in paths())
+		{
+			for (format in FORMATS)
+			{
+				for (premultiplied in [false, true])
+				{
+					for (alphaOnly in [false, true])
+					{
+						for (c in cases)
+						{
+							var label = pathName(native) + ", " + formatName(format) + (premultiplied ? " premultiplied" : "") + (alphaOnly ? ", alpha only" : "")
+								+ ", " + c.name;
+							var source = spots(14, 11, format, premultiplied);
+							var image = ImageFixture.create(14, 11, OPAQUE, format, premultiplied);
+
+							var own = ImageFixture.create(c.width, c.height, 0, format, premultiplied);
+							var from = new Rectangle(c.rect.x, c.rect.y, c.width, c.height);
+							blur(native, own, source, from, new Vector2(), 4, 6, 2, 0.8, alphaOnly);
+
+							blur(native, image, source, c.rect, c.point, 4, 6, 2, 0.8, alphaOnly);
+
+							assertPixels(within(14, 11, OPAQUE, own, c.x, c.y), image, 0, label);
+							Assert.equals(premultiplied, image.premultiplied, label + ": premultiplied");
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+		An image that is a part of a larger buffer blurs as it does in a buffer of its own, and the rest
+		of the buffer keeps its pixels.
+	**/
+	public function testABlurOfAnImageWithinALargerBufferBlursTheImageAlone():Void
+	{
+		for (native in paths())
+		{
+			for (alphaOnly in [false, true])
+			{
+				var label = pathName(native) + (alphaOnly ? ", alpha only" : "");
+				var whole = ImageFixture.create(15, 12, OPAQUE);
+				var image = new Image(whole.buffer, 3, 2, 9, 7, null, DATA);
+				var own = spots(9, 7, RGBA32, false);
+
+				for (y in 0...7)
+				{
+					for (x in 0...9)
+					{
+						ImageFixture.poke(image, x, y, ImageFixture.read(own, x, y));
+					}
+				}
+
+				blur(native, own, own, own.rect, new Vector2(), 4, 4, 1, 1, alphaOnly);
+				blur(native, image, image, image.rect, new Vector2(), 4, 4, 1, 1, alphaOnly);
+
+				assertPixels(within(15, 12, OPAQUE, own, 3, 2), whole, 0, label);
+			}
+		}
+	}
+
 	private static function blur(native:Bool, image:Image, sourceImage:Image, sourceRect:Rectangle, destPoint:Vector2, blurX:Float, blurY:Float,
 			quality:Int, strength:Float = 1, alphaOnly:Bool = false):Void
 	{
@@ -219,6 +294,33 @@ class ImageBlurBoundsTest extends Test
 	private static function pathName(native:Bool):String
 	{
 		return native ? "native" : "Haxe";
+	}
+
+	// Opaque spots on nothing, one of them at an edge
+	private static function spots(width:Int, height:Int, format:PixelFormat, premultiplied:Bool):Image
+	{
+		var image = ImageFixture.create(width, height, 0, format, premultiplied);
+		ImageFixture.poke(image, 0, 4, 0xFFFF0000);
+		ImageFixture.poke(image, 5, 3, 0xFF80C040);
+		ImageFixture.poke(image, 6, 4, 0xFF2040FF);
+		ImageFixture.poke(image, width - 1, height - 1, 0xFF00FF80);
+		return image;
+	}
+
+	// The pixels of an image of one color with another image at x, y
+	private static function within(width:Int, height:Int, color:Int, part:Image, x:Int, y:Int):Array<Int>
+	{
+		var pixels = [for (i in 0...width * height) color];
+
+		for (row in 0...part.height)
+		{
+			for (column in 0...part.width)
+			{
+				pixels[(y + row) * width + x + column] = ImageFixture.read(part, column, row);
+			}
+		}
+
+		return pixels;
 	}
 
 	// An RGBA32 image holding the pixels read from another, to compare them with assertPixels

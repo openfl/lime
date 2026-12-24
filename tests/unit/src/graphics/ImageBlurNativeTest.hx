@@ -112,7 +112,7 @@ class ImageBlurNativeTest extends Test
 					check(label + ", to past the bottom right", dest, source, new Rectangle(0, 0, 20, 16), new Vector2(15, 12), 4, 4, 3, 1, alphaOnly);
 					check(label + ", from past the bottom right", dest, source, new Rectangle(10, 9, 20, 16), new Vector2(), 4, 4, 1, 2, alphaOnly);
 
-					// Copied far from the corner: StackBlur still blurs the first pixels of the buffer
+					// Copied far from the corner
 					check(label + ", away from the pixels blurred", dest, source, new Rectangle(0, 0, 8, 5), new Vector2(17, 15), 6, 6, 2, 1, alphaOnly);
 
 					// Fractions, which StackBlur's size truncates and the copy rounds its own way

@@ -725,13 +725,38 @@ class ImageDataUtil
 
 		// }
 
+		var blurWidth = Std.int(sourceRect.width);
+		var blurHeight = Std.int(sourceRect.height);
+		// Where copyPixels puts the first pixel, which it rounds down on a canvas and up elsewhere
+		var x = image.type == CANVAS ? Std.int(destPoint.x) : Math.ceil(destPoint.x);
+		var y = image.type == CANVAS ? Std.int(destPoint.y) : Math.ceil(destPoint.y);
+
+		if (image.type != FLASH
+			&& blurWidth > 0
+			&& blurHeight > 0
+			&& (x + image.offsetX != 0 || y + image.offsetY != 0 || blurWidth != image.buffer.width))
+		{
+			// The blurs below take the first pixels of the data, as rows of the width blurred, so any
+			// other part of the buffer is blurred in a copy of its own
+			image.copyPixels(sourceImage, sourceRect, destPoint);
+			#if (js && html5)
+			ImageCanvasUtil.convertToData(image);
+			#end
+
+			var part = image.__copyRect(new Rectangle(x, y, blurWidth, blurHeight));
+			gaussianBlur(part, null, part.rect, new Vector2(), blurX, blurY, quality, strength, color, alphaOnly);
+			image.copyPixels(part, part.rect, new Vector2(x, y));
+
+			if (imagePremultiplied) image.premultiplied = true;
+
+			return image;
+		}
+
 		#if (lime_cffi && !disable_cffi && !macro)
 		// StackBlur blurs the first width * height pixels of the data, as rows width long. The native
 		// blur takes the same steps and writes the same bytes, where the data holds all of those pixels
 		// from the start of its buffer.
 		var data = image.buffer.data;
-		var blurWidth = Std.int(sourceRect.width);
-		var blurHeight = Std.int(sourceRect.height);
 		var radiusX = Math.round(blurX) >> 1;
 		var radiusY = Math.round(blurY) >> 1;
 
