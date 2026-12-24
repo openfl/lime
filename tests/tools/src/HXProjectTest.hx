@@ -1,0 +1,462 @@
+import haxe.PosInfos;
+import hxp.Haxelib;
+import hxp.Path;
+import hxp.System;
+import lime.tools.Architecture;
+import lime.tools.Asset;
+import lime.tools.Dependency;
+import lime.tools.HXProject;
+import lime.tools.Keystore;
+import lime.tools.LaunchStoryboard;
+import lime.tools.Platform;
+import lime.tools.PlatformType;
+import sys.FileSystem;
+import utest.Assert;
+import utest.Test;
+
+/**
+	`HXProject` itself, as an HXP project and the platform classes use it: the values a new project
+	starts with for each target, what `merge()` keeps of the two projects, what `clone()` copies, and
+	what `setenv()`, `fromPath()` and `fromHaxelib()` give.
+
+	The default values are the ones Lime's documentation lists for conditions
+	(https://lime.openfl.org/docs/project-files/conditionals/) and the help of `lime build` names for
+	each flag. A merge is what a platform does with its own defaults and the project, and what an
+	`<include>` and a haxelib's include.xml go through, so nothing either side holds may go missing.
+**/
+class HXProjectTest extends Test
+{
+	private var fixture:Fixture;
+
+	public function new()
+	{
+		super();
+	}
+
+	public function setup():Void
+	{
+		fixture = new Fixture();
+	}
+
+	public function teardown():Void
+	{
+		fixture.dispose();
+	}
+
+	// "(windows|mac|linux) -hl -- Build for HashLink/JIT instead of C++", "-hlc -- Build for HashLink/C instead of C++"
+	public function testHashLinkBuildsAreMarkedAsHashLink():Void
+	{
+		assertValues(create(System.hostPlatform, ["hl"]), ["targetType" => "hl", "hl" => "1", "native" => "1", "desktop" => "1"], ["hlc", "cpp", "neko"]);
+		assertValues(create(System.hostPlatform, ["hl", "hlc"]), ["targetType" => "hl", "hl" => "1", "hlc" => "1", "native" => "1"], ["cpp", "neko"]);
+	}
+
+	// "-java -- Build for Java instead of C++", and the same for -nodejs and -cs
+	public function testTheOtherLanguagesTakeThePlaceOfCpp():Void
+	{
+		for (flag in ["java", "nodejs", "cs"])
+		{
+			assertValues(create(System.hostPlatform, [flag]), ["targetType" => flag, flag => "1", "native" => "1"], ["cpp", "neko", "hl"]);
+		}
+	}
+
+	// CHANGELOG 5.9.0: "Fixed setting of "ios" and "android" project values when using AIR iOS/Android"
+	public function testAirBuildsForADeviceNameItsPlatform():Void
+	{
+		var project = create(AIR);
+		Assert.equals(PlatformType.DESKTOP, project.platformType);
+		assertValues(project, ["targetType" => "swf", "flash" => "1", "air" => "1", "desktop" => "1"], ["ios", "android", "mobile", "cpp"]);
+
+		project = create(AIR, ["ios"]);
+		Assert.equals(PlatformType.MOBILE, project.platformType);
+		assertValues(project, ["targetType" => "swf", "flash" => "1", "ios" => "1", "mobile" => "1"], ["android", "desktop"]);
+
+		project = create(AIR, ["android"]);
+		Assert.equals(PlatformType.MOBILE, project.platformType);
+		assertValues(project, ["targetType" => "swf", "flash" => "1", "android" => "1", "mobile" => "1"], ["ios", "desktop"]);
+	}
+
+	public function testFlashBuildsAreSwfBuilds():Void
+	{
+		assertValues(create(FLASH), ["targetType" => "swf", "flash" => "1", "web" => "1"], ["js", "html5", "native", "cpp"]);
+	}
+
+	// WebAssembly is C++ built by Emscripten, for the web
+	public function testWebAssemblyBuildsAreCppBuildsForTheWeb():Void
+	{
+		assertValues(create(WEB_ASSEMBLY), [
+			"targetType" => "cpp",
+			"cpp" => "1",
+			"native" => "1",
+			"webassembly" => "1",
+			"wasm" => "1",
+			"emscripten" => "1",
+			"web" => "1"
+		], ["js", "html5", "desktop"]);
+	}
+
+	// A desktop other than this one is built as Neko, unless -cpp asks for its C++ cross build
+	public function testAnotherDesktopIsBuiltWithNekoUnlessCppIsAskedFor():Void
+	{
+		for (target in [WINDOWS, MAC, LINUX])
+		{
+			if (target == System.hostPlatform) continue;
+
+			var project = create(target);
+			assertValues(project, ["targetType" => "neko", "neko" => "1", "native" => "1", "desktop" => "1"], ["cpp", "mingw"]);
+			Assert.isTrue(project.targetFlags.exists("neko"), Std.string(target) + " was not given the neko flag");
+		}
+
+		assertValues(create(LINUX, ["cpp"]), ["targetType" => "cpp", "cpp" => "1", "native" => "1", "linux" => "1"], ["neko", "mingw"]);
+
+		if (System.hostPlatform != WINDOWS)
+		{
+			assertValues(create(WINDOWS, ["cpp"]), ["targetType" => "cpp", "cpp" => "1", "native" => "1", "mingw" => "1"], ["neko"]);
+			assertValues(create(WINDOWS, ["mingw"]), ["targetType" => "cpp", "cpp" => "1", "native" => "1", "mingw" => "1"], ["neko"]);
+		}
+	}
+
+	// "-debug -- Use debug configuration instead of release", "-final -- Use final configuration instead of release"
+	public function testTheBuildTypeIsAValue():Void
+	{
+		assertValues(create(HTML5), ["buildType" => "release", "release" => "1"], ["debug", "final"]);
+		assertValues(create(HTML5, ["final"]), ["buildType" => "final", "final" => "1"], ["debug", "release"]);
+
+		fixture.debug = true;
+		assertValues(create(HTML5), ["buildType" => "debug", "debug" => "1"], ["final", "release"]);
+	}
+
+	// "-static -- Compile as a static C++ executable"
+	public function testStaticBuildsAreMarked():Void
+	{
+		assertValues(create(System.hostPlatform, ["static"]), ["static_link" => "1"], []);
+		assertValues(create(System.hostPlatform), new Map(), ["static_link"]);
+	}
+
+	// The tools read the player's path from the environment, so -DSWF_PLAYER=... goes there
+	public function testASwfPlayerDefineIsPutInTheEnvironment():Void
+	{
+		fixture.prepare();
+		Assert.isFalse(new HXProject().environment.exists("SWF_PLAYER"));
+		Assert.equals("player.exe", new HXProject(["SWF_PLAYER" => "player.exe"]).environment.get("SWF_PLAYER"));
+	}
+
+	// The defines the tools were given with -D are the ones an HXP project, made without any, has
+	public function testANewProjectHasTheDefinesOfTheCommandLine():Void
+	{
+		fixture.prepare();
+		HXProject._userDefines = ["color" => "red"];
+
+		var project = new HXProject();
+		Assert.equals("red", project.defines.get("color"));
+
+		// A copy, so one project's defines don't reach the next
+		project.defines.set("size", "3");
+		Assert.isFalse(HXProject._userDefines.exists("size"));
+		Assert.isFalse(new HXProject().defines.exists("size"));
+
+		HXProject._userDefines = null;
+	}
+
+	// CHANGELOG 8.1.3: "Fixed system environment variables with the same name as common targets conflicting with
+	// other targets", so <section if="cpp"> holds only in a C++ build
+	public function testASystemVariableNamedAsATargetIsNotInTheEnvironment():Void
+	{
+		var previousTarget = Sys.getEnv("android");
+		var previousOther = Sys.getEnv("LIME_TOOLS_TEST_OTHER");
+		Sys.putEnv("android", "1");
+		Sys.putEnv("LIME_TOOLS_TEST_OTHER", "kept");
+
+		fixture.prepare();
+		HXProject._environment = null;
+		var environment = new HXProject().environment;
+
+		Environment.restore("android", previousTarget);
+		Environment.restore("LIME_TOOLS_TEST_OTHER", previousOther);
+
+		Assert.isFalse(environment.exists("android"));
+		Assert.equals("kept", environment.get("LIME_TOOLS_TEST_OTHER"));
+	}
+
+	public function testMergeAddsEveryListOfTheOtherProject():Void
+	{
+		var project = create(HTML5);
+		var other = create(HTML5);
+
+		for (each in [project, other])
+		{
+			var name = (each == project ? "first" : "second");
+
+			each.assets.push(new Asset(name + ".txt"));
+			each.dependencies.push(new Dependency(name, ""));
+			each.haxeflags.push("--" + name);
+			each.haxelibs.push(new Haxelib(name));
+			each.javaPaths.push(name);
+			each.languages.push(name);
+			each.ndlls.push(new hxp.NDLL(name));
+			each.samplePaths.push(name);
+			each.sources.push(name);
+			each.templatePaths.push(name);
+			each.haxedefs.set(name, "1");
+			each.defines.set(name, "1");
+			each.targetFlags.set(name, "1");
+			each.targetHandlers.set(name, "handler");
+			each.libraryHandlers.set(name, "handler");
+		}
+
+		project.architectures = [Architecture.ARM64];
+		other.architectures = [Architecture.X64, Architecture.ARM64];
+		other.excludeArchitectures = [Architecture.ARMV7];
+
+		project.merge(other);
+
+		Fixture.assertSame(["first.txt", "second.txt"], Fixture.targetPaths(project));
+		Fixture.assertSame(["first", "second"], [for (dependency in project.dependencies) dependency.name]);
+		Fixture.assertSame(["--first", "--second"], project.haxeflags);
+		Fixture.assertSame(["first", "second"], [for (haxelib in project.haxelibs) haxelib.name]);
+		Fixture.assertSame(["first", "second"], project.javaPaths);
+		Fixture.assertSame(["first", "second"], project.languages);
+		Fixture.assertSame(["first", "second"], [for (ndll in project.ndlls) ndll.name]);
+		Fixture.assertSame(["first", "second"], project.samplePaths);
+		Fixture.assertSame(["first", "second"], project.sources);
+		Fixture.assertSame(["first", "second"], project.templatePaths);
+		Assert.isTrue(project.architectures.length == 2 && project.architectures.indexOf(Architecture.X64) > -1);
+		Assert.isTrue(project.excludeArchitectures.length == 1);
+
+		for (map in [project.targetFlags, project.targetHandlers, project.libraryHandlers])
+		{
+			Assert.isTrue(map.exists("first") && map.exists("second"));
+		}
+
+		Assert.isTrue(project.haxedefs.exists("first") && project.haxedefs.exists("second"));
+		Assert.isTrue(project.defines.exists("first") && project.defines.exists("second"));
+	}
+
+	// Haxe and hxp take the last class path and template folder that has a file, so a folder both projects
+	// name is the merged one's to place, after the folders of the project it is merged into
+	public function testAPathBothProjectsNameGoesWhereTheMergedProjectHasIt():Void
+	{
+		var project = create(HTML5);
+		project.sources = ["shared", "base"];
+		project.templatePaths = ["shared", "base"];
+		project.javaPaths = ["shared", "base"];
+		project.samplePaths = ["shared", "base"];
+
+		var other = create(HTML5);
+		other.sources = ["shared"];
+		other.templatePaths = ["shared"];
+		other.javaPaths = ["shared"];
+		other.samplePaths = ["shared"];
+
+		project.merge(other);
+
+		Fixture.assertSame(["base", "shared"], project.sources);
+		Fixture.assertSame(["base", "shared"], project.templatePaths);
+		Fixture.assertSame(["base", "shared"], project.javaPaths);
+		Fixture.assertSame(["base", "shared"], project.samplePaths);
+	}
+
+	public function testMergeOfNoProjectChangesNothing():Void
+	{
+		var project = create(HTML5);
+		project.sources.push("src");
+		project.merge(null);
+
+		Fixture.assertSame(["src"], project.sources);
+	}
+
+	// <window id="1" /> in an included file: windows both have are merged, and the rest added
+	public function testMergeAddsTheWindowsTheProjectLacks():Void
+	{
+		var project = create(HTML5);
+		project.window.width = 800;
+		project.window.height = 600;
+
+		var other = create(HTML5);
+		other.window.width = 1024;
+		other.windows.push({title: "Second"});
+
+		project.merge(other);
+
+		Assert.equals(2, project.windows.length);
+		Assert.equals(1024, project.window.width);
+		Assert.equals(600, project.window.height);
+		Assert.equals("Second", project.windows[1].title);
+
+		// The added window is a copy
+		project.windows[1].title = "Changed";
+		Assert.equals("Second", other.windows[1].title);
+	}
+
+	// The platform merges a project's launch storyboard and certificate into its own defaults, which have none
+	public function testMergeTakesTheStoryboardAndCertificateTheProjectLacks():Void
+	{
+		var other = create(IOS);
+		other.keystore = new Keystore("app.p12", "1234", "alias", "4321");
+		other.keystore.type = "pkcs12";
+		other.launchStoryboard = new LaunchStoryboard();
+		other.launchStoryboard.template = "launch.storyboard";
+
+		var project = create(IOS);
+		project.merge(other);
+
+		Assert.equals("app.p12", project.keystore.path);
+		Assert.equals("pkcs12", project.keystore.type);
+		Assert.equals("launch.storyboard", project.launchStoryboard.template);
+
+		// ...and a project without either leaves them
+		project.merge(create(IOS));
+
+		Assert.equals("app.p12", project.keystore.path);
+		Assert.equals("launch.storyboard", project.launchStoryboard.template);
+	}
+
+	public function testMergeKeepsTheProjectFileThatWasRead():Void
+	{
+		var other = create(HTML5);
+		other.projectFilePath = "project.xml";
+
+		var project = create(HTML5);
+		project.merge(other);
+		Assert.equals("project.xml", project.projectFilePath);
+
+		var included = create(HTML5);
+		included.projectFilePath = "include.xml";
+		project.merge(included);
+		Assert.equals("project.xml", project.projectFilePath);
+	}
+
+	public function testSetenvSetsAndRemovesAVariable():Void
+	{
+		fixture.prepare();
+		var name = "LIME_TOOLS_TEST_SETENV";
+		var previous = Sys.getEnv(name);
+		var project = new HXProject();
+
+		project.setenv(name, "first");
+		Assert.equals("first", project.environment.get(name));
+		Assert.equals("first", Sys.getEnv(name));
+
+		project.setenv(name, "second");
+		Assert.equals("second", project.environment.get(name));
+
+		project.setenv(name, null);
+		Assert.isFalse(project.environment.exists(name));
+		Assert.isTrue(isEmpty(Sys.getEnv(name)));
+
+		Environment.restore(name, previous);
+	}
+
+	// <haxelib repository="..." />: the tools start again when the project's repository is another one
+	public function testAnotherHaxelibRepositoryStartsTheToolsAgain():Void
+	{
+		fixture.prepare();
+		var previous = Sys.getEnv("HAXELIB_PATH");
+		var repository = Path.combine(fixture.directory, "repository");
+		FileSystem.createDirectory(repository);
+
+		var project = new HXProject();
+		project.setenv("LIME_TOOLS_TEST_SETENV", "value");
+		Assert.isFalse(@:privateAccess project.needRerun == true, "another variable started the tools again");
+
+		project.setenv("HAXELIB_PATH", repository);
+		var needRerun = @:privateAccess project.needRerun == true;
+		var environment = project.environment.get("HAXELIB_PATH");
+
+		// The same repository again changes nothing
+		var same = new HXProject();
+		same.setenv("HAXELIB_PATH", repository);
+		var sameNeedsRerun = @:privateAccess same.needRerun == true;
+
+		Environment.restore("LIME_TOOLS_TEST_SETENV", null);
+		Environment.restore("HAXELIB_PATH", previous);
+		Haxelib.getRepositoryPath(true);
+
+		Assert.isTrue(needRerun);
+		Assert.equals(repository, environment);
+		Assert.isFalse(sameNeedsRerun);
+	}
+
+	// "Haxelib authors can place an include.xml in the top-level directory"
+	public function testFromPathReadsTheIncludeFileOfAFolder():Void
+	{
+		fixture.prepare();
+		var file = fixture.write("library/include.xml", '<project><haxedef name="from-library" /></project>');
+		var folder = Path.directory(file);
+
+		var project = HXProject.fromPath(folder, new Map());
+
+		Assert.isTrue(project.haxedefs.exists("from-library"));
+		// `lime rebuild` builds the folder named project, unless the include file names another
+		Assert.equals(Path.standardize(folder + "/project"), Path.standardize(project.config.getString("project.rebuild.path")));
+
+		fixture.write("library/include.xml", '<project><config:project><rebuild path="native" /></config:project></project>');
+		Assert.equals("native", HXProject.fromPath(folder, new Map()).config.getString("project.rebuild.path"));
+	}
+
+	public function testFromPathOfAFolderWithoutAnIncludeFileIsNothing():Void
+	{
+		fixture.prepare();
+		var file = fixture.write("library/readme.txt", "no include file here");
+
+		Assert.isNull(HXProject.fromPath(Path.directory(file), new Map()));
+		Assert.isNull(HXProject.fromPath(Path.combine(fixture.directory, "missing"), new Map()));
+		// A file is not a folder to look in
+		Assert.isNull(HXProject.fromPath(file, new Map()));
+	}
+
+	public function testFromHaxelibReadsTheIncludeFileOfTheHaxelib():Void
+	{
+		fixture.prepare();
+		fixture.addHaxelib("toolstest-included", '<project><haxedef name="from-library" /></project>');
+
+		Assert.isTrue(HXProject.fromHaxelib(new Haxelib("toolstest-included"), new Map()).haxedefs.exists("from-library"));
+		Assert.isNull(HXProject.fromHaxelib(new Haxelib(""), new Map()));
+		Assert.isNull(HXProject.fromHaxelib(new Haxelib(null), new Map()));
+	}
+
+	// Two versions of a haxelib are two include files, and one asked for without a version is the third
+	public function testAHaxelibsIncludeIsKnownByItsNameAndVersion():Void
+	{
+		Assert.equals("toolstest", HXProject.getHaxelibIncludeKey(new Haxelib("toolstest")));
+		Assert.equals("toolstest", HXProject.getHaxelibIncludeKey(new Haxelib("toolstest", null)));
+		Assert.equals("toolstest:1.2.3", HXProject.getHaxelibIncludeKey(new Haxelib("toolstest", "1.2.3")));
+	}
+
+	/**
+		A new project for a target, with the flags given on the command line.
+	**/
+	private function create(target:Platform, flags:Array<String> = null):HXProject
+	{
+		fixture.target = target;
+		fixture.targetFlags = new Map();
+
+		if (flags != null)
+		{
+			for (flag in flags)
+			{
+				fixture.targetFlags.set(flag, "");
+			}
+		}
+
+		fixture.prepare();
+		return new HXProject();
+	}
+
+	private function assertValues(project:HXProject, expected:Map<String, String>, missing:Array<String>, ?pos:PosInfos):Void
+	{
+		for (name in expected.keys())
+		{
+			Assert.equals(expected.get(name), project.defines.get(name), Std.string(project.target) + ": " + name + " is " + project.defines.get(name), pos);
+		}
+
+		for (name in missing)
+		{
+			Assert.isFalse(project.defines.exists(name), Std.string(project.target) + ": " + name + " is set", pos);
+		}
+	}
+
+	private static function isEmpty(value:String):Bool
+	{
+		return value == null || value == "";
+	}
+}

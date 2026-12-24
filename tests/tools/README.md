@@ -9,7 +9,7 @@ and the changelog, rather than from what the parser does now.
 They build against this checkout's `src` and run as a plain Neko program. Nothing needs
 `lime setup`, a native library, an SDK or a display. Each test writes its project files to a
 new folder in the system's temporary directory and reads them from there, as `lime` does.
-Haxelibs are folders given to `Haxelib.pathOverrides`, so the `haxelib` command never runs.
+Haxelibs are folders given to `Haxelib.pathOverrides`, so the `haxelib` command only runs in tests of what it gives.
 
 ## Running
 

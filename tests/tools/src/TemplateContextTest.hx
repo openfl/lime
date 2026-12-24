@@ -469,6 +469,80 @@ class TemplateContextTest extends Test
 		Assert.equals("15.0", (context.config : lime.tools.ConfigData).getString("ios.deployment"));
 	}
 
+	// <haxeflag name="-lib" value="actuate" /> adds a library as <haxelib /> does, so ::if LIB_ACTUATE:: holds
+	public function testALibraryGivenAsAFlagIsALibVariable():Void
+	{
+		var context = contextOf('<project>
+			<haxeflag name="-lib" value="my-lib" />
+			<haxeflag name="-dce" value="full" />
+		</project>');
+
+		Assert.equals("true", Std.string(context.LIB_MY_LIB));
+		Assert.equals(1, [for (field in Reflect.fields(context)) if (StringTools.startsWith(field, "LIB_")) field].length);
+	}
+
+	// <template path="templates" />: the last template folder that has a file is the one used, as for every template
+	public function testTheHxmlTemplateIsTheLastOneFound():Void
+	{
+		fixture.target = HTML5;
+		fixture.write("first/html5/hxml/release.hxml", "first");
+		fixture.write("second/html5/hxml/release.hxml", "second");
+		fixture.write("third/html5/hxml/debug.hxml", "third");
+
+		var xml = '<project>
+			<template path="first" />
+			<template path="second" />
+			<template path="third" />
+		</project>';
+
+		Assert.equals("second/html5/hxml/release.hxml", contextOf(xml).HXML_PATH);
+
+		fixture.debug = true;
+		Assert.equals("third/html5/hxml/debug.hxml", contextOf(xml).HXML_PATH);
+
+		Assert.isFalse(Reflect.hasField(contextOf('<project />'), "HXML_PATH"));
+	}
+
+	// "-D flash" is Haxe's own to define, for a -swf build
+	public function testFlashBuildsDoNotDefineFlashThemselves():Void
+	{
+		fixture.target = FLASH;
+		var flags = flagsOf(contextOf('<project />'));
+
+		Assert.equals(-1, flags.indexOf("-D flash"));
+		Assert.contains("-D web", flags);
+	}
+
+	// An HXP project can leave out what a project.xml always has
+	public function testAContextIsMadeForAProjectWithoutItsData():Void
+	{
+		var project:HXProject = fixture.parse('<project />');
+		project.app = null;
+		project.meta = null;
+		project.windows = null;
+		project.window = null;
+		project.sources = [null, " ", "src"];
+
+		var context = project.templateContext;
+
+		Assert.equals("Main", context.APP_MAIN_CLASS);
+		Assert.equals("", context.APP_TITLE_HTML);
+		Assert.equals("auto", context.WIN_ORIENTATION);
+		Fixture.assertSame(["-cp src"], flagsOf(context).filter(function(flag) return StringTools.startsWith(flag, "-cp")));
+	}
+
+	// The alias or password alone, as when the path is given on the command line
+	public function testACertificateWithoutAPathGivesNoKeyStore():Void
+	{
+		var project:HXProject = fixture.parse('<project />');
+		project.keystore = new lime.tools.Keystore(null, "1234");
+		var context = project.templateContext;
+
+		Assert.isFalse(Reflect.hasField(context, "KEY_STORE"));
+		Assert.isFalse(Reflect.hasField(context, "KEY_STORE_ALIAS"));
+		Assert.equals("1234", context.KEY_STORE_PASSWORD);
+	}
+
 	private function absolute(path:String):String
 	{
 		return Path.standardize(sys.FileSystem.fullPath(path));

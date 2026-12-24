@@ -31,6 +31,9 @@ class ToolsTestMain
 		runner.addCase(new ConfigTest());
 		runner.addCase(new ProjectElementsTest());
 		runner.addCase(new ConfigDataTest());
+		runner.addCase(new HXProjectTest());
+		runner.addCase(new PlatformTargetTest());
+		runner.addCase(new ProjectHelperTest());
 		runner.addCase(new TemplateContextTest());
 		runner.addCase(new HTML5OutputTest());
 		runner.addCase(new ElectronOutputTest());

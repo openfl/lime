@@ -1,5 +1,6 @@
 import haxe.Serializer;
 import haxe.Unserializer;
+import hxp.Haxelib;
 import hxp.Path;
 import lime.tools.HXProject;
 import utest.Assert;
@@ -12,7 +13,7 @@ import utest.Test;
 
 	Every haxelib here is a folder in the fixture, given to `Haxelib.pathOverrides`, so
 	nothing runs the `haxelib` command, except in the tools started with an empty haxelib
-	repository, which find none.
+	repository, which find none, and for a dependency that is not given a path.
 **/
 class HaxelibTest extends Test
 {
@@ -246,6 +247,97 @@ class HaxelibTest extends Test
 		Assert.isTrue([for (flag in flags) if (StringTools.startsWith(flag, "-cp ") && Path.standardize(flag.substr(4)).indexOf("haxelib/toolstest-transitive") > -1) flag].length == 1,
 			"the dependency's own dependency is not given once: " + flags.join(", "));
 		Assert.contains("-D toolstest-transitive=3.0.0", flags);
+	}
+
+	// <haxelib name="..." version="..." path="..." />
+	public function testAVersionOfAHaxelibCanHaveAPathOfItsOwn():Void
+	{
+		fixture.write("libs/local/haxelib.json", '{"name": "toolstest-versioned", "version": "2.0.0"}');
+		fixture.write("libs/local/include.xml", '<project><haxedef name="toolstest-feature" /></project>');
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-versioned" version="2.0.0" path="libs/local" />
+		</project>');
+
+		Assert.isTrue(project.haxedefs.exists("toolstest-feature"));
+
+		var flags = (project.templateContext.HAXE_FLAGS : String).split("\n");
+		Assert.contains("-D toolstest-versioned=2.0.0", flags);
+		Assert.isTrue([for (flag in flags) if (StringTools.startsWith(flag, "-cp ") && StringTools.endsWith(flag, "libs/local")) flag].length == 1,
+			"the class path is not given once: " + flags.join(", "));
+	}
+
+	// CHANGELOG 8.4.0: "With `HXCPP_GC_INCREMENTAL`, native C++ builds use it". The parameters libhxcpp sets the
+	// collector up with are only given to a build that names hxcpp
+	public function testTheIncrementalCollectorNamesHxcppInCppBuilds():Void
+	{
+		fixture.addHaxelib("hxcpp", "<project />", [
+			"haxelib.json" => '{"name": "hxcpp", "version": "5.0.0"}',
+			"extraParams.hxml" => "--macro toolstest.Collector.setup()"
+		]);
+
+		var macroFlag = "--macro toolstest.Collector.setup()";
+		var incremental = '<project><haxedef name="HXCPP_GC_INCREMENTAL" /></project>';
+		var flagsOf = function(xml:String):Array<String>
+		{
+			return (fixture.parse(xml).templateContext.HAXE_FLAGS : String).split("\n");
+		};
+
+		fixture.target = ANDROID;
+		Assert.contains(macroFlag, flagsOf(incremental));
+		Assert.equals(-1, flagsOf("<project />").indexOf(macroFlag));
+
+		fixture.target = HTML5;
+		Assert.equals(-1, flagsOf(incremental).indexOf(macroFlag));
+	}
+
+	// extraParams.hxml can hold any Haxe argument, but -L is what haxelib adds for a library's ndll folder,
+	// which Haxe itself doesn't take, and a line given twice is passed on once
+	public function testExtraParamsArePassedOnAsHaxeTakesThem():Void
+	{
+		fixture.addHaxelib("toolstest-params", "<project />", [
+			"extraParams.hxml" => "-L ndll/\n-D toolstest-one\n-D toolstest-two=2\n-D toolstest-one\n"
+		]);
+
+		var flags = (fixture.parse('<project>
+			<haxelib name="toolstest-params" />
+		</project>').templateContext.HAXE_FLAGS : String).split("\n");
+
+		Assert.equals(1, flags.filter(function(flag) return flag == "-D toolstest-one").length);
+		Assert.equals(1, flags.filter(function(flag) return flag == "-D toolstest-two=2").length);
+		Assert.equals(0, flags.filter(function(flag) return StringTools.startsWith(flag, "-L")).length);
+	}
+
+	// A dependency's version may have a path of its own, as <haxelib name="..." version="..." path="..." /> gives
+	// one, two haxelibs may ask for each other, and a dependency without a path is haxelib's to find. The one
+	// here is format, which these tests are built with
+	public function testDependenciesAreFoundByVersionByHaxelibAndOnce():Void
+	{
+		var versioned = fixture.write("libs/versioned/haxelib.json", '{"name": "toolstest-versioned", "version": "2.0.0"}');
+		Haxelib.pathOverrides.set("toolstest-versioned:2.0.0", Path.directory(versioned));
+
+		fixture.addHaxelib("toolstest-circular", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-circular", "version": "3.0.0", "dependencies": {"toolstest-dependent": "", "format": ""}}'
+		]);
+		fixture.addHaxelib("toolstest-dependent", "<project />", [
+			"haxelib.json" => '{"name": "toolstest-dependent", "version": "1.0.0", "dependencies": {"toolstest-versioned": "2.0.0", "toolstest-circular": "", "format": ""}}'
+		]);
+
+		var flags = (fixture.parse('<project>
+			<haxelib name="toolstest-dependent" />
+		</project>').templateContext.HAXE_FLAGS : String).split("\n");
+
+		var found = flags.join(", ");
+		Assert.equals(1, flags.filter(function(flag) return StringTools.endsWith(flag, "libs/versioned")).length, found);
+		Assert.equals(1, flags.filter(function(flag) return flag == "-D toolstest-versioned=2.0.0").length, found);
+		Assert.equals(1, flags.filter(function(flag) return flag == "-D toolstest-circular=3.0.0").length, found);
+		Assert.equals(1, flags.filter(function(flag) return flag == "-D toolstest-dependent=1.0.0").length, found);
+		Assert.equals(1, flags.filter(function(flag) return StringTools.startsWith(flag, "-D format=")).length, found);
+
+		// The flags of a project leave out repeated ones, so the haxelibs that ask for each other are counted before that
+		var args = @:privateAccess fixture.parse('<project />').__overriddenHaxelibPathArgs("toolstest-dependent", new Map());
+		Assert.equals(1, args.filter(function(arg) return arg == "-D toolstest-circular=3.0.0").length);
+		Assert.equals(1, args.filter(function(arg) return arg == "-D toolstest-dependent=1.0.0").length);
 	}
 
 	public function testAHaxelibAtAPathOfItsOwnWithoutExtraParamsGivesItsClassPathAndVersion():Void
