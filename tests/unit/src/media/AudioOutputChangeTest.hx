@@ -152,6 +152,24 @@ class AudioOutputChangeTest extends Test
 		check("Headset", 3);
 	}
 
+	// Sound is on the default output while the chosen one is gone, and moves with it
+	public function testSoundFollowsTheDefaultWhileTheChosenOutputIsGone():Void
+	{
+		if (noOutput()) return;
+		AudioManager.setOutputDevice(new AudioOutputDevice("Headset"));
+		outputs.remove("Headset");
+		update();
+		check("Speakers", 2);
+
+		outputs.setDefault("Monitor");
+		update();
+		check("Monitor", 3);
+
+		outputs.add("Headset");
+		update();
+		check("Headset", 4);
+	}
+
 	public function testALostOutputIsTriedAgainAboutOnceASecond():Void
 	{
 		if (noOutput()) return;

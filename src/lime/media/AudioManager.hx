@@ -837,10 +837,17 @@ class AudioManager
 		if (outputDeviceSelectedName != null)
 		{
 			// A chosen device that was lost is taken back when it returns
-			if (getOutputDeviceName(outputDevice) != outputDeviceSelectedName
-				&& getOutputDeviceNames().indexOf(outputDeviceSelectedName) > -1)
+			if (getOutputDeviceName(outputDevice) != outputDeviceSelectedName)
 			{
-				recoverOutputDevice(outputDeviceSelectedName);
+				if (getOutputDeviceNames().indexOf(outputDeviceSelectedName) > -1)
+				{
+					recoverOutputDevice(outputDeviceSelectedName);
+				}
+				else if (defaultChanged)
+				{
+					// Until then sound is on the default output, and moves with it
+					recoverOutputDevice();
+				}
 			}
 
 			return;
