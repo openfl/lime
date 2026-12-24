@@ -54,6 +54,8 @@ class CommandLineTools
 		userDefines = new Map<String, Dynamic>();
 		words = new Array<String>();
 
+		// Shared, or merging the overrides would bring back a variable the project removed
+		HXProject._environment = environment;
 		overrides = new HXProject();
 
 		// Haxelib.setOverridePath (new Haxelib ("lime-tools"), Path.combine (Haxelib.getPath (new Haxelib ("lime")), "tools"));

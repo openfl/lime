@@ -203,6 +203,32 @@ class HXProjectTest extends Test
 		Assert.isTrue(printed.indexOf("for android") == -1, "if=\"android\" held in an HTML5 build, for a system variable of that name: " + printed);
 	}
 
+	// <unset name="..." /> removes a system variable for the templates too, not only for the tags after it
+	public function testAVariableTheProjectUnsetsDoesNotReachTheTemplates():Void
+	{
+		fixture.write("Main.hx", "class Main {}");
+		fixture.write("values.txt", "::if (ENV_LIME_TOOLS_TEST_UNSET != null)::unset ::ENV_LIME_TOOLS_TEST_UNSET::::end::"
+			+ "::if (ENV_LIME_TOOLS_TEST_OTHER != null)::other ::ENV_LIME_TOOLS_TEST_OTHER::::end::");
+		fixture.write("project.xml", '<project>
+			<app main="Main" file="MyApplication" path="Export" />
+			<unset name="LIME_TOOLS_TEST_UNSET" />
+			<template path="values.txt" />
+		</project>');
+
+		var previousUnset = Sys.getEnv("LIME_TOOLS_TEST_UNSET");
+		var previousOther = Sys.getEnv("LIME_TOOLS_TEST_OTHER");
+		Sys.putEnv("LIME_TOOLS_TEST_UNSET", "value");
+		Sys.putEnv("LIME_TOOLS_TEST_OTHER", "value");
+
+		var printed = fixture.runTools(["update", "html5"]);
+
+		Environment.restore("LIME_TOOLS_TEST_UNSET", previousUnset);
+		Environment.restore("LIME_TOOLS_TEST_OTHER", previousOther);
+
+		var output = Path.combine(fixture.directory, "Export/html5/bin/values.txt");
+		Assert.equals("other value", FileSystem.exists(output) ? sys.io.File.getContent(output) : printed);
+	}
+
 	public function testMergeAddsEveryListOfTheOtherProject():Void
 	{
 		var project = create(HTML5);
