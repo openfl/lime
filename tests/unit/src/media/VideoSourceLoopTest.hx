@@ -46,6 +46,51 @@ class VideoSourceLoopTest extends Test
 		videos = [];
 	}
 
+	// The next loop's sound is queued before this one's picture ends, and a video told not to loop then completed only
+	// once all of the next loop's sound had played, over a still picture
+	@:timeout(40000)
+	public function testAVideoToldNotToLoopNearItsEndCompletesAtItsEnd(async:Async):Void
+	{
+		var video = open(PATH, async);
+		if (video == null) return;
+
+		var completions = 0;
+		video.onComplete.add(function() completions++);
+		video.gain = 0;
+		video.loops = 1;
+		video.currentTime = 1000;
+		video.play();
+
+		var backend = video.__backend;
+		play(video, function()
+		{
+			return backend.loopDecoder != null && (backend.handle == null || backend.audioDecoder == backend.loopDecoder);
+		}, TIMEOUT, function(opened)
+		{
+			Assert.isTrue(opened, "the next loop was not opened before the end, at " + video.currentTime + " ms");
+
+			var left = video.length - video.currentTime;
+			var started = Timer.stamp();
+			video.loops = 0;
+
+			play(video, function() return completions > 0, TIMEOUT, function(completed)
+			{
+				var took = Math.round((Timer.stamp() - started) * 1000);
+				Assert.isTrue(completed, "the video never completed");
+				Assert.isTrue(took < left + StrictTiming.atMost(300, 1000), "the video completed after " + took + " ms, with " + left + " ms left to play");
+				Assert.isFalse(video.playing);
+
+				// And plays again from its start
+				video.play();
+				play(video, function() return video.currentTime > 0, TIMEOUT, function(_)
+				{
+					Assert.isTrue(video.playing && video.currentTime < 1000, "played again from " + video.currentTime + " ms");
+					async.done();
+				});
+			});
+		});
+	}
+
 	@:timeout(30000)
 	public function testAVideoLetGoOfInItsSecondLoopReportsNothing(async:Async):Void
 	{
