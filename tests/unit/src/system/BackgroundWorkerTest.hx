@@ -124,6 +124,87 @@ class BackgroundWorkerTest extends Test
 	}
 
 	@:timeout(30000)
+	public function testACanceledRunThatEndsLaterLeavesTheNewRunUncompleted(async:Async):Void
+	{
+		// completed is of the run going on, and the canceled one before it can still send its completion
+		var worker = new BackgroundWorker();
+		var firstSent = new sys.thread.Lock();
+		var releases = [new sys.thread.Lock(), new sys.thread.Lock()];
+
+		worker.doWork.add(function(index:Dynamic)
+		{
+			releases[index].wait(10);
+			worker.sendComplete(index);
+			if (index == 0) firstSent.release();
+		});
+		worker.onComplete.add(function(index:Dynamic)
+		{
+			Assert.equals(1, index);
+			Assert.isTrue(worker.completed);
+			async.done();
+		});
+
+		worker.run(0);
+		worker.cancel();
+		worker.run(1);
+		Assert.isFalse(worker.completed);
+
+		releases[0].release();
+		Assert.isTrue(firstSent.wait(10));
+		Assert.isFalse(worker.completed, "the canceled run's completion was taken as the new run's");
+		releases[1].release();
+	}
+
+	@:timeout(30000)
+	public function testAListenerThatCancelsHearsNoMoreOfWhatWasSent(async:Async):Void
+	{
+		var worker = new BackgroundWorker();
+		var heard = [];
+
+		worker.doWork.add(function(_)
+		{
+			worker.sendProgress(1);
+			worker.sendProgress(2);
+			worker.sendComplete("done");
+		});
+		worker.onProgress.add(function(message:Dynamic)
+		{
+			heard.push(Std.string(message));
+			worker.cancel();
+		});
+		worker.onComplete.add(function(message:Dynamic) heard.push("complete " + message));
+		worker.run();
+
+		waitFrames(30, function()
+		{
+			Assert.equals("1", heard.join(","));
+			async.done();
+		});
+	}
+
+	@:timeout(30000)
+	public function testAWorkerCanRunAgainAsItCompletes(async:Async):Void
+	{
+		var worker = new BackgroundWorker();
+		var heard = [];
+
+		worker.doWork.add(function(message:Dynamic) worker.sendComplete(message));
+		worker.onComplete.add(function(message:Dynamic)
+		{
+			heard.push(message);
+			if (message < 3)
+			{
+				worker.run(message + 1);
+				return;
+			}
+
+			Assert.equals("1,2,3", heard.join(","));
+			async.done();
+		});
+		worker.run(1);
+	}
+
+	@:timeout(30000)
 	public function testARunCanceledAndRunAgainHearsOnlyTheNewRun(async:Async):Void
 	{
 		// The canceled job's thread keeps going, and run() gave the worker a new queue and cleared
