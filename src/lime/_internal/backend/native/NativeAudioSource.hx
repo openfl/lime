@@ -1809,6 +1809,7 @@ class NativeAudioSource
 		}*/
 
 		resumable = false;
+		completed = false;
 
 		if (handle != null)
 		{

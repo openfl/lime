@@ -535,6 +535,7 @@ All changes:
 - Fixed `Application.createWindow()` throwing when `context` was given as `null` in its attributes, on native targets and HTML5.
 - Fixed `Window.setIcon()` on native targets giving the wrong colors for an image with BGRA or premultiplied pixels, as an OpenFL `BitmapData` has, the whole sheet for an image that is part of a larger one, and crashing for one without pixels.
 - Fixed an `AudioSource` on native targets moved to its end or past it with `currentTime` as it played, or given an offset past its sound, playing the whole sound again from the start and never dispatching `onComplete`. It completes, or plays its next loop, as on HTML5.
+- Fixed an `AudioSource` on native targets that had completed ignoring a `currentTime` set after, which read back as the end while the sound played from its start, and staying at its end after `stop()`.
 
 8.3.2 (05/13/2026)
 ------------------

@@ -401,6 +401,68 @@ class AudioSourceTest extends Test
 		completesAt(async, "a 2 s stream played from 3 s", true, function(buffer) return new AudioSource(buffer, 3000), 0, null, 0);
 	}
 
+	// A source that has completed is at its end until it is moved, by its time or by stop(), and plays from where it was
+	// moved to. The time read back as the end whatever it was set to, and the source played from the start
+	@:timeout(10000)
+	public function testASoundMovedOnceItHasCompletedPlaysFromThere(async:utest.Async):Void
+	{
+		movesOnceCompleted(async, "a sound", false);
+	}
+
+	@:timeout(10000)
+	public function testAStreamMovedOnceItHasCompletedPlaysFromThere(async:utest.Async):Void
+	{
+		movesOnceCompleted(async, "a stream", true);
+	}
+
+	/** Plays the first 300 ms of a 2 s sound, then moves it **/
+	private static function movesOnceCompleted(async:utest.Async, what:String, stream:Bool):Void
+	{
+		if (!hasOutput("sources moved once completed"))
+		{
+			async.done();
+			return;
+		}
+
+		var bytes = AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2));
+		var source = new AudioSource(stream ? AudioBuffer.fromBytesStream(bytes) : AudioBuffer.fromBytes(bytes), 0, 300);
+		var completions = 0;
+		var completedTime = -1;
+		source.onComplete.add(function()
+		{
+			completions++;
+			completedTime = source.currentTime;
+		});
+		source.play();
+
+		var started = Timer.stamp();
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			if (completions == 0 && Timer.stamp() - started < 4) return;
+			timer.stop();
+
+			Assert.equals(1, completions, what + " completed " + completions + " times");
+			Assert.equals(300, completedTime, what + " was not at its end as it completed");
+
+			source.stop();
+			Assert.equals(0, source.currentTime, what + " stopped once it had completed is not at its start");
+
+			source.length = 2000;
+			source.currentTime = 1000;
+			Assert.equals(1000, source.currentTime, what + " that had completed did not take the time set");
+
+			source.play();
+			Sys.sleep(0.1);
+			var time = source.currentTime;
+			Assert.equals(AL.PLAYING, stateOf(source), what + " moved once it had completed did not play");
+			Assert.isTrue(time >= 1000 && time < 1500, what + " moved to 1000 ms once it had completed played from elsewhere, and is at " + time + " ms");
+
+			source.dispose();
+			async.done();
+		};
+	}
+
 	/** Seeks a 2 s sound to `time`, its end or past it, 300 ms in, and checks that it completes then **/
 	private static function seeksToTheEnd(async:utest.Async, what:String, stream:Bool, make:AudioBuffer->AudioSource, time:Int):Void
 	{
