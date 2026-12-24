@@ -215,6 +215,8 @@ class AudioManager
 		contextAttributes = null;
 		outputDeviceFollowsDefault = false;
 		outputDeviceSelectedName = null;
+		// The output init() opens next plays
+		__suspended = false;
 	}
 
 	/**

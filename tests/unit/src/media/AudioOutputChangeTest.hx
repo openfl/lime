@@ -176,6 +176,16 @@ class AudioOutputChangeTest extends Test
 		check("Monitor", 1);
 	}
 
+	public function testAudioStartedAgainAfterSuspendIsNotSuspended():Void
+	{
+		if (noOutput()) return;
+		AudioManager.suspend();
+		Assert.isTrue(AudioManager.__suspended);
+		AudioManager.shutdown();
+		AudioManager.init();
+		Assert.isFalse(AudioManager.__suspended, "the output plays, but audio is taken as suspended");
+	}
+
 	public function testAnOutputThatComesWhileSuspendedIsPaused():Void
 	{
 		if (noOutput()) return;
