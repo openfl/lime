@@ -148,6 +148,89 @@ class StorageVolumeTest extends Test
 		#end
 	}
 
+	public function testOnlyVolumesThatComeOrGoAreReported():Void
+	{
+		if (!canList()) return;
+
+		watchLists(function(heard)
+		{
+			// The first list is what was mounted already
+			list([volume("A", "one"), volume("B", "two")]);
+			Assert.equals("", heard.splice(0, heard.length).join(","));
+
+			list([volume("A", "one"), volume("B", "two")]);
+			Assert.equals("", heard.splice(0, heard.length).join(","));
+
+			list([volume("A", "one"), volume("C", "three")]);
+			Assert.equals("-two,+three", heard.splice(0, heard.length).join(","));
+
+			// The volumes that can't be listed for a moment are neither gone nor back
+			list(null);
+			list([volume("A", "one"), volume("C", "three")]);
+			Assert.equals("", heard.splice(0, heard.length).join(","));
+
+			list([]);
+			heard.sort(Reflect.compare);
+			Assert.equals("-one,-three", heard.join(","));
+		});
+	}
+
+	public function testAListThatCameAfterThePollStoppedIsForgotten():Void
+	{
+		if (!canList()) return;
+
+		// The list is read on another thread, where a network drive can take a while to answer. One that came after
+		// the last listener had gone was kept as what is mounted, and compared when something listened again
+		watchLists(function(heard)
+		{
+			list([volume("A", "one")]);
+
+			StorageVolume.onMount.removeAll();
+			StorageVolume.onUnmount.removeAll();
+			@:privateAccess StorageVolume.__tick();
+			Assert.isNull(@:privateAccess StorageVolume.__timer);
+			list([volume("A", "one"), volume("B", "two")]);
+
+			listen(heard);
+			list([volume("A", "one"), volume("C", "three")]);
+			Assert.equals("", heard.join(","), "what came and went while nothing listened was reported");
+		});
+	}
+
+	private static function list(volumes:Array<StorageVolume>):Void
+	{
+		@:privateAccess StorageVolume.__compare(volumes);
+	}
+
+	private static function listen(heard:Array<String>):Void
+	{
+		StorageVolume.onMount.add(function(volume) heard.push("+" + volume.name));
+		StorageVolume.onUnmount.add(function(volume) heard.push("-" + volume.name));
+	}
+
+	private static function volume(root:String, name:String):StorageVolume
+	{
+		var volume = @:privateAccess new StorageVolume();
+		@:privateAccess volume.rootDirectory = root;
+		@:privateAccess volume.name = name;
+		return volume;
+	}
+
+	/**
+		Calls `body` with what `onMount` and `onUnmount` report of the lists it gives, from none known, and leaves
+		the volumes unwatched.
+	**/
+	private static function watchLists(body:Array<String>->Void):Void
+	{
+		var heard = [];
+		listen(heard);
+		@:privateAccess StorageVolume.__known = null;
+		body(heard);
+		StorageVolume.onMount.removeAll();
+		StorageVolume.onUnmount.removeAll();
+		@:privateAccess StorageVolume.__known = null;
+	}
+
 	// Listening to onMount or onUnmount started a poll of every volume once a second that nothing stopped, so
 	// an application that listened at all, even for the few seconds a file dialog is open, queried every
 	// volume until it exited (#2635). The poll stops once neither event has a listener

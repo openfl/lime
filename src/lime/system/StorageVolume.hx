@@ -122,7 +122,8 @@ class StorageVolume
 
 	@:noCompletion private static function __compare(volumes:Array<StorageVolume>):Void
 	{
-		if (volumes == null) return;
+		// A list read on another thread can come once the poll has stopped
+		if (volumes == null || __timer == null) return;
 
 		var current = new Map<String, StorageVolume>();
 		for (volume in volumes) current.set(volume.rootDirectory, volume);
@@ -171,9 +172,9 @@ class StorageVolume
 
 		if (__timer == null && get_isSupported())
 		{
-			__poll();
 			__timer = new Timer(POLL_MS);
 			__timer.run = __tick;
+			__poll();
 		}
 	}
 
