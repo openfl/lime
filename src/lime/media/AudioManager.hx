@@ -536,6 +536,7 @@ class AudioManager
 		}
 
 		outputDeviceRecovering = true;
+		var isFirstOutput = outputDevice == null;
 		var previousName = getOutputDeviceName(getOpenALDevice());
 
 		#if lime_openalsoft
@@ -564,7 +565,10 @@ class AudioManager
 
 		if (openOpenALContext(deviceName, stillOpen))
 		{
-			refreshOutputDeviceRecovery();
+			// The first output is watched as one init() opened is
+			if (isFirstOutput) setupOutputDeviceRecovery();
+			else refreshOutputDeviceRecovery();
+
 			NativeAudioSource.restoreAudioContextRecovery();
 			NativeVideoSource.restoreAudioContextRecovery();
 

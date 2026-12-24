@@ -196,6 +196,24 @@ class AudioOutputChangeTest extends Test
 		check("Monitor", 2);
 	}
 
+	// setOutputDevice() may be what opens it, which is then followed as one init() opened
+	public function testAnOutputOpenedBySetOutputDeviceIsFollowed():Void
+	{
+		if (noOutput()) return;
+		var before = outputs.names.copy();
+		startWithoutOutput();
+		Assert.isFalse(AudioManager.setOutputDevice(null));
+
+		outputs.names = before;
+		Assert.isTrue(AudioManager.setOutputDevice(null));
+		check("Speakers", 1);
+
+		outputs.setDefault("Monitor");
+		update();
+		check("Monitor", 2);
+		Assert.equals(1, listChanges);
+	}
+
 	public function testAudioStartedAgainAfterSuspendIsNotSuspended():Void
 	{
 		if (noOutput()) return;
