@@ -522,6 +522,7 @@ All changes:
 - Fixed `-minify -npx` failing on Windows for a script with a source map, or with `-source-map`, as the `|` in one of the Closure Compiler's arguments was taken for a pipe.
 - Fixed `-minify -terser` leaving the source map of the script before it was minified, and no link to it. The map terser makes is now kept, as the Closure Compiler's is.
 - Fixed `<module source="" />` giving classes the wrong names where the name of the source folder is in their own path as well, such as `game.Level` in a folder named `game`.
+- Fixed `lime test ios -simulator` choosing a Plus, Pro or Pro Max as the standard iPhone that it runs on when no device is named and none is running.
 
 8.3.2 (05/13/2026)
 ------------------
