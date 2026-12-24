@@ -117,6 +117,21 @@ class CameraInputCaptureTest extends Test
 		Assert.isFalse(input.running);
 		Assert.equals(2, errors.length);
 	}
+
+	// A camera can open and then not capture, as one another application took, or a GStreamer pipeline that doesn't play
+	public function testACameraThatOpensAndDoesNotStartIsAnError():Void
+	{
+		camera.starts = false;
+		input.start();
+		Assert.isFalse(input.running);
+		Assert.equals(1, errors.length, "onError was dispatched " + errors.length + " times");
+		Assert.equals("open:front-id:1000x700@25 start close", camera.log.join(" "));
+
+		camera.starts = true;
+		input.start();
+		Assert.isTrue(input.running);
+		Assert.equals(1, errors.length);
+	}
 	#else
 	public function testTheCameraIsReplacedOnlyOnNeko():Void
 	{
