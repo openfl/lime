@@ -191,6 +191,7 @@ class UTF8StringTest extends Test
 		Assert.equals("é€", s.substr(1, 2));
 		Assert.equals("\u{1F600}", s.substr(3, 1));
 		Assert.equals("\u{1F600}éz€", s.substr(3));
+		Assert.equals("z€", s.substr(6, 0x7FFFFFFF));
 		Assert.equals("z€", s.substr(6, 100));
 		Assert.equals("", s.substr(0, 0));
 		Assert.equals("", s.substr(8));
