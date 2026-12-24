@@ -8,6 +8,7 @@ import utest.Test;
 #if (lime_cffi && lime_curl)
 import lime.net.HTTPRequest;
 import lime.net.HTTPRequestHeader;
+import lime.net.HTTPRequestMethod;
 #end
 #if (lime_cffi && lime_curl && sys && target.threaded)
 import net.ScriptedServer;
@@ -250,6 +251,178 @@ class HTTPRequestResponseTest extends Test
 		});
 	}
 
+	@:timeout(20000)
+	public function testProgressSaysHowMuchIsStillToCome(async:Async):Void
+	{
+		// The total is known from the header on, so a progress bar can be drawn while the body arrives, and a report is
+		// only made for something new
+		var size = 40000;
+		var server = serve(function(_)
+		{
+			var response = ScriptedResponse.bytes(200, Bytes.alloc(size));
+			response.pieceSize = 5000;
+			response.pause = 0.1;
+			return response;
+		});
+
+		LoadOutcome.watch(new HTTPRequest<Bytes>().load(server.url("/steady")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			var partway = [for (report in outcome.progress) if (report[0] > 0 && report[0] < size) report];
+			Assert.isTrue(partway.length >= 3, "progress was " + outcome.progress);
+			for (report in partway) Assert.equals(size, report[1], "progress reported " + report);
+			assertNoRepeats(outcome.progress);
+			async.done();
+		});
+	}
+
+	@:timeout(10000)
+	public function testTheLastProgressReportCountsTheDecodedBody(async:Async):Void
+	{
+		// Flash's bytesLoaded is the length of the data once it is there, however few bytes carried it
+		var text = StringTools.lpad("", "gzip ", 5000);
+		var server = serve(function(_) return ScriptedResponse.bytes(200, ScriptedResponse.gzip(Bytes.ofString(text)), ["Content-Encoding: gzip"]));
+
+		var request = new HTTPRequest<String>();
+		request.headers.push(new HTTPRequestHeader("Accept-Encoding", "gzip"));
+		LoadOutcome.watch(request.load(server.url("/gzip")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			Assert.isTrue(outcome.value == text, "the text was not decoded");
+			var last = outcome.progress[outcome.progress.length - 1];
+			Assert.same([text.length, text.length], last, "progress was " + outcome.progress);
+			assertNoRepeats(outcome.progress);
+			async.done();
+		});
+	}
+
+	@:timeout(15000)
+	public function testARedirectsBodyIsNotProgress(async:Async):Void
+	{
+		// What is loaded is the final response. The body of the redirect on the way is dropped, so it is no part of it
+		var methods:Array<HTTPRequestMethod> = [GET, POST];
+
+		ScriptedServer.each(methods, function(method, next)
+		{
+			var server = serve(function(request)
+			{
+				if (request.path != "/start") return ScriptedResponse.text(200, "final");
+				var response = ScriptedResponse.redirect(302, "/final");
+				response.body = Bytes.alloc(30000);
+				response.pieceSize = 10000;
+				response.pause = 0.05;
+				return response;
+			});
+
+			var request = new HTTPRequest<String>();
+			request.method = method;
+			LoadOutcome.watch(request.load(server.url("/start")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, method + " " + outcome);
+				Assert.equals("final", outcome.value);
+				Assert.isTrue(outcome.progress.length > 0, "no progress was reported");
+				var last = outcome.progress[outcome.progress.length - 1];
+				Assert.same([5, 5], last, method + "'s progress was " + outcome.progress);
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(15000)
+	public function testProgressIsNeverPastItsTotal(async:Async):Void
+	{
+		// A chunked body has no length to say, so its total is 0 until it has ended, whatever was uploaded for it or
+		// sent with a redirect before it
+		var methods:Array<HTTPRequestMethod> = [GET, POST];
+
+		ScriptedServer.each(methods, function(method, next)
+		{
+			var server = serve(function(request)
+			{
+				if (request.path == "/start") return ScriptedResponse.redirect(307, "/chunked");
+				var response = new ScriptedResponse(200);
+				response.chunks = [for (_ in 0...6) Bytes.alloc(5000)];
+				response.pieceSize = 5000;
+				response.pause = 0.05;
+				return response;
+			});
+
+			var request = new HTTPRequest<Bytes>();
+			request.method = method;
+			if (method == POST) request.data = Bytes.ofString("short");
+			LoadOutcome.watch(request.load(server.url("/start")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, method + " " + outcome);
+				Assert.isTrue(outcome.progress.length > 2, method + "'s progress was " + outcome.progress);
+				for (report in outcome.progress)
+				{
+					Assert.isTrue(report[1] == 0 || report[0] <= report[1], method + "'s progress reported " + report);
+				}
+				Assert.same([30000, 30000], outcome.progress[outcome.progress.length - 1], method + "'s progress was " + outcome.progress);
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(20000)
+	public function testAnUploadReportsItsProgress(async:Async):Void
+	{
+		// Against its own length, as the server reads it
+		var size = 8 * 1024 * 1024;
+		var listener = new sys.net.Socket();
+		listener.bind(new sys.net.Host("127.0.0.1"), 0);
+		listener.listen(1);
+		var url = "http://127.0.0.1:" + listener.host().port + "/upload";
+		sys.thread.Thread.create(function()
+		{
+			try
+			{
+				var connection = listener.accept();
+				while (connection.input.readLine() != "") {}
+				var buffer = Bytes.alloc(1024 * 1024);
+				for (i in 0...Std.int(size / buffer.length))
+				{
+					connection.input.readFullBytes(buffer, 0, buffer.length);
+					Sys.sleep(0.05);
+				}
+				connection.output.writeString("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+				connection.close();
+			}
+			catch (e:Dynamic) {}
+			listener.close();
+		});
+
+		var request = new HTTPRequest<String>();
+		request.method = POST;
+		request.data = Bytes.alloc(size);
+		LoadOutcome.watch(request.load(url), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			Assert.equals("ok", outcome.value);
+			var partway = [for (report in outcome.progress) if (report[0] > 0 && report[0] < size) report];
+			Assert.isTrue(partway.length >= 3, "progress was " + outcome.progress);
+			for (report in partway) Assert.equals(size, report[1], "progress reported " + report);
+			Assert.same([size, size], outcome.progress[outcome.progress.length - 1], "progress was " + outcome.progress);
+			assertNoRepeats(outcome.progress);
+			async.done();
+		});
+	}
+
+	@:timeout(10000)
+	public function testAHeadRequestHasNothingToReport(async:Async):Void
+	{
+		// The Content-Length of a HEAD's response is a GET's (RFC 9110 section 9.3.2): none of it comes
+		var server = serve(function(_) return ScriptedResponse.text(200, StringTools.lpad("", "x", 1000)));
+		var request = new HTTPRequest<String>();
+		request.method = HEAD;
+		LoadOutcome.watch(request.load(server.url("/head")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			for (report in outcome.progress) Assert.equals(0, report[0], "progress reported " + report + " for no body");
+			async.done();
+		});
+	}
+
 	@:timeout(10000)
 	public function testChunkedBodiesAreDecoded(async:Async):Void
 	{
@@ -388,6 +561,7 @@ class HTTPRequestResponseTest extends Test
 		});
 	}
 
+
 	@:timeout(10000)
 	public function testACharsetParameterIsUnderstood(async:Async):Void
 	{
@@ -471,6 +645,9 @@ class HTTPRequestResponseTest extends Test
 		});
 	}
 
+
+
+
 	@:timeout(10000)
 	public function testResponseHeadersAreLeftOutUnlessEnabled(async:Async):Void
 	{
@@ -551,6 +728,15 @@ class HTTPRequestResponseTest extends Test
 			Assert.equals(server.url("/constructed"), request.uri);
 			async.done();
 		});
+	}
+
+	private static function assertNoRepeats(progress:Array<Array<Int>>, ?pos:haxe.PosInfos):Void
+	{
+		for (i in 1...progress.length)
+		{
+			Assert.isFalse(progress[i][0] == progress[i - 1][0] && progress[i][1] == progress[i - 1][1], "progress reported " + progress[i] + " twice in a row",
+				pos);
+		}
 	}
 
 	private static function describe(bytes:Bytes):String

@@ -537,6 +537,7 @@ All changes:
 - Fixed an `AudioSource` on native targets moved to its end or past it with `currentTime` as it played, or given an offset past its sound, playing the whole sound again from the start and never dispatching `onComplete`. It completes, or plays its next loop.
 - Fixed an `AudioSource` on native targets that had completed ignoring a `currentTime` set after, which read back as the end while the sound played from its start, and staying at its end after `stop()`.
 - Fixed `HTTPRequest` sending two `Content-Type` headers for a `HTTPRequestHeader` whose name was not written `Content-Type` exactly, such as `content-type`, as native servers saw both and browsers joined them into one value.
+- Fixed the progress of a native `HTTPRequest` counting the body of a redirect on the way, and going past its total for a chunked response, whose total was that of a short upload or of the redirect before it. The total is 0 until such a response has ended.
 
 8.3.2 (05/13/2026)
 ------------------
