@@ -63,6 +63,7 @@ class ToolsTestMain
 		runner.addCase(new DiagnoseTest());
 		runner.addCase(new CPPHelperTest());
 		runner.addCase(new HxcppCommandTest());
+		runner.addCase(new HTML5MinifyTest());
 		runner.addCase(new LaunchArgumentsTest());
 		runner.addCase(new CommandLineTest());
 		runner.addCase(new WebServerTest());

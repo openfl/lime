@@ -519,6 +519,7 @@ All changes:
 - Fixed `--haxelib-NAME=path` with a project that asks for another version of that haxelib taking its include.xml and native libraries from the path but its classes from haxelib, or stopping where haxelib doesn't have the version.
 - Fixed an asset whose name only changed its case missing from the next build on Windows and macOS.
 - Fixed `-nocolor` not reaching hxcpp on Windows, so C++ builds and `lime rebuild` still printed color codes.
+- Fixed `-minify -npx` failing on Windows for a script with a source map, or with `-source-map`, as the `|` in one of the Closure Compiler's arguments was taken for a pipe.
 
 8.3.2 (05/13/2026)
 ------------------
