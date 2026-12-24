@@ -738,6 +738,11 @@ class ImagePixelTest extends Test
 		{
 			image.threshold(image, new Rectangle(0, 0, 1, 1), new Vector2(0, 0), "==", 0x80112233, 0xFFFF0000, 0xFFFFFFFF, false, ARGB32);
 		});
+		operations.set("threshold copying a source no pixel of which passes", function(image)
+		{
+			image.threshold(create(1, 1, 0xFF445566), new Rectangle(0, 0, 1, 1), new Vector2(0, 0), "==", 0, 0xFFFF0000, 0xFFFFFFFF, true, ARGB32);
+			assertPixel(0xFF445566, image, 0, 0);
+		});
 		operations.set("scroll", function(image) image.scroll(1, 0));
 		operations.set("resize", function(image) image.resize(3, 3));
 		operations.set("format", function(image)

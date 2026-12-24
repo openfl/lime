@@ -1618,7 +1618,7 @@ class ImageDataUtil
 			}
 		}
 
-		if (hits > 0)
+		if (hits > 0 || copySource)
 		{
 			image.dirty = true;
 			image.version++;
