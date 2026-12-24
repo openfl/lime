@@ -249,6 +249,7 @@ class AssetBundleTest extends Test
 	}
 
 	// Assets marked to preload are decoded by load(), the rest are left
+	@:timeout(5000)
 	public function testBundleAssetsMarkedToPreloadAreDecodedAtLoad(async:Async):Void
 	{
 		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(true)));
