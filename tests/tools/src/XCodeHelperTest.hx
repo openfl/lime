@@ -93,6 +93,15 @@ class XCodeHelperTest extends Test
 		Assert.isTrue(StringTools.startsWith(chosen.name, "iPhone"), "chose " + chosen.name);
 	}
 
+	// With both running, the iPhone listed before the iPad isn't the one that was asked for
+	public function testARunningIPadIsUsedWhereAnIPhoneIsRunningToo():Void
+	{
+		var output = StringTools.replace(devices(IPAD_PRO), IPHONE_15 + ") (Shutdown)", IPHONE_15 + ") (Booted)");
+
+		Assert.equals(IPAD_PRO, XCodeHelper.selectSimulator(project(["ipad"]), output).id);
+		Assert.equals(IPHONE_15, XCodeHelper.selectSimulator(project([]), output).id);
+	}
+
 	// A standard iPhone is one named by its generation alone, whichever order they are listed in
 	public function testAStandardIPhoneComesBeforeAPlusProOrSE():Void
 	{

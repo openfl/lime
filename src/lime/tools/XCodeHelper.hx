@@ -82,7 +82,7 @@ class XCodeHelper
 		var devices = new Map<String, SimulatorInfo>();
 		var currentDevice:SimulatorInfo = null;
 		var bootedDevice:SimulatorInfo = null;
-		var bootedFlagName = "";
+		var wantsIPad = project.targetFlags.exists("ipad") || project.config.getString("ios.device", "universal") == "ipad";
 
 		for (line in lines)
 		{
@@ -114,17 +114,14 @@ class XCodeHelper
 					break;
 				}
 
-				if (bootedDevice == null && line.indexOf("(Booted)") > -1)
+				if (bootedDevice == null && line.indexOf("(Booted)") > -1 && (!wantsIPad || StringTools.startsWith(device, "ipad")))
 				{
 					bootedDevice = devices.get(device);
-					bootedFlagName = device;
 				}
 			}
 		}
 
-		var wantsIPad = project.targetFlags.exists("ipad") || project.config.getString("ios.device", "universal") == "ipad";
-
-		if (currentDevice == null && bootedDevice != null && (!wantsIPad || StringTools.startsWith(bootedFlagName, "ipad")))
+		if (currentDevice == null)
 		{
 			currentDevice = bootedDevice;
 		}
