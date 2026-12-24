@@ -347,6 +347,17 @@ class AssetLibraryTest extends Test
 		});
 	}
 
+	// Only a manifest names an embedded asset's class, and load() doesn't read it again. Haxe 3 dropped them here
+	public function testUnloadingKeepsTheClassesOfEmbeddedAssets():Void
+	{
+		var library = AssetTestFiles.library(files.directory, [{id: "embedded", type: "BINARY", className: "utils.AssetLibraryTest"}]);
+		Assert.isTrue(library.isLocal("embedded", "BINARY"));
+
+		library.unload();
+
+		Assert.isTrue(@:privateAccess library.classTypes.exists("embedded"), "unload() dropped the class of an embedded asset");
+	}
+
 	#if lime_cffi
 	// The changelog: "Changed asset libraries to drop disposed AudioBuffer objects from their caches"
 	@:timeout(5000)

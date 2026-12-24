@@ -945,7 +945,6 @@ class AssetLibrary
 		cachedImages = new Map<String, Image>();
 		cachedAudioBuffers = new Map<String, AudioBuffer>();
 		cachedText = new Map<String, String>();
-		classTypes = new Map<String, Class<Dynamic>>();
 		#end
 	}
 
