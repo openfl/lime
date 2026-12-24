@@ -197,6 +197,32 @@ class ImageCopyTest extends Test
 		assertPixels([0, 0, 0, 0, 0, RED, RED, 0, 0, RED, RED, 0, 0, 0, 0, 0], whole);
 	}
 
+	public function testCopyPixelsBetweenImagesOfOneSizeCopiesOnlyTheirOwnParts():Void
+	{
+		// The buffers are the same size too, so their whole data could be copied, but the images don't fill them
+		var parts = [
+			{name: "narrower", x: 0, y: 0, width: 4, height: 5},
+			{name: "shorter", x: 0, y: 0, width: 6, height: 3},
+			{name: "the right columns", x: 2, y: 0, width: 4, height: 5},
+			{name: "the bottom rows", x: 0, y: 2, width: 6, height: 3}
+		];
+
+		for (part in parts)
+		{
+			var source = new Image(ImageFixture.numbered(6, 5).buffer, part.x, part.y, part.width, part.height, null, DATA);
+			var whole = ImageFixture.create(6, 5, 0xFF202020);
+			var image = new Image(whole.buffer, part.x, part.y, part.width, part.height, null, DATA);
+
+			image.copyPixels(source, source.rect, new Vector2());
+
+			ImageFixture.assertPixels([
+				for (y in 0...5)
+					for (x in 0...6)
+						(x >= part.x && y >= part.y && x < part.x + part.width && y < part.y + part.height) ? ImageFixture.number(x, y) : 0xFF202020
+			], whole, 0, part.name);
+		}
+	}
+
 	public function testCopyPixelsIntoAnOpaqueImageKeepsItOpaque():Void
 	{
 		// An opaque image has no alpha to hold, as in Flash

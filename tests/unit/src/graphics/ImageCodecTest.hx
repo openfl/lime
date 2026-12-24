@@ -408,6 +408,55 @@ class ImageCodecTest extends Test
 		Assert.equals("", firstDifference(2, expected, png.pixels));
 	}
 
+	public function testPartsOfABufferEncodeAsTheyDoInABufferOfTheirOwn():Void
+	{
+		// Whichever side of the buffer the image leaves out, a PNG or JPEG of it is the one of the same pixels alone
+		var parts = [
+			{name: "without the left column", x: 1, y: 0, width: 7, height: 6},
+			{name: "without the top row", x: 0, y: 1, width: 8, height: 5},
+			{name: "without the right column", x: 0, y: 0, width: 7, height: 6},
+			{name: "without the bottom row", x: 0, y: 0, width: 8, height: 5},
+			{name: "the middle", x: 2, y: 1, width: 5, height: 3}
+		];
+		var pixels = pattern(8, 6);
+
+		for (format in [RGBA32, BGRA32])
+		{
+			for (premultiplied in [false, true])
+			{
+				for (part in parts)
+				{
+					var image = new Image(imageOf(8, pixels, format, premultiplied).buffer, part.x, part.y, part.width, part.height);
+					var alone = imageOf(part.width, [
+						for (y in 0...part.height)
+							for (x in 0...part.width)
+								pixels[(part.y + y) * 8 + part.x + x]
+					], format, premultiplied);
+
+					assertEncodeTheSame(alone, image, part.name + (format == RGBA32 ? ", RGBA32" : ", BGRA32") + (premultiplied ? ", premultiplied" : ""));
+				}
+			}
+		}
+	}
+
+	public function testImagesOverAViewEncodeTheViewsPixels():Void
+	{
+		// A UInt8Array can start partway into its bytes, end before them, or both
+		var pixels = pattern(6, 5);
+		var alone = imageOf(6, pixels);
+
+		for (around in [[24, 0], [0, 24], [16, 40]])
+		{
+			var length = 6 * 5 * 4;
+			var bytes = Bytes.alloc(around[0] + length + around[1]);
+			bytes.fill(0, bytes.length, 0xA5);
+			bytes.blit(around[0], alone.buffer.data.toBytes(), 0, length);
+
+			var buffer = new ImageBuffer(new UInt8Array(bytes, around[0], length), 6, 5);
+			assertEncodeTheSame(alone, new Image(buffer, 0, 0, 6, 5), around[0] + " bytes before and " + around[1] + " after");
+		}
+	}
+
 	public function testEncodingLeavesTheImageUnchanged():Void
 	{
 		for (format in [ImageFileFormat.PNG, ImageFileFormat.JPEG, ImageFileFormat.BMP])
@@ -650,6 +699,13 @@ class ImageCodecTest extends Test
 		Assert.equals(read.pixelEnd + ((5 + 31) >> 5) * 4 * 3, ico.length,
 			"the AND mask is " + (ico.length - read.pixelEnd) + " bytes, not " + (((5 + 31) >> 5) * 4 * 3) + " (3 rows of 4)");
 		Assert.equals("", firstDifference(5, pixels, read.pixels));
+	}
+
+	public function testICOANDMaskShowsHalfOpaquePixels():Void
+	{
+		// The mask is one bit a pixel, set for those less than half opaque: 127 is, 128 isn't
+		var ico = BMPFormat.encode(imageOf(2, [rgba(1, 2, 3, 127), rgba(1, 2, 3, 128)]), BMPType.ICO);
+		Assert.equals(0x80, ico.get(40 + 2 * 4));
 	}
 
 	public function testICOANDMaskMarksTransparentPixels():Void
@@ -1130,6 +1186,16 @@ class ImageCodecTest extends Test
 		catch (e:Dynamic)
 		{
 			return null;
+		}
+	}
+
+	private static function assertEncodeTheSame(expected:Image, image:Image, name:String, ?pos:haxe.PosInfos):Void
+	{
+		for (format in [ImageFileFormat.PNG, ImageFileFormat.JPEG])
+		{
+			var expectedFile = expected.encode(format, 90);
+			var file = encodeQuietly(image, format);
+			Assert.isTrue(expectedFile != null && file != null && expectedFile.compare(file) == 0, format + " of an image " + name, pos);
 		}
 	}
 
