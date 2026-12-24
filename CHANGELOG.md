@@ -518,6 +518,7 @@ All changes:
 - Fixed `HXProject.clone()` bringing back defines and target flags the project had removed, and sharing its environment with the project.
 - Fixed `--haxelib-NAME=path` with a project that asks for another version of that haxelib taking its include.xml and native libraries from the path but its classes from haxelib, or stopping where haxelib doesn't have the version.
 - Fixed an asset whose name only changed its case missing from the next build on Windows and macOS.
+- Fixed `-nocolor` not reaching hxcpp on Windows, so C++ builds and `lime rebuild` still printed color codes.
 
 8.3.2 (05/13/2026)
 ------------------

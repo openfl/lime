@@ -13,6 +13,13 @@ class ToolsTestMain
 			return;
 		}
 
+		// And in the place of a program the tools run, to write down what it was given
+		if (StandIn.isAsked())
+		{
+			StandIn.run();
+			return;
+		}
+
 		var runner = new Runner();
 		runner.addCase(new DesktopSourceTest());
 		runner.addCase(new ConditionalsTest());
@@ -55,6 +62,7 @@ class ToolsTestMain
 		runner.addCase(new BuildEnvironmentTest());
 		runner.addCase(new DiagnoseTest());
 		runner.addCase(new CPPHelperTest());
+		runner.addCase(new HxcppCommandTest());
 		runner.addCase(new LaunchArgumentsTest());
 		runner.addCase(new CommandLineTest());
 		runner.addCase(new WebServerTest());
