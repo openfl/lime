@@ -14,8 +14,8 @@ import utest.Test;
 #if (windows && lime_cffi && !macro)
 import haxe.Int64;
 import haxe.Timer;
-import sys.thread.Deque;
-import sys.thread.Thread;
+import sys.FileSystem;
+import sys.io.File;
 #end
 
 /**
@@ -300,8 +300,9 @@ class WindowAttributesTest extends Test
 	}
 
 	/**
-		Runs a PowerShell script and gives the lines it wrote. It is waited for on a thread, as a window answers other
-		processes from the application's loop.
+		Runs a PowerShell script and gives the lines it wrote. They come through a file, looked for as the application
+		runs, as a window answers other processes from the application's loop. On HashLink a thread reading them from
+		the process can stop that loop: a garbage collection waits for it.
 	**/
 	private static function ask(script:String, then:Array<String>->Void):Void
 	{
@@ -313,7 +314,9 @@ class WindowAttributesTest extends Test
 			+ "  IntPtr result; SendMessageTimeout(hWnd, msg, new IntPtr(wParam), IntPtr.Zero, 0, 5000, out result); return result;\n"
 			+ "}\n"
 			+ "'@\n"
-			+ script;
+			+ "$lines = & {\n" + script + "}\n"
+			+ "[IO.File]::WriteAllLines($env:LIME_TEST_ANSWER + '.part', [string[]]@($lines))\n"
+			+ "Move-Item -LiteralPath ($env:LIME_TEST_ANSWER + '.part') $env:LIME_TEST_ANSWER\n";
 
 		// An encoded command is UTF-16, and needs no quoting
 		var utf16 = haxe.io.Bytes.alloc(script.length * 2);
@@ -325,26 +328,16 @@ class WindowAttributesTest extends Test
 		// HashLink starts a process by its path, without looking through PATH
 		var root = Sys.getEnv("SystemRoot");
 		var path = root != null ? root + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" : null;
-		var executable = path != null && sys.FileSystem.exists(path) ? path : "powershell";
+		var executable = path != null && FileSystem.exists(path) ? path : "powershell";
+		var answer = haxe.io.Path.join([Sys.getCwd(), "window-answer-" + Std.random(0x3FFFFFFF) + ".txt"]);
+		Sys.putEnv("LIME_TEST_ANSWER", answer);
 		var process = new sys.io.Process(executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", haxe.crypto.Base64.encode(utf16)]);
-
-		var written = new Deque<String>();
-		Thread.create(function()
-		{
-			var text = "";
-			try
-			{
-				text = process.stdout.readAll().toString();
-			}
-			catch (_:Dynamic) {}
-			written.add(text);
-		});
 
 		var end = Timer.stamp() + 30;
 		var timer = new Timer(50);
 		timer.run = function()
 		{
-			var text = written.pop(false);
+			var text = FileSystem.exists(answer) ? File.getContent(answer) : null;
 			if (text == null && Timer.stamp() < end) return;
 
 			timer.stop();
@@ -352,6 +345,10 @@ class WindowAttributesTest extends Test
 			{
 				process.kill();
 				text = "nothing after 30 seconds";
+			}
+			else
+			{
+				FileSystem.deleteFile(answer);
 			}
 			process.close();
 			then([for (line in text.split("\n")) if (StringTools.trim(line) != "") StringTools.trim(line)]);
