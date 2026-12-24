@@ -217,6 +217,38 @@ class PlatformTargetTest extends Test
 		assertExists(["lib/one.js"], []);
 	}
 
+	// An asset taken out of project.xml is not left in the application, on any target
+	public function testAnAssetThatIsNoLongerInTheProjectIsDeleted():Void
+	{
+		fixture.write("assets/kept.txt", "kept");
+		fixture.write("assets/dropped.txt", "dropped");
+
+		var folders:Array<{target:Platform, flags:Map<String, String>, folder:String}> = [
+			{target: HTML5, flags: new Map(), folder: "bin/"},
+			{target: WINDOWS, flags: ["cpp" => ""], folder: "bin/"},
+			{target: LINUX, flags: new Map(), folder: "bin/"},
+			{target: MAC, flags: new Map(), folder: "bin/MyApplication.app/Contents/Resources/"},
+			{target: ANDROID, flags: new Map(), folder: "bin/app/src/main/assets/"},
+			{target: IOS, flags: new Map(), folder: "MyApplication/assets/"},
+			{target: TVOS, flags: new Map(), folder: "MyApplication/assets/"}
+		];
+
+		for (entry in folders)
+		{
+			var name = Std.string(entry.target);
+			fixture.target = entry.target;
+			fixture.targetFlags = entry.flags;
+			var output = new PlatformFixture(fixture);
+
+			output.update(projectWith('<assets path="assets/kept.txt" embed="false" /><assets path="assets/dropped.txt" embed="false" />'));
+			Assert.isTrue(output.exists(entry.folder + "assets/dropped.txt"), name + ": the asset was not copied to " + entry.folder);
+
+			output.update(projectWith('<assets path="assets/kept.txt" embed="false" />'));
+			Assert.isFalse(output.exists(entry.folder + "assets/dropped.txt"), name + ": the asset taken out of the project is still in " + entry.folder);
+			Assert.isTrue(output.exists(entry.folder + "assets/kept.txt"), name + ": an asset still in the project was deleted");
+		}
+	}
+
 	// A project's own copy of one of Lime's templates, such as index.html, replaces it. Taken out again,
 	// Lime's is written in its place, and that is not a file the last update left
 	public function testLimesTemplateComesBackWhenTheProjectsOwnIsTakenOut():Void

@@ -507,6 +507,7 @@ All changes:
 - Fixed a `Timer` made on another thread on native targets never running, or stopping the main thread on HashLink, as threads changed the list of running timers at once (#2628).
 - Fixed `new PlatformTarget()` crashing without a project, though its arguments are optional.
 - Fixed the first update after a project's own copy of one of Lime's templates, such as `index.html`, was taken out of project.xml deleting the file that Lime's template had just written.
+- Fixed assets taken out of a project staying in the application on macOS, iOS, tvOS and Android until the output folder was cleaned.
 
 8.3.2 (05/13/2026)
 ------------------

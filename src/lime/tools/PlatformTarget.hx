@@ -273,6 +273,8 @@ class PlatformTarget
 			{
 				System.mkdir(Path.directory(path));
 				AssetHelper.copyAssetIfNewer(asset, path);
+				// Not every target has its assets in the bin folder, where deleteStaleFiles() takes them to be
+				if (_touchedFiles != null) _touchedFiles.push(path);
 			}
 		}
 	}
