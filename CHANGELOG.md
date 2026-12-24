@@ -512,6 +512,7 @@ All changes:
 - Fixed a system environment variable that a project removes with `<unset>` still reaching its templates.
 - Fixed `setenv()` in HXP projects not replacing a variable the system had already set in what the platform and its templates read, such as `ANDROID_SDK`, and not removing one given `null`.
 - Fixed `HXProject.setenv()` with an empty value leaving the variable's old value in the project's environment.
+- Fixed templates seeing the host's own values, such as `SET_DESKTOP` and `SET_CPP`, in builds for other targets, as in an HTML5 build.
 
 8.3.2 (05/13/2026)
 ------------------

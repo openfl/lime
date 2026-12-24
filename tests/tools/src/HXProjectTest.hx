@@ -203,6 +203,30 @@ class HXProjectTest extends Test
 		Assert.isTrue(printed.indexOf("for android") == -1, "if=\"android\" held in an HTML5 build, for a system variable of that name: " + printed);
 	}
 
+	// The tools merge what the command line overrides into the project, which must not give an HTML5 build the
+	// values of a C++ build for this host: "Values are available in templates as ::SET_CUSTOM_VALUE::", and with
+	// HXCPP_GC_INCREMENTAL a C++ build has hxcpp's Haxe arguments
+	public function testABuildHasNoValuesOfTheHostsOwnTarget():Void
+	{
+		var hxcpp = fixture.addHaxelib("hxcpp", "<project />", ["extraParams.hxml" => "-D toolstest-collector"]);
+		fixture.write("Main.hx", "class Main {}");
+		fixture.write("values.txt", "::SET_TARGET:: ::SET_TARGET_TYPE:: ::SET_PLATFORM_TYPE::"
+			+ "::if (SET_DESKTOP != null):: desktop::end::::if (SET_CPP != null):: cpp::end::::if (SET_NATIVE != null):: native::end::"
+			+ "::if (SET_WEB != null):: web::end::::if (SET_JS != null):: js::end:: ::SET_COLOR::\n::HAXE_FLAGS::");
+		fixture.write("project.xml", '<project>
+			<app main="Main" file="MyApplication" path="Export" />
+			<haxedef name="HXCPP_GC_INCREMENTAL" />
+			<template path="values.txt" />
+		</project>');
+
+		var printed = fixture.runTools(["update", "html5", "-Dcolor=red", "--haxelib-hxcpp=" + hxcpp]);
+		var output = Path.combine(fixture.directory, "Export/html5/bin/values.txt");
+		var values = FileSystem.exists(output) ? sys.io.File.getContent(output) : printed;
+
+		Assert.equals("html5 js web web js red", StringTools.trim(values.split("\n")[0]));
+		Assert.isTrue(values.indexOf("toolstest-collector") == -1, "an HTML5 build was given hxcpp's Haxe arguments: " + values);
+	}
+
 	// <unset name="..." /> removes a system variable for the templates too, not only for the tags after it
 	public function testAVariableTheProjectUnsetsDoesNotReachTheTemplates():Void
 	{
