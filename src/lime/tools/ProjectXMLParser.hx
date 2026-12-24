@@ -30,7 +30,7 @@ class ProjectXMLParser extends HXProject
 
 	/**
 		What this file, and the files it included, changed with `<define>`, `<set>`, `<setenv>`,
-		`<haxedef>`, `<undefine>` and `<unset>`. A null value was removed. The file that included
+		`<haxedef>`, `<undefine>`, `<unset>` and `<meta>`. A null value was removed. The file that included
 		this one applies the same changes, as if the tags had been written in its place.
 	**/
 	private var changedDefines:Map<String, Null<String>>;
@@ -939,7 +939,7 @@ class ProjectXMLParser extends HXProject
 				case "title", "description", "package", "version", "company", "company-id", "build-number", "company-url", "copyright-years":
 					var value = substitute(element.att.resolve(attribute));
 
-					defines.set("APP_" + StringTools.replace(attribute, "-", "_").toUpperCase(), value);
+					changeValue(defines, changedDefines, "APP_" + StringTools.replace(attribute, "-", "_").toUpperCase(), value);
 
 					var name = formatAttributeName(attribute);
 

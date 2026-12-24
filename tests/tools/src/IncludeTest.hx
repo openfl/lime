@@ -284,6 +284,23 @@ class IncludeTest extends Test
 		Assert.equals("MyApplication", project.app.file);
 	}
 
+	// Each <meta /> attribute is also a value, such as APP_TITLE, which has to stay the one the project has
+	public function testAnIncludedMetaReplacesItsValues():Void
+	{
+		fixture.write("extra.xml", '<project>
+			<meta title="After" version="2.0.0" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<meta title="Before" company="My Company" />
+			<include path="extra.xml" />
+			<set name="info" value="$${APP_TITLE} $${APP_VERSION} $${APP_COMPANY}" />
+		</project>');
+
+		Assert.equals("After", project.meta.title);
+		Assert.equals("After 2.0.0 My Company", project.defines.get("info"));
+	}
+
 	public function testLaterValuesOverrideAnIncludedFile():Void
 	{
 		fixture.write("extra.xml", '<project>
