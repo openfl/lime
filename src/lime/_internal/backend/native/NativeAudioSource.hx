@@ -142,8 +142,9 @@ class NativeAudioSource
 	private var streamExhausted:Bool;
 	private var streamPosition:Float;
 	private var streamTimer:Timer;
-	// Whether the stream reads a download whose rest is still to come, and the furthest time it has decoded, which a
-	// seek can go to while the rest is still to come, as that much has certainly arrived
+	// Whether the stream opened on a download whose rest was still to come, so it is opened again to seek, and the
+	// furthest time it has decoded, which a seek can go to while the rest is still to come, as that much has certainly
+	// arrived
 	private var sdlSoundDownloading:Bool = false;
 	private var sdlSoundDownloadReached:Float = 0;
 	// Buffers taken off the queue while a download was too short ahead of its decoder to fill them, which the next
@@ -782,7 +783,8 @@ class NativeAudioSource
 
 		if (sdlSoundStream != null)
 		{
-			streamCanSeek = parent.buffer.__srcSDLSoundCanSeek;
+			// A download with nothing more to come seeks in what arrived, also where it failed before its end
+			streamCanSeek = parent.buffer.__srcSDLSoundCanSeek || (parent.buffer.__srcSDLSoundDownload != null && !sdlSoundDownloading);
 			streamExhausted = false;
 			streamPosition = 0;
 			return true;
@@ -1274,7 +1276,6 @@ class NativeAudioSource
 		if (ahead < 0)
 		{
 			// All of it has arrived, so the stream reads to its end
-			sdlSoundDownloading = false;
 			return true;
 		}
 

@@ -342,6 +342,112 @@ class AudioStreamDownloadTest extends Test
 		});
 	}
 
+	// A source that plays a sound as it downloads reads it as it was when it opened, so it is opened again to seek, also
+	// once all of the sound has arrived. The first seek after that went to the start instead
+	@:timeout(20000)
+	public function testASourcePlayingADownloadSeeksOnceAllHasArrived(async:Async):Void
+	{
+		if (!hasOutput())
+		{
+			async.done();
+			return;
+		}
+
+		var url = serve(tone(8), 32 * 1024, 0.05);
+
+		AudioBuffer.loadFromFileStream(url).onComplete(function(buffer)
+		{
+			Assert.notNull(buffer.__srcSDLSoundDownload, "the stream was given after all of it had arrived");
+			var source = new AudioSource(buffer);
+			source.play();
+
+			// Long enough for the stream to be fed again, and find that the download has ended
+			waitFor(function() return buffer.__srcSDLSoundBytes != null && source.currentTime > 1500, 15, function(arrived)
+			{
+				Assert.isTrue(arrived, "all of the sound never arrived");
+
+				source.currentTime = 5000;
+				var time = source.currentTime;
+				Assert.isTrue(time >= 5000 && time < 5500, "a source sought to 5000 ms is at " + time + " ms");
+
+				source.currentTime = 1000;
+				time = source.currentTime;
+				Assert.isTrue(time >= 1000 && time < 1500, "a source sought back to 1000 ms is at " + time + " ms");
+
+				source.dispose();
+				buffer.dispose();
+				async.done();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("the URL did not stream: " + error);
+			async.done();
+		});
+	}
+
+	// A download that fails once its stream has been given leaves what arrived to play and to seek in, as before it
+	// failed. A seek back went to the start of the sound instead
+	@:timeout(20000)
+	public function testADownloadThatFailsPartWayLeavesWhatArrivedToPlayAndSeek(async:Async):Void
+	{
+		if (!hasOutput())
+		{
+			async.done();
+			return;
+		}
+
+		// 3 s of 8 arrive before the connection closes
+		var server = new ScriptedServer(function(request)
+		{
+			var response = ScriptedResponse.bytes(200, tone(8), ["Content-Type: audio/wav"]);
+			response.cutAfter = 3 * BYTES_PER_SECOND;
+			response.pieceSize = 16 * 1024;
+			response.pause = 0.05;
+			return response;
+		});
+		servers.push(server);
+		var errors = 0;
+
+		AudioBuffer.loadFromFileStream(server.url("/sound.wav")).onComplete(function(buffer)
+		{
+			var download:NativeAudioDownload = buffer.__srcSDLSoundDownload;
+			Assert.notNull(download, "the stream was given after the download had ended");
+			if (download == null)
+			{
+				async.done();
+				return;
+			}
+
+			var source = new AudioSource(buffer);
+			var completions = 0;
+			source.onComplete.add(function() completions++);
+			source.play();
+
+			waitFor(function() return download.timer == null && source.currentTime > 200, 10, function(ended)
+			{
+				Assert.isTrue(ended, "the download never ended");
+				Assert.isNull(buffer.__srcSDLSoundBytes, "a download that failed was taken as the whole sound");
+				Assert.equals(0, errors, "the stream had already been given, and then failed");
+
+				source.currentTime = 2000;
+				var time = source.currentTime;
+				Assert.isTrue(time >= 2000 && time < 2500, "a source sought to 2000 ms of the 3 s that arrived is at " + time + " ms");
+
+				waitFor(function() return completions > 0, 5, function(completed)
+				{
+					Assert.isTrue(completed, "the source did not complete at the end of what arrived");
+					source.dispose();
+					buffer.dispose();
+					async.done();
+				});
+			});
+		}).onError(function(error)
+		{
+			errors++;
+			Assert.fail("the stream failed: " + error);
+		});
+	}
+
 	// Helpers
 
 	// Opens a stream of a download when `opened` bytes of it have arrived, adds the rest, and reads the stream to its end
