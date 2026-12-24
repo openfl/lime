@@ -427,6 +427,57 @@ class ThreadPoolTest extends Test
 		Assert.equals("complete next", events.join(","));
 	}
 
+	public function testAJobCanceledInTheQueueTookNoTime():Void
+	{
+		var pool = new ThreadPool(0, 1, MULTI_THREADED);
+		var progress = 0;
+		var durations = [];
+		pool.onProgress.add(function(message) progress++);
+		pool.onError.add(function(message) durations.push(pool.activeJob.duration));
+
+		pool.run(progressForever, {});
+		pool.run(progressForever, {});
+		pumpUntil(pool, function() return progress > 0);
+		pool.cancel("stopped");
+		pumpFor(pool, 0.1);
+
+		Assert.equals(2, durations.length);
+		Assert.isTrue(durations[0] > 0 && durations[0] <= TIMEOUT, "the running job took " + durations[0] + " seconds");
+		Assert.equals(0.0, durations[1], "the job still queued took " + durations[1] + " seconds");
+	}
+
+	public function testAJobThatJustBeganOnAThreadTookNoTime():Void
+	{
+		var pool = new ThreadPool(0, 1, MULTI_THREADED);
+		var began = -1.0;
+		var completed = -1.0;
+		pool.onRun.add(function(state) began = pool.activeJob.duration);
+		pool.onComplete.add(function(message) completed = pool.activeJob.duration);
+
+		pool.run(sleepBriefly, {seconds: 0.05});
+		pumpUntil(pool, function() return completed >= 0);
+
+		Assert.equals(0.0, began, "the job had taken " + began + " seconds as it began");
+		Assert.isTrue(completed > 0 && completed <= TIMEOUT, "the job took " + completed + " seconds");
+	}
+
+	public function testTheDurationOfAJobAddsUpItsParts():Void
+	{
+		var pool = new ThreadPool(0, 1, SINGLE_THREADED);
+		var duration = -1.0;
+		pool.run(waitBriefly, {calls: 0});
+		var job = @:privateAccess pool.__singleThreadedJobs.first();
+
+		@:privateAccess pool.__update(16);
+		var first = job.duration;
+		@:privateAccess pool.__update(16);
+		duration = job.duration;
+		pool.cancel();
+
+		Assert.isTrue(first >= 0.001, "one update's work took " + first + " seconds");
+		Assert.isTrue(duration >= first + 0.001, "two updates' work took " + duration + " seconds, and the first " + first);
+	}
+
 	// Work functions
 
 	private static function countToThree(state:Dynamic, output:WorkOutput):Void

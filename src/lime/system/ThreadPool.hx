@@ -302,7 +302,8 @@ class ThreadPool extends WorkOutput
 		{
 			for (job in __multiThreadedJobs)
 			{
-				if (job.started)
+				// A job still queued has a start time of 0
+				if (job.startTime > 0)
 				{
 					job.duration = timestamp() - job.startTime;
 				}
@@ -511,7 +512,7 @@ class ThreadPool extends WorkOutput
 		#if lime_threads
 		else if ((activeJob = __multiThreadedJobs.getJob(event.jobID)) != null)
 		{
-			if (activeJob.started)
+			if (activeJob.startTime > 0)
 			{
 				activeJob.duration = timestamp() - activeJob.startTime;
 			}
