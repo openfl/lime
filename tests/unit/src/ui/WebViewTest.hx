@@ -234,6 +234,102 @@ class WebViewTest extends Test
 		Assert.isTrue(pumpUntil(function() return reported), "capture did not report back");
 	}
 
+	#if windows
+	public function testACaptureIsAPictureOfThePage():Void
+	{
+		if (!canRun()) return;
+
+		loadAndWait("<!doctype html><html><body style='margin: 0; background: #ff0000'></body></html>");
+		pumpFor(0.3);
+
+		var image:lime.graphics.Image = null;
+		var failed:String = null;
+		view.capture().onComplete(function(value) image = value).onError(function(error) failed = Std.string(error));
+		Assert.isTrue(pumpUntil(function() return image != null || failed != null), "capture did not report back");
+		Assert.isNull(failed);
+		if (image == null) return;
+
+		Assert.isTrue(image.width > 0 && image.height > 0, "the picture is " + image.width + " by " + image.height);
+		Assert.equals("FF0000FF", StringTools.hex(image.getPixel32(Std.int(image.width / 2), Std.int(image.height / 2), RGBA32), 8));
+	}
+	#end
+
+	public function testAClosedViewHasNothingToGive():Void
+	{
+		if (!canRun()) return;
+
+		view.close();
+		var failures = 0;
+		view.capture().onComplete(function(_) Assert.fail("a closed view was captured")).onError(function(_) failures++);
+		view.printToPDF("closed.pdf").onComplete(function(_) Assert.fail("a closed view was printed")).onError(function(_) failures++);
+		Assert.isTrue(pumpUntil(function() return failures == 2, 2), "a closed view did not say it has nothing");
+
+		view.reload();
+		view.stop();
+		view.goBack();
+		view.goForward();
+		Assert.isFalse(view.canGoBack);
+		Assert.isFalse(view.canGoForward);
+		Assert.isNull(view.url);
+		Assert.isNull(view.title);
+	}
+
+	public function testHistoryAndReload():Void
+	{
+		if (!canRun()) return;
+
+		var server = new net.ScriptedServer(function(request) return net.ScriptedServer.ScriptedResponse.text(200,
+			"<!doctype html><html><head><title>" + request.path + "</title></head><body></body></html>",
+			["Content-Type: text/html", "Cache-Control: no-store"]));
+		var asked = function(path:String) return Lambda.count(server.requests(), function(request) return request.path == path);
+		var shows = function(path:String) return pumpUntil(function() return view.title == path, 10);
+
+		Assert.isFalse(view.canGoBack);
+		Assert.isFalse(view.canGoForward);
+
+		view.load(server.url("/first"));
+		Assert.isTrue(shows("/first"), "title is " + view.title);
+		view.load(server.url("/second"));
+		Assert.isTrue(shows("/second"), "title is " + view.title);
+		Assert.isTrue(pumpUntil(function() return view.canGoBack, 5), "there is no page to go back to");
+		Assert.isFalse(view.canGoForward);
+
+		view.goBack();
+		Assert.isTrue(shows("/first"), "after goBack() the title is " + view.title);
+		Assert.isTrue(pumpUntil(function() return view.canGoForward, 5), "there is no page to go forward to");
+		Assert.equals(server.url("/first"), view.url);
+
+		view.goForward();
+		Assert.isTrue(shows("/second"), "after goForward() the title is " + view.title);
+
+		var before = asked("/second");
+		view.reload();
+		Assert.isTrue(pumpUntil(function() return asked("/second") > before, 10), "reload() did not ask for the page again");
+
+		server.stop();
+	}
+
+	public function testStopEndsALoad():Void
+	{
+		if (!canRun()) return;
+
+		var server = new net.ScriptedServer(function(_)
+		{
+			var response = net.ScriptedServer.ScriptedResponse.text(200, "<!doctype html><title>late</title>", ["Content-Type: text/html"]);
+			response.delay = 2;
+			return response;
+		});
+
+		loadAndWait("<!doctype html><html><head><title>there</title></head><body></body></html>");
+		view.load(server.url("/slow"));
+		Assert.isTrue(pumpUntil(function() return server.requests().length > 0, 10), "the page was not asked for");
+		view.stop();
+		pumpFor(3);
+		Assert.notEquals("late", view.title);
+
+		server.stop();
+	}
+
 	public function testClosingDispatchesOnCloseOnce():Void
 	{
 		if (!canRun()) return;
@@ -420,6 +516,44 @@ class WebViewTest extends Test
 		}
 	}
 
+	public function testAPDFHasTheSizeAskedFor():Void
+	{
+		if (!canRun()) return;
+
+		loadAndWait("<!doctype html><html><body><h1>Report</h1></body></html>");
+
+		// WebViewPDFOptions: inches, and Letter without any. A PDF's points are 72 to the inch
+		Assert.same([612, 792], pageSize(null));
+		Assert.same([612, 792], pageSize({}));
+		Assert.same([360, 792], pageSize({pageWidth: 5}));
+		Assert.same([612, 432], pageSize({pageHeight: 6}));
+		Assert.same([360, 432], pageSize({pageWidth: 5, pageHeight: 6}));
+	}
+
+	private function pageSize(options:lime.ui.WebViewPDFOptions):Array<Int>
+	{
+		var path = haxe.io.Path.join([Sys.getCwd(), "web-view-size-test.pdf"]);
+		var ended = false;
+		view.printToPDF(path, options).onComplete(function(_) ended = true).onError(function(error)
+		{
+			Assert.fail("the PDF failed: " + error);
+			ended = true;
+		});
+		Assert.isTrue(pumpUntil(function() return ended), "printToPDF did not report back");
+		if (!sys.FileSystem.exists(path)) return null;
+
+		var bytes = sys.io.File.getBytes(path);
+		sys.FileSystem.deleteFile(path);
+		var text = new StringBuf();
+		for (i in 0...bytes.length)
+		{
+			var code = bytes.get(i);
+			text.addChar(code > 31 && code < 127 ? code : 32);
+		}
+		var box = ~/\/MediaBox *\[ *0 +0 +([0-9.]+) +([0-9.]+)/;
+		return box.match(text.toString()) ? [Math.round(Std.parseFloat(box.matched(1))), Math.round(Std.parseFloat(box.matched(2)))] : null;
+	}
+
 	public function testAPDFInAFolderThatIsNotThereFails():Void
 	{
 		if (!canRun()) return;
@@ -430,12 +564,79 @@ class WebViewTest extends Test
 		Assert.isTrue(pumpUntil(function() return loaded), "onLoad was not dispatched");
 
 		var saved = false;
+		var message = "";
 		var failed = false;
-		view.printToPDF(haxe.io.Path.join([Sys.getCwd(), "no-such-folder", "report.pdf"])).onComplete(function(_) saved = true).onError(function(_) failed = true);
+		view.printToPDF(haxe.io.Path.join([Sys.getCwd(), "no-such-folder", "report.pdf"])).onComplete(function(_) saved = true)
+			.onError(function(error)
+			{
+				failed = true;
+				message = Std.string(error);
+			});
 
 		Assert.isTrue(pumpUntil(function() return saved || failed), "printToPDF did not report back");
 		Assert.isTrue(failed);
+		Assert.isTrue(message.indexOf("no-such-folder") > -1, "the error was " + message);
 	}
+
+	public function testAViewLetsGoOfItsWindow():Void
+	{
+		if (!canRun()) return;
+
+		var window = create();
+		if (window == null)
+		{
+			trace("No window can be created here, so a view in one was not tested");
+			Assert.pass();
+			return;
+		}
+
+		// A window that outlives its views would keep each of them otherwise
+		var held = function() return @:privateAccess window.onClose.__listeners.length + @:privateAccess window.onMouseDown.__listeners.length
+			+ @:privateAccess window.onDisplayScaleChange.__listeners.length;
+		var before = held();
+		var inWindow = new WebView(window, {width: 20, height: 20});
+		Assert.isTrue(held() > before);
+		inWindow.close();
+		Assert.equals(before, held());
+
+		// The window is left open, hidden, as closing the last window of the application ends it
+	}
+
+	#if windows
+	public function testAPageHasTheSizeOfItsView():Void
+	{
+		if (!canRun()) return;
+
+		var window = create();
+		if (window == null)
+		{
+			trace("No window can be created here, so a view in one was not tested");
+			Assert.pass();
+			return;
+		}
+
+		view.close();
+		view = new WebView(window, {width: 300, height: 200});
+		loadAndWait("<!doctype html><html><body></body></html>");
+		Assert.isTrue(hasPageSize(300, 200), "the page is " + pageSizeInView() + " in a view of 300 by 200");
+		view.resize(240, 160);
+		Assert.isTrue(hasPageSize(240, 160), "the page is " + pageSizeInView() + " in a view of 240 by 160");
+	}
+
+	private function hasPageSize(width:Int, height:Int):Bool
+	{
+		// The engine resizes the page on its own thread
+		return pumpUntil(function() return pageSizeInView() == '"' + width + "x" + height + '"', 5);
+	}
+
+	private function pageSizeInView():String
+	{
+		var value:String = null;
+		view.evaluateJavaScript("window.innerWidth + 'x' + window.innerHeight").onComplete(function(result) value = result);
+		pumpUntil(function() return value != null, 2);
+		return value;
+	}
+	#end
 
 	public function testAViewSitsInItsWindowAndClosesWithIt():Void
 	{
