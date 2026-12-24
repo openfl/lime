@@ -217,7 +217,14 @@ class LocalSocketTest extends Test
 		}
 	}
 
-	public function testBytesPendingAndItsLimitWhileOpen():Void
+	public function testMaxQueuedBytesBoundsWhatWaits():Void
+	{
+		// Whether it is set before the connect or while the socket is open
+		waitsWithin(true);
+		waitsWithin(false);
+	}
+
+	private function waitsWithin(setBefore:Bool):Void
 	{
 		var name = uniqueName("pending");
 		var server = new LocalServer();
@@ -225,19 +232,22 @@ class LocalSocketTest extends Test
 		server.onConnect.add(function(socket) taken = socket);
 		server.listen(name);
 
+		var limit = 512 * 1024;
+		var when = setBefore ? " set before the connect" : " set while open";
 		var client = new LocalSocket();
 		Assert.equals(0, client.bytesPending);
 		var errors:Array<LocalSocketError> = [];
 		client.onError.add(function(error) errors.push(error));
+		if (setBefore) client.maxQueuedBytes = limit;
 		client.connect(name, 3000);
 		Assert.isTrue(pump(function() return taken != null && client.connected));
 		if (taken == null) return;
 		Assert.equals(0, client.bytesPending);
+		if (!setBefore) client.maxQueuedBytes = limit;
+		Assert.equals(limit, client.maxQueuedBytes);
 
 		// Nothing reads the other end while the loop does not run, and it holds little
 		taken.maxQueuedBytes = 1024;
-		var limit = 512 * 1024;
-		client.maxQueuedBytes = limit;
 		var chunk = Bytes.alloc(64 * 1024);
 		var most = 0;
 		var sent = 0;
@@ -248,9 +258,9 @@ class LocalSocketTest extends Test
 			Sys.sleep(0.001);
 		}
 
-		Assert.isTrue(most > 0 && most <= limit, most + " bytes waited, with a limit of " + limit);
+		Assert.isTrue(most > 0 && most <= limit, most + " bytes waited, with a limit of " + limit + when);
 		// What the system and the other end took besides
-		Assert.isTrue(sent < 4 * 1024 * 1024, sent + " bytes were taken, with a limit of " + limit);
+		Assert.isTrue(sent < 4 * 1024 * 1024, sent + " bytes were taken, with a limit of " + limit + when);
 		pump(function() return errors.length > 0);
 		Assert.same([LocalSocketError.OVERFLOW], errors);
 

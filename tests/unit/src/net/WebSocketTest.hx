@@ -137,6 +137,10 @@ class WebSocketTest extends Test
 		client.ping();
 		client.pong();
 		client.close();
+		client.maxMessageSize = 2048;
+		client.maxQueuedBytes = 4096;
+		Assert.equals(2048, client.maxMessageSize);
+		Assert.equals(4096, client.maxQueuedBytes);
 		pump(function() return false, 0.05);
 		Assert.equals(0, heard);
 
@@ -696,6 +700,8 @@ class WebSocketTest extends Test
 				refused = true;
 				break;
 			}
+			// The send that goes past the limit is the one that says so
+			if (!client.connected) Assert.fail("a send that closed the connection was taken");
 			if (client.bytesPending > most) most = client.bytesPending;
 		}
 		peer.close();
