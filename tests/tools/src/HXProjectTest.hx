@@ -407,6 +407,25 @@ class HXProjectTest extends Test
 		Assert.equals("launch.storyboard", project.launchStoryboard.template);
 	}
 
+	// A certificate in the user's config.xml, or given on the command line, and one in the project: the merged
+	// project's values are used, its type too, which AIR signs with
+	public function testMergeTakesEachValueOfTheMergedCertificate():Void
+	{
+		var project = create(AIR);
+		project.keystore = new Keystore("user.p12", "1234", "user");
+
+		var other = create(AIR);
+		other.keystore = new Keystore("app.jks", "4321");
+		other.keystore.type = "jks";
+
+		project.merge(other);
+
+		Assert.equals("app.jks", project.keystore.path);
+		Assert.equals("4321", project.keystore.password);
+		Assert.equals("user", project.keystore.alias);
+		Assert.equals("jks", project.keystore.type);
+	}
+
 	public function testMergeKeepsTheProjectFileThatWasRead():Void
 	{
 		var other = create(HTML5);
