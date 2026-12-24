@@ -2,11 +2,15 @@ package text;
 
 #if (lime_cffi && lime_harfbuzz && !macro)
 import haxe.io.Bytes;
+import lime.text.Font;
+import lime.text.harfbuzz.HB;
 import lime.text.harfbuzz.HBBuffer;
 import lime.text.harfbuzz.HBBufferClusterLevel;
 import lime.text.harfbuzz.HBBufferContentType;
 import lime.text.harfbuzz.HBBufferFlags;
 import lime.text.harfbuzz.HBDirection;
+import lime.text.harfbuzz.HBFTFont;
+import lime.text.harfbuzz.HBFeature;
 import lime.text.harfbuzz.HBLanguage;
 import lime.text.harfbuzz.HBScript;
 import lime.utils.DataPointer;
@@ -208,6 +212,34 @@ class HarfBuzzBufferTest extends Test
 	}
 
 	// Adding text
+
+	public function testNullTextAddsNothing():Void
+	{
+		var buffer = new HBBuffer();
+		buffer.addUTF8(null, 0, -1);
+		buffer.addString(null, 0, -1);
+		Assert.equals(0, buffer.length);
+	}
+
+	// A Font without data, as one that didn't load, gives a null HBFTFont
+	public function testNothingIsShapedWithoutAFont():Void
+	{
+		var buffer = new HBBuffer();
+		buffer.addUTF8("74", 0, -1);
+		buffer.guessSegmentProperties();
+		HB.shape(new HBFTFont(new Font()), buffer);
+		Assert.same(["7".code, "4".code], [for (info in buffer.getGlyphInfo()) info.codepoint]);
+		HB.shape(new HBFTFont(Font.fromFile(FontFixture.VARIABLE_PATH)), null);
+	}
+
+	public function testFeatureTagsAreFourCharactersPaddedWithSpaces():Void
+	{
+		// As hb_tag_from_string, and features without a tag, which name none, are left out
+		var values = @:privateAccess HB.__featureValues([new HBFeature("ab", 1, 0, 5), null, new HBFeature("", 1), new HBFeature(null, 1), new HBFeature("kern", 0)]);
+		Assert.same([0x61622020, 1, 0, 5, 0x6B65726E, 0], [for (i in 0...6) values[i]]);
+		Assert.equals(8, values.length);
+		Assert.equals(0, @:privateAccess HB.__featureValues(null).length);
+	}
 
 	public function testAddAppendsACodepointWithItsCluster():Void
 	{

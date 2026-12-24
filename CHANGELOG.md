@@ -559,6 +559,7 @@ All changes:
 - Fixed `Font.getGlyph(null)` ending the application on Neko and throwing an access violation on HashLink, where `getGlyph()`, `getGlyphs()`, `getGlyphMetrics()`, `renderGlyph()` and `renderGlyphs()` also threw one for a font that has no data, as `new Font()` has none. They give glyph 0, no glyphs or `null`. `getGlyphMetrics()` gives `null` for a glyph the font does not have, where it threw.
 - Fixed a typed array made from a `BytePointer` starting at or near the first byte rather than where it points, as its position in bytes was divided by the size of an element in bits. A position that isn't a multiple of the element's size now throws, as it does for the array's own constructor.
 - Fixed setting `Window.title` to `null` throwing an access violation on HashLink, and `Window.setTextInputRect(null)` ending the application on Neko. The title is empty then, and the rectangle stays as it was.
+- Fixed `HB.shape()` with the `HBFTFont` of a `Font` that has no data, which is `null`, ending the application on Neko and throwing an access violation on HashLink, as `HBBuffer.addUTF8(null)` also did there.
 
 8.3.2 (05/13/2026)
 ------------------
