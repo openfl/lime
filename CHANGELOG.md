@@ -514,7 +514,6 @@ All changes:
 - Fixed `HXProject.setenv()` with an empty value leaving the variable's old value in the project's environment.
 - Fixed templates seeing the host's own values, such as `SET_DESKTOP` and `SET_CPP`, in builds for other targets, as in an HTML5 build.
 - Fixed `if="js"` being false in UWP builds, as it was in HTML5 builds.
-- Fixed the `type` of a project's `<certificate>` being lost where the user's Lime config or an included file has a certificate too.
 - Fixed `HXProject.clone()` bringing back defines and target flags the project had removed, and sharing its environment with the project.
 - Fixed `--haxelib-NAME=path` with a project that asks for another version of that haxelib taking its include.xml and native libraries from the path but its classes from haxelib, or stopping where haxelib doesn't have the version.
 - Fixed an asset whose name only changed its case missing from the next build on Windows and macOS.

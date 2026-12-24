@@ -97,7 +97,8 @@ class PackedAssetLibraryTest extends Test
 
 		if (manifest.rootPath == null)
 		{
-			Assert.pass("this computer doesn't share its drives");
+			trace("Skipped, as this computer doesn't share its drives");
+			Assert.pass();
 			async.done();
 			return;
 		}

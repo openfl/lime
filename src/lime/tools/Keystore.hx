@@ -32,7 +32,6 @@ class Keystore
 			if (keystore.password != null) password = keystore.password;
 			if (keystore.alias != null) alias = keystore.alias;
 			if (keystore.aliasPassword != null) aliasPassword = keystore.aliasPassword;
-			if (keystore.type != null) type = keystore.type;
 		}
 	}
 }

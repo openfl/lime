@@ -464,7 +464,8 @@ class AssetLibraryTest extends Test
 
 		if (share == null)
 		{
-			Assert.pass("this computer doesn't share its drives");
+			trace("Skipped, as this computer doesn't share its drives");
+			Assert.pass();
 			return;
 		}
 
