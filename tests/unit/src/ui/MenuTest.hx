@@ -183,6 +183,75 @@ class MenuTest extends Test
 		Assert.isNull(item.menu);
 	}
 
+	public function testASubmenuMovesToTheItemItIsSetOn():Void
+	{
+		var submenu = new Menu();
+		var first = new MenuItem("First");
+		var second = new MenuItem("Second");
+		first.submenu = submenu;
+		second.submenu = submenu;
+
+		Assert.isNull(first.submenu, "the submenu is still the first item's");
+		Assert.equals(submenu, second.submenu);
+		Assert.equals(second, submenu.parent);
+
+		var other = new Menu();
+		second.submenu = other;
+		Assert.isNull(submenu.parent, "a submenu that was replaced has a parent");
+		Assert.equals(second, other.parent);
+
+		second.submenu = null;
+		Assert.isNull(other.parent, "a submenu that was removed has a parent");
+	}
+
+	public function testAnItemCannotShowTheMenuItIsIn():Void
+	{
+		var menu = new Menu();
+		var submenu = new Menu();
+		var item = menu.addSubmenu("Child", submenu);
+		var inner = submenu.add(new MenuItem("Inner"));
+
+		Assert.raises(function() inner.submenu = submenu);
+		Assert.raises(function() inner.submenu = menu);
+		Assert.isNull(inner.submenu);
+		Assert.isNull(menu.parent);
+		Assert.equals(item, submenu.parent);
+	}
+
+	public function testAChangeWhileAMenuOpensWaitsUntilItHas():Void
+	{
+		var menu = new CountedMenu();
+		var item = menu.add(new MenuItem("Item"));
+		menu.updates = 0;
+		var whileOpening = -1;
+
+		menu.onOpen.add(function()
+		{
+			item.label = "Changed";
+			item.checked = true;
+			whileOpening = @:privateAccess Menu.__deferred.length;
+		});
+		@:privateAccess menu.__dispatchOpen();
+		Assert.equals(1, whileOpening, "menus waiting to be updated");
+
+		menu.updates = 0;
+		@:privateAccess Menu.__applyDeferred();
+		Assert.equals(1, menu.updates);
+		@:privateAccess Menu.__applyDeferred();
+		Assert.equals(1, menu.updates, "the change was applied again");
+	}
+
+	public function testAListenerOfOnOpenThatThrowsLeavesMenusUpdating():Void
+	{
+		var menu = new CountedMenu();
+		menu.onOpen.add(function() throw "thrown");
+		Assert.raises(function() @:privateAccess menu.__dispatchOpen());
+		menu.updates = 0;
+		menu.add(new MenuItem("Item"));
+		Assert.equals(0, @:privateAccess Menu.__deferred.length, "the menu still waits for the one that opened");
+		Assert.equals(1, menu.updates);
+	}
+
 	public function testItemDefaults():Void
 	{
 		var item = new MenuItem(null);
@@ -556,4 +625,16 @@ class MenuTest extends Test
 		Assert.equals(label, input.readString(length));
 	}
 	#end
+}
+
+/** Counts the updates of a menu **/
+private class CountedMenu extends Menu
+{
+	public var updates:Int = 0;
+
+	override private function __update():Void
+	{
+		updates++;
+		super.__update();
+	}
 }

@@ -164,6 +164,33 @@ class TrayIconTest extends Test
 	/**
 		Native icons are made from straight RGBA pixels that cover the whole buffer, whatever the image is.
 	**/
+	public function testAMenuUpdatesOnlyTheIconsThatShowIt():Void
+	{
+		if (!TrayIcon.isSupported)
+		{
+			trace("Tray icons are not supported here, so their menus were not tested");
+			Assert.pass();
+			return;
+		}
+
+		var first = new Menu();
+		var second = new Menu();
+		trayIcon = new TrayIcon(null, "TrayIconTest");
+		Assert.equals("TrayIconTest", trayIcon.tooltip);
+
+		trayIcon.menu = first;
+		Assert.equals(1, @:privateAccess first.__trayIcons.length);
+		trayIcon.menu = second;
+		Assert.equals(second, trayIcon.menu);
+		Assert.equals(0, @:privateAccess first.__trayIcons.length, "the menu before still updates the icon");
+		Assert.equals(1, @:privateAccess second.__trayIcons.length);
+
+		trayIcon.close();
+		Assert.isNull(trayIcon.menu);
+		Assert.equals(0, @:privateAccess second.__trayIcons.length, "a menu still updates an icon that was closed");
+		Assert.isFalse(@:privateAccess TrayIcon.__trayIcons.indexOf(trayIcon) > -1, "an icon that was closed is kept");
+	}
+
 	public function testIconsAreGivenStraightRGBAPixels():Void
 	{
 		var straight = quadrants(4, 4);
