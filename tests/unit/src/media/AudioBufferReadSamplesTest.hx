@@ -452,6 +452,61 @@ class AudioBufferReadSamplesTest extends Test
 	}
 	#end
 
+	#if (lime_cffi && !macro && sys)
+	// Streams stay open to be read on from, so only the ones read last do
+	public function testReadingManyStreamsKeepsOnlyTheLastOnesOpen():Void
+	{
+		if (AudioBuffer.fromFileStream("assets/tone.wav") == null)
+		{
+			cannotStream("assets/tone.wav");
+			return;
+		}
+
+		var readers = @:privateAccess AudioBuffer.__readers;
+		var expected = Bytes.alloc(COUNT * 2);
+		AudioBuffer.fromFile("assets/tone.wav").readSamples(300, COUNT, expected);
+
+		var output = Bytes.alloc(COUNT * 2);
+		var streams = [for (i in 0...12) AudioBuffer.fromFileStream(i % 2 == 0 ? "assets/tone.wav" : "assets/tone.ogg")];
+		for (stream in streams) stream.readSamples(0, COUNT, output);
+		Assert.isTrue(readers.length <= 8, readers.length + " streams are open");
+
+		// One that was closed opens again
+		Assert.equals(COUNT, streams[0].readSamples(300, COUNT, output));
+		Assert.equals(0, output.compare(expected), "a stream read again after it was closed gave other samples");
+
+		for (stream in streams) stream.dispose();
+		var open = [for (reader in readers) if (streams.indexOf(@:privateAccess reader.buffer) > -1) reader];
+		Assert.equals(0, open.length, open.length + " disposed streams are open");
+	}
+	#end
+
+	#if (lime_cffi && !macro && lime_sdl_sound)
+	public function testAStreamThatCannotSeekIsReadBackFromItsStart():Void
+	{
+		var decoded = AudioBuffer.fromFile("assets/tone.wav");
+		var stream = AudioBuffer.fromFileStream("assets/tone.wav");
+		if (stream == null)
+		{
+			cannotStream("assets/tone.wav");
+			return;
+		}
+
+		@:privateAccess stream.__srcSDLSoundCanSeek = false;
+		var expected = Bytes.alloc(200);
+		var output = Bytes.alloc(200);
+
+		for (position in [2000, 100, 101, 0, 1900])
+		{
+			Assert.equals(100, decoded.readSamples(position, 100, expected));
+			Assert.equals(100, stream.readSamples(position, 100, output), "frames read at " + position);
+			Assert.equals(0, output.compare(expected), "the frames read at " + position + " differ");
+		}
+
+		stream.dispose();
+	}
+	#end
+
 	private static function bytes(data:Bytes, offset:Int, length:Int):String
 	{
 		return [for (i in offset...offset + length) data.get(i)].join(",");

@@ -242,6 +242,34 @@ class AudioOutputChangeTest extends Test
 		Assert.isFalse(AudioManager.__suspended, "the output plays, but audio is taken as suspended");
 	}
 
+	// Its clock runs on a timer, which holds while audio is suspended
+	public function testAVideoWithoutSoundPlaysAfterAudioIsStartedAgain():Void
+	{
+		if (noOutput()) return;
+		AudioManager.suspend();
+		AudioManager.shutdown();
+		AudioManager.init();
+
+		var video = new lime.media.VideoSource();
+		if (!video.open("assets/video-noaudio.mp4"))
+		{
+			trace("Videos can't be decoded here, so playing one after audio started again was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var frame = new lime.media.VideoFrame();
+		video.play();
+		var start = haxe.Timer.stamp();
+		while (video.currentTime == 0 && haxe.Timer.stamp() - start < 5)
+		{
+			video.readFrame(frame);
+			Sys.sleep(0.01);
+		}
+		Assert.isTrue(video.currentTime > 0, "the video stayed at its start for five seconds");
+		video.dispose();
+	}
+
 	public function testAnOutputThatComesWhileSuspendedIsPaused():Void
 	{
 		if (noOutput()) return;
