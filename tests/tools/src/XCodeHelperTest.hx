@@ -93,6 +93,71 @@ class XCodeHelperTest extends Test
 		Assert.isTrue(StringTools.startsWith(chosen.name, "iPhone"), "chose " + chosen.name);
 	}
 
+	// With both running, the iPhone listed before the iPad isn't the one that was asked for
+	public function testARunningIPadIsUsedWhereAnIPhoneIsRunningToo():Void
+	{
+		var output = StringTools.replace(devices(IPAD_PRO), IPHONE_15 + ") (Shutdown)", IPHONE_15 + ") (Booted)");
+
+		Assert.equals(IPAD_PRO, XCodeHelper.selectSimulator(project(["ipad"]), output).id);
+		Assert.equals(IPHONE_15, XCodeHelper.selectSimulator(project([]), output).id);
+	}
+
+	// A standard iPhone is one named by its generation alone, whichever order they are listed in
+	public function testAStandardIPhoneComesBeforeAPlusProOrSE():Void
+	{
+		for (generation in ["14", "15", "16", "17"])
+		{
+			var standard = "iPhone " + generation;
+			var others = [for (suffix in [" Pro", " Pro Max", " Plus", "e"]) standard + suffix].concat(["iPhone Air", "iPhone SE (3rd generation)", "iPad Air 11-inch (M2)"]);
+
+			Assert.equals(standard, select(project([]), null, others.concat([standard])).name);
+			Assert.equals(standard, select(project([]), null, [standard].concat(others)).name);
+		}
+	}
+
+	public function testAnotherIPhoneIsUsedWithoutAStandardOne():Void
+	{
+		for (name in ["iPhone 16 Pro Max", "iPhone SE (3rd generation)"])
+		{
+			Assert.equals(name, select(project([]), null, ["iPad Air 11-inch (M2)", name, "iPad mini (A17 Pro)"]).name);
+		}
+	}
+
+	// A plain iPad comes first, then an iPad Air, and then any other
+	public function testAStandardIPadIsUsedWhenNoneIsRunning():Void
+	{
+		var others = ["iPhone 16", "iPad mini (A17 Pro)", "iPad Pro 11-inch (M4)", "iPad Pro 13-inch (M4)"];
+
+		for (name in ["iPad (10th generation)", "iPad Air 11-inch (M2)", "iPad Air (5th generation)"])
+		{
+			Assert.equals(name, select(project(["ipad"]), null, others.concat([name])).name);
+			Assert.equals(name, select(project(["ipad"]), null, [name].concat(others)).name);
+		}
+
+		Assert.equals("iPad (10th generation)", select(project(["ipad"]), null, others.concat(["iPad Air 11-inch (M2)", "iPad (10th generation)"])).name);
+		Assert.equals("iPad mini (A17 Pro)", select(project(["ipad"]), null, ["iPhone 16", "iPad mini (A17 Pro)"]).name);
+
+		// -ipad names the plain iPad as well, where a project for iPads alone doesn't
+		var ipadOnly:HXProject = fixture.parse('<project><config:ios device="ipad" /></project>');
+		Assert.equals("iPad (10th generation)", select(ipadOnly, null, others.concat(["iPad Air 11-inch (M2)", "iPad (10th generation)"])).name);
+	}
+
+	// Those of a runtime that is gone are listed too, and can't be started
+	public function testAnUnavailableSimulatorIsNeverUsed():Void
+	{
+		var output = "== Devices ==\n-- iOS 18.0 --\n    iPhone 16 Pro (" + IPHONE_16_PRO + ") (Shutdown)\n"
+			+ "-- Unavailable: com.apple.CoreSimulator.SimRuntime.iOS-17-5 --\n    iPhone 15 (" + IPHONE_15 + ") (Shutdown) (unavailable, runtime profile not found)";
+
+		Assert.equals(IPHONE_16_PRO, XCodeHelper.selectSimulator(project([]), output).id);
+		Assert.equals(IPHONE_16_PRO, XCodeHelper.selectSimulator(project(["iphone-15"]), output).id);
+	}
+
+	public function testThereIsNoSimulatorWithoutAnIOSRuntime():Void
+	{
+		Assert.isNull(XCodeHelper.selectSimulator(project([]), "== Devices ==\n-- tvOS 18.0 --\n    Apple TV (" + APPLE_TV + ") (Booted)\n"));
+		Assert.isNull(XCodeHelper.selectSimulator(project([]), "== Devices ==\n"));
+	}
+
 	private function project(flags:Array<String>):HXProject
 	{
 		var project:HXProject = fixture.parse("<project />");
@@ -103,9 +168,22 @@ class XCodeHelperTest extends Test
 		return project;
 	}
 
-	private static function select(project:HXProject, booted:String):Dynamic
+	private static function select(project:HXProject, booted:String, names:Array<String> = null):Dynamic
 	{
-		return XCodeHelper.selectSimulator(project, devices(booted));
+		return XCodeHelper.selectSimulator(project, names == null ? devices(booted) : namedDevices(names));
+	}
+
+	// The list with simulators of these names, none of them running
+	private static function namedDevices(names:Array<String>):String
+	{
+		var lines = ["== Devices ==", "-- iOS 18.0 --"];
+
+		for (i in 0...names.length)
+		{
+			lines.push("    " + names[i] + " (00000000-0000-4000-8000-" + StringTools.lpad(Std.string(i), "0", 12) + ") (Shutdown)");
+		}
+
+		return lines.join("\n") + "\n";
 	}
 
 	// The list as `xcrun simctl list devices` prints it, with the device whose ID is booted running

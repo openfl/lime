@@ -30,7 +30,7 @@ class ProjectXMLParser extends HXProject
 
 	/**
 		What this file, and the files it included, changed with `<define>`, `<set>`, `<setenv>`,
-		`<haxedef>`, `<undefine>` and `<unset>`. A null value was removed. The file that included
+		`<haxedef>`, `<undefine>`, `<unset>` and `<meta>`. A null value was removed. The file that included
 		this one applies the same changes, as if the tags had been written in its place.
 	**/
 	private var changedDefines:Map<String, Null<String>>;
@@ -546,20 +546,7 @@ class ProjectXMLParser extends HXProject
 		}
 		else if (element.has.type)
 		{
-			var typeName = substitute(element.att.type);
-
-			if (Reflect.hasField(AssetType, typeName.toUpperCase()))
-			{
-				type = Reflect.field(AssetType, typeName.toUpperCase());
-			}
-			else if (typeName == "bytes")
-			{
-				type = AssetType.BINARY;
-			}
-			else
-			{
-				Log.warn("Ignoring unknown asset type \"" + typeName + "\"");
-			}
+			type = parseAssetType(element.att.type, type);
 		}
 
 		if (path == "" && (element.has.include || element.has.exclude || type != null))
@@ -739,7 +726,7 @@ class ProjectXMLParser extends HXProject
 						default:
 							if (childElement.has.type)
 							{
-								childType = Reflect.field(AssetType, substitute(childElement.att.type).toUpperCase());
+								childType = parseAssetType(childElement.att.type, type);
 							}
 					}
 
@@ -764,6 +751,24 @@ class ProjectXMLParser extends HXProject
 				}
 			}
 		}
+	}
+
+	// The type an attribute names, or the one the asset has without it, with a warning, where it names none
+	private function parseAssetType(attribute:String, otherwise:AssetType):AssetType
+	{
+		var name = substitute(attribute);
+
+		if (Reflect.hasField(AssetType, name.toUpperCase()))
+		{
+			return Reflect.field(AssetType, name.toUpperCase());
+		}
+		else if (name == "bytes")
+		{
+			return AssetType.BINARY;
+		}
+
+		Log.warn("Ignoring unknown asset type \"" + name + "\"");
+		return otherwise;
 	}
 
 	// A nested node that is more than one file: an <assets> node, or one that
@@ -842,7 +847,9 @@ class ProjectXMLParser extends HXProject
 			#if lime
 			try
 			{
-				var manifest = AssetManifest.fromFile(jsonPath);
+				// An application that embeds the manifest finds the assets where they are copied to, not
+				// in the project. The text is read here, as fromFile() needs Lime's native library
+				var manifest = AssetManifest.parse(File.getContent(jsonPath), targetPath);
 
 				if (manifest != null)
 				{
@@ -913,7 +920,7 @@ class ProjectXMLParser extends HXProject
 		{
 			for (arg in element.elements)
 			{
-				if (arg.name == "arg")
+				if (arg.name == "arg" && isValidElement(arg, ""))
 				{
 					command.args.push(arg.innerData);
 				}
@@ -932,7 +939,7 @@ class ProjectXMLParser extends HXProject
 				case "title", "description", "package", "version", "company", "company-id", "build-number", "company-url", "copyright-years":
 					var value = substitute(element.att.resolve(attribute));
 
-					defines.set("APP_" + StringTools.replace(attribute, "-", "_").toUpperCase(), value);
+					changeValue(defines, changedDefines, "APP_" + StringTools.replace(attribute, "-", "_").toUpperCase(), value);
 
 					var name = formatAttributeName(attribute);
 
@@ -1584,7 +1591,7 @@ class ProjectXMLParser extends HXProject
 								var parsedValue = Std.parseInt(substitute(childElement.att.width));
 								if (parsedValue == null)
 								{
-									Log.warn("Ignoring unknown width=\"" + element.att.width + "\"");
+									Log.warn("Ignoring unknown width=\"" + childElement.att.width + "\"");
 								}
 								else
 								{
@@ -1596,7 +1603,7 @@ class ProjectXMLParser extends HXProject
 								var parsedValue = Std.parseInt(substitute(childElement.att.height));
 								if (parsedValue == null)
 								{
-									Log.warn("Ignoring unknown height=\"" + element.att.height + "\"");
+									Log.warn("Ignoring unknown height=\"" + childElement.att.height + "\"");
 								}
 								else
 								{
@@ -1918,14 +1925,14 @@ class ProjectXMLParser extends HXProject
 
 					if (element.has.identity)
 					{
-						config.set("ios.identity", element.att.identity);
-						config.set("tvos.identity", element.att.identity);
+						config.set("ios.identity", substitute(element.att.identity));
+						config.set("tvos.identity", substitute(element.att.identity));
 					}
 
 					if (element.has.resolve("team-id"))
 					{
-						config.set("ios.team-id", element.att.resolve("team-id"));
-						config.set("tvos.team-id", element.att.resolve("team-id"));
+						config.set("ios.team-id", substitute(element.att.resolve("team-id")));
+						config.set("tvos.team-id", substitute(element.att.resolve("team-id")));
 					}
 
 				case "dependency":
@@ -2268,10 +2275,11 @@ class ProjectXMLParser extends HXProject
 						}
 						else
 						{
-							var parsedValue = Std.parseInt(value);
+							// Neko reads "0x" and anything that isn't a digit as 0, which is black
+							var parsedValue = ~/^0x[0-9a-f]+\s*$/i.match(value) ? Std.parseInt(value) : null;
 							if (parsedValue == null)
 							{
-								Log.warn("Ignoring unknown " + name + "=\"" + value + "\"");
+								Log.warn("Ignoring unknown " + name + "=\"" + element.att.background + "\"");
 							}
 							else
 							{

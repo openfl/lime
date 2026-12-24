@@ -278,8 +278,7 @@ import flash.media.Sound;
 				var libPath = getPath(id);
 				if (libPath == null) libPath = id;
 
-				var path = Path.join([basePath, libPath]);
-				path = __cacheBreak(path);
+				var path = __cacheBreak(__resolvePath(basePath + libPath));
 
 				var packedData_onProgress = __ifLoadingProgress(loading, load_onProgress.bind(this.id));
 

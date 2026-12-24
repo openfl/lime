@@ -46,7 +46,7 @@ class CommandLineTools
 		additionalArguments = new Array<String>();
 		command = "";
 		debug = false;
-		environment = Sys.environment();
+		environment = HXProject.getSystemEnvironment();
 		includePaths = new Array<String>();
 		projectDefines = new Map<String, String>();
 		targetFlags = new Map<String, String>();
@@ -54,7 +54,11 @@ class CommandLineTools
 		userDefines = new Map<String, Dynamic>();
 		words = new Array<String>();
 
+		// Shared, or merging the overrides would bring back a variable the project removed
+		HXProject._environment = environment;
 		overrides = new HXProject();
+		// The target isn't known yet, so these are this host's, and not values of the project's to be
+		overrides.defines = new Map();
 
 		// Haxelib.setOverridePath (new Haxelib ("lime-tools"), Path.combine (Haxelib.getPath (new Haxelib ("lime")), "tools"));
 

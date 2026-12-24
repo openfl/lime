@@ -313,7 +313,7 @@ class NativeSourcesHelper
 			sources.submodules.sort(function(a, b) return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0));
 		}
 
-		sources.content = readContent(directory, sources.tree);
+		sources.content = readContent(directory, sources);
 		if (sources.content == null) return null;
 
 		return sources;
@@ -322,12 +322,13 @@ class NativeSourcesHelper
 	/**
 		A digest of the files of the folder as they are on disk, edits not yet committed
 		included, so a library built from edits is current once they are committed, and
-		stale once they change again (#2602). Each submodule counts at the commit the tree
-		pins, as those that moved are recorded apart. Files git doesn't track are left out.
+		stale once they change again (#2602). Each submodule counts at the commit it is at,
+		so one that moved is no change once that is committed. Files git doesn't track are
+		left out.
 	**/
-	private static function readContent(directory:String, tree:String):String
+	private static function readContent(directory:String, sources:NativeSources):String
 	{
-		var listing = git(directory, ["ls-tree", "-r", "-z", "--full-tree", tree]);
+		var listing = git(directory, ["ls-tree", "-r", "-z", "--full-tree", sources.tree]);
 		if (listing == null) return null;
 
 		var entries = new Map<String, String>();
@@ -341,6 +342,21 @@ class NativeSourcesHelper
 			if (fields.length < 3) continue;
 
 			entries.set(entry.substr(tab + 1), fields[0] + " " + fields[2]);
+		}
+
+		for (submodule in sources.submodules)
+		{
+			// Its path is from the top of the library, and those of the tree from the folder
+			var path = submodule.path.substr(sources.source.length + 1);
+
+			if (submodule.commit == "none")
+			{
+				entries.remove(path);
+			}
+			else
+			{
+				entries.set(path, "160000 " + submodule.commit);
+			}
 		}
 
 		// The files that differ from HEAD, relative to the folder
@@ -639,18 +655,18 @@ class NativeSources
 	}
 
 	/**
-		The parts of `current` that differ from this record: `source` when its tree changed,
-		and the path of each submodule that moved.
+		The parts of `current` that differ from this record: `source` when its files changed,
+		and the path of each submodule that moved. A submodule that moved before the build is
+		no change once its commit is the one the tree pins.
 	**/
 	public function getChanges(current:NativeSources):Array<String>
 	{
 		var changes = [];
+		var hasContent = (content != null && current.content != null);
 
-		// The files as they were built, edits not yet committed included
-		if ((content != null && current.content != null) ? content != current.content : tree != current.tree)
-		{
-			changes.push(source);
-		}
+		// The files as they were built, edits not yet committed included, and the submodules
+		if (hasContent && content == current.content) return changes;
+		if (tree != current.tree) changes.push(source);
 
 		var recorded = new Map<String, String>();
 		for (submodule in submodules) recorded.set(submodule.path, submodule.commit);
@@ -667,6 +683,8 @@ class NativeSources
 		{
 			if (recorded.get(path) != now.get(path) && changes.indexOf(path) == -1) changes.push(path);
 		}
+
+		if (hasContent && changes.length == 0) changes.push(source);
 
 		return changes;
 	}

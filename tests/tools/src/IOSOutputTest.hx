@@ -136,6 +136,53 @@ class IOSOutputTest extends Test
 		onAppleSiliconMac(function() Assert.isTrue(IOSHelper.useArm64Simulator(project), "an Apple silicon Mac with libhxcpp and arm64 simulator ndlls"));
 	}
 
+	// The Apple TV simulator needs libraries of its own, as an iPhone's don't link into its build
+	public function testTheAppleTVSimulatorLooksForItsOwnLibraries():Void
+	{
+		var project = arm64SimulatorProject(true, "toolstest-tvoshxcpp");
+		fixture.addHaxelib("toolstest-tvoshxcpp", "<project />", [
+			"toolchain/finish-setup.xml" => '<xml><set name="LIBEXTRA" value=".iphonesim-arm64"/><set name="LIBEXTRA" value=".appletvsim-arm64"/></xml>'
+		]);
+
+		onAppleSiliconMac(function()
+		{
+			Assert.isTrue(IOSHelper.useArm64Simulator(project), "iPhone");
+			Assert.isFalse(IOSHelper.useArm64Simulator(project, true), "Apple TV with the iPhone's libraries alone");
+			fixture.write("haxelib/toolstest-extension/ndll/AppleTV/libtoolstest-native.appletvsim-arm64.a", "");
+			Assert.isTrue(IOSHelper.useArm64Simulator(project, true), "Apple TV with its own library");
+		});
+	}
+
+	// -arm64 that can't be followed says why, and a build that didn't ask for it says nothing
+	public function testOnlyAnArm64SimulatorAskedForIsWarnedAboutWhenItCannotBeBuilt():Void
+	{
+		// The one without the library comes first, as the fixture keeps the files it was given
+		for (build in [{hxcpp: "toolstest-newhxcpp", ndll: false}, {hxcpp: "toolstest-oldhxcpp", ndll: true}])
+		{
+			for (asked in [false, true])
+			{
+				var project = arm64SimulatorProject(build.ndll, build.hxcpp);
+				if (asked) project.targetFlags.set("arm64", "");
+
+				var mute = hxp.Log.mute;
+				hxp.Log.mute = false;
+				PlatformFixture.forgetWarnings("arm64 simulator");
+				onAppleSiliconMac(function() Assert.isFalse(IOSHelper.useArm64Simulator(project)));
+				hxp.Log.mute = mute;
+
+				Assert.equals(asked, PlatformFixture.warned("arm64 simulator"), build.hxcpp + (asked ? " with -arm64" : " without -arm64"));
+			}
+		}
+	}
+
+	// An Intel Mac's simulator runs x86_64 applications alone
+	public function testAnotherMacBuildsTheSimulatorForX86_64():Void
+	{
+		var project = arm64SimulatorProject(true);
+
+		onAppleSiliconMac(function() Assert.isFalse(IOSHelper.useArm64Simulator(project)), false);
+	}
+
 	public function testArm64AskedForOnAnotherHostBuildsTheSimulatorForArm64():Void
 	{
 		var project = arm64SimulatorProject(true);
@@ -170,6 +217,35 @@ class IOSOutputTest extends Test
 			project.targetFlags.set("arm64", "");
 			Assert.isTrue(IOSHelper.useArm64Simulator(project), "a .a dependency with -arm64");
 		});
+	}
+
+	// Only a static library is linked for the architecture. A framework is not one
+	public function testAFrameworkDependencyLeavesTheSimulatorOnArm64():Void
+	{
+		var project = arm64SimulatorProject(true, "toolstest-newhxcpp", '<dependency name="StoreKit.framework" /><dependency path="Vendor.framework" />');
+		Assert.equals(2, project.dependencies.length);
+
+		onAppleSiliconMac(function() Assert.isTrue(IOSHelper.useArm64Simulator(project)));
+	}
+
+	// The newest iPhoneOS SDK that Xcode, or the folder DEVELOPER_DIR names, has
+	public function testTheSDKVersionIsTheNewestInstalledUnlessGiven():Void
+	{
+		for (sdk in ["iPhoneOS.sdk", "iPhoneOS9.3.sdk", "iPhoneOS18.0.sdk", "iPhoneOS17.5.sdk", "DriverKit24.0.sdk"])
+		{
+			sys.FileSystem.createDirectory(Path.combine(fixture.directory, "developer/Platforms/iPhoneOS.platform/Developer/SDKs/" + sdk));
+		}
+
+		// 4.2 is a default that Lime once wrote to its config, rather than a version anyone asks for
+		for (given => expected in ["" => "18.0", "4.2" => "18.0", "17.5" => "17.5"])
+		{
+			var project:lime.tools.HXProject = fixture.parse("<project />");
+			project.environment.set("DEVELOPER_DIR", Path.combine(fixture.directory, "developer"));
+			if (given != "") project.environment.set("IPHONE_VER", given);
+
+			IOSHelper.getIOSVersion(project);
+			Assert.equals(expected, project.environment.get("IPHONE_VER"));
+		}
 	}
 
 	/**
@@ -268,6 +344,23 @@ class IOSOutputTest extends Test
 		Fixture.assertSame(["35F9.1"], types.get("NSPrivacyAccessedAPICategorySystemBootTime"));
 	}
 
+	// App Store Connect refuses a manifest with an API that has no reason, so an entry of a type alone
+	// adds none, and a reason Lime gives already is given once
+	public function testADeclaredAPIHasEachOfItsReasonsOnce():Void
+	{
+		output.update('<project>
+			<app main="Main" file="MyApplication" />
+			<config:ios privacy-accessed-api="NSPrivacyAccessedAPICategoryDiskSpace" />
+			<config:ios privacy-accessed-api="  NSPrivacyAccessedAPICategoryUserDefaults   CA92.1  1C8F.1 " />
+			<config:ios privacy-accessed-api="NSPrivacyAccessedAPICategoryFileTimestamp C617.1 3B52.1" />
+		</project>');
+
+		var types = accessedAPITypes();
+		Assert.isFalse(types.exists("NSPrivacyAccessedAPICategoryDiskSpace"));
+		Fixture.assertSame(["CA92.1", "1C8F.1"], types.get("NSPrivacyAccessedAPICategoryUserDefaults"));
+		Fixture.assertSame(["C617.1", "3B52.1"], types.get("NSPrivacyAccessedAPICategoryFileTimestamp"));
+	}
+
 	// libhxcpp's TLS checks a server's certificate with the system's trust store on iOS and tvOS,
 	// and a static build there leaves Security.framework to the app's link. hxcpp 4.3 and hxcpp's
 	// master branch link it on macOS alone. Each fixture is that hxcpp's own src/hx/libs/ssl/Build.xml:
@@ -291,6 +384,7 @@ class IOSOutputTest extends Test
 			"a flag in a section for macOS");
 
 		Assert.isTrue(IOSHelper.sslBuildLinksSecurity('<xml><target id="haxe"><flag value="-framework"/><flag value="Security"/></target></xml>'), "a flag for every platform");
+		Assert.isFalse(IOSHelper.sslBuildLinksSecurity('<xml><target id="haxe"><flag value="-framework"/><flag value="CoreFoundation"/></target></xml>'), "another framework");
 	}
 
 	// <config:cpp buildLibrary="..." /> names the hxcpp an application is built with

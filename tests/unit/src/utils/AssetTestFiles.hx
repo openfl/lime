@@ -50,6 +50,17 @@ class AssetTestFiles
 		return write(name, File.getBytes(source));
 	}
 
+	#if windows
+	/**
+		The directory as a network share, through `\\localhost\C$`, or null where the computer doesn't share its drives.
+	**/
+	public function share():String
+	{
+		var share = "\\\\localhost\\" + directory.charAt(0) + "$" + StringTools.replace(directory.substr(2), "/", "\\");
+		return FileSystem.exists(share) ? share : null;
+	}
+	#end
+
 	public function delete(name:String):Void
 	{
 		if (FileSystem.exists(path(name))) FileSystem.deleteFile(path(name));

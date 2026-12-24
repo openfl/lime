@@ -77,6 +77,7 @@ class NativeSourcesTest extends Test
 		Assert.stringContains("lime.ndll", message);
 		Assert.stringContains("older native sources", message);
 		Assert.stringContains("lime rebuild windows", message);
+		Assert.isFalse(message.indexOf("-debug") > -1, "a release library was said to need a debug rebuild: " + message);
 	}
 
 	// A pull that has not been committed to is a change of HEAD too, so this is the same as a pull
@@ -180,6 +181,61 @@ class NativeSourcesTest extends Test
 		extension.dispose();
 	}
 
+	// Files come and go too, before they are committed as after
+	public function testCommittingFilesThatWereAddedAndDeletedBeforeTheRebuildLeavesItCurrent():Void
+	{
+		library.commit("project/src/Old.cpp", "int old;");
+		library.commit("project/src/With space.cpp", "int spaced;");
+		library.commit("project/include/Header.h", "int header();");
+
+		FileSystem.deleteFile(library.path("project/src/Old.cpp"));
+		for (name in ["a", "b", "c", "d", "e"]) library.write("project/src/New " + name + ".cpp", "int " + name + ";");
+		library.write("project/src/With space.cpp", "int edited;");
+		library.git(["add", "project/src"]);
+		library.rebuild(["Windows64/lime.ndll"]);
+
+		var path = library.path("ndll/Windows64/lime.ndll");
+		Assert.notNull(NativeSourcesHelper.readRecord(path), "a rebuild with changes that aren't committed recorded nothing");
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+
+		library.git(["commit", "-q", "-m", "Commit what was built"]);
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+	}
+
+	public function testDeletingASourceFileMakesTheLibraryStale():Void
+	{
+		library.commit("project/src/Old.cpp", "int old;");
+		library.rebuild(["Windows64/lime.ndll"]);
+		FileSystem.deleteFile(library.path("project/src/Old.cpp"));
+
+		Fixture.assertSame(["project"], NativeSourcesHelper.getChanges(library.path("ndll/Windows64/lime.ndll")));
+	}
+
+	// A checkout or an editor can write a file again as it was, which git first takes for a change
+	public function testWritingASourceFileAgainAsItWasLeavesTheLibraryCurrent():Void
+	{
+		library.rebuild(["Windows64/lime.ndll"]);
+		Sys.sleep(1.1);
+		library.write("project/src/Code.cpp", File.getContent(library.path("project/src/Code.cpp")));
+
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(library.path("ndll/Windows64/lime.ndll")));
+	}
+
+	// More files than are asked of git at a time
+	public function testManyEditedFilesAreAllRead():Void
+	{
+		for (i in 0...130) library.write("project/src/Code" + i + ".cpp", "int code;");
+		library.commit("project/src/Last.cpp", "int last;");
+
+		for (i in 0...130) library.write("project/src/Code" + i + ".cpp", "int edited" + i + ";");
+		library.rebuild(["Windows64/lime.ndll"]);
+		var path = library.path("ndll/Windows64/lime.ndll");
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+
+		library.write("project/src/Code129.cpp", "int editedAgain;");
+		Fixture.assertSame(["project"], NativeSourcesHelper.getChanges(path));
+	}
+
 	public function testCommitOutsideTheNativeSourcesLeavesTheLibraryCurrent():Void
 	{
 		library.rebuild(["Windows64/lime.ndll"]);
@@ -276,6 +332,168 @@ class NativeSourcesTest extends Test
 		Assert.stringContains("lime rebuild linux", message);
 	}
 
+	// hxcpp writes the hash of a library each time it links it. A link can end in the second the last one
+	// did, with a file of the same size, so the file alone doesn't show it. Here the file isn't written
+	public function testALibraryLinkedAgainWithTheSameSizeAndTimeIsRecorded():Void
+	{
+		library.rebuild(["Windows64/lime.ndll", "Linux64/lime.ndll"]);
+		library.commit("project/src/Code.cpp", "int changed;");
+
+		NativeSourcesHelper.rebuild(library.path("project"), function()
+		{
+			library.write("ndll/Windows64/lime.ndll.hash", "hash");
+		});
+
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(library.path("ndll/Windows64/lime.ndll")));
+		Fixture.assertSame(["project"], NativeSourcesHelper.getChanges(library.path("ndll/Linux64/lime.ndll")));
+	}
+
+	// What the linker and the system leave beside the libraries is no library
+	public function testOnlyLibrariesAreRecorded():Void
+	{
+		library.rebuild(["Windows64/lime.ndll", "Windows64/lime.pdb", "Windows64/lime.exp", "Windows64/lime.ilk", "Windows64/.DS_Store", "Mac64/Some.framework/Some"]);
+		library.write("ndll/README", "The native libraries");
+
+		var records = [];
+		for (folder in FileSystem.readDirectory(library.path("ndll")))
+		{
+			if (!FileSystem.isDirectory(library.path("ndll/" + folder))) continue;
+
+			for (file in FileSystem.readDirectory(library.path("ndll/" + folder)))
+			{
+				if (StringTools.endsWith(file, NativeSourcesHelper.RECORD_EXTENSION)) records.push(file);
+			}
+		}
+
+		Fixture.assertSame(["lime.ndll" + NativeSourcesHelper.RECORD_EXTENSION], records);
+
+		// Nor does a file beside the folders keep the next rebuild from recording
+		library.commit("project/src/Code.cpp", "int changed;");
+		library.rebuild(["Windows64/lime.ndll"]);
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(library.path("ndll/Windows64/lime.ndll")));
+	}
+
+	// Sources git knows nothing of can't be recorded, and are built all the same
+	public function testSourcesThatWereNeverCommittedAreBuiltAndNotRecorded():Void
+	{
+		var path = library.path("ndll/Windows64/lime.ndll");
+		library.git(["rm", "-q", "-r", "--cached", "project"]);
+		library.git(["commit", "-q", "-m", "Leave the sources out"]);
+
+		library.rebuild(["Windows64/lime.ndll"]);
+		Assert.isTrue(FileSystem.exists(path));
+		Assert.isNull(NativeSourcesHelper.readRecord(path));
+
+		// Or a repository with no commits, where git names HEAD back
+		library.git(["update-ref", "-d", "HEAD"]);
+		library.rebuild(["Windows64/lime.hdll"]);
+		Assert.isTrue(FileSystem.exists(library.path("ndll/Windows64/lime.hdll")));
+		Assert.isNull(NativeSourcesHelper.readRecord(library.path("ndll/Windows64/lime.hdll")));
+	}
+
+	// A record written before the digest was kept has only the tree
+	public function testARecordWithoutADigestIsComparedByItsTree():Void
+	{
+		var path = library.path("ndll/Windows64/lime.ndll");
+		library.write("ndll/Windows64/lime.ndll", "built");
+		library.write("ndll/Windows64/lime.ndll" + NativeSourcesHelper.RECORD_EXTENSION,
+			"commit " + library.git(["rev-parse", "HEAD"]) + "\nsource project\ntree " + library.git(["rev-parse", "HEAD:project"]) + "\n");
+
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+
+		library.commit("project/src/Code.cpp", "int changed;");
+		Fixture.assertSame(["project"], NativeSourcesHelper.getChanges(path));
+	}
+
+	public function testARecordIsReadAsItWasWritten():Void
+	{
+		var written = new NativeSources();
+		written.commit = "1111111111111111111111111111111111111111";
+		written.source = "native project";
+		written.tree = "2222222222222222222222222222222222222222";
+		written.submodules = [{path: "native project/lib/with space", commit: "3333333333333333333333333333333333333333"}, {path: "lib/zlib", commit: "none"}];
+
+		for (content in [null, "4444444444444444444444444444444444444444"])
+		{
+			written.content = content;
+
+			// A checkout or an editor on Windows may have changed the ends of the lines
+			for (text in [written.toString(), StringTools.replace(written.toString(), "\n", "\r\n")])
+			{
+				var read = NativeSources.parse(text);
+				Assert.equals(written.commit, read.commit);
+				Assert.equals(written.source, read.source);
+				Assert.equals(written.tree, read.tree);
+				Assert.equals(content, read.content);
+				Fixture.assertSame(written.submodules, read.submodules);
+				Assert.isTrue(read.matches(written));
+			}
+		}
+	}
+
+	public function testATextThatIsNotARecordIsNotRead():Void
+	{
+		Assert.isNull(NativeSources.parse(""));
+		Assert.isNull(NativeSources.parse("# source project\n# tree 2222222222222222222222222222222222222222\n"));
+		Assert.isNull(NativeSources.parse("source project\n"), "a record without a tree");
+		Assert.isNull(NativeSources.parse("tree 2222222222222222222222222222222222222222\n"), "a record without a source");
+		Assert.isNull(NativeSources.parse("source\ntree\nnonsense\n"));
+
+		// What it doesn't know is left out, as a record a later Lime writes may hold more
+		var read = NativeSources.parse("later value\nword\nsubmodule incomplete\n\nsource project\ntree 22\n");
+		Assert.equals("project", read.source);
+		Assert.equals(0, read.submodules.length);
+	}
+
+	// A build uses the same library for each architecture and step, and says so once
+	public function testAStaleLibraryIsWarnedAboutOnce():Void
+	{
+		library.rebuild(["Windows64/lime.ndll", "Windows64/lime.hdll", "Linux64/lime.ndll"]);
+		library.commit("project/src/Code.cpp", "int changed;");
+		library.rebuild(["Linux64/lime.ndll"]);
+
+		Assert.isTrue(warns("older native sources", function() NativeSourcesHelper.checkLibrary(library.path("ndll/Windows64/lime.ndll"))));
+		Assert.isFalse(warns("older native sources", function() NativeSourcesHelper.checkLibrary(library.path("ndll/Windows64/lime.ndll"))), "it was warned about twice");
+		Assert.isFalse(warns("older native sources", function() NativeSourcesHelper.checkLibrary(library.path("ndll/Linux64/../Windows64/lime.ndll"))),
+			"it was warned about again by another path");
+		Assert.isTrue(warns("older native sources", function() NativeSourcesHelper.checkLibrary(library.path("ndll/Windows64/lime.hdll"))), "another library was not warned about");
+		Assert.isFalse(warns("", function() NativeSourcesHelper.checkLibrary(library.path("ndll/Linux64/lime.ndll"))), "a current library was warned about");
+		Assert.isFalse(warns("", function() NativeSourcesHelper.checkLibrary(null)));
+	}
+
+	public function testARebuildWarnsOnceAboutSubmodulesThatAreNotAtTheirPins():Void
+	{
+		library.addSubmodule("project/lib/zlib");
+		Assert.isFalse(warns("", function() library.rebuild(["Windows64/lime.ndll"])), "submodules at their pins were warned about");
+
+		// A checkout is only looked at once, so this is another
+		var moved = new GitLibrary("lime");
+		moved.addSubmodule("project/lib/zlib");
+		moved.moveSubmodule("project/lib/zlib");
+
+		Assert.isTrue(warns("project/lib/zlib (at another commit)", function() moved.rebuild(["Windows64/lime.ndll"])));
+		Assert.isFalse(warns("project/lib/zlib (at another commit)", function() moved.rebuild(["Windows/lime.ndll"])), "the second architecture warned again");
+		moved.dispose();
+	}
+
+	public function testTheWarningNamesThreeChangesAndCountsTheRest():Void
+	{
+		library.rebuild(["Windows64/lime.ndll"]);
+		var path = library.path("ndll/Windows64/lime.ndll");
+		var record = "source project\ntree " + library.git(["rev-parse", "HEAD:project"]) + "\n";
+
+		for (count in 1...6)
+		{
+			// Built with submodules at commits that they are no longer at
+			File.saveContent(path + NativeSourcesHelper.RECORD_EXTENSION, record + [for (i in 0...count) "submodule project/lib/" + i + " 1111111111111111111111111111111111111111\n"].join(""));
+
+			var message = NativeSourcesHelper.getStaleMessage(path);
+			Assert.equals(count > 3 ? 3 : count, message.split("project/lib/").length - 1, message);
+			Assert.equals(count > 3, message.indexOf(", and " + (count - 3) + " more changed since") > -1, message);
+			Assert.equals(count > 3, message.indexOf(" more") > -1, message);
+		}
+	}
+
 	public function testLibraryWithoutARecordIsNotChecked():Void
 	{
 		library.write("ndll/Windows64/lime.ndll", "built before records");
@@ -369,6 +587,41 @@ class NativeSourcesTest extends Test
 		Fixture.assertSame(["project/lib/zlib"], NativeSourcesHelper.getChanges(path));
 	}
 
+	// Before it is committed, as well as after
+	public function testASubmoduleAddedOrRemovedMakesTheLibraryStale():Void
+	{
+		library.addSubmodule("project/lib/zlib");
+		library.rebuild(["Windows64/lime.ndll"]);
+		var path = library.path("ndll/Windows64/lime.ndll");
+
+		library.git(["rm", "-q", "-f", "project/lib/zlib"]);
+		Assert.isTrue(NativeSourcesHelper.getChanges(path).indexOf("project/lib/zlib") > -1, "removed: " + NativeSourcesHelper.getChanges(path));
+
+		library.rebuild(["Windows64/lime.ndll"]);
+		library.git(["commit", "-q", "-m", "Remove zlib"]);
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+
+		library.addSubmodule("project/lib/png", false);
+		Assert.isTrue(NativeSourcesHelper.getChanges(path).indexOf("project/lib/png") > -1, "added: " + NativeSourcesHelper.getChanges(path));
+
+		library.rebuild(["Windows64/lime.ndll"]);
+		library.git(["commit", "-q", "-m", "Add png"]);
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(path));
+	}
+
+	// The usual way of updating a submodule: check out the new commit, rebuild, test, then commit it
+	public function testCommittingTheSubmoduleALibraryWasBuiltWithLeavesItCurrent():Void
+	{
+		library.addSubmodule("project/lib/zlib");
+		library.moveSubmodule("project/lib/zlib");
+		library.rebuild(["Windows64/lime.ndll"]);
+
+		library.git(["add", "project/lib/zlib"]);
+		library.git(["commit", "-q", "-m", "Update zlib"]);
+
+		Fixture.assertSame([], NativeSourcesHelper.getChanges(library.path("ndll/Windows64/lime.ndll")));
+	}
+
 	public function testSubmodulesAtTheirPinsAreNotReported():Void
 	{
 		library.addSubmodule("project/lib/zlib");
@@ -433,6 +686,27 @@ class NativeSourcesTest extends Test
 		Assert.equals("tvos", NativeSourcesHelper.getTargetName("AppleTV", "a"));
 		Assert.equals("webassembly", NativeSourcesHelper.getTargetName("Emscripten", "a"));
 	}
+
+	// Whether `work` prints a warning that holds `text`, or any at all for ""
+	private static function warns(text:String, work:Void->Void):Bool
+	{
+		var mute = hxp.Log.mute;
+		hxp.Log.mute = false;
+		PlatformFixture.forgetWarnings("");
+
+		try
+		{
+			work();
+		}
+		catch (e:Dynamic)
+		{
+			hxp.Log.mute = mute;
+			throw e;
+		}
+
+		hxp.Log.mute = mute;
+		return PlatformFixture.warned(text);
+	}
 }
 
 /**
@@ -465,7 +739,7 @@ private class GitLibrary
 		git(["commit", "-q", "-m", "Library"]);
 	}
 
-	public function addSubmodule(relative:String):Void
+	public function addSubmodule(relative:String, commit:Bool = true):Void
 	{
 		var repository = root + "-submodule-" + submodules.length;
 		submodules.push(repository);
@@ -476,7 +750,7 @@ private class GitLibrary
 		run(repository, ["commit", "-q", "-m", "Submodule"]);
 
 		git(["-c", "protocol.file.allow=always", "submodule", "add", "-q", repository, relative]);
-		git(["commit", "-q", "-m", "Add " + relative]);
+		if (commit) git(["commit", "-q", "-m", "Add " + relative]);
 	}
 
 	// What a submodule left at an older commit, or moved by hand, looks like

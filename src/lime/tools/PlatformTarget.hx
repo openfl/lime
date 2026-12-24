@@ -37,13 +37,13 @@ class PlatformTarget
 			{
 				buildType = "final";
 			}
-		}
 
-		for (haxeflag in project.haxeflags)
-		{
-			if (haxeflag == "--no-output")
+			for (haxeflag in project.haxeflags)
 			{
-				noOutput = true;
+				if (haxeflag == "--no-output")
+				{
+					noOutput = true;
+				}
 			}
 		}
 	}
@@ -99,15 +99,17 @@ class PlatformTarget
 		}
 
 		if (command == "update"
-				|| ((command == "build" || command == "test") && !targetFlags.exists("noupdate")))
+				|| ((command == "build" || command == "test") && !project.targetFlags.exists("noupdate")))
 		{
 			logCommand("update");
 
 			_touchedFiles = [];
+			ProjectHelper.copiedTemplates = [];
 			update();
 
 			deleteStaleFiles(_touchedFiles);
 			_touchedFiles = null;
+			ProjectHelper.copiedTemplates = null;
 		}
 
 		if (command == "build" || command == "test")
@@ -271,6 +273,8 @@ class PlatformTarget
 			{
 				System.mkdir(Path.directory(path));
 				AssetHelper.copyAssetIfNewer(asset, path);
+				// Not every target has its assets in the bin folder, where deleteStaleFiles() takes them to be
+				if (_touchedFiles != null) _touchedFiles.push(path);
 			}
 		}
 	}
@@ -318,9 +322,22 @@ class PlatformTarget
 		var record:String = targetDirectory + "/.files";
 		if (FileSystem.exists(record))
 		{
+			// A file of the project's that replaced one of Lime's templates, and was taken out since, has
+			// Lime's own written in its place by this update
+			var templates = new Map<String, Bool>();
+
+			if (ProjectHelper.copiedTemplates != null)
+			{
+				for (template in ProjectHelper.copiedTemplates)
+				{
+					templates.set(Path.normalize(template), true);
+				}
+			}
+
 			for (oldFile in File.getContent(record).split("\n"))
 			{
-				if (oldFile.length > 0 && touchedFiles.indexOf(oldFile) < 0)
+				if (oldFile.length > 0 && touchedFiles.indexOf(oldFile) < 0 && !templates.exists(Path.normalize(oldFile))
+					&& !renameToTouchedFile(oldFile, touchedFiles))
 				{
 					System.deleteFile(oldFile);
 				}
@@ -328,6 +345,33 @@ class PlatformTarget
 		}
 
 		File.saveContent(record, touchedFiles.join("\n"));
+	}
+
+	/**
+		Where file names ignore case, a file whose name only changed its case is still the file that
+		was there, under its old name. This gives it the new one, and returns whether it was such a
+		file, which must not be deleted.
+	**/
+	private function renameToTouchedFile(oldFile:String, touchedFiles:Array<String>):Bool
+	{
+		if (System.hostPlatform == LINUX || !FileSystem.exists(oldFile)) return false;
+
+		for (file in touchedFiles)
+		{
+			if (file.toLowerCase() != oldFile.toLowerCase()) continue;
+
+			var oldName = Path.withoutDirectory(oldFile);
+			var name = Path.withoutDirectory(file);
+			var names = FileSystem.readDirectory(Path.directory(oldFile));
+
+			// Both are there on a disk that tells them apart, as one of a Mac's can
+			if (oldName != name && names.indexOf(oldName) > -1 && names.indexOf(name) > -1) return false;
+
+			if (names.indexOf(name) == -1) FileSystem.rename(oldFile, file);
+			return true;
+		}
+
+		return false;
 	}
 
 	/**

@@ -18,7 +18,9 @@ class Keystore
 
 	public function clone():Keystore
 	{
-		return new Keystore(path, password, alias, aliasPassword);
+		var keystore = new Keystore(path, password, alias, aliasPassword);
+		keystore.type = type;
+		return keystore;
 	}
 
 	public function merge(keystore:Keystore):Void
@@ -26,6 +28,7 @@ class Keystore
 		if (keystore != null)
 		{
 			if (keystore.path != null && keystore.path != "") path = keystore.path;
+			if (keystore.type != null) type = keystore.type;
 			if (keystore.password != null) password = keystore.password;
 			if (keystore.alias != null) alias = keystore.alias;
 			if (keystore.aliasPassword != null) aliasPassword = keystore.aliasPassword;

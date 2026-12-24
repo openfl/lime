@@ -463,6 +463,13 @@ All changes:
 - Fixed a canceled `BackgroundWorker` run being heard as the next run, as runs shared their messages and canceled flag.
 - Fixed `BackgroundWorker.run()` throwing "Threads are not supported on Emscripten" on WebAssembly. There it does the work on the calling thread, as on HTML5 and as a `ThreadPool` job does (#2787).
 - Fixed removing the default asset library leaving what it cached under its bare IDs, a load started before `unload()` going on reporting to the library, so it didn't load again, and an asset a packed library doesn't hold whole, or that doesn't decompress, not failing its load.
+- Fixed `AssetLibrary.unload()` dropping the classes of embedded assets on Haxe 3, so an asset library couldn't give them once it was loaded again.
+- Fixed an application started from a network share on Windows, such as `\\server\apps`, not finding its assets.
+- Fixed addresses in asset manifests losing the `//` in their query, `file:///` losing a slash, and `..` removing the host.
+- Fixed an asset library loaded from an address with a `/` in its query, or from a `.bundle` address with any query, looking for its assets in the wrong folder.
+- Fixed `AssetLibrary.fromManifest()` changing the paths of sounds in the manifest it was given, so a second library made from it didn't find them.
+- Fixed `loadBytes()` failing for a text asset of an asset bundle, and `getBytes()` crashing for one whose file isn't in the bundle.
+- Fixed a change to a library that `Assets.loadLibrary()` loaded leaving its old assets in the cache, and still being reported by `Assets.onChange` once the library was unloaded.
 - Fixed the page keeping every message its HTML5 workers send after `onMessage` heard them, the HTML5 cursor setters throwing on a window with no element, and an HTML5 frame rate within 2 ms of a faster display's refresh not being capped.
 - Fixed the tools' version conditions not ordering pre-release versions as semver does and not ignoring build metadata, the application title not being escaped in Apple Info.plist files and Xcode projects, and a haxelib given a path of its own leaving out its dependencies' class paths.
 - Fixed tvOS builds setting `get-task-allow`, which belongs to the provisioning profile, having no privacy manifest, and mixing arm64 simulator libraries with device ones, as iOS builds don't.
@@ -499,6 +506,32 @@ All changes:
 - Fixed `AudioBuffer.readSamples()` of streamed buffers on two threads at once corrupting the list of open readers, so that reads failed or ended the application, and a read closing a reader another thread was decoding with.
 - Fixed `lime create project` from a haxelib install making a project that doesn't build, as the template's empty `Assets` folder wasn't in the package, and `lime create extension` leaving out the template's `.gitignore`.
 - Fixed a `Timer` made on another thread on native targets never running, or stopping the main thread on HashLink, as threads changed the list of running timers at once (#2628).
+- Fixed `new PlatformTarget()` crashing without a project, though its arguments are optional.
+- Fixed the first update after a project's own copy of one of Lime's templates, such as `index.html`, was taken out of project.xml deleting the file that Lime's template had just written.
+- Fixed assets taken out of a project staying in the application on macOS, iOS, tvOS and Android until the output folder was cleaned.
+- Fixed a system environment variable named after a target, such as `android`, still making `if="android"` hold in builds for other targets.
+- Fixed a system environment variable that a project removes with `<unset>` still reaching its templates.
+- Fixed `setenv()` in HXP projects not replacing a variable the system had already set in what the platform and its templates read, such as `ANDROID_SDK`, and not removing one given `null`.
+- Fixed `HXProject.setenv()` with an empty value leaving the variable's old value in the project's environment.
+- Fixed templates seeing the host's own values, such as `SET_DESKTOP` and `SET_CPP`, in builds for other targets, as in an HTML5 build.
+- Fixed `if="js"` being false in UWP builds, as it was in HTML5 builds.
+- Fixed `HXProject.clone()` bringing back defines and target flags the project had removed, and sharing its environment with the project.
+- Fixed `--haxelib-NAME=path` with a project that asks for another version of that haxelib taking its include.xml and native libraries from the path but its classes from haxelib, or stopping where haxelib doesn't have the version.
+- Fixed an asset whose name only changed its case missing from the next build on Windows and macOS.
+- Fixed `-nocolor` not reaching hxcpp on Windows, so C++ builds and `lime rebuild` still printed color codes.
+- Fixed `-minify -npx` failing on Windows for a script with a source map, or with `-source-map`, as the `|` in one of the Closure Compiler's arguments was taken for a pipe.
+- Fixed `-minify -terser` leaving the source map of the script before it was minified, and no link to it. The map terser makes is now kept, as the Closure Compiler's is.
+- Fixed `<module source="" />` giving classes the wrong names where the name of the source folder is in their own path as well, such as `game.Level` in a folder named `game`.
+- Fixed `lime test ios -simulator` choosing a Plus, Pro or Pro Max as the standard iPhone that it runs on when no device is named and none is running.
+- Fixed `type="bytes"` on an asset nested in an `<assets>` tag of project.xml being ignored, so the asset had the type of its extension, and an unknown type there being ignored with no warning, along with the type of the tag around it.
+- Fixed the assets of a `.bundle` folder not being found on HTML5 when the bundle is renamed or comes from a haxelib or an included file, as the application looked for them where they are in the project, and the bundle being read as an ordinary folder where Lime's native library doesn't load.
+- Fixed the values a `<meta>` tag sets, such as `${APP_TITLE}`, keeping what the project had before an included file whose `<meta>` replaced it.
+- Fixed a `<window background="..." />` that isn't a hexadecimal color, such as `white`, being read as black. It is ignored with a warning, as other values that can't be read are.
+- Fixed the tools ending with "launchStoryboard is missing attribute width" for an `<imageset>` whose width or height isn't a number, where they meant to warn and go on.
+- Fixed `if` and `unless` being ignored on the `<arg>` tags of `<prebuild>` and `<postbuild>` commands, so every argument was passed.
+- Fixed `${...}` not being replaced in the `team-id` and `identity` of `<certificate>`, so the Xcode project was given the text as it was.
+- Fixed the `type` of a `<certificate>` in an included file being lost when the project had a certificate already, or when a project was cloned, so AIR packages were signed as the wrong type.
+- Fixed `lime config` and `lime setup` writing a value with an `&`, a `<` or a quote, such as a path under `C:\R&D`, as it was, which left a Lime config that isn't XML, so every command ended with an error.
 
 8.3.2 (05/13/2026)
 ------------------

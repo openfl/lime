@@ -95,6 +95,9 @@ class HashlinkHelper
 		{
 			if (!project.targetFlags.exists("hlc"))
 			{
+				// The last build may have made its launcher a GUI application, which this one may not want,
+				// and a newer file isn't copied over
+				System.deleteFile(executablePath);
 				System.copyFile(Path.combine(hlPath, "hl" + (platform == WINDOWS ? ".exe" : "")), executablePath);
 			}
 			if (platform == WINDOWS)

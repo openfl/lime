@@ -88,6 +88,25 @@ class PackedAssetLibraryTest extends Test
 		assertReads(pack("plain.pack", "pack"), async);
 	}
 
+	#if windows
+	@:timeout(5000)
+	public function testPacksOnANetworkShareRead(async:Async):Void
+	{
+		var manifest = pack("share.pak", "pak");
+		manifest.rootPath = files.share();
+
+		if (manifest.rootPath == null)
+		{
+			trace("Skipped, as this computer doesn't share its drives");
+			Assert.pass();
+			async.done();
+			return;
+		}
+
+		assertReads(manifest, async);
+	}
+	#end
+
 	@:timeout(5000)
 	public function testDeflatePacksRead(async:Async):Void
 	{

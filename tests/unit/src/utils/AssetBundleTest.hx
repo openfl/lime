@@ -476,6 +476,35 @@ class AssetBundleTest extends Test
 		assertLibraryFails(path, "broken.zip", async);
 	}
 
+	// A bundle has no file of its own for an asset, so what getBytes() gives, loadBytes() has to as well
+	@:timeout(5000)
+	public function testABundledTextLoadsAsBytes(async:Async):Void
+	{
+		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withManifest(false)));
+
+		library.loadBytes("text").onComplete(function(bytes)
+		{
+			Assert.isTrue(AssetTestFiles.sameBytes(Bytes.ofString("alpha"), bytes), "the text was loaded as other bytes");
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("loadBytes() failed for a bundled text that getBytes() gives: " + error);
+			async.done();
+		});
+	}
+
+	// The manifest can name a file the bundle doesn't have
+	public function testAnAssetMissingFromItsBundleGivesNull():Void
+	{
+		var manifest = AssetTestFiles.manifest(null, [{id: "text", path: "gone.txt", type: "TEXT"}, {id: "binary", path: "gone.bin", type: "BINARY"}]);
+		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(zip(["library.json" => Bytes.ofString(manifest.serialize())], false)));
+
+		Assert.isNull(library.getText("text"));
+		Assert.isNull(library.getBytes("text"));
+		Assert.isNull(library.getBytes("binary"));
+		Assert.isNull(library.getText("binary"));
+	}
+
 	private function assertLibraryFails(path:String, named:String, async:Async, ?pos:haxe.PosInfos):Void
 	{
 		@:privateAccess Assets.bundlePaths.set(NAME, path);

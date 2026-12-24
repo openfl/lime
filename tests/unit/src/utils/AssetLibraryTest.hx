@@ -347,6 +347,138 @@ class AssetLibraryTest extends Test
 		});
 	}
 
+	// The progress of a load counts each preloaded asset as its size in the manifest, whatever its file reports
+	public function testProgressCountsEachAssetAsItsSize():Void
+	{
+		var library = new DeferredLibrary(["a", "b"]);
+		@:privateAccess library.sizes.set("a", 10);
+		@:privateAccess library.sizes.set("b", 30);
+		@:privateAccess library.bytesTotal = 40;
+
+		var loaded = [];
+		var totals = [];
+		library.load().onProgress(function(bytesLoaded, bytesTotal)
+		{
+			loaded.push(bytesLoaded);
+			totals.push(bytesTotal);
+		});
+
+		// Half and then three quarters of a file, then more than there is of it
+		library.progress("a", 100, 200);
+		library.progress("a", 150, 200);
+		library.progress("a", 300, 200);
+		library.finish("a", "alpha");
+		// A file of unknown length, which can't count as more than its size
+		library.progress("b", 12, 0);
+		library.progress("b", 99, 0);
+		library.finish("b", "beta");
+
+		Assert.same([5, 7, 10, 10, 22, 40, 40], loaded);
+		for (total in totals) Assert.equals(40, total);
+	}
+
+	public function testAnAssetThatReportsNoProgressCountsOnceLoaded():Void
+	{
+		var library = new DeferredLibrary(["a", "b"]);
+		@:privateAccess library.sizes.set("a", 10);
+		@:privateAccess library.sizes.set("b", 30);
+		@:privateAccess library.bytesTotal = 40;
+
+		var loaded = [];
+		library.load().onProgress(function(bytesLoaded, bytesTotal) loaded.push(bytesLoaded));
+
+		library.progress("a", 0, 200);
+		library.finish("a", "alpha");
+		library.progress("b", 1, 2);
+		library.finish("b", "beta");
+
+		Assert.same([10, 25, 40], loaded);
+	}
+
+	public function testOnlyPreloadedAssetsCountToTheTotal():Void
+	{
+		var assets:Array<Dynamic> = [
+			{id: "a", path: "a.txt", size: 5, type: "TEXT", preload: true},
+			{id: "b", path: "b.txt", size: 7, type: "TEXT", preload: true},
+			{id: "later", path: "c.txt", size: 11, type: "TEXT", preload: false},
+			{id: "last", path: "d.txt", size: 13, type: "TEXT"}
+		];
+		Assert.equals(12, @:privateAccess AssetTestFiles.library(files.directory, assets).bytesTotal);
+
+		// The first version of the manifest had no sizes, so each asset counts the same
+		var manifest = AssetTestFiles.manifest(files.directory, assets);
+		manifest.version = 1;
+		Assert.equals(200, @:privateAccess AssetLibrary.fromManifest(manifest).bytesTotal);
+	}
+
+	#if windows
+	// An application can be started from a network share, where its root path is one
+	public function testAssetsOnANetworkShareAreFound():Void
+	{
+		var share = files.share();
+
+		if (share == null)
+		{
+			trace("Skipped, as this computer doesn't share its drives");
+			Assert.pass();
+			return;
+		}
+
+		var library = AssetTestFiles.library(share, [{id: "text", path: "a.txt", type: "TEXT"}, {id: "up", path: "none/../a.txt", type: "TEXT"}]);
+		Assert.equals("alpha", library.getText("text"));
+		Assert.equals("alpha", library.getText("up"));
+	}
+	#end
+
+	public function testAManifestCanMakeMoreThanOneLibrary():Void
+	{
+		var manifest = AssetTestFiles.manifest("root", [{id: "sound", type: "SOUND", pathGroup: ["one.ogg", "one.mp3"]}]);
+		var first = AssetLibrary.fromManifest(manifest);
+		var second = AssetLibrary.fromManifest(manifest);
+
+		Assert.equals("root/one.ogg", first.getPath("sound"));
+		Assert.equals("root/one.ogg", second.getPath("sound"));
+		Assert.same(["one.ogg", "one.mp3"], Reflect.field(manifest.assets[0], "pathGroup"));
+	}
+
+	#if lime_cffi
+	// A sound's files in other formats are a group, and assets that share one of them are the same sound
+	@:timeout(5000)
+	public function testAPreloadedSoundIsGivenForEachAssetThatSharesAFile(async:Async):Void
+	{
+		files.copy("assets/tone.wav", "other.wav");
+		var library = AssetTestFiles.library(files.directory, [
+			{id: "sound", type: "SOUND", pathGroup: ["tone.wav", "tone.ogg"], preload: true},
+			{id: "same", type: "SOUND", pathGroup: ["tone.mp3", "tone.wav"]},
+			{id: "other", type: "SOUND", pathGroup: ["other.wav"]}
+		]);
+
+		library.load().onComplete(function(_)
+		{
+			var cached = @:privateAccess library.cachedAudioBuffers;
+			Assert.notNull(cached.get("sound"));
+			Assert.equals(cached.get("sound"), cached.get("same"));
+			Assert.isFalse(cached.exists("other"));
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("load() failed: " + error);
+			async.done();
+		});
+	}
+	#end
+
+	// Only a manifest names an embedded asset's class, and load() doesn't read it again. Haxe 3 dropped them here
+	public function testUnloadingKeepsTheClassesOfEmbeddedAssets():Void
+	{
+		var library = AssetTestFiles.library(files.directory, [{id: "embedded", type: "BINARY", className: "utils.AssetLibraryTest"}]);
+		Assert.isTrue(library.isLocal("embedded", "BINARY"));
+
+		library.unload();
+
+		Assert.isTrue(@:privateAccess library.classTypes.exists("embedded"), "unload() dropped the class of an embedded asset");
+	}
+
 	#if lime_cffi
 	// The changelog: "Changed asset libraries to drop disposed AudioBuffer objects from their caches"
 	@:timeout(5000)
@@ -507,6 +639,51 @@ class AssetLibraryTest extends Test
 	}
 	#end
 
+	public function testPathsAreResolvedToTheFileTheyLeadTo():Void
+	{
+		var paths = [
+			"a.txt" => "a.txt",
+			"dir//a.txt" => "dir/a.txt",
+			"dir\\a.txt" => "dir/a.txt",
+			"dir/./a.txt" => "dir/a.txt",
+			"dir/../a.txt" => "a.txt",
+			"one/two/../../a.txt" => "a.txt",
+			"one/two/../three/./a.txt" => "one/three/a.txt",
+			"../a.txt" => "../a.txt",
+			"../../a.txt" => "../../a.txt",
+			"dir/../../a.txt" => "../a.txt",
+			"./../a.txt" => "../a.txt",
+			"/dir/../a.txt" => "/a.txt",
+			"/../a.txt" => "/a.txt",
+			"C:/dir/../a.txt" => "C:/a.txt",
+			"C:/../a.txt" => "C:/a.txt"
+		];
+
+		for (path in paths.keys())
+		{
+			Assert.equals(paths.get(path), resolved(path), path + " was resolved to " + resolved(path));
+		}
+	}
+
+	public function testAddressesAreKeptWhole():Void
+	{
+		var paths = [
+			"http://example.com/a.txt" => "http://example.com/a.txt",
+			"https://example.com/dir/../a.txt" => "https://example.com/a.txt",
+			"https://example.com/dir//a.txt" => "https://example.com/dir/a.txt",
+			// There is nothing above the host
+			"https://example.com/../a.txt" => "https://example.com/a.txt",
+			"https://example.com/a.txt?from=https://example.org/../b//c" => "https://example.com/a.txt?from=https://example.org/../b//c",
+			"file:///dir/a.txt" => "file:///dir/a.txt",
+			"httpfiles/a//b:c.txt" => "httpfiles/a/b:c.txt"
+		];
+
+		for (path in paths.keys())
+		{
+			Assert.equals(paths.get(path), resolved(path), path + " was resolved to " + resolved(path));
+		}
+	}
+
 	// unload() set the library's promise to null, so the next load() preloads again, and left the loads load()
 	// had started running, so the first of them to report progress, fail or finish threw a null access from
 	// its handler (#2544). They are ignored now, and the library loads again
@@ -544,6 +721,20 @@ class AssetLibraryTest extends Test
 		library.load().onComplete(function(_) loaded = true);
 		for (id in ["a", "b", "c"]) library.finish(id, id);
 		Assert.isTrue(loaded, "the library didn't load again after unload()");
+	}
+
+	private static function resolved(path:String):String
+	{
+		var manifest = new lime.utils.AssetManifest();
+		manifest.assets = [{id: "a", path: path, type: "TEXT"}];
+
+		// On HTML5 a path ends in the version, which makes a browser load it again
+		var version = lime.utils.Assets.cache.version;
+		lime.utils.Assets.cache.version = 0;
+		var library = lime.utils.AssetLibrary.fromManifest(manifest);
+		lime.utils.Assets.cache.version = version;
+
+		return library.getPath("a");
 	}
 
 	#if (js && html5)

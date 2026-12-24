@@ -513,6 +513,59 @@ class ConfigDataTest extends Test
 		Assert.equals(1, config.getArray("android.application").length);
 	}
 
+	// A list can be deeper than a platform's own settings
+	public function testAListCanBeAtAnyDepth():Void
+	{
+		var config = new ConfigData();
+		config.push("firefox-marketplace.screenshots.screenshot", "one.png");
+		config.push("firefox-marketplace.screenshots.screenshot", "two.png");
+
+		Fixture.assertSame(["one.png", "two.png"], config.getArrayString("firefox-marketplace.screenshots.screenshot"));
+		Fixture.assertSame([], config.getArrayString("firefox-marketplace.categories.category"));
+		Fixture.assertSame([], config.getArrayString("missing.categories.category"));
+	}
+
+	// <config type="ios" deployment="5.1" /> is <config:ios deployment="5.1" />, and config:type names the
+	// platform where the element has a type setting of its own
+	public function testParseTakesThePlatformFromTheTypeAttribute():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config type="ios" deployment="5.1" />'));
+
+		Assert.equals("5.1", config.getString("ios.deployment"));
+		Assert.isFalse(config.exists("ios.type"));
+
+		config = new ConfigData();
+		config.parse(element('<config config:type="ios" deployment="5.1" />'));
+
+		Assert.equals("5.1", config.getString("ios.deployment"));
+		Assert.isFalse(config.exists("config:type"));
+		Assert.isFalse(Reflect.hasField(config.get("ios"), "config:type"));
+	}
+
+	// <config><tools copy-ndlls="false" /></config>
+	public function testParseWithoutATypeStoresValuesUnderTheirOwnNames():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config><tools copy-ndlls="false" /></config>'));
+
+		Assert.isFalse(config.getBool("tools.copy-ndlls"));
+	}
+
+	// Each group of a list holds the groups and values inside it
+	public function testParseKeepsWhatIsInsideEachRepeatedGroup():Void
+	{
+		var config = new ConfigData();
+		config.parse(element('<config:air>
+			<extension name="One"><platform>ios</platform></extension>
+			<extension name="Two"><platform>android</platform></extension>
+			<extension><platform>mac</platform></extension>
+		</config:air>'));
+
+		Fixture.assertSame(["ios", "android", "mac"], config.getArrayString("air.extension", "platform"));
+		Assert.equals("Two", config.getString("air.extension.name"));
+	}
+
 	private function element(xml:String):Access
 	{
 		return new Access(Xml.parse(xml).firstElement());

@@ -99,7 +99,8 @@ class CPPHelper
 			if (!Log.enableColor)
 			{
 				// args.push ("-nocolor");
-				Sys.putEnv("HXCPP_NO_COLOR", "");
+				// An empty value removes the variable on Windows, and hxcpp only asks whether there is one
+				Sys.putEnv("HXCPP_NO_COLOR", "1");
 			}
 
 			if (System.hostPlatform == WINDOWS && !project.environment.exists("HXCPP_COMPILE_THREADS"))
@@ -285,7 +286,7 @@ class CPPHelper
 		if (!Log.enableColor)
 		{
 			// args.push ("-nocolor");
-			Sys.putEnv("HXCPP_NO_COLOR", "");
+			Sys.putEnv("HXCPP_NO_COLOR", "1");
 		}
 
 		if (System.hostPlatform == WINDOWS && !project.environment.exists("HXCPP_COMPILE_THREADS"))

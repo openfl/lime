@@ -1,3 +1,4 @@
+import hxp.Path;
 import utest.Assert;
 import utest.Test;
 
@@ -283,6 +284,23 @@ class IncludeTest extends Test
 		Assert.equals("MyApplication", project.app.file);
 	}
 
+	// Each <meta /> attribute is also a value, such as APP_TITLE, which has to stay the one the project has
+	public function testAnIncludedMetaReplacesItsValues():Void
+	{
+		fixture.write("extra.xml", '<project>
+			<meta title="After" version="2.0.0" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<meta title="Before" company="My Company" />
+			<include path="extra.xml" />
+			<set name="info" value="$${APP_TITLE} $${APP_VERSION} $${APP_COMPANY}" />
+		</project>');
+
+		Assert.equals("After", project.meta.title);
+		Assert.equals("After 2.0.0 My Company", project.defines.get("info"));
+	}
+
 	public function testLaterValuesOverrideAnIncludedFile():Void
 	{
 		fixture.write("extra.xml", '<project>
@@ -337,5 +355,194 @@ class IncludeTest extends Test
 			<assets path="data/readme.txt" />
 			<assets path="data/notes.txt" />
 		</project>');
+	}
+
+	// The folder of an included file is a class path, so a library kept beside a project can hold its
+	// classes next to its project file. One beside the project file itself has no folder to add
+	public function testTheFolderOfAnIncludedFileIsASourcePath():Void
+	{
+		fixture.write("lib/extra.xml", '<project>
+			<source path="src" />
+		</project>');
+		fixture.write("beside.xml", '<project />');
+
+		var project = fixture.parse('<project>
+			<include path="lib/extra.xml" />
+			<include path="beside.xml" />
+		</project>');
+
+		Fixture.assertSame(["lib", "lib/src"], project.sources);
+	}
+
+	// <include haxelib="..." /> reads the haxelib's include.xml, whose native libraries are the haxelib's
+	public function testIncludeCanNameAHaxelib():Void
+	{
+		fixture.addHaxelib("toolstest-parts", '<project>
+			<set name="from-parts" />
+			<ndll name="toolstest-native" />
+			<ndll name="toolstest-other" haxelib="toolstest-owner" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<include haxelib="toolstest-parts" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("from-parts"));
+		Fixture.assertSame([], project.sources);
+		Assert.equals(2, project.ndlls.length);
+		Assert.equals("toolstest-parts", project.ndlls[0].haxelib.name);
+		Assert.equals("toolstest-owner", project.ndlls[1].haxelib.name);
+	}
+
+	// An <ndll /> of an included file that isn't a haxelib's belongs to none
+	public function testNdllsOfAnIncludedFileBelongToNoHaxelib():Void
+	{
+		fixture.write("lib/extra.xml", '<project>
+			<ndll name="toolstest-native" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<include path="lib/extra.xml" />
+		</project>');
+
+		Assert.equals(1, project.ndlls.length);
+		Assert.isNull(project.ndlls[0].haxelib);
+		// Its files are found from the folder of the file that names it
+		Assert.equals("lib", project.ndlls[0].extensionPath);
+	}
+
+	// A folder's project file is include.lime, include.nmml or include.xml, in that order, as a haxelib's is
+	public function testAFoldersIncludeFileCanHaveTheOtherNames():Void
+	{
+		for (name in ["include.xml", "include.nmml", "include.lime"])
+		{
+			fixture.write("library/" + name, '<project>
+				<set name="found" value="' + name + '" />
+			</project>');
+
+			for (path in ["library", "library/", "library\\"])
+			{
+				// A backslash separates folders on Windows alone
+				if (path == "library\\" && Sys.systemName() != "Windows") continue;
+
+				var project = fixture.parse('<project>
+					<include path="' + path + '" />
+				</project>');
+
+				Assert.equals(name, project.defines.get("found"), "<include path=\"" + path + "\" /> of a folder with " + name);
+			}
+		}
+	}
+
+	// `lime build -Ifolder` adds a folder to look for included files in
+	public function testIncludePathsAreSearched():Void
+	{
+		fixture.write("shared/one.xml", '<project>
+			<set name="from-one" />
+		</project>');
+
+		for (name in ["include.xml", "include.nmml", "include.lime"])
+		{
+			fixture.write("shared/library/" + name, '<project>
+				<set name="found" value="' + name + '" />
+			</project>');
+			fixture.includePaths = ["missing", Path.combine(fixture.directory, "shared")];
+
+			var project = fixture.parse('<project>
+				<include path="one.xml" />
+				<include path="library" />
+			</project>');
+
+			Assert.isTrue(project.defines.exists("from-one"));
+			Assert.equals(name, project.defines.get("found"));
+		}
+	}
+
+	// A path from the project's folder or a root says where the file is, so it isn't looked for elsewhere
+	public function testIncludePathsAreNotSearchedForAnExactPath():Void
+	{
+		fixture.write("shared/one.xml", '<project>
+			<set name="from-one" />
+		</project>');
+		fixture.includePaths = [Path.combine(fixture.directory, "shared")];
+
+		for (path in ["./one.xml", "/one.xml", "\\one.xml"])
+		{
+			var project = fixture.parse('<project>
+				<include path="' + path + '" noerror="true" />
+			</project>');
+
+			Assert.isFalse(project.defines.exists("from-one"), path + " was found in the include paths");
+		}
+	}
+
+	// A file of the project is included before one of the same name in the include paths
+	public function testAProjectsOwnFileComesBeforeTheIncludePaths():Void
+	{
+		fixture.write("shared/one.xml", '<project>
+			<set name="found" value="shared" />
+		</project>');
+		fixture.write("one.xml", '<project>
+			<set name="found" value="own" />
+		</project>');
+		fixture.includePaths = [Path.combine(fixture.directory, "shared")];
+
+		var project = fixture.parse('<project>
+			<include path="one.xml" />
+		</project>');
+
+		Assert.equals("own", project.defines.get("found"));
+	}
+
+	// noerror goes on without a file that isn't there, or a folder with no project file
+	public function testAMissingIncludeWithNoerrorIsSkipped():Void
+	{
+		fixture.write("empty/readme.txt", "readme");
+
+		var project = fixture.parse('<project>
+			<include path="missing.xml" noerror="true" />
+			<include path="empty" noerror="true" />
+			<include path="" noerror="true" />
+			<set name="after" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("after"));
+		Fixture.assertSame([], project.sources);
+	}
+
+	// <include name="..." /> is read as <include path="..." />
+	public function testIncludeCanGiveItsPathAsAName():Void
+	{
+		fixture.write("extra.xml", '<project>
+			<set name="from-extra" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<include name="extra.xml" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("from-extra"));
+	}
+
+	// "If you define the same value more than once, the last definition will be used."
+	public function testAnIncludedSetenvReplacesAnEarlierOne():Void
+	{
+		var previous = Sys.getEnv("TOOLSTEST_SHADE");
+
+		fixture.write("extra.xml", '<project>
+			<setenv name="TOOLSTEST_SHADE" value="dark" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<setenv name="TOOLSTEST_SHADE" value="light" />
+			<include path="extra.xml" />
+		</project>');
+
+		var value = Sys.getEnv("TOOLSTEST_SHADE");
+		Environment.restore("TOOLSTEST_SHADE", previous);
+
+		Assert.equals("dark", project.environment.get("TOOLSTEST_SHADE"));
+		Assert.equals("dark", project.defines.get("TOOLSTEST_SHADE"));
+		Assert.equals("dark", value);
 	}
 }

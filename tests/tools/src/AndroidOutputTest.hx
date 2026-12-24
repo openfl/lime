@@ -1,5 +1,7 @@
 import haxe.xml.Access;
 import hxp.Path;
+import hxp.System;
+import lime.tools.AndroidHelper;
 import utest.Assert;
 import utest.Test;
 
@@ -621,6 +623,78 @@ class AndroidOutputTest extends Test
 		</project>');
 
 		Assert.equals("35.0.0", properties(output.read("bin/gradle.properties")).get("ANDROID_BUILD_TOOLS_VERSION"));
+	}
+
+	// Whichever order the folder lists them in, and with more than one of a major version
+	public function testBuildToolsVersionsCompareAsNumbers():Void
+	{
+		for (versions in [["34.0.0", "35.0.1", "35.0.0"], ["35.0.9", "35.0.10"], ["35.1.0", "35.0.2"], ["35.2.0", "35.10.0"], ["9.0.0", "10.0.0"]])
+		{
+			var sdk = Path.combine(fixture.directory, "sdk-" + versions.join("-"));
+			for (version in versions) sys.FileSystem.createDirectory(Path.combine(sdk, "build-tools/" + version));
+
+			var project:lime.tools.HXProject = fixture.parse("<project />");
+			project.environment.set("ANDROID_SDK", sdk);
+
+			var newest = versions.indexOf("35.0.1") > -1 ? "35.0.1" : versions.indexOf("35.1.0") > -1 ? "35.1.0" : versions[1];
+			Assert.equals(newest, AndroidHelper.getBuildToolsVersion(project));
+		}
+	}
+
+	// adb is in platform-tools and the emulator in a folder of its own. Older SDKs had both in tools
+	public function testAdbAndTheEmulatorAreFoundInCurrentAndOlderSdks():Void
+	{
+		var hosts:Array<hxp.HostPlatform> = [WINDOWS, LINUX, MAC];
+
+		for (host in hosts)
+		{
+			var suffix = host == WINDOWS ? ".exe" : "";
+			// A command in the folder the tools change to needs the "./" where the shell looks only in PATH
+			var prefix = host == WINDOWS ? "" : "./";
+
+			var current = initializeWith(host, "current-sdk-" + host, ["platform-tools/adb" + suffix, "emulator/emulator" + suffix, "tools/emulator" + suffix]);
+			Fixture.assertSame(["platform-tools/", prefix + "adb" + suffix, "emulator/", prefix + "emulator" + suffix], current);
+
+			var older = initializeWith(host, "older-sdk-" + host, ["tools/adb" + suffix, "tools/emulator" + suffix]);
+			Fixture.assertSame(["tools/", prefix + "adb" + suffix, "tools/", prefix + "emulator" + suffix], older);
+		}
+	}
+
+	/**
+		Initializes the Android helper on `host` with an SDK of these files, and gives the folder and name it runs
+		adb with, then the emulator's, each folder in the SDK.
+	**/
+	@:access(lime.tools.AndroidHelper)
+	private function initializeWith(host:hxp.HostPlatform, name:String, files:Array<String>):Array<String>
+	{
+		var sdk = Path.combine(fixture.directory, name);
+		for (file in files) fixture.write(name + "/" + file, "");
+
+		var project:lime.tools.HXProject = fixture.parse("<project />");
+		project.environment.set("ANDROID_SDK", sdk);
+
+		var previousHost = System.hostPlatform;
+		var previous = [AndroidHelper.adbPath, AndroidHelper.adbName, AndroidHelper.emulatorPath, AndroidHelper.emulatorName];
+		@:privateAccess System._hostPlatform = host;
+
+		try
+		{
+			AndroidHelper.initialize(project);
+		}
+		catch (e:Dynamic)
+		{
+			@:privateAccess System._hostPlatform = previousHost;
+			throw e;
+		}
+
+		@:privateAccess System._hostPlatform = previousHost;
+		var found = [AndroidHelper.adbPath, AndroidHelper.adbName, AndroidHelper.emulatorPath, AndroidHelper.emulatorName];
+		AndroidHelper.adbPath = previous[0];
+		AndroidHelper.adbName = previous[1];
+		AndroidHelper.emulatorPath = previous[2];
+		AndroidHelper.emulatorName = previous[3];
+
+		return [StringTools.replace(found[0], sdk + "/", ""), found[1], StringTools.replace(found[2], sdk + "/", ""), found[3]];
 	}
 
 	// Gradle's own default, 512 MB, is too little to package a large debug build's native libraries

@@ -304,7 +304,11 @@ class AssetLibrary
 		}
 		else if (cachedText.exists(id))
 		{
-			var bytes = Bytes.ofString(cachedText.get(id));
+			var text = cachedText.get(id);
+			// A bundle's manifest can name a file the bundle doesn't have
+			if (text == null) return null;
+
+			var bytes = Bytes.ofString(text);
 			cachedBytes.set(id, bytes);
 			return bytes;
 		}
@@ -754,6 +758,11 @@ class AssetLibrary
 			return Future.withValue(Type.createInstance(type, []));
 			#end
 		}
+		else if (cachedText.exists(id) && getPath(id) == null)
+		{
+			// A bundle's text, which has no file of its own to load
+			return Future.withValue(getBytes(id));
+		}
 		else
 		{
 			var path = getPath(id);
@@ -945,7 +954,6 @@ class AssetLibrary
 		cachedImages = new Map<String, Image>();
 		cachedAudioBuffers = new Map<String, AudioBuffer>();
 		cachedText = new Map<String, String>();
-		classTypes = new Map<String, Class<Dynamic>>();
 		#end
 	}
 
@@ -1164,7 +1172,7 @@ class AssetLibrary
 
 		var basePath = manifest.rootPath;
 		if (basePath == null) basePath = "";
-		if (basePath != "") basePath += "/";
+		if (basePath != "") basePath = Path.addTrailingSlash(basePath);
 
 		for (asset in manifest.assets)
 		{
@@ -1178,7 +1186,8 @@ class AssetLibrary
 
 			if (Reflect.hasField(asset, "pathGroup"))
 			{
-				pathGroup = Reflect.field(asset, "pathGroup");
+				// A copy, as another library can be made from the manifest
+				pathGroup = (Reflect.field(asset, "pathGroup") : Array<String>).copy();
 				// The version of each path in the group, from its content
 				var versionGroup:Array<String> = Reflect.field(asset, "versionGroup");
 
@@ -1242,19 +1251,48 @@ class AssetLibrary
 
 	@:noCompletion private function __resolvePath(path:String):String
 	{
-		path = StringTools.replace(path, "\\", "/");
+		// What the path's folders are under, which no ".." goes above, and the query of an address, kept as they are
+		var root = "";
+		var query = "";
 
-		var colonIdx:Int = path.indexOf(":");
-		if (StringTools.startsWith(path, "http") && colonIdx > 0)
+		if (~/^[A-Za-z][A-Za-z0-9+.-]+:\/\//.match(path))
 		{
-			var lastSlashIdx:Int = colonIdx + 3;
-			var httpSection:String = path.substr(0, lastSlashIdx);
-			path = httpSection + StringTools.replace(path.substr(lastSlashIdx), "//", "/");
+			var queryIdx = path.indexOf("?");
+
+			if (queryIdx > -1)
+			{
+				query = path.substr(queryIdx);
+				path = path.substr(0, queryIdx);
+			}
+
+			path = StringTools.replace(path, "\\", "/");
+
+			var hostEnd = path.indexOf("/", path.indexOf("://") + 3);
+			if (hostEnd == -1) hostEnd = path.length;
+			root = path.substr(0, hostEnd);
+			path = path.substr(hostEnd);
 		}
 		else
 		{
-			path = StringTools.replace(path, "//", "/");
+			path = StringTools.replace(path, "\\", "/");
+
+			#if windows
+			// A network share, as "//server/share"
+			if (StringTools.startsWith(path, "//") && path.charAt(2) != "/")
+			{
+				var shareIdx = path.indexOf("/", 2);
+				var shareEnd = shareIdx > -1 ? path.indexOf("/", shareIdx + 1) : -1;
+
+				if (shareEnd > -1)
+				{
+					root = path.substr(0, shareEnd);
+					path = path.substr(shareEnd);
+				}
+			}
+			#end
 		}
+
+		path = StringTools.replace(path, "//", "/");
 
 		#if android
 		if (StringTools.startsWith(path, "./"))
@@ -1308,7 +1346,7 @@ class AssetLibrary
 			path = newPath.join("/");
 		}
 
-		return path;
+		return root + path + query;
 	}
 
 	// Event Handlers

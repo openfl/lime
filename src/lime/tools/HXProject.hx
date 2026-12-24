@@ -196,24 +196,7 @@ class HXProject extends Script
 		}
 		else
 		{
-			environment = Sys.environment();
-			for (conflict in [
-				"air",
-				"android",
-				"cpp",
-				"flash",
-				"hl",
-				"html5",
-				"ios",
-				"linux",
-				"mac",
-				"neko",
-				"webassembly",
-				"windows"
-			])
-			{
-				environment.remove(conflict);
-			}
+			environment = getSystemEnvironment();
 		}
 
 		if (_projectFilePath != null)
@@ -264,20 +247,16 @@ class HXProject extends Script
 		project.config = config.clone();
 		project.debug = debug;
 
-		for (key in defines.keys())
-		{
-			project.defines.set(key, defines.get(key));
-		}
+		// A new project starts with values for its target, any of which this one may have removed
+		project.defines = MapTools.copy(defines);
 
 		for (dependency in dependencies)
 		{
 			project.dependencies.push(dependency.clone());
 		}
 
-		for (key in environment.keys())
-		{
-			project.environment.set(key, environment.get(key));
-		}
+		// Projects the tools make share one environment until they are cloned
+		project.environment = MapTools.copy(environment);
 
 		project.excludeArchitectures = excludeArchitectures.copy();
 
@@ -349,10 +328,7 @@ class HXProject extends Script
 
 		project.target = target;
 
-		for (key in targetFlags.keys())
-		{
-			project.targetFlags.set(key, targetFlags.get(key));
-		}
+		project.targetFlags = MapTools.copy(targetFlags);
 
 		for (key in targetHandlers.keys())
 		{
@@ -549,10 +525,7 @@ class HXProject extends Script
 
 		if (project != null)
 		{
-			for (key in project.environment.keys())
-			{
-				Sys.putEnv(key, project.environment[key]);
-			}
+			useEnvironment(project.environment);
 
 			var defines = MapTools.copyDynamic(userDefines);
 			MapTools.copyKeys(project.defines, defines);
@@ -791,6 +764,7 @@ class HXProject extends Script
 		else if (target == Platform.FIREFOX)
 		{
 			defines.set("targetType", "js");
+			defines.set("js", "1");
 			defines.set("html5", "1");
 		}
 		else if (target == Platform.AIR)
@@ -806,6 +780,7 @@ class HXProject extends Script
 			targetFlags.set("winjs", "");
 
 			defines.set("targetType", "js");
+			defines.set("js", "1");
 			defines.set("html5", "1");
 			defines.set("uwp", "1");
 			defines.set("winjs", "1");
@@ -1106,6 +1081,10 @@ class HXProject extends Script
 			environment.remove(name);
 			value = "";
 		}
+		else
+		{
+			environment.set(name, value);
+		}
 
 		if (name == "HAXELIB_PATH")
 		{
@@ -1138,11 +1117,62 @@ class HXProject extends Script
 		{
 			Sys.putEnv(name, value);
 		}
+	}
 
-		if (value != "")
+	/**
+		Makes the environment of a project that ran in another process the one of this process, and of the
+		projects made here from now on, as setenv() does in a project that is read here. A platform's own
+		project, which the project is merged into, would otherwise keep the values from before it ran.
+	**/
+	private static function useEnvironment(environment:Map<String, String>):Void
+	{
+		if (_environment != null)
 		{
-			environment.set(name, value);
+			for (key in [for (key in _environment.keys()) key])
+			{
+				if (!environment.exists(key))
+				{
+					_environment.remove(key);
+					Sys.putEnv(key, "");
+				}
+			}
 		}
+
+		for (key in environment.keys())
+		{
+			var value = environment.get(key);
+			if (_environment != null) _environment.set(key, value);
+			Sys.putEnv(key, value);
+		}
+	}
+
+	/**
+		The system's environment variables, without any that has the name of a target, which
+		would make a condition such as `if="cpp"` hold in every build.
+	**/
+	@:noCompletion public static function getSystemEnvironment():Map<String, String>
+	{
+		var environment = Sys.environment();
+
+		for (conflict in [
+			"air",
+			"android",
+			"cpp",
+			"flash",
+			"hl",
+			"html5",
+			"ios",
+			"linux",
+			"mac",
+			"neko",
+			"webassembly",
+			"windows"
+		])
+		{
+			environment.remove(conflict);
+		}
+
+		return environment;
 	}
 
 	// Getters & Setters
@@ -1423,9 +1453,13 @@ class HXProject extends Script
 
 			var args:Array<String> = [];
 
-			if (Haxelib.pathOverrides.exists(name))
+			// The library's own path comes before the one of its version, as in Haxelib.getPath(), which
+			// gives its include.xml and native libraries
+			var overridden = Haxelib.pathOverrides.exists(haxelib.name) ? haxelib.name : name;
+
+			if (Haxelib.pathOverrides.exists(overridden))
 			{
-				args = __overriddenHaxelibPathArgs(name, new Map());
+				args = __overriddenHaxelibPathArgs(overridden, new Map());
 			}
 			else
 			{

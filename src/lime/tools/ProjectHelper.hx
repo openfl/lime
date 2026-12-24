@@ -14,6 +14,12 @@ class ProjectHelper
 	// private static var doubleVarMatch = new EReg ("\\$\\${(.*?)}", "");
 	private static var varMatch = new EReg("{{(.*?)}}", "");
 
+	/**
+		If set, `recursiveSmartCopyTemplate()` adds each file it writes, so a `PlatformTarget` knows
+		which files its update wrote.
+	**/
+	@:noCompletion public static var copiedTemplates:Array<String> = null;
+
 	public static function copyLibrary(project:HXProject, ndll:NDLL, directoryName:String, namePrefix:String, nameSuffix:String, targetDirectory:String,
 			allowDebug:Bool = false, targetSuffix:String = null)
 	{
@@ -118,6 +124,7 @@ class ProjectHelper
 			{
 				itemDestination = Path.combine(destination, ProjectHelper.substitutePath(project, destinations[i]));
 				System.copyFile(paths[i], itemDestination, context, process);
+				if (copiedTemplates != null) copiedTemplates.push(itemDestination);
 			}
 		}
 	}

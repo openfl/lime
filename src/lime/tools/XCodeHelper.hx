@@ -11,7 +11,7 @@ class XCodeHelper
 	private static var DEFAULT_IPAD_AIR_SIMULATOR_FALLBACK_REGEX = ~/ipad-air-.+/g;
 	private static var DEFAULT_IPAD_SIMULATOR_FALLBACK_REGEX = ~/ipad-.+/g;
 	// this should be a standard iPhone of a particular generation
-	private static var DEFAULT_IPHONE_SIMULATOR_REGEX = ~/iphone-\d+/g;
+	private static var DEFAULT_IPHONE_SIMULATOR_REGEX = ~/^iphone-\d+$/;
 	private static var DEFAULT_IPHONE_SIMULATOR_FALLBACK_REGEX = ~/iphone-.+/g;
 
 	private static function extractSimulatorFlagName(line:String):String
@@ -82,7 +82,7 @@ class XCodeHelper
 		var devices = new Map<String, SimulatorInfo>();
 		var currentDevice:SimulatorInfo = null;
 		var bootedDevice:SimulatorInfo = null;
-		var bootedFlagName = "";
+		var wantsIPad = project.targetFlags.exists("ipad") || project.config.getString("ios.device", "universal") == "ipad";
 
 		for (line in lines)
 		{
@@ -114,17 +114,14 @@ class XCodeHelper
 					break;
 				}
 
-				if (bootedDevice == null && line.indexOf("(Booted)") > -1)
+				if (bootedDevice == null && line.indexOf("(Booted)") > -1 && (!wantsIPad || StringTools.startsWith(device, "ipad")))
 				{
 					bootedDevice = devices.get(device);
-					bootedFlagName = device;
 				}
 			}
 		}
 
-		var wantsIPad = project.targetFlags.exists("ipad") || project.config.getString("ios.device", "universal") == "ipad";
-
-		if (currentDevice == null && bootedDevice != null && (!wantsIPad || StringTools.startsWith(bootedFlagName, "ipad")))
+		if (currentDevice == null)
 		{
 			currentDevice = bootedDevice;
 		}

@@ -291,4 +291,85 @@ class WindowTest extends Test
 		Assert.equals(512, project.window.width);
 		Assert.equals(512, project.window.height);
 	}
+
+	// "null", "transparent" and an empty value are no color, as is one whose alpha is 0
+	public function testABackgroundCanBeNone():Void
+	{
+		for (value in ["null", "transparent", "", "#", "0x00FFFFFF", "#00FFFFFF"])
+		{
+			var project = fixture.parse('<project>
+				<window background="#336699" />
+				<window background="' + value + '" />
+			</project>');
+
+			Assert.isNull(project.window.background, "background=\"" + value + "\" is " + project.window.background);
+		}
+	}
+
+	// A black background is a color, though its digits are zeros
+	public function testABlackBackgroundIsAColor():Void
+	{
+		var project = fixture.parse('<project>
+			<window background="#000000" />
+		</project>');
+
+		Assert.equals(0, project.window.background);
+	}
+
+	// An attribute that can't be read leaves the value the window had
+	public function testInvalidValuesLeaveEarlierOnes():Void
+	{
+		var project = fixture.parse('<project>
+			<window background="#336699" orientation="landscape" color-depth="16" background-fps="15" vsync="adaptive" width="640" />
+			<window background="reddish" orientation="sideways" color-depth="deep" background-fps="slow" vsync="sometimes" width="wide" />
+		</project>');
+
+		var window = project.window;
+
+		Assert.equals(0x336699, window.background);
+		Assert.equals(Orientation.LANDSCAPE, window.orientation);
+		Assert.equals(16, window.colorDepth);
+		Assert.equals(15, window.backgroundFps);
+		Assert.equals(true, window.vsync);
+		Assert.equals("adaptive", window.vsyncMode);
+		Assert.equals(640, window.width);
+	}
+
+	public function testAWindowWithAnInvalidIdIsTheFirst():Void
+	{
+		var project = fixture.parse('<project>
+			<window id="main" title="Main" />
+		</project>');
+
+		Assert.equals(1, project.windows.length);
+		Assert.equals("Main", project.window.title);
+	}
+
+	// An attribute Lime doesn't know isn't added to the window
+	public function testUnknownAttributesAreIgnored():Void
+	{
+		var project = fixture.parse('<project>
+			<window made-up="true" />
+		</project>');
+
+		Assert.isFalse(Reflect.hasField(project.window, "madeUp"));
+		Assert.isFalse(Reflect.hasField(project.window, "made-up"));
+	}
+
+	public function testVsyncCanBeTurnedOffAndLeftToTheSystem():Void
+	{
+		var project = fixture.parse('<project>
+			<window vsync="adaptive" />
+			<window vsync="off" />
+			<window id="1" vsync-mode="auto" />
+			<window id="2" vsync="ON" />
+		</project>');
+
+		Assert.equals(false, project.windows[0].vsync);
+		Assert.isNull(project.windows[0].vsyncMode);
+		Assert.equals(true, project.windows[1].vsync);
+		Assert.equals("auto", project.windows[1].vsyncMode);
+		Assert.equals(true, project.windows[2].vsync);
+		Assert.isNull(project.windows[2].vsyncMode);
+	}
 }
