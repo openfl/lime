@@ -411,51 +411,6 @@ class AssetLibraryTest extends Test
 		Assert.equals(200, @:privateAccess AssetLibrary.fromManifest(manifest).bytesTotal);
 	}
 
-	public function testPathsAreResolvedToTheFileTheyLeadTo():Void
-	{
-		var paths = [
-			"a.txt" => "a.txt",
-			"dir//a.txt" => "dir/a.txt",
-			"dir\\a.txt" => "dir/a.txt",
-			"dir/./a.txt" => "dir/a.txt",
-			"dir/../a.txt" => "a.txt",
-			"one/two/../../a.txt" => "a.txt",
-			"one/two/../three/./a.txt" => "one/three/a.txt",
-			"../a.txt" => "../a.txt",
-			"../../a.txt" => "../../a.txt",
-			"dir/../../a.txt" => "../a.txt",
-			"./../a.txt" => "../a.txt",
-			"/dir/../a.txt" => "/a.txt",
-			"/../a.txt" => "/a.txt",
-			"C:/dir/../a.txt" => "C:/a.txt",
-			"C:/../a.txt" => "C:/a.txt"
-		];
-
-		for (path in paths.keys())
-		{
-			Assert.equals(paths.get(path), resolved(path), path + " was resolved to " + resolved(path));
-		}
-	}
-
-	public function testAddressesAreKeptWhole():Void
-	{
-		var paths = [
-			"http://example.com/a.txt" => "http://example.com/a.txt",
-			"https://example.com/dir/../a.txt" => "https://example.com/a.txt",
-			"https://example.com/dir//a.txt" => "https://example.com/dir/a.txt",
-			// There is nothing above the host
-			"https://example.com/../a.txt" => "https://example.com/a.txt",
-			"https://example.com/a.txt?from=https://example.org/../b//c" => "https://example.com/a.txt?from=https://example.org/../b//c",
-			"file:///dir/a.txt" => "file:///dir/a.txt",
-			"httpfiles/a//b:c.txt" => "httpfiles/a/b:c.txt"
-		];
-
-		for (path in paths.keys())
-		{
-			Assert.equals(paths.get(path), resolved(path), path + " was resolved to " + resolved(path));
-		}
-	}
-
 	#if windows
 	// An application can be started from a network share, where its root path is one
 	public function testAssetsOnANetworkShareAreFound():Void
@@ -684,6 +639,51 @@ class AssetLibraryTest extends Test
 	}
 	#end
 
+	public function testPathsAreResolvedToTheFileTheyLeadTo():Void
+	{
+		var paths = [
+			"a.txt" => "a.txt",
+			"dir//a.txt" => "dir/a.txt",
+			"dir\\a.txt" => "dir/a.txt",
+			"dir/./a.txt" => "dir/a.txt",
+			"dir/../a.txt" => "a.txt",
+			"one/two/../../a.txt" => "a.txt",
+			"one/two/../three/./a.txt" => "one/three/a.txt",
+			"../a.txt" => "../a.txt",
+			"../../a.txt" => "../../a.txt",
+			"dir/../../a.txt" => "../a.txt",
+			"./../a.txt" => "../a.txt",
+			"/dir/../a.txt" => "/a.txt",
+			"/../a.txt" => "/a.txt",
+			"C:/dir/../a.txt" => "C:/a.txt",
+			"C:/../a.txt" => "C:/a.txt"
+		];
+
+		for (path in paths.keys())
+		{
+			Assert.equals(paths.get(path), resolved(path), path + " was resolved to " + resolved(path));
+		}
+	}
+
+	public function testAddressesAreKeptWhole():Void
+	{
+		var paths = [
+			"http://example.com/a.txt" => "http://example.com/a.txt",
+			"https://example.com/dir/../a.txt" => "https://example.com/a.txt",
+			"https://example.com/dir//a.txt" => "https://example.com/dir/a.txt",
+			// There is nothing above the host
+			"https://example.com/../a.txt" => "https://example.com/a.txt",
+			"https://example.com/a.txt?from=https://example.org/../b//c" => "https://example.com/a.txt?from=https://example.org/../b//c",
+			"file:///dir/a.txt" => "file:///dir/a.txt",
+			"httpfiles/a//b:c.txt" => "httpfiles/a/b:c.txt"
+		];
+
+		for (path in paths.keys())
+		{
+			Assert.equals(paths.get(path), resolved(path), path + " was resolved to " + resolved(path));
+		}
+	}
+
 	// unload() set the library's promise to null, so the next load() preloads again, and left the loads load()
 	// had started running, so the first of them to report progress, fail or finish threw a null access from
 	// its handler (#2544). They are ignored now, and the library loads again
@@ -725,7 +725,16 @@ class AssetLibraryTest extends Test
 
 	private static function resolved(path:String):String
 	{
-		return AssetTestFiles.library(null, [{id: "a", path: path, type: "TEXT"}]).getPath("a");
+		var manifest = new lime.utils.AssetManifest();
+		manifest.assets = [{id: "a", path: path, type: "TEXT"}];
+
+		// On HTML5 a path ends in the version, which makes a browser load it again
+		var version = lime.utils.Assets.cache.version;
+		lime.utils.Assets.cache.version = 0;
+		var library = lime.utils.AssetLibrary.fromManifest(manifest);
+		lime.utils.Assets.cache.version = version;
+
+		return library.getPath("a");
 	}
 
 	#if (js && html5)
