@@ -1606,7 +1606,7 @@ class Image
 
 	@:noCompletion private function __clipRect(r:Rectangle):Rectangle
 	{
-		if (r == null) return null;
+		if (r == null || r.width <= 0 || r.height <= 0) return null;
 
 		// A copy, so that the caller's rect is left alone
 		r = r.clone();

@@ -549,6 +549,7 @@ All changes:
 - Fixed an `AudioSource` on native targets made before `AudioManager.shutdown()` stopping a sound made after `AudioManager.init()` when it was sought, stopped or disposed, as OpenAL gives both the same id. It plays through the new output instead, with the gain it had.
 - Fixed `Matrix3.concat()` giving a wrong matrix when given the matrix itself, and `transformVector()` and `deltaTransformVector()` giving a wrong `y` when `result` is the vector they transform.
 - Fixed `Image.merge()` and `Image.threshold()` with the image itself as the source, and `Image.copyPixels()` with the image itself as the alpha image, reading pixels they had already written when the pixels moved by less than their size.
+- Fixed `Image.getPixels()` with a rectangle of negative width or height failing to allocate its bytes, or giving bytes of 0 where both were negative. It gives no bytes, as for other rectangles with nothing in the image.
 
 8.3.2 (05/13/2026)
 ------------------

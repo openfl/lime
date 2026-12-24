@@ -4,6 +4,7 @@ import graphics.ImageFixture.*;
 import haxe.io.Bytes;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
+import lime.math.ColorMatrix;
 import lime.math.Rectangle;
 import lime.math.Vector2;
 import lime.utils.BytePointer;
@@ -116,6 +117,40 @@ class ImageArgumentTest extends Test
 		});
 	}
 
+	public function testARectangleWithNothingInItReadsAndWritesNothing():Void
+	{
+		forEachPath(function(path)
+		{
+			var rects = [
+				new Rectangle(1, 1, 0, 2), new Rectangle(1, 1, 2, 0), new Rectangle(3, 1, -2, 2), new Rectangle(1, 3, 2, -2), new Rectangle(3, 3, -2, -2),
+				new Rectangle(5, 0, 2, 2), new Rectangle(0, 5, 2, 2), new Rectangle(-3, 0, 2, 2), new Rectangle(0, -3, 2, 2)
+			];
+
+			for (rect in rects)
+			{
+				var name = path + ", " + rect.x + ", " + rect.y + ", " + rect.width + ", " + rect.height;
+				var image = varied(4, 4);
+
+				var bytes:Bytes = null;
+				try
+				{
+					bytes = image.getPixels(rect);
+				}
+				catch (e:Dynamic)
+				{
+					Assert.fail(name + ": getPixels() threw " + e);
+				}
+				Assert.equals(0, bytes == null ? -1 : bytes.length, name + ": bytes from getPixels()");
+
+				image.setPixels(rect, new BytePointer(Bytes.alloc(64)));
+				image.fillRect(rect, 0xFF00FFFF);
+				var matrix = new ColorMatrix();
+				matrix.redMultiplier = 0;
+				image.colorTransform(rect, matrix);
+				samePixels(varied(4, 4), image, name);
+			}
+		});
+	}
 
 	public function testOperationsWithoutASourceRectOrPointChangeNothing():Void
 	{
