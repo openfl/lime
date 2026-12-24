@@ -180,6 +180,12 @@ class ConfigHelper
 		}
 	}
 
+	// For an attribute, in which a path such as C:\R&D or a quote would leave a file no command could read
+	private static function escapeValue(value:String):String
+	{
+		return value != null ? StringTools.htmlEscape(value, true) : value;
+	}
+
 	private static function stripQuotes(path:String):String
 	{
 		if (path != null)
@@ -200,7 +206,7 @@ class ConfigHelper
 		{
 			if (key != "LIME_CONFIG" && key != "LIME_CONFIG" && (!env.exists(key) || env.get(key) != defines.get(key)))
 			{
-				definesText += "\t\t<set name=\"" + key + "\" value=\"" + stripQuotes(Std.string(defines.get(key))) + "\" />\n";
+				definesText += "\t\t<set name=\"" + key + "\" value=\"" + escapeValue(stripQuotes(Std.string(defines.get(key)))) + "\" />\n";
 			}
 		}
 
@@ -285,19 +291,19 @@ class ConfigHelper
 				if ((index = line.indexOf(findSet)) > -1)
 				{
 					found = true;
-					lines[i] = line.substr(0, index) + "<set name=\"" + name + "\" value=\"" + value + "\" />";
+					lines[i] = line.substr(0, index) + "<set name=\"" + name + "\" value=\"" + escapeValue(value) + "\" />";
 				}
 
 				if ((index = line.indexOf(findSetenv)) > -1)
 				{
 					found = true;
-					lines[i] = line.substr(0, index) + "<setenv name=\"" + name + "\" value=\"" + value + "\" />";
+					lines[i] = line.substr(0, index) + "<setenv name=\"" + name + "\" value=\"" + escapeValue(value) + "\" />";
 				}
 
 				if ((index = line.indexOf(findDefine)) > -1)
 				{
 					found = true;
-					lines[i] = line.substr(0, index) + "<define name=\"" + name + "\" value=\"" + value + "\" />";
+					lines[i] = line.substr(0, index) + "<define name=\"" + name + "\" value=\"" + escapeValue(value) + "\" />";
 				}
 
 				i++;
@@ -317,7 +323,7 @@ class ConfigHelper
 					lines.insert(insertPoint + 1, "\t");
 				}
 
-				lines.insert(insertPoint + 1, "\t<define name=\"" + name + "\" value=\"" + value + "\" />");
+				lines.insert(insertPoint + 1, "\t<define name=\"" + name + "\" value=\"" + escapeValue(value) + "\" />");
 			}
 
 			var content = lines.join("\n");

@@ -531,6 +531,7 @@ All changes:
 - Fixed `if` and `unless` being ignored on the `<arg>` tags of `<prebuild>` and `<postbuild>` commands, so every argument was passed.
 - Fixed `${...}` not being replaced in the `team-id` and `identity` of `<certificate>`, so the Xcode project was given the text as it was.
 - Fixed the `type` of a `<certificate>` in an included file being lost when the project had a certificate already, or when a project was cloned, so AIR packages were signed as the wrong type.
+- Fixed `lime config` and `lime setup` writing a value with an `&`, a `<` or a quote, such as a path under `C:\R&D`, as it was, which left a Lime config that isn't XML, so every command ended with an error.
 
 8.3.2 (05/13/2026)
 ------------------

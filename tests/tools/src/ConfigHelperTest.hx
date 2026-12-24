@@ -74,6 +74,29 @@ class ConfigHelperTest extends Test
 		Assert.isNull(ConfigHelper.getConfigValue("THIRD"));
 	}
 
+	// A folder can have an "&" in its name, as in C:\R&D\sdk, which XML has to escape
+	public function testAValueCanHoldCharactersXmlEscapes():Void
+	{
+		for (value in ["C:/R&D/sdk", "a < b > c", "it's", "say \"hello\"", "&amp;"])
+		{
+			ConfigHelper.writeConfigValue("ANDROID_SDK", value);
+			assertReadable(value);
+			Assert.equals(value, ConfigHelper.getConfigValue("ANDROID_SDK"));
+
+			// And in place of the value it now has
+			ConfigHelper.writeConfigValue("ANDROID_SDK", value);
+			assertReadable(value);
+			Assert.equals(value, ConfigHelper.getConfigValue("ANDROID_SDK"));
+			ConfigHelper.removeConfigValue("ANDROID_SDK");
+		}
+
+		var path = fixture.directory + "/new.xml";
+		@:privateAccess ConfigHelper.configPath = path;
+		ConfigHelper.writeConfig(path, ["ANDROID_SDK" => "C:/R&D/sdk"]);
+		assertReadable("C:/R&D/sdk in a new config");
+		Assert.equals("C:/R&D/sdk", ConfigHelper.getConfigValue("ANDROID_SDK"));
+	}
+
 	public function testAConfigThatIsNotThereIsNone():Void
 	{
 		@:privateAccess ConfigHelper.configPath = fixture.directory + "/missing.xml";
