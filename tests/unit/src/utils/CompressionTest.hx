@@ -40,6 +40,9 @@ class CompressionTest extends Test
 	private static inline var LZMA_EMPTY = "XQAAgAD//////////wCD//v//8AAAAA=";
 	private static inline var LZMA_FOX = "XQAAgAD//////////wAqGgiiAyVm8Ut4xaIF/y7m2dIgGq00+OId6EE2+twGabs85BA0Jwnrs2bsGhcv//zOkAA=";
 	// 2 MiB of zeros
+	// 4000 bytes of records(), from liblzma with a dictionary of 4 KiB and its lc, lp and pb not the usual 3, 0 and 2
+	private static inline var LZMA_RECORDS_020 = "EgAQAAD//////////wAAYpY2klGVIKc0sxi2kf+MF5nWnB9Q17MrV4ZKYkEQoAc23sSk9svhO6zPrHKUZlwFKuskMjHMk05PHe06ovFzTNd/eK8UZHAwC0vX5PxMyyNx+PG5SCXZ4yoqfXss224SOT+/+LythPF2xfbb8TTJANaD7UrxQa6vH++qd353EwOshi23CQfIzGvU5JAvk3LSgTCeDOFRufu6uhRGHUt82xW5rLe61Tn7TzUf87+pGtOJyBN6TXOKFFzXlUUiDR0qPISQa7RFIAuO18Ta638fR4BfiX+UbHDdf69Dkt3lPP3M+MeAZeo3gnapIgQMM5sIrx8EqGO80rP4CN1r5or8WWXL3MTKsPDpnmx9gpc6cFYR9BpHekxA4alKW1sxuyxl6f9QJb4MUIbu+7HDVs8+2+QCJy6LHzBylSUvfRpB0a6on6hVzn8qLLGyBP2N6f8dggHnY2+2CIohp5t0JAfpVlT5dPZrjM9DZPvJOC9A1Vlia6O3Vzn/j2JxBKHuyi+35yQBbDingq2syQk6pvVuqnN0IzWIjyfAiWbHB9pkih16HGAi+gO9EWWFUP87n/o4UZo7ma+CM+DVF/nUApSlX0SKCb2Ar5wUijG7JG7Lnf0Ys3IXCW3GAHyqDwnaSs80tK+9HJcQOi/1gxItVh79sXW4L1TX/6BcqXSzufFQpvvUFeuOGhBcxeRgpL/upNy5hGegpS497RFBcRsg9GH5MoRtIre3vxAgpZrPwqKo1e7cmC9G9LQLlmX33L9NQX2DKLRYBsudNlxa0tPaaLgoxfuVX/jJD1mlDhA3dwCWT0g0xzTedVgzni2gEKeSEmddlszpzjBvJGy9yoS4k74VulkKXSAMl+xOGAp22g5vetWy+RkS5fZWVw0m8zhLy7DtToK7t6QuT7pBPM2bYvHwFzpK4bG90QDarE3Df6DVZ825tALdcvh0DJveNX4ZapfZ1jj00Nf/rexWGKs6MUld99DhhzcPlzYRHZmQmq8loUj1aMTXOZOmzxFA+9BAA5OMu69pBHbxMSEoSfX9vYrvJST3mQxMekKDTh9wD3KgEAdVVlK3dYnpXlV4HseJ64fkNL3H72IN0QOdBpdj0PxKCkzuvAFFziaewEjshwWzhGb/EcxAAA==";
+	private static inline var LZMA_RECORDS_131 = "SQAQAAD//////////wAAYaNh0ZM3XhlzBq3XTYLkAuglsfxLZpi9aZgUuPJoNyUjLN0r5Ix6M8FTyXlgFRCJo1h4L9awJfj4HBugdwEhlDaLKmC9PEz2Qb4nN/2aw02+k4SekvoItQCMtJ/FQjEo6AvkiXcT4yKrzdf3A038lAxD1+bOscgyH/NJAfEcnlnV9VZo8SqQGvKNRUR2p1XKi4P1wwg/3WzgUfIWw/4TaezbB2aMqMtmTRZh16HjLdfGLbong05PjKLHBa7/r4ja0yhKdfLqyeKye4dzALEoUGx6zC6GQ7cm99+NIVCUX78YhRp5RL8N1rhIlBABbrlqiEbaINoPI189o1BorwmhlF9hIhcCNguuV92D6HccOj1Aty3HzTGisux2EMM7/gyR+mTkbg9jzoCAO1KAfrPD4Rv34tOpOxnXN1wrEe/QMcLMCDUAD7fdxGCr4ci60VdyINRTw2GpmcS3qZuonzFE3IRnJDEi7sG13yjFWtJhzFyOtSiO73A013LZdXqnUB+Dn35nZU+smUdb48ogA2jo+Q0D/GA5t6Ts4FXQMS+2jpYDlXbILA2719rh9YAL8c/WStjqo4R/+4/NvkOXz9U/wLuYMEmqMVU6/0nqfE7QX1RyVjcxA5JT9toSb2KXfNvCceV2c1XF7RaajzlYVtpbSaNrSJWRx/eLUSzQDSx1OAWUjYqv7zjT4pcN9fRivMBjUjMJieShCA294cWoTto16Fr9tuxjy47eyoy+kqc4fwxu9dsvGMYvCCvRlNwOVb+RKgi00nH2ah1JzCz1orv7TKqb/qfQywLrZWQKLUrwYr8JUK5XY3Pn+KzMwdQql7Hj1yZyiAPa/Ffc/FHzmlXCEYkGI82V7RGvtDDy0IjGd0cDudE8LunlkJ8xE5ccnRioEZ+Hoz3m5MkCvPPUww5yLk0xtW7k1O0E67XR9lWHABQgCWjrcX7eJMVpz2N1gFNXpQ6VA/cVmF7nJ8yyM9pgrrqUQ7psNhT4uHnynNhqShVHm2DVn/mltpQADIJB1DNjbQDJFZnrDDgJ1RDTLd6tzXj2RTvuS1e+OEOQOAis2CrLtiFhdI5hTVAGGCxu11UOag9OZS50ViVhQT//vh8AAA==";
 	private static inline var LZMA_ZEROS = "XQAAgAD//////////wAAb/3//6O3/0c+SBVyOWFRuJIo5qOGB/nu5B6C0y/FOjwBS7F+yYqKTS+jDdl/puOMIxFT4FkYxXWK4nf4tpR/DGrA3nRJZOLpXFOyBNj3RAyrXw1tRunlw3aIt5ZXrLZN4Wkdb/tLiBBsQsuIP1wAj9BOryYolHEfPY8k4XCepyNf7CjLhdGVmIp+KpHyJ3X3GcAGmE2Y/div1ZAPxCVT+PWRNjEFpbDub8FwTUcM0ZERqq1gHbrOsScYXFmG6WZSWL7pdqxZ5OVbBQj5x9qt/PtSK3TNHlsgQvndUz34KWQJO4DLKmzftTvwxL0uX6oPPktmQpATDv8Qk/hxeFn4C83/lShGD6n8fN77mjAuVsCPhfODgcBlxCVT+PWRNjEFpbDub8FwTUcM0ZERqq1gHbrOsScYXFmG6WZSWL7pdqxZ5OVbBQj5x9qt/PtSK3TNHlsgQvndUz34KWQJO4DLKmzftTvwxLxkDSXSWP//mggAAA==";
 
 	private static inline var ZEROS_LENGTH = 2 * 1024 * 1024;
@@ -361,10 +364,98 @@ class CompressionTest extends Test
 		Assert.isNull(decode(Bytes.ofString(FOX + FOX)), "text");
 	}
 
+	public function testTheHaxeLZMADecoderReadsStreamsOfOtherProperties():Void
+	{
+		var decode = lime._internal.format.LZMADecoder.decode;
+
+		for (stream in [LZMA_RECORDS_020, LZMA_RECORDS_131])
+		{
+			var data = decode(Base64.decode(stream));
+			Assert.notNull(data, "records");
+			if (data != null) Assert.equals(-1, firstDifference(records(4000), data), "records, first difference");
+		}
+	}
+
+	public function testTheHaxeLZMADecoderReadsStreamsWithoutAnEndMarker():Void
+	{
+		// Lime's own streams on native targets hold their size and no end marker, where HTML5's hold both. These repeat data from
+		// near and far, and one is past the 64 KiB the decoder starts with where the size isn't known.
+		var decode = lime._internal.format.LZMADecoder.decode;
+		var mixed = records(90000);
+		mixed.blit(70000, random(9000, 5), 0, 9000);
+		mixed.blit(80000, mixed, 100, 9000);
+
+		for (data in [Bytes.alloc(0), Bytes.ofString("a"), Bytes.ofString(FOX), records(5000), words(30000, 6), random(3000, 4), mixed])
+		{
+			var stream = compressQuietly(data, LZMA);
+			if (stream == null)
+			{
+				Assert.fail("LZMA gave nothing for " + data.length + " bytes");
+				continue;
+			}
+
+			var result = decode(stream);
+			Assert.notNull(result, data.length + " bytes");
+			if (result != null) Assert.equals(-1, firstDifference(data, result), data.length + " bytes, first difference");
+
+			#if (lime_cffi && !macro)
+			// Without a marker or a size, nothing says where it ends
+			if (data.length > 0)
+			{
+				stream.setInt32(5, -1);
+				stream.setInt32(9, -1);
+				Assert.isNull(decode(stream), data.length + " bytes, with neither a size nor a marker");
+			}
+			#end
+		}
+	}
+
+	public function testTheHaxeLZMADecoderRefusesABrokenStream():Void
+	{
+		var decode = lime._internal.format.LZMADecoder.decode;
+		var records = Base64.decode(LZMA_RECORDS_131);
+
+		// No end marker is read before the last byte
+		var length = 0;
+		while (length < records.length)
+		{
+			if (decode(records.sub(0, length)) != null)
+			{
+				Assert.fail("decoded from " + length + " of " + records.length + " bytes");
+				break;
+			}
+			length += (length < 32 || length > records.length - 32 ? 1 : 13);
+		}
+		Assert.isTrue(length >= records.length, "truncated");
+
+		Assert.isNull(decode(null), "null");
+
+		var broken = Base64.decode(LZMA_FOX);
+		// The properties are ((pb * 5) + lp) * 9 + lc, whose largest is 224
+		broken.set(0, 225);
+		Assert.isNull(decode(broken), "properties past the largest");
+
+		broken = Base64.decode(LZMA_FOX);
+		broken.set(13, 1);
+		Assert.isNull(decode(broken), "the range coder's first byte isn't 0");
+
+		broken = Base64.decode(LZMA_FOX);
+		broken.setInt32(5, FOX.length);
+		broken.setInt32(9, 1);
+		Assert.isNull(decode(broken), "a size of more than 4 GiB");
+
+		// A match from before the first byte. The first bit of the data is 1 for a match.
+		broken = Base64.decode(LZMA_FOX);
+		for (i in 14...18) broken.set(i, 0xF0);
+		Assert.isNull(decode(broken), "a match before any data");
+	}
+
 	public function testLZMAStreamsFromOtherToolsDecompress():Void
 	{
 		assertDecompresses(Bytes.alloc(0), LZMA_EMPTY, LZMA, "empty");
 		assertDecompresses(Bytes.ofString(FOX), LZMA_FOX, LZMA, "the fox");
+		assertDecompresses(records(4000), LZMA_RECORDS_020, LZMA, "records, lc 0, lp 2 and pb 0");
+		assertDecompresses(records(4000), LZMA_RECORDS_131, LZMA, "records, lc 1, lp 3 and pb 1");
 	}
 
 	public function testStreamsThatExpandPastAMegabyteDecompress():Void
@@ -754,6 +845,32 @@ class CompressionTest extends Test
 	#end
 
 	// Helpers
+
+	// Records of a counter, a tag, a field that changes slowly and one that looks random, which LZMA codes with
+	// every kind of match it has
+	private static function records(length:Int):Bytes
+	{
+		var data = Bytes.alloc(length);
+
+		for (position in 0...length)
+		{
+			var i = Std.int(position / 10);
+			data.set(position, switch (position % 10)
+			{
+				case 0: i & 0xFF;
+				case 1: (i >> 8) & 0xFF;
+				case 2: 0x69;
+				case 3: 0x74;
+				case 4: 0x65;
+				case 5: 0x6D;
+				case 6: Std.int(i / 7) & 0xFF;
+				case 7: ((i & 0xF) * (i & 0xF) * 31 + Std.int(i / 3)) & 0xF;
+				default: 0;
+			});
+		}
+
+		return data;
+	}
 
 	private static function compress(data:Bytes, algorithm:CompressionAlgorithm):Bytes
 	{

@@ -10,6 +10,7 @@ import utest.Async;
 import utest.Test;
 #if (lime_cffi && !macro)
 import haxe.io.BytesInput;
+import lime._internal.backend.native.NativeCFFI;
 import lime._internal.backend.native.NativeMenu;
 #end
 
@@ -156,6 +157,8 @@ class MenuOpenCloseTest extends Test
 
 		menuEvent(MENU_CLOSE_WINDOW, TARGET, items.indexOf(fileItem) + 1);
 		menuEvent(MENU_CLOSE_WINDOW, TARGET, 0);
+		// An ID the menu has no item for
+		menuEvent(MENU_CLOSE_WINDOW, TARGET, 1000);
 		// Another window's menus, and the end of tracking, are not this one's
 		menuEvent(MENU_CLOSE_WINDOW, TARGET + 1, 0);
 		menuEvent(MENU_CLOSE_WINDOW, TARGET, -1);
@@ -163,6 +166,84 @@ class MenuOpenCloseTest extends Test
 		NativeMenu.setInstalled(NativeMenu.SOURCE_WINDOW, TARGET, null, null);
 
 		Assert.same(["file", "bar"], heard);
+	}
+
+	/**
+		The open event reaches the menu installed where native code says one opens, which here is wherever the last
+		one opened, and the items its listener changes are given back while the menu waits.
+	**/
+	public function testAnOpenEventReachesTheInstalledMenu():Void
+	{
+		var target:Int = @:privateAccess NativeCFFI.lime_menu_get_open_event(0);
+		var menuID:Int = @:privateAccess NativeCFFI.lime_menu_get_open_event(1);
+		var source:Int = @:privateAccess NativeCFFI.lime_menu_get_open_event(2);
+
+		var menu = new Menu();
+		var opening = menu;
+		var items:Array<MenuItem> = [];
+		for (i in 0...menuID)
+		{
+			opening = new Menu();
+			menu.addSubmenu("Submenu", opening);
+		}
+		NativeMenu.encode(menu, items);
+
+		var heard = 0;
+		opening.onOpen.add(function()
+		{
+			heard++;
+			opening.add(new MenuItem("Added"));
+		});
+
+		var before = @:privateAccess NativeMenu.installed.get(source + ":" + target);
+
+		try
+		{
+			// Nothing is installed there, as where the window closed
+			NativeMenu.setInstalled(source, target, null, null);
+			@:privateAccess NativeMenu.dispatchOpen();
+			Assert.equals(0, heard);
+
+			NativeMenu.setInstalled(source, target, menu, items);
+			@:privateAccess NativeMenu.dispatchOpen();
+			Assert.equals(1, heard);
+			Assert.equals("Added", items[items.length - 1].label, "the item added as the menu opened has no ID");
+		}
+		catch (e:Dynamic)
+		{
+			Assert.fail("an open event threw " + e);
+		}
+
+		NativeMenu.setInstalled(source, target, before != null ? before.menu : null, before != null ? before.items : null);
+	}
+
+	/**
+		A window's menu can outlive it, as one an application keeps for its next window, and neither it nor what
+		native events are looked up in may keep the closed window.
+	**/
+	public function testAClosedWindowLetsGoOfItsMenu():Void
+	{
+		// Another window stays open, as closing the last one ends the application
+		var other = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "MenuOpenCloseTest"});
+		var closing = Application.current.createWindow({width: 64, height: 64, hidden: true, title: "MenuOpenCloseTest"});
+
+		if (other == null || closing == null || !Window.supportsMenu)
+		{
+			trace("No window with a menu bar can be created here, so one that closes was not tested");
+			Assert.pass();
+			return;
+		}
+
+		var menu = new Menu();
+		menu.add(new MenuItem("Item"));
+		closing.menu = menu;
+		var key = NativeMenu.SOURCE_WINDOW + ":" + closing.id;
+		Assert.isTrue(@:privateAccess NativeMenu.installed.exists(key), "the menu was not installed");
+
+		closing.close();
+
+		Assert.isFalse(@:privateAccess NativeMenu.installed.exists(key), "the closed window's menu is still kept for its events");
+		Assert.equals(0, @:privateAccess menu.__windows.length, "the menu keeps the closed window");
 	}
 
 	public function testAContextMenuClosesInsteadOfTheInstalledMenu():Void

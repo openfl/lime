@@ -58,6 +58,17 @@ class PlatformFallbackTest extends Test
 		{
 			DockIcon.icon = image;
 			DockIcon.menu = menu;
+			Assert.equals(image, DockIcon.icon);
+			Assert.equals(menu, DockIcon.menu);
+			Assert.isTrue(@:privateAccess menu.__dockIcon);
+			menu.add(new MenuItem("Added"));
+			var other = new Menu();
+			DockIcon.menu = other;
+			Assert.isFalse(@:privateAccess menu.__dockIcon, "a menu the Dock icon no longer has still updates it");
+			DockIcon.menu = menu;
+			#if (lime_cffi && !macro)
+			Assert.isNull(@:privateAccess lime._internal.backend.native.NativeDockIcon.menuItems, "a menu no Dock shows is kept for its selections");
+			#end
 			DockIcon.bounce();
 			DockIcon.bounce(true);
 			DockIcon.icon = null;

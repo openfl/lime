@@ -5,6 +5,7 @@ import utest.Assert;
 import utest.Async;
 import utest.Test;
 #if (lime_cffi && lime_curl)
+import lime._internal.backend.native.NativeHTTPRequest;
 import lime.net.HTTPRequest;
 #end
 #if (lime_cffi && lime_curl && sys && target.threaded)
@@ -17,6 +18,9 @@ import net.ScriptedServer;
 	quiet, and requests that are cancelled. Requests that can finish do, many at
 	a time.
 **/
+#if (lime_cffi && lime_curl)
+@:access(lime._internal.backend.native.NativeHTTPRequest)
+#end
 class HTTPRequestTransferTest extends Test
 {
 	public function new()
@@ -434,10 +438,13 @@ class HTTPRequestTransferTest extends Test
 
 		var cancelledOutcome:LoadOutcome<String> = null;
 		var staleOutcome:LoadOutcome<String> = null;
+		var cancelledProgress = 0;
 		var reloadedOutcome:LoadOutcome<String> = null;
 
 		LoadOutcome.watch(busy.load(large), async, function(_) {});
-		LoadOutcome.watch(cancelled.load(first), async, function(result) cancelledOutcome = result);
+		var cancelledFuture = cancelled.load(first);
+		cancelledFuture.onProgress(function(_, _) cancelledProgress++);
+		LoadOutcome.watch(cancelledFuture, async, function(result) cancelledOutcome = result);
 		cancelled.cancel();
 		LoadOutcome.watch(reloaded.load(first), async, function(result) staleOutcome = result);
 		reloaded.cancel();
@@ -455,6 +462,7 @@ class HTTPRequestTransferTest extends Test
 					Assert.equals("second", reloadedOutcome.value);
 				}
 				Assert.isNull(cancelledOutcome, "the cancelled load " + cancelledOutcome);
+				Assert.equals(0, cancelledProgress, "the cancelled load reported progress");
 				Assert.isNull(staleOutcome, "the load cancelled before loading again " + staleOutcome);
 				for (path in [large, first, second]) sys.FileSystem.deleteFile(path);
 				async.done();
@@ -506,6 +514,115 @@ class HTTPRequestTransferTest extends Test
 				Assert.isNull(secondOutcome, "the cancelled request " + secondOutcome);
 				async.done();
 			}, 300);
+		});
+	}
+
+	@:timeout(15000)
+	public function testCancellingARequestThatHasJustEnded(async:Async):Void
+	{
+		// Both answers are in before the main thread takes either, as while a level loads, so the second's end is
+		// already on its way when the first's handler cancels it. It is heard no more, as with URLLoader.close()
+		endTogether(async, function(second, _) second.cancel(), function(second, outcome, _)
+		{
+			Assert.isNull(outcome, "the cancelled request " + outcome);
+			Assert.isNull(second.responseData);
+			async.done();
+		});
+	}
+
+	@:timeout(15000)
+	public function testLoadingAgainARequestThatHasJustEnded(async:Async):Void
+	{
+		var again:LoadOutcome<String> = null;
+		endTogether(async, function(second, server)
+		{
+			LoadOutcome.watch(second.load(server.url("/again")), async, function(result) again = result);
+		}, function(second, outcome, _)
+		{
+			ScriptedServer.poll(function() return again != null, 5, function(_)
+			{
+				Assert.isNull(outcome, "the load that was replaced " + outcome);
+				Assert.isTrue(again != null && again.completed, "the load after it " + again);
+				if (again != null) Assert.equals("answer for /again", again.value);
+				async.done();
+			});
+		});
+	}
+
+	// Loads two requests that have both ended by the time the application's loop goes on, runs change from the first's
+	// handler, and gives then what the second's first load came to
+	private function endTogether(async:Async, change:HTTPRequest<String>->ScriptedServer->Void,
+			then:HTTPRequest<String>->LoadOutcome<String>->ScriptedServer->Void):Void
+	{
+		var server = serve(function(request)
+		{
+			var response = ScriptedResponse.text(200, "answer for " + request.path);
+			response.delay = 0.3;
+			return response;
+		});
+		var first = new HTTPRequest<String>();
+		var second = new HTTPRequest<String>();
+		var ended:Array<HTTPRequest<String>> = [];
+		var outcome:LoadOutcome<String> = null;
+
+		// Whichever ends first changes the other
+		var watch = function(request:HTTPRequest<String>, path:String)
+		{
+			LoadOutcome.watch(request.load(server.url(path)), async, function(result)
+			{
+				ended.push(request);
+				if (ended.length > 1)
+				{
+					outcome = result;
+					return;
+				}
+
+				var other = request == first ? second : first;
+				change(other, server);
+				haxe.Timer.delay(function() then(other, outcome, server), 500);
+			});
+		};
+		watch(first, "/first");
+		watch(second, "/second");
+
+		// Long enough for both answers to come back while the loop waits
+		ScriptedServer.poll(function() return server.requests().length == 2, 5, function(arrived)
+		{
+			Assert.isTrue(arrived, "the requests never reached the server");
+			Sys.sleep(1);
+		});
+	}
+
+	@:timeout(20000)
+	public function testNothingIsLeftRunningOnceTransfersEnd(async:Async):Void
+	{
+		// The transfer thread and the timer that reports progress, 125 times a second, end with the last transfer, so an
+		// application that has loaded what it needs can sleep, and a cancelled request can be collected
+		var server = serve(function(request)
+		{
+			if (request.path == "/held") return ScriptedResponse.unanswered();
+			return ScriptedResponse.text(200, "ok");
+		});
+		var held = new HTTPRequest<String>();
+		held.load(server.url("/held"));
+
+		LoadOutcome.watch(new HTTPRequest<String>().load(server.url("/first")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			held.cancel();
+
+			LoadOutcome.watch(new HTTPRequest<String>().load(server.url("/second")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, Std.string(outcome));
+				ScriptedServer.poll(function() return !NativeHTTPRequest.multiThreadPoolRunning, 5, function(ended)
+				{
+					Assert.isTrue(ended, "the transfer thread went on with no transfers");
+					Assert.isNull(NativeHTTPRequest.multiProgressTimer, "the progress timer went on with no transfers");
+					Assert.equals(0, NativeHTTPRequest.activeInstances.length, "a request that ended is still held");
+					Assert.equals(0, Lambda.count(NativeHTTPRequest.multiInstances), "a transfer that ended is still held");
+					async.done();
+				});
+			});
 		});
 	}
 

@@ -214,8 +214,11 @@ class TestMain extends Application
 			runner.globalPattern = new EReg("\\." + TestChild.name() + "$", "");
 		}
 		runner.addCase(new app.ApplicationBackgroundTest());
+		runner.addCase(new app.ApplicationEventTest());
 		runner.addCase(new app.ApplicationTest());
+		runner.addCase(new app.EventEditTest());
 		runner.addCase(new app.EventTest());
+		runner.addCase(new app.FrameConfigurationTest());
 		runner.addCase(new app.FrameLoopTest());
 		runner.addCase(new app.FrameOptionsTest());
 		runner.addCase(new app.FrameSwapCollectorTest());
@@ -246,6 +249,7 @@ class TestMain extends Application
 		runner.addCase(new graphics.ImageBlurNativeTest());
 		runner.addCase(new graphics.ImageBlurBoundsTest());
 		runner.addCase(new graphics.ImageAllocationTest());
+		runner.addCase(new graphics.ImageArgumentTest());
 		runner.addCase(new graphics.ImageCodecTest());
 		runner.addCase(new graphics.ImageCopyTest());
 		runner.addCase(new graphics.ImageDataUtilTest());
@@ -275,17 +279,20 @@ class TestMain extends Application
 		runner.addCase(new media.AudioBufferTest());
 		runner.addCase(new media.AudioBufferFormatTest());
 		runner.addCase(new media.AudioManagerTest());
+		runner.addCase(new media.AudioOutputChangeTest());
 		runner.addCase(new media.AudioOutputDeviceTest());
 		runner.addCase(new media.AudioBufferLoadTest());
 		runner.addCase(new media.AudioBufferStreamLoadTest());
 		runner.addCase(new media.AudioBufferDecodeTest());
 		runner.addCase(new media.AudioBufferReadSamplesTest());
+		runner.addCase(new media.AudioInputCaptureTest());
 		runner.addCase(new media.AudioInputTest());
 		runner.addCase(new media.AudioInputOptionsTest());
 		runner.addCase(new media.AudioSourceTest());
 		runner.addCase(new media.AudioStreamDownloadTest());
 		runner.addCase(new media.AudioStreamQueueTest());
 		runner.addCase(new media.AudioStreamVorbisFileTest());
+		runner.addCase(new media.CameraInputCaptureTest());
 		runner.addCase(new media.CameraInputTest());
 		runner.addCase(new media.MediaMisuseTest());
 		runner.addCase(new media.OpenALSourceTest());
@@ -295,11 +302,13 @@ class TestMain extends Application
 		runner.addCase(new media.VideoBytesTest());
 		runner.addCase(new media.VideoConversionTest());
 		runner.addCase(new media.VideoDecoderTest());
+		runner.addCase(new media.VideoDecoderStateTest());
 		runner.addCase(new media.VideoTextureOpenGLTest());
 		runner.addCase(new media.VideoInputTest());
 		runner.addCase(new media.VideoNetworkTest());
 		runner.addCase(new media.VideoFrameTest());
 		runner.addCase(new media.VideoSourceEventTest());
+		runner.addCase(new media.VideoSourceLoopTest());
 		runner.addCase(new media.VideoSourceTest());
 		runner.addCase(new media.VorbisFileTest());
 		runner.addCase(new net.CURLEasyTest());
@@ -362,6 +371,7 @@ class TestMain extends Application
 		runner.addCase(new ui.TextInputTypeTest());
 		runner.addCase(new ui.TrayIconTest());
 		runner.addCase(new ui.WebViewTest());
+		runner.addCase(new ui.WindowAttributesTest());
 		runner.addCase(new ui.WindowCompositorTest());
 		runner.addCase(new ui.WindowDisplayTest());
 		runner.addCase(new ui.WindowEventTest());
@@ -380,6 +390,7 @@ class TestMain extends Application
 		runner.addCase(new utils.AssetsTest());
 		runner.addCase(new utils.AssetsLoadCacheTest());
 		runner.addCase(new utils.Base64Test());
+		runner.addCase(new utils.BytePointerTest());
 		runner.addCase(new utils.BytesTest());
 		runner.addCase(new utils.CompressionTest());
 		runner.addCase(new utils.CompressionOutputTest());

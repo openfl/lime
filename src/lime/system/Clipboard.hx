@@ -238,7 +238,8 @@ class Clipboard
 				return true;
 
 			case IMAGE:
-				return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Image);
+				// An image without a buffer has no pixels to write
+				return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Image) && (data : Image).buffer != null;
 
 			default:
 				return true;

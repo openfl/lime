@@ -59,6 +59,38 @@ class MenuTest extends Test
 		super();
 	}
 
+	public function testAMenuBarReplacedIsNoLongerTheApplications():Void
+	{
+		var application = lime.app.Application.current;
+		if (application == null)
+		{
+			Assert.pass();
+			return;
+		}
+
+		@:privateAccess {
+			var before = application.__menu;
+			var first = new Menu();
+			first.add(new MenuItem("First"));
+			var second = new Menu();
+			second.add(new MenuItem("Second"));
+
+			application.menu = first;
+			Assert.equals(first, application.menu);
+
+			// A change to the first would otherwise put it back in the place of the second
+			application.menu = second;
+			Assert.equals(second, application.menu);
+			Assert.isNull(first.__application);
+			Assert.equals(application, second.__application);
+
+			application.menu = null;
+			Assert.isNull(second.__application);
+
+			application.menu = before;
+		}
+	}
+
 	public function testAddItemsInOrder():Void
 	{
 		var menu = new Menu();
@@ -149,6 +181,75 @@ class MenuTest extends Test
 
 		Assert.raises(function() { submenu.add(item); });
 		Assert.isNull(item.menu);
+	}
+
+	public function testASubmenuMovesToTheItemItIsSetOn():Void
+	{
+		var submenu = new Menu();
+		var first = new MenuItem("First");
+		var second = new MenuItem("Second");
+		first.submenu = submenu;
+		second.submenu = submenu;
+
+		Assert.isNull(first.submenu, "the submenu is still the first item's");
+		Assert.equals(submenu, second.submenu);
+		Assert.equals(second, submenu.parent);
+
+		var other = new Menu();
+		second.submenu = other;
+		Assert.isNull(submenu.parent, "a submenu that was replaced has a parent");
+		Assert.equals(second, other.parent);
+
+		second.submenu = null;
+		Assert.isNull(other.parent, "a submenu that was removed has a parent");
+	}
+
+	public function testAnItemCannotShowTheMenuItIsIn():Void
+	{
+		var menu = new Menu();
+		var submenu = new Menu();
+		var item = menu.addSubmenu("Child", submenu);
+		var inner = submenu.add(new MenuItem("Inner"));
+
+		Assert.raises(function() inner.submenu = submenu);
+		Assert.raises(function() inner.submenu = menu);
+		Assert.isNull(inner.submenu);
+		Assert.isNull(menu.parent);
+		Assert.equals(item, submenu.parent);
+	}
+
+	public function testAChangeWhileAMenuOpensWaitsUntilItHas():Void
+	{
+		var menu = new CountedMenu();
+		var item = menu.add(new MenuItem("Item"));
+		menu.updates = 0;
+		var whileOpening = -1;
+
+		menu.onOpen.add(function()
+		{
+			item.label = "Changed";
+			item.checked = true;
+			whileOpening = @:privateAccess Menu.__deferred.length;
+		});
+		@:privateAccess menu.__dispatchOpen();
+		Assert.equals(1, whileOpening, "menus waiting to be updated");
+
+		menu.updates = 0;
+		@:privateAccess Menu.__applyDeferred();
+		Assert.equals(1, menu.updates);
+		@:privateAccess Menu.__applyDeferred();
+		Assert.equals(1, menu.updates, "the change was applied again");
+	}
+
+	public function testAListenerOfOnOpenThatThrowsLeavesMenusUpdating():Void
+	{
+		var menu = new CountedMenu();
+		menu.onOpen.add(function() throw "thrown");
+		Assert.raises(function() @:privateAccess menu.__dispatchOpen());
+		menu.updates = 0;
+		menu.add(new MenuItem("Item"));
+		Assert.equals(0, @:privateAccess Menu.__deferred.length, "the menu still waits for the one that opened");
+		Assert.equals(1, menu.updates);
 	}
 
 	public function testItemDefaults():Void
@@ -248,6 +349,103 @@ class MenuTest extends Test
 		Assert.equals(child, NativeMenu.getItem(items, 4));
 		Assert.isNull(NativeMenu.getItem(items, 0));
 		Assert.isNull(NativeMenu.getItem(items, 5));
+	}
+
+	// Without a mnemonic a label's own ampersands are still doubled, or the system takes the character after one for it
+	public function testNativeLabelsMarkTheMnemonicOnly():Void
+	{
+		var labels = [
+			{label: "File", mnemonicIndex: 0, native: "&File"},
+			{label: "File", mnemonicIndex: -1, native: "File"},
+			{label: "Save As", mnemonicIndex: 5, native: "Save &As"},
+			{label: "Save & Quit", mnemonicIndex: -1, native: "Save && Quit"},
+			{label: "Save & Quit", mnemonicIndex: 7, native: "Save && &Quit"}
+		];
+
+		for (entry in labels)
+		{
+			var menu = new Menu();
+			menu.add(new MenuItem(entry.label)).mnemonicIndex = entry.mnemonicIndex;
+
+			var bytes = NativeMenu.encode(menu, []);
+			var input = new BytesInput(bytes);
+			// The count, ID, flags, key code and modifiers
+			for (i in 0...5) input.readInt32();
+			Assert.equals(entry.native, input.readString(input.readInt32()));
+
+			var item = NativeMenu.decode(bytes).items[0];
+			Assert.equals(entry.label, item.label);
+			Assert.equals(entry.mnemonicIndex, item.mnemonicIndex, "the mnemonic of " + entry.native + " was read as " + item.mnemonicIndex);
+		}
+	}
+
+	public function testDecodingKeepsTheStateOfEachItem():Void
+	{
+		var menu = new Menu();
+		menu.add(new MenuItem("Plain"));
+		menu.add(new MenuItem("Disabled")).enabled = false;
+		menu.add(new MenuItem("Checked")).checked = true;
+
+		var items = NativeMenu.decode(NativeMenu.encode(menu, [])).items;
+
+		Assert.same(["Plain true false", "Disabled false false", "Checked true true"],
+			[for (item in items) item.label + " " + item.enabled + " " + item.checked]);
+	}
+
+	// An item the system has without a shortcut has no modifiers either, and starts with those of a new MenuItem
+	public function testAnItemReadWithoutAShortcutHasTheDefaultModifier():Void
+	{
+		var output = new haxe.io.BytesOutput();
+		// One enabled item, with no key code, no modifiers and a label that ends in an ampersand of its own
+		for (value in [1, 1, 1, 0, 0, 2]) output.writeInt32(value);
+		output.writeString("A&");
+
+		var item = NativeMenu.decode(output.getBytes()).items[0];
+
+		Assert.equals(KeyCode.UNKNOWN, item.keyCode);
+		Assert.equals(new MenuItem("").keyModifier, item.keyModifier);
+		Assert.equals("A&", item.label);
+		Assert.equals(-1, item.mnemonicIndex);
+	}
+
+	public function testAnIDWithoutAnItemGivesNone():Void
+	{
+		Assert.isNull(NativeMenu.getItem(null, 0));
+		Assert.isNull(NativeMenu.getItem(null, 1));
+		Assert.isNull(NativeMenu.getItem([new MenuItem("Item")], -1));
+	}
+
+	public function testAShortcutNeedsExactlyItsModifiers():Void
+	{
+		var modifiers:Array<KeyModifier> = [
+			KeyModifier.NONE, KeyModifier.CTRL, KeyModifier.SHIFT, KeyModifier.ALT, KeyModifier.META, KeyModifier.CTRL | KeyModifier.SHIFT,
+			KeyModifier.CTRL | KeyModifier.SHIFT | KeyModifier.ALT | KeyModifier.META
+		];
+		var menu = new Menu();
+
+		for (modifier in modifiers)
+		{
+			var item = menu.add(new MenuItem("" + (modifier : Int)));
+			item.keyCode = KeyCode.Z;
+			item.keyModifier = modifier;
+		}
+
+		for (i in 0...modifiers.length)
+		{
+			Assert.equals(menu.items[i], find(menu, KeyCode.Z, modifiers[i]), "the shortcut with the modifiers " + (modifiers[i] : Int));
+		}
+
+		// Either key of a pair is the modifier, and the locks are none
+		Assert.equals(menu.items[5], find(menu, KeyCode.Z, KeyModifier.RIGHT_CTRL | KeyModifier.LEFT_SHIFT | KeyModifier.CAPS_LOCK));
+		Assert.isNull(find(menu, KeyCode.Z, KeyModifier.CTRL | KeyModifier.ALT));
+		Assert.isNull(find(menu, KeyCode.UNKNOWN, KeyModifier.CTRL));
+	}
+
+	private static function find(menu:Menu, keyCode:KeyCode, modifier:KeyModifier):MenuItem
+	{
+		var items:Array<MenuItem> = [];
+		NativeMenu.encode(menu, items);
+		return NativeMenu.getKeyEquivalentItem(items, keyCode, modifier);
 	}
 
 	public function testNativeKeyEquivalentLookup():Void
@@ -427,4 +625,16 @@ class MenuTest extends Test
 		Assert.equals(label, input.readString(length));
 	}
 	#end
+}
+
+/** Counts the updates of a menu **/
+private class CountedMenu extends Menu
+{
+	public var updates:Int = 0;
+
+	override private function __update():Void
+	{
+		updates++;
+		super.__update();
+	}
 }

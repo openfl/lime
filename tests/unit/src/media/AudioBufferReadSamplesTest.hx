@@ -59,11 +59,9 @@ class AudioBufferReadSamplesTest extends Test
 		Assert.equals(0, buffer.readSamples(0, 1, output, -1));
 		Assert.equals(0, buffer.readSamples(0, 1, output, 40));
 
-		// HTML5's dispose() unloads a Howl, which a buffer made here has not
-		#if !(js && html5)
+		// HTML5's dispose() unloads a Howl, which a buffer made here has not, and threw
 		buffer.dispose();
 		Assert.equals(0, buffer.readSamples(0, 1, output));
-		#end
 	}
 
 	public function testAnEmptyBufferHasNothingToRead():Void
@@ -447,6 +445,61 @@ class AudioBufferReadSamplesTest extends Test
 		// HashLink's == on two native handles reads through them, and the first is freed once a new one is opened
 		var same = opened != null && #if hl hl.Api.comparePointer(reader.sdlSound, opened) == 0 #else reader.sdlSound == opened #end;
 		Assert.isTrue(same, "reading back from 59 s to 50 s opened the stream again to decode it from its start");
+
+		stream.dispose();
+	}
+	#end
+
+	#if (lime_cffi && !macro && sys)
+	// Streams stay open to be read on from, so only the ones read last do
+	public function testReadingManyStreamsKeepsOnlyTheLastOnesOpen():Void
+	{
+		if (AudioBuffer.fromFileStream("assets/tone.wav") == null)
+		{
+			cannotStream("assets/tone.wav");
+			return;
+		}
+
+		var readers = @:privateAccess AudioBuffer.__readers;
+		var expected = Bytes.alloc(COUNT * 2);
+		AudioBuffer.fromFile("assets/tone.wav").readSamples(300, COUNT, expected);
+
+		var output = Bytes.alloc(COUNT * 2);
+		var streams = [for (i in 0...12) AudioBuffer.fromFileStream(i % 2 == 0 ? "assets/tone.wav" : "assets/tone.ogg")];
+		for (stream in streams) stream.readSamples(0, COUNT, output);
+		Assert.isTrue(readers.length <= 8, readers.length + " streams are open");
+
+		// One that was closed opens again
+		Assert.equals(COUNT, streams[0].readSamples(300, COUNT, output));
+		Assert.equals(0, output.compare(expected), "a stream read again after it was closed gave other samples");
+
+		for (stream in streams) stream.dispose();
+		var open = [for (reader in readers) if (streams.indexOf(@:privateAccess reader.buffer) > -1) reader];
+		Assert.equals(0, open.length, open.length + " disposed streams are open");
+	}
+	#end
+
+	#if (lime_cffi && !macro && lime_sdl_sound)
+	public function testAStreamThatCannotSeekIsReadBackFromItsStart():Void
+	{
+		var decoded = AudioBuffer.fromFile("assets/tone.wav");
+		var stream = AudioBuffer.fromFileStream("assets/tone.wav");
+		if (stream == null)
+		{
+			cannotStream("assets/tone.wav");
+			return;
+		}
+
+		@:privateAccess stream.__srcSDLSoundCanSeek = false;
+		var expected = Bytes.alloc(200);
+		var output = Bytes.alloc(200);
+
+		for (position in [2000, 100, 101, 0, 1900])
+		{
+			Assert.equals(100, decoded.readSamples(position, 100, expected));
+			Assert.equals(100, stream.readSamples(position, 100, output), "frames read at " + position);
+			Assert.equals(0, output.compare(expected), "the frames read at " + position + " differ");
+		}
 
 		stream.dispose();
 	}

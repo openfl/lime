@@ -91,6 +91,115 @@ class WebSocketTest extends Test
 		Assert.equals("chat.v1", client.protocol);
 	}
 
+	public function testAServersSubprotocolsCanChange():Void
+	{
+		// WebSocketServer.protocols can be set before listening or while it does, and what isn't spoken isn't agreed
+		var server = trackServer(new WebSocketServer());
+		Assert.isNull(server.protocols);
+		server.protocols = ["chat.v2"];
+		Assert.isTrue(server.listen(0, "127.0.0.1"));
+		Assert.equals("chat.v2", agreed(server, ["chat.v1", "chat.v2"]));
+
+		server.protocols = ["chat.v1"];
+		Assert.same(["chat.v1"], server.protocols);
+		Assert.equals("chat.v1", agreed(server, ["chat.v2", "chat.v1"]));
+
+		server.protocols = null;
+		Assert.isNull(agreed(server, null));
+	}
+
+	private function agreed(server:WebSocketServer, protocols:Array<String>):String
+	{
+		var client = track(new WebSocket());
+		var connected = false;
+		client.onConnect.add(function() connected = true);
+		client.connect("ws://127.0.0.1:" + server.localPort + "/", protocols);
+		Assert.isTrue(pump(function() return connected), "the client asking for " + protocols + " did not connect");
+		return client.protocol;
+	}
+
+	public function testAWebSocketThatHasNotConnected():Void
+	{
+		// Each member says what it is without a connection, and there is nothing to send through or to end
+		var client = track(new WebSocket());
+		var heard = 0;
+		client.onError.add(function(_, _) heard++);
+		client.onClose.add(function(_, _) heard++);
+		Assert.isFalse(client.connected);
+		Assert.equals(0, client.bytesPending);
+		Assert.equals("", client.extensions);
+		Assert.isNull(client.protocol);
+		Assert.isNull(client.remoteAddress);
+		Assert.equals(0, client.remotePort);
+		Assert.isNull(client.url);
+		Assert.isFalse(client.send(Bytes.ofString("early")));
+		Assert.isFalse(client.sendText("early"));
+		client.ping();
+		client.pong();
+		client.close();
+		client.maxMessageSize = 2048;
+		client.maxQueuedBytes = 4096;
+		Assert.equals(2048, client.maxMessageSize);
+		Assert.equals(4096, client.maxQueuedBytes);
+		pump(function() return false, 0.05);
+		Assert.equals(0, heard);
+
+		var server = trackServer(new WebSocketServer());
+		Assert.isFalse(server.listening);
+		Assert.equals(0, server.localPort);
+		server.close();
+	}
+
+	public function testNothingIsSentBeforeTheHandshakeIsDone():Void
+	{
+		var server = echoServer();
+		var heard:Array<String> = [];
+		server.onConnect.add(function(socket)
+		{
+			socket.onText.add(function(text) heard.push(text));
+			socket.onData.add(function(data) heard.push(data.toString()));
+			socket.onPong.add(function(data) heard.push("pong " + data.toString()));
+		});
+
+		var client = track(new WebSocket());
+		var connected = false;
+		client.onConnect.add(function() connected = true);
+		client.onPong.add(function(data) heard.push("answer " + data.toString()));
+		client.connect("ws://127.0.0.1:" + server.localPort + "/");
+		Assert.isNull(client.remoteAddress);
+		Assert.equals(0, client.remotePort);
+		client.ping(Bytes.ofString("early"));
+		client.pong(Bytes.ofString("early"));
+		Assert.isFalse(client.sendText("early"));
+		Assert.isFalse(client.send(Bytes.ofString("early")));
+		Assert.isTrue(pump(function() return connected), "the client did not connect");
+
+		Assert.isTrue(client.sendText("now"));
+		Assert.isTrue(pump(function() return heard.length > 0), "the message did not arrive");
+		pump(function() return false, 0.1);
+		Assert.same(["now"], heard);
+	}
+
+	public function testAServersConnectionHasTheDefaults():Void
+	{
+		var server = trackServer(new WebSocketServer());
+		var taken:WebSocket = null;
+		server.onConnect.add(function(socket) taken = track(socket));
+		Assert.isTrue(server.listen(0, "127.0.0.1"));
+		track(new WebSocket()).connect("ws://127.0.0.1:" + server.localPort + "/");
+		Assert.isTrue(pump(function() return taken != null), "the server took no connection");
+		if (taken == null) return;
+
+		Assert.isTrue(taken.connected);
+		Assert.equals(60000, taken.idleTimeout);
+		Assert.equals(30000, taken.pingInterval);
+		Assert.equals(1024 * 1024, taken.maxMessageSize);
+		Assert.equals(16 * 1024 * 1024, taken.maxQueuedBytes);
+		Assert.equals("127.0.0.1", taken.remoteAddress);
+		Assert.isTrue(taken.remotePort > 0 && taken.remotePort != server.localPort);
+		Assert.isNull(taken.url);
+	}
+
 	public function testTheClosingHandshakeReportsThePeersCode():Void
 	{
 		var server = new WebSocketServer();
@@ -517,6 +626,106 @@ class WebSocketTest extends Test
 		Assert.equals(0, client.bytesPending);
 	}
 
+	public function testTimingSetWhileOpenIsUsed():Void
+	{
+		// The defaults would wait a minute
+		var peer = new SilentPeer();
+		var client = track(new WebSocket());
+		var errors:Array<WebSocketError> = [];
+		var closed = -1;
+		var connected = false;
+		client.onConnect.add(function() connected = true);
+		client.onError.add(function(error, _) errors.push(error));
+		client.onClose.add(function(code, _) closed = code);
+		client.connect("ws://127.0.0.1:" + peer.port + "/");
+		Assert.isTrue(pump(function()
+		{
+			peer.step();
+			return connected;
+		}), "the upgrade was not answered");
+
+		client.idleTimeout = 400;
+		client.pingInterval = 100;
+		Assert.equals(400, client.idleTimeout);
+		Assert.equals(100, client.pingInterval);
+		Assert.isTrue(pump(function() return closed != -1), "the quiet peer was not given up on");
+		peer.close();
+		Assert.same([WebSocketError.TIMEOUT], errors);
+		Assert.equals(1006, closed);
+	}
+
+	public function testAPingIntervalSetWhileOpenPings():Void
+	{
+		var server = trackServer(new WebSocketServer());
+		Assert.isTrue(server.listen(0, "127.0.0.1"));
+		var client = track(new WebSocket());
+		var connected = false;
+		var pongs = 0;
+		client.onConnect.add(function() connected = true);
+		client.onPong.add(function(_) pongs++);
+		client.connect("ws://127.0.0.1:" + server.localPort + "/");
+		Assert.isTrue(pump(function() return connected), "the client did not connect");
+		client.pingInterval = 50;
+		Assert.isTrue(pump(function() return pongs >= 2), "nothing answered a ping, as none was sent");
+	}
+
+	public function testTheLimitOnWhatWaitsCanBeSetWhileOpen():Void
+	{
+		var peer = new SilentPeer();
+		var client = track(new WebSocket());
+		var connected = false;
+		var errors:Array<WebSocketError> = [];
+		client.onConnect.add(function() connected = true);
+		client.onError.add(function(error, _) errors.push(error));
+		client.connect("ws://127.0.0.1:" + peer.port + "/");
+		Assert.isTrue(pump(function()
+		{
+			peer.step();
+			return connected;
+		}), "the upgrade was not answered");
+		Assert.equals(0, client.bytesPending);
+
+		var limit = 2 * 1024 * 1024;
+		client.maxQueuedBytes = limit;
+		Assert.equals(limit, client.maxQueuedBytes);
+
+		// Until the system's buffers are full, from where what is sent waits here
+		var chunk = Bytes.alloc(64 * 1024);
+		var most = 0;
+		var refused = false;
+		for (i in 0...4096)
+		{
+			if (!client.send(chunk))
+			{
+				refused = true;
+				break;
+			}
+			// The send that goes past the limit is the one that says so
+			if (!client.connected) Assert.fail("a send that closed the connection was taken");
+			if (client.bytesPending > most) most = client.bytesPending;
+		}
+		peer.close();
+
+		Assert.isTrue(refused, "a send past the limit was taken");
+		Assert.isTrue(most > limit - 2 * chunk.length && most <= limit, most + " bytes waited, with a limit of " + limit);
+		Assert.same([WebSocketError.OVERFLOW], errors);
+	}
+
+	#if lime_curl
+	public function testSecureWebSocketsAreGivenHTTPRequestsAuthorities():Void
+	{
+		// Where Lime has a list of its own, it is what verifies a wss:// server too, as for HTTPRequest
+		var pem = lime.system.CFFI.stringValue(lime._internal.backend.native.NativeCFFI.lime_curl_get_certificates());
+		var trusted = lime._internal.backend.native.NativeWebSocket.getTrustedCertificates();
+		if (pem == null || pem == "") Assert.isNull(trusted);
+		else
+		{
+			Assert.notNull(trusted, "HTTPRequest's authorities were not read");
+			Assert.equals(trusted, lime._internal.backend.native.NativeWebSocket.getTrustedCertificates());
+		}
+	}
+	#end
+
 	public function testAServerThatCannotListenSaysWhy():Void
 	{
 		var server = new WebSocketServer();
@@ -624,6 +833,12 @@ class WebSocketTest extends Test
 	{
 		sockets.push(socket);
 		return socket;
+	}
+
+	private function trackServer(server:WebSocketServer):WebSocketServer
+	{
+		servers.push(server);
+		return server;
 	}
 
 	private static function pump(done:Void->Bool, seconds:Float = 5):Bool

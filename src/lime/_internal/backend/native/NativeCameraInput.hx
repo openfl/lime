@@ -202,7 +202,12 @@ class NativeCameraInput
 			if (rate > 0) parent.frameRate = rate;
 		}
 
-		return NativeCFFI.lime_camera_capture_start(handle);
+		if (NativeCFFI.lime_camera_capture_start(handle)) return true;
+
+		// It opened and does not capture, so it is let go, to be opened again by the next start()
+		close();
+		parent.onError.dispatch("The camera could not be started");
+		return false;
 		#else
 		parent.onError.dispatch("Cameras are not supported on this platform");
 		return false;

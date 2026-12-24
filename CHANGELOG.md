@@ -532,6 +532,34 @@ All changes:
 - Fixed `${...}` not being replaced in the `team-id` and `identity` of `<certificate>`, so the Xcode project was given the text as it was.
 - Fixed the `type` of a `<certificate>` in an included file being lost when the project had a certificate already, or when a project was cloned, so AIR packages were signed as the wrong type.
 - Fixed `lime config` and `lime setup` writing a value with an `&`, a `<` or a quote, such as a path under `C:\R&D`, as it was, which left a Lime config that isn't XML, so every command ended with an error.
+- Fixed `Application.createWindow()` throwing when `context` was given as `null` in its attributes, on native targets and HTML5.
+- Fixed `Window.setIcon()` on native targets giving the wrong colors for an image with BGRA or premultiplied pixels, as an OpenFL `BitmapData` has, the whole sheet for an image that is part of a larger one, and crashing for one without pixels.
+- Fixed an `AudioSource` on native targets moved to its end or past it with `currentTime` as it played, or given an offset past its sound, playing the whole sound again from the start and never dispatching `onComplete`. It completes, or plays its next loop.
+- Fixed an `AudioSource` on native targets that had completed ignoring a `currentTime` set after, which read back as the end while the sound played from its start, and staying at its end after `stop()`.
+- Fixed `HTTPRequest` sending two `Content-Type` headers for a `HTTPRequestHeader` whose name was not written `Content-Type` exactly, such as `content-type`, as native servers saw both and browsers joined them into one value.
+- Fixed `HTTPRequest` ignoring a `Content-Type` header given in its `headers` unless its `contentType` was set to `null`, as the type every request starts with was sent instead.
+- Fixed the progress of a native `HTTPRequest` counting the body of a redirect on the way, and going past its total for a chunked response, whose total was that of a short upload or of the redirect before it. The total is 0 until such a response has ended.
+- Fixed `ImageDataUtil.gaussianBlur()` blurring the first pixels of the buffer, as rows of the wrong width, when given a part of an image to blur, or an image that is part of a larger buffer. OpenFL's `DropShadowFilter` with a distance gives it a part when it is drawn in software. The part is blurred alone, and the pixels around it keep their values.
+- Fixed `ImageDataUtil.gaussianBlur()` making translucent colors brighter, so an even area of `0x40404040` blurred to white. OpenFL's `BlurFilter` came out too bright at soft edges and over translucent pixels when it was drawn in software. An even color now blurs to itself, whatever its alpha.
+- Fixed `Image.threshold()` with a color that has no alpha, such as `0xFF0000`, making pixels of an image that is not transparent see-through, and black in a premultiplied one. They are opaque, as `setPixel32()` and `fillRect()` make them.
+- Fixed `Image.threshold()` with `copySource` leaving the image's `dirty` and `version` as they were when it copied pixels but none passed the test, so a texture made from the image was not updated.
+- Fixed `Image.copyPixels()` on an HTML5 canvas clearing other pixels than those it copied to, when `destPoint` was not in whole pixels or the image was part of a larger buffer, and `Image.fillRect()` there filling past its rectangle in an image that is part of a larger buffer.
+- Fixed `AudioBuffer.dispose()` on HTML5 throwing for a buffer that has no Howl, such as one made with `new AudioBuffer()` and given its own `data`.
+- Fixed an audio output that opens but gives no OpenAL context being left open by `AudioManager.init()`, which on HashLink then threw an access violation. It is closed, and tried again as a missing output is.
+- Fixed an `AudioSource` on native targets made before `AudioManager.shutdown()` stopping a sound made after `AudioManager.init()` when it was sought, stopped or disposed, as OpenAL gives both the same id. It plays through the new output instead, with the gain it had.
+- Fixed `Matrix3.concat()` giving a wrong matrix when given the matrix itself, and `transformVector()` and `deltaTransformVector()` giving a wrong `y` when `result` is the vector they transform.
+- Fixed `Image.merge()` and `Image.threshold()` with the image itself as the source, and `Image.copyPixels()` with the image itself as the alpha image, reading pixels they had already written when the pixels moved by less than their size.
+- Fixed `Image.getPixels()` with a rectangle of negative width or height failing to allocate its bytes, or giving bytes of 0 where both were negative. It gives no bytes, as for other rectangles with nothing in the image.
+- Fixed `Image.fromBase64()` on native targets giving an image without a buffer for data that is not an image, where its documentation says `null`.
+- Fixed `Image.resize()` crashing on native targets, and throwing on HTML5, for an image whose width or height is 0, such as one resized to nothing before. The image is clear at its new size.
+- Fixed a `ThreadPool` job on the main thread still running after an `onRun` listener canceled it, and a job that calls `cancel()` on its own pool throwing at the next event it sent. The event is ignored, and the job goes on to its end.
+- Fixed `ThreadPool.activeJob.duration` being the time on the computer's clock, in seconds, rather than 0 for a job on a thread in `onRun`, and for one canceled with an error before a thread took it.
+- Fixed `BackgroundWorker.completed` being `true` while a run was going on, once a canceled run before it sent its completion.
+- Fixed a copy of a `Font`, which is what OpenFL's fonts are, having no `strikethroughPosition` or `strikethroughThickness`.
+- Fixed `Font.getGlyph(null)` ending the application on Neko and throwing an access violation on HashLink, where `getGlyph()`, `getGlyphs()`, `getGlyphMetrics()`, `renderGlyph()` and `renderGlyphs()` also threw one for a font that has no data, as `new Font()` has none. They give glyph 0, no glyphs or `null`. `getGlyphMetrics()` gives `null` for a glyph the font does not have, where it threw.
+- Fixed a typed array made from a `BytePointer` starting at or near the first byte rather than where it points, as its position in bytes was divided by the size of an element in bits. A position that isn't a multiple of the element's size now throws, as it does for the array's own constructor.
+- Fixed setting `Window.title` to `null` throwing an access violation on HashLink, and `Window.setTextInputRect(null)` ending the application on Neko. The title is empty then, and the rectangle stays as it was.
+- Fixed `HB.shape()` with the `HBFTFont` of a `Font` that has no data, which is `null`, ending the application on Neko and throwing an access violation on HashLink, as `HBBuffer.addUTF8(null)` also did there.
 
 8.3.2 (05/13/2026)
 ------------------

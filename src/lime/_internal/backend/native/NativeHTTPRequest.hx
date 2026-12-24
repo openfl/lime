@@ -48,6 +48,9 @@ class NativeHTTPRequest
 	// libcurl's own limit
 	private static inline var MAX_REDIRECTS = 30;
 
+	// Those of the Fetch standard, for the redirects Lime follows itself
+	private static var REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+
 	private var buffer:BytesBuffer = new BytesBuffer();
 	// Given each part of the response as it arrives, on the transfer's thread, as a sound that streams while it downloads
 	// reads it. The part is the transfer's own, so it is copied before this returns.
@@ -62,8 +65,12 @@ class NativeHTTPRequest
 	private var cookiesGiven:Array<String>;
 	private var curl:CURL;
 	private var followManually:Bool;
+	// The status of the last response whose headers have started to arrive
+	private var headerStatus:Int;
 	// Whether the blank line that ends the last response's headers has arrived
 	private var headersEnded:Bool;
+	// Whether the last response's status and headers so far make it a redirect to follow, whose body is dropped
+	private var leadsElsewhere:Bool;
 	// The transfer's bytes when the progress timer last saw them change, and when that was
 	private var idleBytes:Float;
 	private var idleSince:Float;
@@ -176,13 +183,14 @@ class NativeHTTPRequest
 
 		for (header in cast(parent.headers, Array<Dynamic>))
 		{
-			if (header.name == "Content-Type")
+			if (isContentType(header.name))
 			{
 				contentType = header.value;
 			}
 		}
 
-		if (parent.contentType != null)
+		// A request has this type from the start, so a header given for the data is used over it
+		if (parent.contentType != null && (contentType == null || parent.contentType != "application/x-www-form-urlencoded"))
 		{
 			contentType = parent.contentType;
 		}
@@ -290,7 +298,7 @@ class NativeHTTPRequest
 
 		for (header in cast(parent.headers, Array<Dynamic>))
 		{
-			if (header.name != "Content-Type")
+			if (!isContentType(header.name))
 			{
 				var name = Std.string(header.name).toLowerCase();
 				if (!sendCredentials && (name == "authorization" || name == "cookie")) continue;
@@ -311,6 +319,8 @@ class NativeHTTPRequest
 
 		collectHeaders = parent.enableResponseHeaders;
 		headersEnded = false;
+		leadsElsewhere = false;
+		headerStatus = 0;
 		if (collectHeaders) parent.responseHeaders = [];
 		curl.setOption(HEADERFUNCTION, curl_onHeader);
 
@@ -432,6 +442,12 @@ class NativeHTTPRequest
 			multiProgressTimer.run = multiProgressTimer_onRun;
 			multiProgressTimer_onRun();
 		}
+	}
+
+	// RFC 9110 section 5.1: field names are case-insensitive
+	private static function isContentType(name:Dynamic):Bool
+	{
+		return Std.string(name).toLowerCase() == "content-type";
 	}
 
 	// The scheme, host and port of a URL, with the scheme's own port when it has none
@@ -641,6 +657,9 @@ class NativeHTTPRequest
 		if (StringTools.startsWith(header, "HTTP/"))
 		{
 			headersEnded = false;
+			leadsElsewhere = false;
+			var status = Std.parseInt(header.substr(header.indexOf(" ") + 1, 3));
+			headerStatus = status == null ? 0 : status;
 			if (collectHeaders) parent.responseHeaders = [];
 			return;
 		}
@@ -650,6 +669,11 @@ class NativeHTTPRequest
 		{
 			headersEnded = true;
 			return;
+		}
+
+		if (parent.followRedirects && StringTools.startsWith(header.toLowerCase(), "location:"))
+		{
+			leadsElsewhere = followManually ? REDIRECT_STATUSES.indexOf(headerStatus) > -1 : headerStatus >= 300 && headerStatus < 400;
 		}
 
 		if (!collectHeaders) return;
@@ -669,16 +693,29 @@ class NativeHTTPRequest
 
 		transferredBytes = dlnow + upnow;
 
-		if (upnow > writeBytesLoaded || dlnow > writeBytesLoaded || uptotal > writeBytesTotal || dltotal > writeBytesTotal)
+		// Only the body the load gives counts as downloaded, not that of a redirect on the way, nor the Content-Length
+		// of a HEAD's response, which has none
+		if (!headersEnded || leadsElsewhere || requestMethod == HEAD)
 		{
-			if (upnow > writeBytesLoaded) writeBytesLoaded = Std.int(upnow);
-			if (dlnow > writeBytesLoaded) writeBytesLoaded = Std.int(dlnow);
-			if (uptotal > writeBytesTotal) writeBytesTotal = Std.int(uptotal);
-			if (dltotal > writeBytesTotal) writeBytesTotal = Std.int(dltotal);
-
-			// Wrong thread
-			// promise.progress (bytesLoaded, bytesTotal);
+			dltotal = 0;
+			dlnow = 0;
 		}
+
+		var loaded = writeBytesLoaded;
+		var total = writeBytesTotal;
+		if (upnow > loaded) loaded = Std.int(upnow);
+		if (dlnow > loaded) loaded = Std.int(dlnow);
+		if (uptotal > total) total = Std.int(uptotal);
+		if (dltotal > total) total = Std.int(dltotal);
+
+		// The length of a chunked body isn't known, and the total is the upload's, which the body can pass
+		if (loaded > total) total = 0;
+
+		writeBytesLoaded = loaded;
+		writeBytesTotal = total;
+
+		// Wrong thread
+		// promise.progress (bytesLoaded, bytesTotal);
 
 		return 0;
 	}
@@ -928,7 +965,7 @@ class NativeHTTPRequest
 			var promise = instance.promise;
 
 			if (state.result == CURLCode.OK && instance.followManually && state.redirect != null && state.redirect != ""
-				&& [301, 302, 303, 307, 308].indexOf(state.status) > -1)
+				&& REDIRECT_STATUSES.indexOf(state.status) > -1)
 			{
 				var location = state.redirect.toLowerCase();
 

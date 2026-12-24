@@ -104,7 +104,7 @@ class NativeWindow
 		cursor = DEFAULT;
 		displayMode = new DisplayMode(0, 0, 0, 0);
 		var attributes = parent.__attributes;
-		var contextAttributes:RenderContextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		var contextAttributes:RenderContextAttributes = attributes.context != null ? attributes.context : {};
 		this.contextAttributes = contextAttributes;
 
 		var resolvedFrameRate = parent.application.__resolveFrameRate(attributes);
@@ -375,6 +375,8 @@ class NativeWindow
 					NativeCFFI.lime_window_close(handle);
 					#end
 
+					NativeMenu.setInstalled(NativeMenu.SOURCE_WINDOW, parent.id, null, null);
+					menuItems = null;
 					handle = null;
 
 					// Closing the window whose context was current leaves none current
@@ -605,7 +607,7 @@ class NativeWindow
 
 	public function handleMenuKeyEquivalent(keyCode:KeyCode, modifier:KeyModifier):Bool
 	{
-		var item = NativeMenu.getKeyEquivalentItem(menuItems, keyCode, modifier);
+		var item = NativeMenu.getKeyEquivalentItem(menuItems, keyCode, modifier, parent.__menu);
 		if (item == null) return false;
 
 		item.__select();
@@ -1032,7 +1034,7 @@ class NativeWindow
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
-			NativeCFFI.lime_window_set_text_input_rect(handle, value);
+			if (value != null) NativeCFFI.lime_window_set_text_input_rect(handle, value);
 			#end
 		}
 
@@ -1118,7 +1120,9 @@ class NativeWindow
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
-			NativeCFFI.lime_window_set_icon(handle, image.buffer);
+			// Native code reads straight RGBA pixels that cover the whole buffer
+			var buffer = NativeTrayIcon.getIconBuffer(image);
+			if (buffer != null) NativeCFFI.lime_window_set_icon(handle, buffer);
 			#end
 		}
 	}
@@ -1213,6 +1217,8 @@ class NativeWindow
 
 	public function setTitle(value:String):String
 	{
+		if (value == null) value = "";
+
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)

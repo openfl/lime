@@ -37,6 +37,51 @@ class ClipboardFormatTest extends Test
 		Assert.isFalse(Clipboard.setData(HTML, null));
 	}
 
+	public function testAnImageWithoutPixelsIsRefused():Void
+	{
+		// One that was not loaded, or was let go of, has no pixels to write, and kept, it broke every later setData()
+		// An image another test set is not the one looked for
+		@:privateAccess Clipboard.__items.remove(IMAGE);
+		var threw:Dynamic = null;
+		var taken = true;
+		try
+		{
+			taken = Clipboard.setData(IMAGE, new Image());
+		}
+		catch (e:Dynamic)
+		{
+			threw = e;
+		}
+
+		var kept = @:privateAccess Clipboard.__items.exists(IMAGE);
+		@:privateAccess Clipboard.__items.remove(IMAGE);
+		Assert.isNull(threw, "setData() threw " + threw);
+		Assert.isFalse(taken);
+		Assert.isFalse(kept, "the image was kept, to be written with what is set next");
+		Assert.isFalse(new lime.ui.DragData().setData(IMAGE, new Image()), "a drag took it");
+	}
+
+	#if (lime_cffi && !macro)
+	public function testAFileListIsReadFromTheLinesOfItsPaths():Void
+	{
+		Assert.isNull(split(null), "no files on the clipboard");
+		Assert.same([], split(""));
+		Assert.same(["one.txt"], split("one.txt"));
+		Assert.same(["/a/one.txt", "/b/two.txt"], split("/a/one.txt\n/b/two.txt"));
+
+		// Backslashes and line breaks in a path are escaped
+		Assert.same(["C:\\new\\one.txt", "D:\\"], split("C:\\\\new\\\\one.txt\nD:\\\\"));
+		Assert.same(["\\\\server\\share"], split("\\\\\\\\server\\\\share"));
+		Assert.same(["/a/two\nlines", "/b"], split("/a/two\\nlines\n/b"));
+		Assert.same(["\n"], split("\\n"));
+	}
+
+	private static function split(text:String):Array<String>
+	{
+		return @:privateAccess Clipboard.__splitFileList(text);
+	}
+	#end
+
 	#if (lime_cffi && !macro && (windows || mac || linux))
 	private static var savedText:String;
 	private static var enabled:Bool;

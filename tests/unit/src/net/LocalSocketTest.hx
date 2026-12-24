@@ -194,6 +194,81 @@ class LocalSocketTest extends Test
 		server.close();
 	}
 
+	public function testAConnectWithNoTimeoutWaitsForItsServer():Void
+	{
+		// LocalSocket.connect(): a timeout of 0 waits for as long as it takes
+		for (timeout in [0, -1])
+		{
+			var name = uniqueName("later");
+			var client = new LocalSocket();
+			var ended = 0;
+			client.onError.add(function(_) ended++);
+			client.onClose.add(function() ended++);
+			client.connect(name, timeout);
+			pump(function() return ended > 0, 0.7);
+			Assert.equals(0, ended, "a connect with a timeout of " + timeout + " ended before there was a server");
+			Assert.isFalse(client.connected);
+
+			var server = new LocalServer();
+			Assert.isTrue(server.listen(name));
+			Assert.isTrue(pump(function() return client.connected), "a connect with a timeout of " + timeout + " didn't reach the server");
+			client.close();
+			server.close();
+		}
+	}
+
+	public function testMaxQueuedBytesBoundsWhatWaits():Void
+	{
+		// Whether it is set before the connect or while the socket is open
+		waitsWithin(true);
+		waitsWithin(false);
+	}
+
+	private function waitsWithin(setBefore:Bool):Void
+	{
+		var name = uniqueName("pending");
+		var server = new LocalServer();
+		var taken:LocalSocket = null;
+		server.onConnect.add(function(socket) taken = socket);
+		server.listen(name);
+
+		var limit = 512 * 1024;
+		var when = setBefore ? " set before the connect" : " set while open";
+		var client = new LocalSocket();
+		Assert.equals(0, client.bytesPending);
+		var errors:Array<LocalSocketError> = [];
+		client.onError.add(function(error) errors.push(error));
+		if (setBefore) client.maxQueuedBytes = limit;
+		client.connect(name, 3000);
+		Assert.isTrue(pump(function() return taken != null && client.connected));
+		if (taken == null) return;
+		Assert.equals(0, client.bytesPending);
+		if (!setBefore) client.maxQueuedBytes = limit;
+		Assert.equals(limit, client.maxQueuedBytes);
+
+		// Nothing reads the other end while the loop does not run, and it holds little
+		taken.maxQueuedBytes = 1024;
+		var chunk = Bytes.alloc(64 * 1024);
+		var most = 0;
+		var sent = 0;
+		while (sent < 64 * 1024 * 1024 && client.send(chunk))
+		{
+			sent += chunk.length;
+			if (client.bytesPending > most) most = client.bytesPending;
+			Sys.sleep(0.001);
+		}
+
+		Assert.isTrue(most > 0 && most <= limit, most + " bytes waited, with a limit of " + limit + when);
+		// What the system and the other end took besides
+		Assert.isTrue(sent < 4 * 1024 * 1024, sent + " bytes were taken, with a limit of " + limit + when);
+		pump(function() return errors.length > 0);
+		Assert.same([LocalSocketError.OVERFLOW], errors);
+
+		client.close();
+		taken.close();
+		server.close();
+	}
+
 	public function testAServerTakesManyClients():Void
 	{
 		var name = uniqueName("many");

@@ -711,11 +711,7 @@ class ImageDataUtil
 		destPoint = clippedPoint;
 
 		// TODO: Faster approach
-		// With alphaOnly, for a caller that then gives every pixel one color (a glow, a
-		// drop shadow): the alpha is the same premultiplied or not, and the other
-		// channels are set to 0
-		var imagePremultiplied = !alphaOnly && image.premultiplied;
-		if (imagePremultiplied) image.premultiplied = false;
+		var imagePremultiplied = image.premultiplied;
 
 		// TODO: Use ImageDataView
 
@@ -725,15 +721,57 @@ class ImageDataUtil
 
 		// }
 
+		var blurWidth = Std.int(sourceRect.width);
+		var blurHeight = Std.int(sourceRect.height);
+		// Where copyPixels puts the first pixel, which it rounds down on a canvas and up elsewhere
+		var x = image.type == CANVAS ? Std.int(destPoint.x) : Math.ceil(destPoint.x);
+		var y = image.type == CANVAS ? Std.int(destPoint.y) : Math.ceil(destPoint.y);
+
+		if (image.type != FLASH
+			&& blurWidth > 0
+			&& blurHeight > 0
+			&& (x + image.offsetX != 0 || y + image.offsetY != 0 || blurWidth != image.buffer.width || blurHeight != image.buffer.height))
+		{
+			// The blurs below take the first pixels of the data, as rows of the width blurred, so any
+			// other part of the buffer is blurred in a copy of its own
+			image.copyPixels(sourceImage, sourceRect, destPoint);
+			#if (js && html5)
+			ImageCanvasUtil.convertToData(image);
+			#end
+
+			var part = image.__copyRect(new Rectangle(x, y, blurWidth, blurHeight));
+			gaussianBlur(part, null, part.rect, new Vector2(), blurX, blurY, quality, strength, color, alphaOnly);
+			image.copyPixels(part, part.rect, new Vector2(x, y));
+
+			return image;
+		}
+
+		image.copyPixels(sourceImage, sourceRect, destPoint);
+
+		var radiusX = Math.round(blurX) >> 1;
+		var radiusY = Math.round(blurY) >> 1;
+		var pixels = image.data;
+		// The colors are blurred premultiplied, or a color would weigh as much where it is faint as
+		// where it is opaque, and the last pass of the blur unmultiplies them. What the blurs below
+		// return from without a pass is left unmultiplied. With alphaOnly, for a caller that then gives
+		// every pixel one color (a glow, a drop shadow): the alpha is the same premultiplied or not,
+		// and the other channels are set to 0
+		var blurPremultiplied = !alphaOnly
+			&& image.type != FLASH
+			&& radiusX >= 0
+			&& radiusY >= 0
+			&& blurWidth > 0
+			&& blurHeight > 0
+			&& pixels != null
+			&& (blurWidth : Float) * blurHeight * 4 <= pixels.length
+			&& @:privateAccess StackBlur.MUL_TABLE != null;
+		if (!alphaOnly) image.premultiplied = blurPremultiplied;
+
 		#if (lime_cffi && !disable_cffi && !macro)
 		// StackBlur blurs the first width * height pixels of the data, as rows width long. The native
 		// blur takes the same steps and writes the same bytes, where the data holds all of those pixels
 		// from the start of its buffer.
 		var data = image.buffer.data;
-		var blurWidth = Std.int(sourceRect.width);
-		var blurHeight = Std.int(sourceRect.height);
-		var radiusX = Math.round(blurX) >> 1;
-		var radiusY = Math.round(blurY) >> 1;
 
 		if (CFFI.enabled
 			&& data != null
@@ -742,7 +780,6 @@ class ImageDataUtil
 			&& blurHeight > 0
 			&& (blurWidth : Float) * blurHeight * 4 <= data.length)
 		{
-			image.copyPixels(sourceImage, sourceRect, destPoint);
 			NativeCFFI.lime_image_data_util_gaussian_blur(image, blurWidth, blurHeight, radiusX, radiusY, quality, strength, alphaOnly);
 		}
 		else
@@ -750,11 +787,11 @@ class ImageDataUtil
 		{
 			if (alphaOnly)
 			{
-				StackBlur.blurAlpha(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+				StackBlur.blurAlpha(image, null, sourceRect, destPoint, blurX, blurY, quality);
 			}
 			else
 			{
-				StackBlur.blur(image, sourceImage, sourceRect, destPoint, blurX, blurY, quality);
+				StackBlur.blur(image, null, sourceRect, destPoint, blurX, blurY, quality);
 			}
 
 			if (strength != 1)
@@ -778,7 +815,8 @@ class ImageDataUtil
 		image.dirty = true;
 		image.version++;
 
-		if (imagePremultiplied) image.premultiplied = true;
+		if (blurPremultiplied) image.buffer.premultiplied = false;
+		if (!alphaOnly && imagePremultiplied) image.premultiplied = true;
 
 		return image;
 	}
@@ -1153,6 +1191,11 @@ class ImageDataUtil
 		if (buffer.width == newWidth && buffer.height == newHeight) return;
 		var newBuffer = new ImageBuffer(new UInt8Array(newWidth * newHeight * 4), newWidth, newHeight);
 
+		if (newWidth <= 0 || newHeight <= 0 || image.width <= 0 || image.height <= 0 || image.data == null)
+		{
+			// There are no pixels to write, or none to scale, which leaves the new ones clear
+		}
+		else
 		#if (lime_cffi && !disable_cffi && !macro)
 		if (CFFI.enabled) NativeCFFI.lime_image_data_util_resize(image, newBuffer, newWidth, newHeight);
 		else
@@ -1504,6 +1547,8 @@ class ImageDataUtil
 				_threshold = threshold;
 		}
 
+		if (!image.transparent) _color.a = 0xFF;
+
 		var _operation = switch (operation)
 		{
 			case "!=": NOT_EQUALS;
@@ -1591,7 +1636,7 @@ class ImageDataUtil
 			}
 		}
 
-		if (hits > 0)
+		if (hits > 0 || copySource)
 		{
 			image.dirty = true;
 			image.version++;

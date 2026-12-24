@@ -133,7 +133,7 @@ class HTML5Window
 		cacheMouseY = 0;
 
 		var attributes = parent.__attributes;
-		if (!Reflect.hasField(attributes, "context")) attributes.context = {};
+		if (attributes.context == null) attributes.context = {};
 
 		#if dom
 		attributes.context.type = DOM;

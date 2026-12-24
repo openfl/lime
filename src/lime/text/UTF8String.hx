@@ -186,7 +186,7 @@ abstract UTF8String(String) from String to String
 		}
 
 		if (pos >= length) return "";
-		if (len == null || pos + len > length) len = length - pos;
+		if (len == null || len > length - pos) len = length - pos;
 		if (len <= 0) return "";
 
 		return Utf8.sub(this, pos, len);

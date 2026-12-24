@@ -1,6 +1,7 @@
 package math;
 
 import lime.math.Matrix3;
+import lime.math.Rectangle;
 import lime.math.Vector2;
 import lime.math.Vector4;
 import lime.utils.Float32Array;
@@ -144,6 +145,18 @@ class Matrix3Test extends Test
 		vector2(1, 2, point);
 	}
 
+	public function testAVectorCanBeTransformedInPlace():Void
+	{
+		var m = new Matrix3(2, 3, 4, 5, 6, 7);
+		var point = new Vector2(1, 10);
+		m.transformVector(point, point);
+		vector2(48, 60, point, "transformVector");
+
+		point = new Vector2(1, 10);
+		m.deltaTransformVector(point, point);
+		vector2(42, 53, point, "deltaTransformVector");
+	}
+
 	public function testTranslateAddsToTheTranslationOnly():Void
 	{
 		// Flash's translate() moves tx and ty, whatever the matrix scales by
@@ -240,6 +253,18 @@ class Matrix3Test extends Test
 		matrix3(1 * 7 + 2 * 9, 1 * 8 + 2 * 10, 3 * 7 + 4 * 9, 3 * 8 + 4 * 10, 5 * 7 + 6 * 9 + 11, 5 * 8 + 6 * 10 + 12, product);
 		vector2(expected.x, expected.y, product.transformVector(point));
 		matrix3(7, 8, 9, 10, 11, 12, m2, "the second matrix is not modified");
+	}
+
+	public function testConcatWithItselfAppliesTheTransformTwice():Void
+	{
+		var m = new Matrix3(2, 3, 4, 5, 6, 7);
+		var twice = m.clone();
+		twice.concat(m.clone());
+
+		m.concat(m);
+		sameMatrix3(twice, m);
+		// (2, 3, 4, 5, 6, 7) puts (1, 10) at (48, 60), and (48, 60) at (342, 451)
+		vector2(342, 451, m.transformVector(new Vector2(1, 10)));
 	}
 
 	public function testInvertUndoesTheTransform():Void
@@ -346,6 +371,43 @@ class Matrix3Test extends Test
 		Assert.isTrue(m.b > 0 && m.c < 0, "a positive rotation gives b > 0 and c < 0, was " + describeMatrix3(m));
 		near(100, m.tx, "rotation does not move the centre");
 		near(50, m.ty, "rotation does not move the centre");
+	}
+
+	public function testTransformRectGivesTheBoundsOfTheFourCorners():Void
+	{
+		// Each corner is the furthest one on each side for some of these
+		var matrices = [
+			new Matrix3(1, 0, 0, 1, 3, 4), new Matrix3(-2, 0, 0, 3, 3, 4), new Matrix3(2, 0, 0, -3, 3, 4), new Matrix3(-2, 0, 0, -3, 3, 4),
+			new Matrix3(0, 2, 3, 0, 3, 4), new Matrix3(0, -2, 3, 0, 3, 4), new Matrix3(0, 2, -3, 0, 3, 4), new Matrix3(0, -2, -3, 0, 3, 4),
+			new Matrix3(1, 2, 3, 4, 5, 6), new Matrix3(1, -2, -3, 4, 5, 6), new Matrix3(-1, 2, 3, -4, 5, 6), new Matrix3(-1, -2, -3, -4, 5, 6),
+			new Matrix3(1, 2, -3, -4, 5, 6), new Matrix3(-1, -2, 3, 4, 5, 6)
+		];
+
+		for (m in matrices)
+		{
+			var rect = new Rectangle(10, 20, 30, 40);
+			var corners = [
+				m.transformVector(new Vector2(10, 20)),
+				m.transformVector(new Vector2(40, 20)),
+				m.transformVector(new Vector2(40, 60)),
+				m.transformVector(new Vector2(10, 60))
+			];
+
+			var left = corners[0].x, right = corners[0].x, top = corners[0].y, bottom = corners[0].y;
+			for (corner in corners)
+			{
+				left = Math.min(left, corner.x);
+				right = Math.max(right, corner.x);
+				top = Math.min(top, corner.y);
+				bottom = Math.max(bottom, corner.y);
+			}
+
+			rectangle(left, top, right - left, bottom - top, m.transformRect(rect), m.toString());
+
+			// Into the rectangle it is given, which can be the same one
+			m.transformRect(rect, rect);
+			rectangle(left, top, right - left, bottom - top, rect, m.toString() + " in place");
+		}
 	}
 
 	public function testCopyColumnToFollowsTheDocumentedLayout():Void

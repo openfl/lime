@@ -258,6 +258,112 @@ class HTTPRequestMethodsTest extends Test
 		});
 	}
 
+	// RFC 9110 section 5.1: field names are case-insensitive, and section 5.3: a sender doesn't generate a field more
+	// than once. OpenFL leaves contentType null, so the header is what names the data there
+	@:timeout(15000)
+	public function testAContentTypeHeaderNamesTheDataInAnyCase(async:Async):Void
+	{
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+
+		ScriptedServer.each(["Content-Type", "content-type", "CONTENT-TYPE"], function(name, next)
+		{
+			var request = new HTTPRequest<String>();
+			request.method = POST;
+			request.contentType = null;
+			request.headers.push(new HTTPRequestHeader(name, "application/json"));
+			request.data = Bytes.ofString("{}");
+			LoadOutcome.watch(request.load(server.url("/typed")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, name + " " + outcome);
+				Assert.same(["application/json"], last(server).headerValues("Content-Type"), "with a " + name + " header: " + last(server).head);
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(15000)
+	public function testTheContentTypeIsSentOnce(async:Async):Void
+	{
+		// contentType is used where both are given
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+
+		ScriptedServer.each(["Content-Type", "content-type"], function(name, next)
+		{
+			var request = new HTTPRequest<String>();
+			request.method = POST;
+			request.contentType = "text/plain";
+			request.headers.push(new HTTPRequestHeader(name, "application/json"));
+			request.data = Bytes.ofString("text");
+			LoadOutcome.watch(request.load(server.url("/typed")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, name + " " + outcome);
+				Assert.same(["text/plain"], last(server).headerValues("Content-Type"), "with a " + name + " header: " + last(server).head);
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(15000)
+	public function testAContentTypeHeaderIsUsedOverTheTypeARequestStartsWith(async:Async):Void
+	{
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+
+		ScriptedServer.each(["Content-Type", "content-type"], function(name, next)
+		{
+			var request = new HTTPRequest<String>();
+			request.method = POST;
+			request.headers.push(new HTTPRequestHeader(name, "application/json"));
+			request.data = Bytes.ofString("{}");
+			LoadOutcome.watch(request.load(server.url("/typed")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, name + " " + outcome);
+				Assert.same(["application/json"], last(server).headerValues("Content-Type"), "with a " + name + " header: " + last(server).head);
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(15000)
+	public function testDataWithoutATypeIsBytes(async:Async):Void
+	{
+		// RFC 9110 section 8.3: data of an unknown type is application/octet-stream. Without data there is nothing to name
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+		var request = new HTTPRequest<String>();
+		request.method = POST;
+		request.contentType = null;
+		request.headers.push(new HTTPRequestHeader("X-Other", "value"));
+		request.data = Bytes.ofString("data");
+		LoadOutcome.watch(request.load(server.url("/untyped")), async, function(outcome)
+		{
+			Assert.isTrue(outcome.completed, Std.string(outcome));
+			Assert.same(["application/octet-stream"], last(server).headerValues("Content-Type"));
+			async.done();
+		});
+	}
+
+	@:timeout(15000)
+	public function testEmptyDataIsSentAsNoContent(async:Async):Void
+	{
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+		var methods:Array<HTTPRequestMethod> = [POST, PUT, DELETE];
+
+		ScriptedServer.each(methods, function(method, next)
+		{
+			var request = new HTTPRequest<String>();
+			request.method = method;
+			request.data = Bytes.alloc(0);
+			LoadOutcome.watch(request.load(server.url("/nothing")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, method + " " + outcome);
+				var received = last(server);
+				Assert.equals(Std.string(method), received.method);
+				Assert.isFalse(received.chunked, "the empty " + method + " was sent chunked");
+				Assert.equals(0, received.body.length);
+				next();
+			});
+		}, function() async.done());
+	}
+
 	@:timeout(10000)
 	public function testGetFormDataGoesInTheQuery(async:Async):Void
 	{

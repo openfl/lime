@@ -13,6 +13,8 @@ class HB
 	public static function shape(font:HBFont, buffer:HBBuffer, features:Array<HBFeature> = null):Void
 	{
 		#if (lime_cffi && lime_harfbuzz && !macro)
+		// HBFTFont is null for a Font without data
+		if (font == null || buffer == null) return;
 		NativeCFFI.lime_hb_shape(font, buffer, __featureValues(features));
 		#end
 	}

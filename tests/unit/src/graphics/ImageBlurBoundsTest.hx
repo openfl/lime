@@ -1,6 +1,9 @@
 package graphics;
 
 import graphics.ImageFixture.*;
+#if (js && html5)
+import lime._internal.graphics.ImageCanvasUtil;
+#end
 import lime._internal.graphics.ImageDataUtil;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
@@ -156,6 +159,102 @@ class ImageBlurBoundsTest extends Test
 		}
 	}
 
+	public function testABlurWithoutARectOrAPointChangesNothing():Void
+	{
+		for (native in paths())
+		{
+			var image = spots(9, 7, RGBA32, true);
+			var before = ImageFixture.pixels(image);
+			var version = image.version;
+
+			blur(native, image, image, null, new Vector2(), 4, 4, 1);
+			blur(native, image, image, image.rect, null, 4, 4, 1);
+
+			assertPixels(before, image, 0, pathName(native));
+			Assert.equals(version, image.version, pathName(native) + ": version");
+
+			// Without a source, the image is blurred as it is
+			var itself = spots(9, 7, RGBA32, true);
+			blur(native, itself, itself, itself.rect, new Vector2(), 4, 4, 1);
+			blur(native, image, null, image.rect, new Vector2(), 4, 4, 1);
+			assertPixels(ImageFixture.pixels(itself), image, 0, pathName(native) + ", no source");
+		}
+	}
+
+	public function testAPremultipliedImageBlursToTheSameColors():Void
+	{
+		for (native in paths())
+		{
+			var straight = spots(9, 7, RGBA32, false);
+			var image = spots(9, 7, RGBA32, true);
+			blur(native, straight, straight, straight.rect, new Vector2(), 4, 4, 2);
+			blur(native, image, image, image.rect, new Vector2(), 4, 4, 2);
+
+			for (y in 0...7)
+			{
+				for (x in 0...9)
+				{
+					var color = ImageFixture.read(straight, x, y);
+					var a = color >>> 24;
+					var expected = ImageFixture.argb(a, ImageFixture.premultiply((color >>> 16) & 0xFF, a), ImageFixture.premultiply((color >>> 8) & 0xFF, a),
+						ImageFixture.premultiply(color & 0xFF, a));
+					ImageFixture.assertColor(expected, ImageFixture.peek(image, x, y), 1, pathName(native) + ", pixel " + x + "," + y);
+				}
+			}
+		}
+	}
+
+	/** An even color blurs to itself whatever its alpha **/
+	public function testABlurOfAnEvenTranslucentColorKeepsIt():Void
+	{
+		for (native in paths())
+		{
+			for (format in FORMATS)
+			{
+				for (premultiplied in [false, true])
+				{
+					for (color in [0x80408020, 0x40404040])
+					{
+						var image = ImageFixture.create(7, 5, color, format, premultiplied);
+						blur(native, image, image, image.rect, new Vector2(), 4, 4, 2);
+						assertPixels([for (i in 0...35) color], image, 4,
+							pathName(native) + ", " + formatName(format) + (premultiplied ? " premultiplied" : ""));
+					}
+				}
+			}
+		}
+	}
+
+	/** What there is nothing to blur of keeps its colors: a size below 0, or a part under a pixel wide or tall **/
+	public function testABlurThatBlursNothingKeepsTranslucentColors():Void
+	{
+		for (native in paths())
+		{
+			for (format in FORMATS)
+			{
+				for (premultiplied in [false, true])
+				{
+					var label = pathName(native) + ", " + formatName(format) + (premultiplied ? " premultiplied" : "");
+					var color = 0x80408020;
+					var expected = [for (i in 0...35) color];
+
+					var image = ImageFixture.create(7, 5, color, format, premultiplied);
+					blur(native, image, image, image.rect, new Vector2(), -4, 4, 1);
+					assertPixels(expected, image, 1, label + ", -4 by 4");
+					Assert.equals(premultiplied, image.premultiplied);
+
+					image = ImageFixture.create(7, 5, color, format, premultiplied);
+					blur(native, image, image, new Rectangle(0, 0, 0.5, 5), new Vector2(), 4, 4, 1);
+					assertPixels(expected, image, 1, label + ", half a pixel wide");
+
+					image = ImageFixture.create(7, 5, color, format, premultiplied);
+					blur(native, image, image, new Rectangle(0, 0, 7, 0.5), new Vector2(), 4, 4, 1);
+					assertPixels(expected, image, 1, label + ", half a pixel tall");
+				}
+			}
+		}
+	}
+
 	/**
 		Of an even color with one pixel of another, in every format: the blurred alpha spreads from the
 		one pixel and the blur is the same whichever byte the format keeps its alpha in.
@@ -184,6 +283,104 @@ class ImageBlurBoundsTest extends Test
 				{
 					assertPixels(results[0], blurredAs(results[i], 9, 7), 0, label + ", " + formatName(FORMATS[i]) + " against RGBA32");
 				}
+			}
+		}
+	}
+
+	/**
+		A blur into a part of an image: the pixels there are those of the same blur in an image of their
+		own, and no other pixel changes. OpenFL's `DropShadowFilter` blurs a bitmap to its distance from the
+		corner, which is rarely a whole number of pixels.
+	**/
+	public function testABlurIntoAPartOfAnImageBlursThatPartAlone():Void
+	{
+		var cases = [
+			{name: "moved by a shadow's distance", rect: new Rectangle(0, 0, 14, 11), point: new Vector2(2.83, 2.83), x: 3, y: 3, width: 11, height: 8},
+			{name: "a part to the corner", rect: new Rectangle(4, 3, 6, 5), point: new Vector2(), x: 0, y: 0, width: 6, height: 5},
+			{name: "a part to the middle", rect: new Rectangle(1, 2, 7, 6), point: new Vector2(5, 3), x: 5, y: 3, width: 7, height: 6},
+			{name: "whole rows below the first", rect: new Rectangle(0, 0, 14, 11), point: new Vector2(0, 4), x: 0, y: 4, width: 14, height: 7}
+		];
+
+		for (native in paths())
+		{
+			for (format in FORMATS)
+			{
+				for (premultiplied in [false, true])
+				{
+					for (alphaOnly in [false, true])
+					{
+						for (c in cases)
+						{
+							var label = pathName(native) + ", " + formatName(format) + (premultiplied ? " premultiplied" : "") + (alphaOnly ? ", alpha only" : "")
+								+ ", " + c.name;
+							var source = spots(14, 11, format, premultiplied);
+							var image = ImageFixture.create(14, 11, OPAQUE, format, premultiplied);
+
+							var own = ImageFixture.create(c.width, c.height, 0, format, premultiplied);
+							var from = new Rectangle(c.rect.x, c.rect.y, c.width, c.height);
+							blur(native, own, source, from, new Vector2(), 4, 6, 2, 0.8, alphaOnly);
+
+							blur(native, image, source, c.rect, c.point, 4, 6, 2, 0.8, alphaOnly);
+
+							assertPixels(within(14, 11, OPAQUE, own, c.x, c.y), image, 0, label);
+							Assert.equals(premultiplied, image.premultiplied, label + ": premultiplied");
+						}
+					}
+				}
+			}
+		}
+	}
+
+	#if (js && html5)
+	/** An image drawn on a canvas, as most are on HTML5, blurs as one whose pixels are in memory **/
+	public function testABlurIntoAPartOfACanvasBlursThatPartAlone():Void
+	{
+		for (alphaOnly in [false, true])
+		{
+			// Opaque or clear, as a canvas keeps those colors exactly
+			var own = ImageFixture.create(7, 6, 0);
+			blur(false, own, spots(14, 11, RGBA32, false), new Rectangle(1, 2, 7, 6), new Vector2(), 4, 6, 2, 1, alphaOnly);
+
+			var source = spots(14, 11, RGBA32, false);
+			var image = ImageFixture.create(14, 11, OPAQUE);
+			ImageCanvasUtil.convertToCanvas(source);
+			ImageCanvasUtil.convertToCanvas(image);
+			blur(false, image, source, new Rectangle(1, 2, 7, 6), new Vector2(5.5, 3), 4, 6, 2, 1, alphaOnly);
+
+			// A canvas takes the whole part of the point
+			ImageCanvasUtil.convertToData(image);
+			assertPixels(within(14, 11, OPAQUE, own, 5, 3), image, 0, alphaOnly ? "alpha only" : null);
+		}
+	}
+	#end
+
+	/**
+		An image that is a part of a larger buffer blurs as it does in a buffer of its own, and the rest
+		of the buffer keeps its pixels.
+	**/
+	public function testABlurOfAnImageWithinALargerBufferBlursTheImageAlone():Void
+	{
+		for (native in paths())
+		{
+			for (alphaOnly in [false, true])
+			{
+				var label = pathName(native) + (alphaOnly ? ", alpha only" : "");
+				var whole = ImageFixture.create(15, 12, OPAQUE);
+				var image = new Image(whole.buffer, 3, 2, 9, 7, null, DATA);
+				var own = spots(9, 7, RGBA32, false);
+
+				for (y in 0...7)
+				{
+					for (x in 0...9)
+					{
+						ImageFixture.poke(image, x, y, ImageFixture.read(own, x, y));
+					}
+				}
+
+				blur(native, own, own, own.rect, new Vector2(), 4, 4, 1, 1, alphaOnly);
+				blur(native, image, image, image.rect, new Vector2(), 4, 4, 1, 1, alphaOnly);
+
+				assertPixels(within(15, 12, OPAQUE, own, 3, 2), whole, 0, label);
 			}
 		}
 	}
@@ -219,6 +416,33 @@ class ImageBlurBoundsTest extends Test
 	private static function pathName(native:Bool):String
 	{
 		return native ? "native" : "Haxe";
+	}
+
+	// Opaque spots on nothing, one of them at an edge
+	private static function spots(width:Int, height:Int, format:PixelFormat, premultiplied:Bool):Image
+	{
+		var image = ImageFixture.create(width, height, 0, format, premultiplied);
+		ImageFixture.poke(image, 0, 4, 0xFFFF0000);
+		ImageFixture.poke(image, 5, 3, 0xFF80C040);
+		ImageFixture.poke(image, 6, 4, 0xFF2040FF);
+		ImageFixture.poke(image, width - 1, height - 1, 0xFF00FF80);
+		return image;
+	}
+
+	// The pixels of an image of one color with another image at x, y
+	private static function within(width:Int, height:Int, color:Int, part:Image, x:Int, y:Int):Array<Int>
+	{
+		var pixels = [for (i in 0...width * height) color];
+
+		for (row in 0...part.height)
+		{
+			for (column in 0...part.width)
+			{
+				pixels[(y + row) * width + x + column] = ImageFixture.read(part, column, row);
+			}
+		}
+
+		return pixels;
 	}
 
 	// An RGBA32 image holding the pixels read from another, to compare them with assertPixels

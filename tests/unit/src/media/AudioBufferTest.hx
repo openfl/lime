@@ -280,6 +280,85 @@ class AudioBufferTest extends Test
 		Assert.equals(16, buffer.bitsPerSample);
 	}
 
+	public function testBase64DecodesWithOrWithoutItsDataURI():Void
+	{
+		var samples = tone(2205);
+		var encoded = haxe.crypto.Base64.encode(createWAV(samples));
+
+		assertDecodedAs(AudioBuffer.fromBase64(encoded), samples);
+		assertDecodedAs(AudioBuffer.fromBase64("data:audio/wav;base64," + encoded), samples);
+	}
+
+	public function testBase64ThatHoldsNoSoundGivesNoBuffer():Void
+	{
+		Assert.isNull(AudioBuffer.fromBase64(null));
+		Assert.isNull(AudioBuffer.fromBase64(""));
+		Assert.isNull(AudioBuffer.fromBase64("data:audio/wav;base64,"));
+		Assert.isNull(AudioBuffer.fromBase64(haxe.crypto.Base64.encode(Bytes.ofString("Not a sound, only some text"))));
+	}
+
+	#if sys
+	public function testFromFilesGivesTheFirstFileThatOpens():Void
+	{
+		var tone = AudioBuffer.fromFile("assets/tone.wav");
+		var first = AudioBuffer.fromFiles(["assets/missing.wav", "assets/mono-OFL.txt", "assets/tone.wav", "assets/tone-stereo.ogg"]);
+		Assert.notNull(first);
+		if (first != null) Assert.equals(0, first.data.toBytes().compare(tone.data.toBytes()));
+
+		Assert.isNull(AudioBuffer.fromFiles(["assets/missing.wav", "assets/mono-OFL.txt"]));
+		Assert.isNull(AudioBuffer.fromFiles([]));
+	}
+	#end
+
+	#if (lime_openal && sys)
+	// The first play gives the buffer to OpenAL, and dispose() takes it back
+	public function testDisposeDeletesTheOpenALBuffer():Void
+	{
+		var buffer = AudioBuffer.fromFile("assets/tone.wav");
+		var source = new AudioSource(buffer);
+		var made = @:privateAccess buffer.__srcBuffer;
+
+		if (made == null)
+		{
+			trace("There is no audio output here, so deleting a sound's OpenAL buffer was not tested");
+			Assert.pass();
+			return;
+		}
+
+		Assert.isTrue(lime.media.openal.AL.isBuffer(made));
+		source.dispose();
+		buffer.dispose();
+		Assert.isFalse(lime.media.openal.AL.isBuffer(made), "the OpenAL buffer is still there");
+		Assert.isNull(buffer.data);
+		Assert.equals(0.0, buffer.duration);
+	}
+
+	// OpenAL numbers its buffers from 1 again after a restart, so the number of a buffer from before it is another sound's
+	public function testDisposeAfterAudioIsStartedAgainLeavesTheBuffersMadeSince():Void
+	{
+		var buffer = AudioBuffer.fromFile("assets/tone.wav");
+		var source = new AudioSource(buffer);
+
+		if (@:privateAccess buffer.__srcBuffer == null)
+		{
+			trace("There is no audio output here, so disposing a sound after a restart was not tested");
+			Assert.pass();
+			return;
+		}
+
+		lime.media.AudioManager.shutdown();
+		lime.media.AudioManager.init();
+
+		var made = [for (i in 0...64) lime.media.openal.AL.createBuffer()];
+		buffer.dispose();
+		var gone = [for (other in made) if (!lime.media.openal.AL.isBuffer(other)) other];
+		Assert.equals(0, gone.length, gone.length + " buffers made since were deleted");
+
+		lime.media.openal.AL.deleteBuffers(made);
+		source.dispose();
+	}
+	#end
+
 	public function testAStreamReadsOnAfterItsBufferIsDisposed():Void
 	{
 		var samples = tone(SAMPLE_RATE);

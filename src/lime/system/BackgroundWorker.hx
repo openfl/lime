@@ -139,12 +139,16 @@ class BackgroundWorker
 	**/
 	public function sendComplete(message:Dynamic = null):Void
 	{
-		completed = true;
-
 		#if ((cpp || neko || (haxe4 && hl)) && !emscripten)
-		__sendingRun().queue.add(COMPLETE(message));
+		// A canceled run may end once run() has started another, which has not completed
+		var run = __sendingRun();
+		if (run == __run) completed = true;
+
+		run.queue.add(COMPLETE(message));
 		__requestDelivery();
 		#else
+		completed = true;
+
 		if (!canceled)
 		{
 			canceled = true;

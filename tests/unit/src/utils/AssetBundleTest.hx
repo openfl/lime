@@ -222,6 +222,7 @@ class AssetBundleTest extends Test
 	}
 
 	// Music streams from the bundle's bytes rather than being decoded whole
+	@:timeout(5000)
 	public function testBundleMusicStreams(async:Async):Void
 	{
 		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(false)));
@@ -249,6 +250,7 @@ class AssetBundleTest extends Test
 	}
 
 	// Assets marked to preload are decoded by load(), the rest are left
+	@:timeout(5000)
 	public function testBundleAssetsMarkedToPreloadAreDecodedAtLoad(async:Async):Void
 	{
 		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(true)));

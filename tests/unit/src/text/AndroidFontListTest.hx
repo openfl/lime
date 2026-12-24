@@ -135,11 +135,88 @@ class AndroidFontListTest extends Test
 		Assert.same(["arial", "sans-serif", "sans-serif-light", "serif"], names);
 	}
 
+	public function testTheFirstOfTwoFontsAsCloseIsChosen():Void
+	{
+		// Android lists the serif faces of a fallback family after its sans-serif ones, with nothing else to tell
+		// them apart
+		var list = AndroidFontList.parse('<familyset>
+	<family lang="zh-Hans">
+		<font weight="400" style="normal" index="2">NotoSansCJK-Regular.ttc</font>
+		<font weight="400" style="normal" index="2" fallbackFor="serif">NotoSerifCJK-Regular.ttc</font>
+	</family>
+</familyset>', "fonts");
+		var any = function(font:AndroidFont) return true;
+
+		Assert.equals("fonts/NotoSansCJK-Regular.ttc", path(list.findFallback(null, false, false, "zh-Hans", any)));
+		Assert.equals("fonts/NotoSansCJK-Regular.ttc", path(list.findFallback(null, true, false, "zh-Hans", any)));
+	}
+
+	public function testABoldFallbackIsTheFamilysBoldFace():Void
+	{
+		var list = AndroidFontList.parse('<familyset>
+	<family lang="und-Thai">
+		<font weight="400" style="normal">Thai-Regular.ttf</font>
+		<font weight="700" style="normal">Thai-Bold.ttf</font>
+	</family>
+</familyset>', "fonts");
+		var any = function(font:AndroidFont) return true;
+
+		Assert.equals("fonts/Thai-Regular.ttf", path(list.findFallback("missing", false, false, "th", any)));
+		Assert.equals("fonts/Thai-Bold.ttf", path(list.findFallback("missing", true, false, "th", any)));
+	}
+
+	public function testEntriesWithoutWhatTheyNeedAreLeftOut():Void
+	{
+		var list = AndroidFontList.parse('<familyset>
+	<family name="empty"></family>
+	<family name="no-file"><font weight="400" style="normal"></font><font weight="700"><axis tag="wght" stylevalue="700" /></font></family>
+	<family name="plain"><font><![CDATA[plain.ttf]]></font></family>
+	<alias name="no-family" />
+	<alias to="plain" weight="700" />
+	<alias name="other" to="plain" />
+</familyset>', "fonts");
+
+		Assert.equals(1, list.families.length);
+		Assert.isNull(list.find("empty", false, false));
+		Assert.isNull(list.find("no-file", false, false));
+
+		var font = list.find("other", false, false);
+		Assert.equals("fonts/plain.ttf", path(font));
+		// A font that names none of these has these
+		Assert.equals(0, index(font));
+		Assert.equals(400, font != null ? font.weight : -1);
+		Assert.isFalse(font != null && font.italic);
+
+		var names = list.getNames();
+		names.sort(Reflect.compare);
+		Assert.same(["other", "plain"], names);
+	}
+
+	public function testAFamilySpeaksItsLanguagesInTheirScripts():Void
+	{
+		Assert.isTrue(speaks("zh-Hant zh-Bopo", "zh-Bopo"));
+		Assert.isTrue(speaks("zh-Hant,zh-Bopo", "zh_Hant_HK"));
+		Assert.isFalse(speaks("zh-Hant zh-Bopo", "zh-Hans"));
+		Assert.isTrue(speaks("en-US", "en-Latn-US"));
+		Assert.isFalse(speaks("ja", "jam"));
+		// For emoji and symbols, whatever the language
+		Assert.isFalse(speaks("und-Zsye", "und"));
+		Assert.isFalse(speaks("ja", ""));
+		Assert.isFalse(speaks("ja", null));
+		Assert.isFalse(speaks(null, "ja"));
+		Assert.isFalse(speaks("", "ja"));
+	}
+
 	public function testABrokenListHasNoFonts():Void
 	{
 		var broken = AndroidFontList.parse("<familyset><family name=", "assets");
 		Assert.equals(0, broken.families.length);
 		Assert.isNull(broken.find("sans-serif", false, false));
+	}
+
+	private static function speaks(languages:String, language:String):Bool
+	{
+		return new AndroidFontFamily(null, languages).speaks(language);
 	}
 
 	private static function path(font:AndroidFont):String

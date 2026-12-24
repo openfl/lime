@@ -337,6 +337,255 @@ class AudioSourceTest extends Test
 			}, 100);
 	}
 
+	// A source sought to its end while it plays has ended, so it stops and completes on the next update, as a video and
+	// a sound on HTML5 do. OpenAL takes no offset at the end of its data, so it played the whole sound again from the
+	// start, and as Lime took the source as ended without saying so, it never completed
+	@:timeout(10000)
+	public function testSeekingASourceToItsEndStopsAndCompletesIt(async:utest.Async):Void
+	{
+		seeksToTheEnd(async, "a 2 s sound sought to its end 300 ms in", false, function(buffer) return new AudioSource(buffer), 2000);
+	}
+
+	@:timeout(10000)
+	public function testSeekingAStreamPastItsEndStopsAndCompletesIt(async:utest.Async):Void
+	{
+		seeksToTheEnd(async, "a 2 s stream sought to 3 s 300 ms in", true, function(buffer) return new AudioSource(buffer), 3000);
+	}
+
+	// The end is where the length set is, though the sound goes on past it
+	@:timeout(10000)
+	public function testSeekingASourcePastTheLengthSetStopsAndCompletesIt(async:utest.Async):Void
+	{
+		seeksToTheEnd(async, "a 2 s sound with a length of 1 s sought to 1.5 s 300 ms in", false,
+			function(buffer) return new AudioSource(buffer, 0, 1000), 1500);
+	}
+
+	@:timeout(10000)
+	public function testSeekingASourceThatLoopsToItsEndPlaysItsNextLoop(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound that loops once, sought to its end 300 ms in", false, function(buffer) return new AudioSource(buffer, 0, null, 1),
+			300, function(source) source.currentTime = 2000, 2300);
+	}
+
+	@:timeout(10000)
+	public function testSeekingAStreamThatLoopsToItsEndPlaysItsNextLoop(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s stream that loops once, sought to its end 300 ms in", true, function(buffer) return new AudioSource(buffer, 0, null, 1),
+			300, function(source) source.currentTime = 2000, 2300);
+	}
+
+	// A source moved to another part of its sound can be given the time before the length, as an audio sprite's can
+	@:timeout(10000)
+	public function testASourceSoughtPastItsLengthPlaysOnceItIsGivenALongerOne(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound with a length of 500 ms, sought to 1 s 300 ms in and then given a length of 1.5 s", false,
+			function(buffer) return new AudioSource(buffer, 0, 500), 300, function(source)
+			{
+				source.currentTime = 1000;
+				source.length = 1500;
+				Assert.equals(AL.PLAYING, stateOf(source), "the source did not play from the time set");
+				Assert.isTrue(source.currentTime >= 1000 && source.currentTime < 1400, "the source is at " + source.currentTime + " ms");
+			}, 800);
+	}
+
+	// A source that starts past the end of its sound has nothing to play
+	@:timeout(10000)
+	public function testASourceWithAnOffsetPastItsSoundCompletesWithoutPlaying(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s sound played from 3 s", false, function(buffer) return new AudioSource(buffer, 3000), 0, null, 0);
+	}
+
+	@:timeout(10000)
+	public function testAStreamWithAnOffsetPastItsSoundCompletesWithoutPlaying(async:utest.Async):Void
+	{
+		completesAt(async, "a 2 s stream played from 3 s", true, function(buffer) return new AudioSource(buffer, 3000), 0, null, 0);
+	}
+
+	// A source that has completed is at its end until it is moved, by its time or by stop(), and plays from where it was
+	// moved to. The time read back as the end whatever it was set to, and the source played from the start
+	@:timeout(10000)
+	public function testASoundMovedOnceItHasCompletedPlaysFromThere(async:utest.Async):Void
+	{
+		movesOnceCompleted(async, "a sound", false);
+	}
+
+	@:timeout(10000)
+	public function testAStreamMovedOnceItHasCompletedPlaysFromThere(async:utest.Async):Void
+	{
+		movesOnceCompleted(async, "a stream", true);
+	}
+
+	/** Plays the first 300 ms of a 2 s sound, then moves it **/
+	private static function movesOnceCompleted(async:utest.Async, what:String, stream:Bool):Void
+	{
+		if (!hasOutput("sources moved once completed"))
+		{
+			async.done();
+			return;
+		}
+
+		var bytes = AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2));
+		var source = new AudioSource(stream ? AudioBuffer.fromBytesStream(bytes) : AudioBuffer.fromBytes(bytes), 0, 300);
+		var completions = 0;
+		var completedTime = -1;
+		source.onComplete.add(function()
+		{
+			completions++;
+			completedTime = source.currentTime;
+		});
+		source.play();
+
+		var started = Timer.stamp();
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			if (completions == 0 && Timer.stamp() - started < 4) return;
+			timer.stop();
+
+			Assert.equals(1, completions, what + " completed " + completions + " times");
+			Assert.equals(300, completedTime, what + " was not at its end as it completed");
+
+			source.stop();
+			Assert.equals(0, source.currentTime, what + " stopped once it had completed is not at its start");
+
+			source.length = 2000;
+			source.currentTime = 1000;
+			Assert.equals(1000, source.currentTime, what + " that had completed did not take the time set");
+
+			source.play();
+			Sys.sleep(0.1);
+			var time = source.currentTime;
+			Assert.equals(AL.PLAYING, stateOf(source), what + " moved once it had completed did not play");
+			Assert.isTrue(time >= 1000 && time < 1500, what + " moved to 1000 ms once it had completed played from elsewhere, and is at " + time + " ms");
+
+			source.dispose();
+			async.done();
+		};
+	}
+
+	// A paused source only moves, and completes once it is played again
+	@:timeout(10000)
+	public function testASoundPausedAndMovedPastItsEndCompletesOnceItPlays(async:utest.Async):Void
+	{
+		pausedPastItsEnd(async, "a paused sound", false);
+	}
+
+	@:timeout(10000)
+	public function testAStreamPausedAndMovedPastItsEndCompletesOnceItPlays(async:utest.Async):Void
+	{
+		pausedPastItsEnd(async, "a paused stream", true);
+	}
+
+	private static function pausedPastItsEnd(async:utest.Async, what:String, stream:Bool):Void
+	{
+		if (!hasOutput("sources paused and moved past their end"))
+		{
+			async.done();
+			return;
+		}
+
+		var bytes = AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2));
+		var source = new AudioSource(stream ? AudioBuffer.fromBytesStream(bytes) : AudioBuffer.fromBytes(bytes));
+		var completions = 0;
+		source.onComplete.add(function() completions++);
+		source.play();
+
+		Timer.delay(function()
+		{
+			source.pause();
+			source.currentTime = 3000;
+
+			Timer.delay(function()
+			{
+				Assert.equals(0, completions, what + " moved past its end completed before it played");
+				source.play();
+				Assert.equals(0, completions, what + " completed inside play()");
+				Assert.notEquals(AL.PLAYING, stateOf(source), what + " moved past its end plays in OpenAL");
+
+				Timer.delay(function()
+				{
+					Assert.equals(1, completions, what + " moved past its end and played completed " + completions + " times");
+					source.dispose();
+					async.done();
+				}, 500);
+			}, 200);
+		}, 200);
+	}
+
+	// An application can play a sound again from its onComplete handler, from any time, its end included
+	@:timeout(10000)
+	public function testASoundMovedAndPlayedAsItCompletesPlaysFromThere(async:utest.Async):Void
+	{
+		movedAsItCompletes(async, "a sound", false);
+	}
+
+	@:timeout(10000)
+	public function testAStreamMovedAndPlayedAsItCompletesPlaysFromThere(async:utest.Async):Void
+	{
+		movedAsItCompletes(async, "a stream", true);
+	}
+
+	private static function movedAsItCompletes(async:utest.Async, what:String, stream:Bool):Void
+	{
+		if (!hasOutput("sources moved as they complete"))
+		{
+			async.done();
+			return;
+		}
+
+		var bytes = AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2));
+		var source = new AudioSource(stream ? AudioBuffer.fromBytesStream(bytes) : AudioBuffer.fromBytes(bytes));
+		var completions = 0;
+		var inside = false;
+		var nested = false;
+		var time = -1;
+		source.onComplete.add(function()
+		{
+			completions++;
+			if (inside) nested = true;
+			inside = true;
+			if (completions == 1)
+			{
+				source.currentTime = 1500;
+				source.play();
+				time = source.currentTime;
+			}
+			else if (completions == 2)
+			{
+				source.currentTime = 2000;
+				source.play();
+			}
+			inside = false;
+		});
+		source.play();
+		source.currentTime = 1700;
+
+		var started = Timer.stamp();
+		var timer = new Timer(20);
+		timer.run = function()
+		{
+			if (completions < 3 && Timer.stamp() - started < 5) return;
+			timer.stop();
+
+			Assert.isTrue(time >= 1500 && time < 1800, what + " moved to 1500 ms as it completed is at " + time + " ms");
+			Assert.equals(3, completions, what + " played twice more as it completed did so " + completions + " times");
+			Assert.isFalse(nested, what + " completed inside its own onComplete handler");
+			source.dispose();
+			async.done();
+		};
+	}
+
+	/** Seeks a 2 s sound to `time`, its end or past it, 300 ms in, and checks that it completes then **/
+	private static function seeksToTheEnd(async:utest.Async, what:String, stream:Bool, make:AudioBuffer->AudioSource, time:Int):Void
+	{
+		completesAt(async, what, stream, make, 300, function(source)
+		{
+			source.currentTime = time;
+			Assert.notEquals(AL.PLAYING, stateOf(source), what + " plays on in OpenAL");
+			Assert.equals(source.length, source.currentTime, what + " is not at its end");
+		}, 300);
+	}
+
 	/**
 		Plays a 2 s sound through the source `make` gives, `change` made to it 100 ms in, and checks that it completes
 		about 500 ms after it started, stopped by Lime rather than still playing
@@ -643,6 +892,49 @@ class AudioSourceTest extends Test
 		var after = new AudioSource(buffer);
 		Assert.notNull(handleOf(after), "a source made once the others were disposed got no OpenAL source");
 		after.dispose();
+	}
+
+	// AudioManager.shutdown() and init() make a new context too, which gave the ids of the sources made before to those
+	// made after, so moving or disposing an old one stopped a new one that was playing
+	public function testASourceFromBeforeAudioWasStartedAgainLeavesThoseMadeSinceAlone():Void
+	{
+		if (!hasOutput("sources through a restart of audio")) return;
+
+		var buffer = AudioBuffer.fromBytes(AudioBufferTest.createWAV(AudioBufferTest.tone(22050 * 2)));
+		var old = [for (i in 0...4) new AudioSource(buffer)];
+		old[3].gain = 0.5;
+		// Playing as audio is closed, which stops them
+		var playing = [new AudioSource(buffer), new AudioSource(AudioBuffer.fromFileStream("assets/tone.wav"), 0, null, 100)];
+		for (source in playing) source.play();
+		AudioManager.shutdown();
+		AudioManager.init();
+
+		var made = [for (i in 0...8) new AudioSource(buffer, 0, null, 10)];
+		for (source in made) source.play();
+		old[0].currentTime = 0;
+		old[1].dispose();
+		old[2].stop();
+		playing[1].currentTime;
+		Sys.sleep(0.1);
+		for (source in playing) source.stop();
+
+		for (i in 0...made.length)
+		{
+			Assert.equals(AL.PLAYING, stateOf(made[i]), "sound " + i + " stopped");
+		}
+
+		// It plays again, as it was set
+		old[3].play();
+		Assert.equals(AL.PLAYING, stateOf(old[3]));
+		Assert.floatEquals(0.5, old[3].gain);
+
+		for (source in playing)
+		{
+			source.play();
+			Assert.equals(AL.PLAYING, stateOf(source));
+		}
+
+		for (source in made.concat(old).concat(playing)) source.dispose();
 	}
 
 	// Since only playing sources are listed for recovery (#2537), one that isn't playing when a lost output is

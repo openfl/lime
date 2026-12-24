@@ -133,12 +133,20 @@ class AudioManager
 					{
 						contextAttributes = getContextAttributes(device);
 						var ctx = alc.createContext(device, contextAttributes);
-						alc.makeContextCurrent(ctx);
-						alc.processContext(ctx);
-						// Sources are placed for panning, not distance, and the model
-						// belongs to the context, so it is set once here
-						alc.distanceModel(alc.NONE);
-						__contextGeneration++;
+						if (ctx != null)
+						{
+							alc.makeContextCurrent(ctx);
+							alc.processContext(ctx);
+							// Sources are placed for panning, not distance, and the model
+							// belongs to the context, so it is set once here
+							alc.distanceModel(alc.NONE);
+							__contextGeneration++;
+						}
+						else
+						{
+							// As an output another application holds, which is tried again later
+							alc.closeDevice(device);
+						}
 					}
 				}
 				#end
@@ -192,6 +200,10 @@ class AudioManager
 			cleanupTimer = null;
 		}
 
+		#if (lime_cffi && !macro && lime_openal)
+		NativeAudioSource.audioContextClosed();
+		#end
+
 		if (context != null && context.type == OPENAL)
 		{
 			var alc = context.openal;
@@ -215,6 +227,8 @@ class AudioManager
 		contextAttributes = null;
 		outputDeviceFollowsDefault = false;
 		outputDeviceSelectedName = null;
+		// The output init() opens next plays
+		__suspended = false;
 	}
 
 	/**
@@ -494,6 +508,9 @@ class AudioManager
 			device = alc.openDevice();
 		}
 
+		// init() found no output to ask
+		if (device != null && outputDevice == null) contextAttributes = getContextAttributes(device);
+
 		var currentContext = device != null ? alc.createContext(device, contextAttributes) : null;
 
 		// Where OpenAL refused to close the old output, as MojoAL does while a buffer is on it, and a new one can't be used,
@@ -531,6 +548,7 @@ class AudioManager
 		}
 
 		outputDeviceRecovering = true;
+		var isFirstOutput = outputDevice == null;
 		var previousName = getOutputDeviceName(getOpenALDevice());
 
 		#if lime_openalsoft
@@ -559,7 +577,10 @@ class AudioManager
 
 		if (openOpenALContext(deviceName, stillOpen))
 		{
-			refreshOutputDeviceRecovery();
+			// The first output is watched as one init() opened is
+			if (isFirstOutput) setupOutputDeviceRecovery();
+			else refreshOutputDeviceRecovery();
+
 			NativeAudioSource.restoreAudioContextRecovery();
 			NativeVideoSource.restoreAudioContextRecovery();
 
@@ -828,10 +849,17 @@ class AudioManager
 		if (outputDeviceSelectedName != null)
 		{
 			// A chosen device that was lost is taken back when it returns
-			if (getOutputDeviceName(outputDevice) != outputDeviceSelectedName
-				&& getOutputDeviceNames().indexOf(outputDeviceSelectedName) > -1)
+			if (getOutputDeviceName(outputDevice) != outputDeviceSelectedName)
 			{
-				recoverOutputDevice(outputDeviceSelectedName);
+				if (getOutputDeviceNames().indexOf(outputDeviceSelectedName) > -1)
+				{
+					recoverOutputDevice(outputDeviceSelectedName);
+				}
+				else if (defaultChanged)
+				{
+					// Until then sound is on the default output, and moves with it
+					recoverOutputDevice();
+				}
 			}
 
 			return;

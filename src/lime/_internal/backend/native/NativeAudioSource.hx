@@ -6,6 +6,7 @@ import haxe.Timer;
 import lime.math.Vector4;
 import lime.media.openal.AL;
 import lime.media.openal.ALBuffer;
+import lime.media.openal.ALC;
 import lime.media.openal.ALSource;
 import lime.media.vorbis.VorbisFile;
 import lime.media.AudioManager;
@@ -73,11 +74,13 @@ class NativeAudioSource
 	// The sources from play() until stop() or dispose(), which a lost output's recovery carries on. A source only
 	// in the application's hands can be collected with its OpenAL source, so it isn't held here (#2537)
 	private static var activeSources:Array<NativeAudioSource> = [];
-	// Counts the OpenAL contexts made again after a lost output, so a source that wasn't playing then makes its
-	// own OpenAL source again when it is next used
+	// Counts the OpenAL contexts made again after a lost output or closed by AudioManager.shutdown(), so a source
+	// that wasn't playing then makes its own OpenAL source again when it is next used
 	private static var contextGeneration:Int = 0;
 
 	private var handleGeneration:Int = 0;
+	// Made with no OpenAL context, as before the first output comes, so it makes its OpenAL source once there is one
+	private var waitingForContext:Bool = false;
 	// As set, for a source whose OpenAL source is made again
 	private var gain:Float = 1;
 	private var pitch:Float = 1;
@@ -94,7 +97,8 @@ class NativeAudioSource
 	private var ownsVorbisStream:Bool;
 	private var playing:Bool;
 	// A time set while the source isn't playing: OpenAL reports a rewound source's offset as 0 until it plays,
-	// so play() would otherwise start from the beginning
+	// so play() would otherwise start from the beginning. While it plays, a time past its end, where it stands until it
+	// completes on the next update
 	private var pendingTime:Int = -1;
 	// A stream paused by pause() and not sought since, which play() resumes as it is
 	private var resumable:Bool = false;
@@ -141,8 +145,9 @@ class NativeAudioSource
 	private var streamExhausted:Bool;
 	private var streamPosition:Float;
 	private var streamTimer:Timer;
-	// Whether the stream reads a download whose rest is still to come, and the furthest time it has decoded, which a
-	// seek can go to while the rest is still to come, as that much has certainly arrived
+	// Whether the stream opened on a download whose rest was still to come, so it is opened again to seek, and the
+	// furthest time it has decoded, which a seek can go to while the rest is still to come, as that much has certainly
+	// arrived
 	private var sdlSoundDownloading:Bool = false;
 	private var sdlSoundDownloadReached:Float = 0;
 	// Buffers taken off the queue while a download was too short ahead of its decoder to fill them, which the next
@@ -266,7 +271,7 @@ class NativeAudioSource
 
 		try
 		{
-			if (playing && stream && handle != null && !feedFailed) refillBuffersLocked(null, true);
+			if (playing && stream && handle != null && handleGeneration == contextGeneration && !feedFailed) refillBuffersLocked(null, true);
 		}
 		catch (e:Dynamic)
 		{
@@ -286,6 +291,13 @@ class NativeAudioSource
 		{
 			source.prepareAudioContextRecoverySource();
 		}
+	}
+
+	// The next context gives the ids of this one's sources to its own
+	@:allow(lime.media.AudioManager)
+	private static function audioContextClosed():Void
+	{
+		contextGeneration++;
 	}
 
 	@:allow(lime.media.AudioManager)
@@ -327,6 +339,7 @@ class NativeAudioSource
 	{
 		stopFeeding();
 		activeSources.remove(this);
+		waitingForContext = false;
 
 		// An OpenAL source and buffers of a context made again since are gone with it, and their ids are the new
 		// context's, so nothing is asked of them
@@ -365,6 +378,7 @@ class NativeAudioSource
 		try
 		{
 			__init();
+			waitingForContext = handle == null && ALC.getCurrentContext() == null;
 		}
 		catch (e:Dynamic)
 		{
@@ -511,7 +525,8 @@ class NativeAudioSource
 		}
 
 		#if lime_openalsoft
-		if (hasDirectChannelsExt == null)
+		// Without a context, OpenAL has no extension
+		if (hasDirectChannelsExt == null && handle != null)
 		{
 			hasDirectChannelsExt = AL.isExtensionPresent("AL_SOFT_direct_channels")
 				&& AL.isExtensionPresent("AL_SOFT_direct_channels_remix");
@@ -781,7 +796,8 @@ class NativeAudioSource
 
 		if (sdlSoundStream != null)
 		{
-			streamCanSeek = parent.buffer.__srcSDLSoundCanSeek;
+			// A download with nothing more to come seeks in what arrived, also where it failed before its end
+			streamCanSeek = parent.buffer.__srcSDLSoundCanSeek || (parent.buffer.__srcSDLSoundDownload != null && !sdlSoundDownloading);
 			streamExhausted = false;
 			streamPosition = 0;
 			return true;
@@ -1177,8 +1193,15 @@ class NativeAudioSource
 	// to OpenAL calls this first, before it locks, as the new context gives the old id to a source of its own
 	private function recoverStaleHandle():Void
 	{
-		if (handle == null || handleGeneration == contextGeneration || parent.buffer == null) return;
+		if (parent.buffer == null) return;
 
+		if (handle == null)
+		{
+			if (!waitingForContext || ALC.getCurrentContext() == null) return;
+		}
+		else if (handleGeneration == contextGeneration) return;
+
+		waitingForContext = false;
 		lockAll();
 
 		try
@@ -1197,6 +1220,7 @@ class NativeAudioSource
 			clearVorbisStream();
 
 			__init();
+			waitingForContext = handle == null && ALC.getCurrentContext() == null;
 
 			completed = wasCompleted;
 			length = wasLength;
@@ -1273,7 +1297,6 @@ class NativeAudioSource
 		if (ahead < 0)
 		{
 			// All of it has arrived, so the stream reads to its end
-			sdlSoundDownloading = false;
 			return true;
 		}
 
@@ -1588,7 +1611,7 @@ class NativeAudioSource
 	{
 		stopFeeding();
 
-		if (playing && handle != null && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.PLAYING)
+		if (playing && handle != null && handleGeneration == contextGeneration && AL.__getSourceInt(handle, AL.SOURCE_STATE) == AL.PLAYING)
 		{
 			AL.sourceStop(handle);
 		}
@@ -1734,9 +1757,9 @@ class NativeAudioSource
 		{
 			return getLength();
 		}
-		else if (!playing && pendingTime >= 0)
+		else if (pendingTime >= 0)
 		{
-			return pendingTime;
+			return playing ? Std.int(Math.max(0, Math.min(pendingTime, getLength()))) : pendingTime;
 		}
 		else if (handle != null)
 		{
@@ -1808,10 +1831,21 @@ class NativeAudioSource
 		}*/
 
 		resumable = false;
+		completed = false;
 
 		if (handle != null)
 		{
-			if (stream && !playing)
+			if (playing && isAtEnd(value))
+			{
+				// OpenAL takes no offset at the end of its data, and would play the sound from its beginning, so the source
+				// is left stopped until it completes, or plays its next loop
+				AL.sourceStop(handle);
+				if (stream) clearQueuedBuffers();
+				pendingTime = value < 0 ? 0 : value;
+				startCompletionTimer(0);
+				return value;
+			}
+			else if (stream && !playing)
 			{
 				// A stream that isn't playing is sought and filled when it plays, so
 				// stopping or disposing one doesn't decode buffers that are thrown away
@@ -1889,30 +1923,20 @@ class NativeAudioSource
 	// Times the end of a playing source from value, its current time
 	private function scheduleCompletion(value:Int):Void
 	{
-		if (timer != null)
+		completed = false;
+		startCompletionTimer(Std.int((getLength() - value) / getPitch()));
+	}
+
+	// Whether a time is at or past the end of the source: the length set, or the end of the sound's data, where a
+	// stream's is known
+	private function isAtEnd(time:Int):Bool
+	{
+		if (length != null && time >= length)
 		{
-			timer.stop();
+			return true;
 		}
 
-		var totalLength = getLength();
-		var timeRemaining = Std.int((totalLength - value) / getPitch());
-
-		if (timeRemaining > 0 && !shouldLoopStreamInline())
-		{
-			completed = false;
-			timer = new Timer(timeRemaining);
-			timer.run = timer_onRun;
-		}
-		else if (stream && (totalLength <= 0 || shouldLoopStreamInline()))
-		{
-			completed = false;
-			timer = null;
-		}
-		else
-		{
-			playing = false;
-			completed = true;
-		}
+		return (!stream || samples > 0) && parent.buffer != null && time >= getDataLength();
 	}
 
 	public function getGain():Float
@@ -1983,7 +2007,16 @@ class NativeAudioSource
 		if (playing && length != value)
 		{
 			length = value;
-			startCompletionTimer(Std.int((value - __getCurrentTime()) / getPitch()));
+
+			if (pendingTime >= 0)
+			{
+				// Sought past the length it had, it may not be past this one
+				__setCurrentTime(pendingTime);
+			}
+			else
+			{
+				startCompletionTimer(Std.int((value - __getCurrentTime()) / getPitch()));
+			}
 		}
 
 		length = value;
@@ -2002,8 +2035,8 @@ class NativeAudioSource
 		}
 
 		// A stream that loops inline counts its loops as it queues them, and completes when it runs out, as does one
-		// whose end isn't known
-		if (shouldLoopStreamInline() || (stream && getLength() <= 0))
+		// whose end isn't known. One sought past its end has nothing queued to run out
+		if (pendingTime < 0 && (shouldLoopStreamInline() || (stream && getLength() <= 0)))
 		{
 			timer = null;
 		}
@@ -2024,7 +2057,7 @@ class NativeAudioSource
 		lockAll();
 		loops = value;
 
-		if (playing && timer != null && shouldLoopStreamInline())
+		if (playing && timer != null && pendingTime < 0 && shouldLoopStreamInline())
 		{
 			timer.stop();
 			timer = null;

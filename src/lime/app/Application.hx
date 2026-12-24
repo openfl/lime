@@ -162,6 +162,10 @@ class Application extends Module
 	@:noCompletion private var __frameConfigured:Bool;
 	@:noCompletion private var __frameOptions:FrameOptions;
 	@:noCompletion private var __frameProfile:FrameProfile;
+	// What the application set before its first window, which the window's attributes then leave alone
+	@:noCompletion private var __frameOptionsSet:FrameOptions;
+	@:noCompletion private var __frameProfileSet:Bool;
+	@:noCompletion private var __vsyncModeSet:Bool;
 	@:noCompletion private var __menu:Menu;
 	// What threads hand to the main thread is handed over in each update. Where frames come at
 	// an idle rate it is handed over between them as well, with no update or render, by this.
@@ -216,6 +220,8 @@ class Application extends Module
 				idleFrameRate: 0
 			};
 		__frameProfile = FrameProfile.BALANCED;
+		__frameProfileSet = false;
+		__vsyncModeSet = false;
 		__windowByID = new Map();
 		__windows = new Array();
 		__vsyncMode = VSyncMode.OFF;
@@ -300,7 +306,7 @@ class Application extends Module
 	**/
 	public function configureFrameTiming(profile:FrameProfile, ?options:FrameOptions, ?vsyncMode:VSyncMode):Void
 	{
-		__applyFrameConfiguration(profile, options, vsyncMode, true);
+		__setFrameConfiguration(profile, options, vsyncMode);
 	}
 
 	/**
@@ -872,13 +878,13 @@ class Application extends Module
 
 	@:noCompletion private function set_frameOptions(value:FrameOptions):FrameOptions
 	{
-		__applyFrameConfiguration(__frameProfile, value, __vsyncMode, true);
+		__setFrameConfiguration(null, value, null);
 		return __copyFrameOptions(__frameOptions);
 	}
 
 	@:noCompletion private function set_frameProfile(value:FrameProfile):FrameProfile
 	{
-		__applyFrameConfiguration(value, __frameOptions, __vsyncMode, true);
+		__setFrameConfiguration(value, null, null);
 		return __frameProfile;
 	}
 
@@ -898,13 +904,34 @@ class Application extends Module
 
 	@:noCompletion private function set_vsyncMode(value:VSyncMode):VSyncMode
 	{
-		__applyFrameConfiguration(__frameProfile, __frameOptions, value, true);
+		__setFrameConfiguration(null, null, value);
 		return __vsyncMode;
 	}
 
 	@:noCompletion private function get_deviceOrientation():Orientation
 	{
 		return __backend.getDeviceOrientation();
+	}
+
+	// Sets those that aren't null. Before the first window this leaves the frame rate, and what else isn't set, to
+	// the window's attributes
+	@:noCompletion private function __setFrameConfiguration(profile:FrameProfile, options:FrameOptions, vsyncMode:VSyncMode):Void
+	{
+		if (!__frameConfigured)
+		{
+			if (profile != null) __frameProfileSet = true;
+			if (vsyncMode != null) __vsyncModeSet = true;
+			if (options != null)
+			{
+				if (__frameOptionsSet == null) __frameOptionsSet = {};
+				for (field in Reflect.fields(options))
+				{
+					Reflect.setField(__frameOptionsSet, field, Reflect.field(options, field));
+				}
+			}
+		}
+
+		__applyFrameConfiguration(profile, options, vsyncMode, false);
 	}
 
 	@:noCompletion private function __applyFrameConfiguration(profile:FrameProfile, ?options:FrameOptions, ?vsyncMode:VSyncMode, lock:Bool):Void
@@ -997,12 +1024,12 @@ class Application extends Module
 			}
 		}
 
-		return options;
+		return __normalizeFrameOptions(__frameOptionsSet, options);
 	}
 
 	@:noCompletion private function __resolveFrameProfile(attributes:WindowAttributes):FrameProfile
 	{
-		if (__frameConfigured)
+		if (__frameConfigured || __frameProfileSet)
 		{
 			return __frameProfile;
 		}
@@ -1017,7 +1044,7 @@ class Application extends Module
 
 	@:noCompletion private function __resolveVSyncMode(attributes:WindowAttributes):VSyncMode
 	{
-		if (__frameConfigured)
+		if (__frameConfigured || __vsyncModeSet)
 		{
 			return __vsyncMode;
 		}

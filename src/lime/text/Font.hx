@@ -520,6 +520,8 @@ class Font
 	public function getGlyph(character:String):Glyph
 	{
 		#if (lime_cffi && !macro)
+		// Glyph 0 is what a font gives for a character it lacks
+		if (src == null || character == null) return 0;
 		return NativeCFFI.lime_font_get_glyph_index(src, character);
 		#else
 		return -1;
@@ -535,6 +537,7 @@ class Font
 	public function getGlyphs(characters:String = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^`'\"/\\&*()[]{}<>|:;_-+=?,. "):Array<Glyph>
 	{
 		#if (lime_cffi && !macro)
+		if (src == null) return [];
 		#if hl
 		return [
 			for (index in NativeCFFI.lime_font_get_glyph_indices(src, characters)) new Glyph(index)
@@ -556,7 +559,11 @@ class Font
 	public function getGlyphMetrics(glyph:Glyph):GlyphMetrics
 	{
 		#if (lime_cffi && !macro)
+		if (src == null) return null;
 		var value:Dynamic = NativeCFFI.lime_font_get_glyph_metrics(src, glyph);
+		// The font has no such glyph
+		if (value == null) return null;
+
 		var metrics = new GlyphMetrics();
 
 		metrics.advance = new Vector2(value.horizontalAdvance, value.verticalAdvance);
@@ -599,6 +606,7 @@ class Font
 	public function renderGlyphWithLoadFlags(glyph:Glyph, fontSize:Int, dpi:Int = 96, ?loadFlags:Int, subpixelX:Float = 0.0):Image
 	{
 		#if (lime_cffi && !macro)
+		if (src == null) return null;
 		__setSize(fontSize, dpi);
 
 		// Allocate an estimated buffer size - adjust if necessary
@@ -671,6 +679,7 @@ class Font
 	public function renderGlyphs(glyphs:Array<Glyph>, fontSize:Int):Map<Glyph, Image>
 	{
 		#if (lime_cffi && !macro)
+		if (src == null || glyphs == null) return null;
 		var uniqueGlyphs = new Map<Int, Bool>();
 
 		for (glyph in glyphs)
@@ -864,9 +873,13 @@ class Font
 			src = other.src;
 			underlinePosition = other.underlinePosition;
 			underlineThickness = other.underlineThickness;
+			strikethroughPosition = other.strikethroughPosition;
+			strikethroughThickness = other.strikethroughThickness;
 			unitsPerEM = other.unitsPerEM;
 			isBold = other.isBold;
 			isItalic = other.isItalic;
+			stemDarkening = other.stemDarkening;
+			if (other.stemDarkeningParameters != null) stemDarkeningParameters = other.stemDarkeningParameters;
 
 			__fontID = other.__fontID;
 			__fontPath = other.__fontPath;

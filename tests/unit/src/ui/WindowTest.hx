@@ -132,6 +132,51 @@ class WindowTest extends Test
 		Assert.equals("40,30,800,600", [window.minWidth, window.minHeight, window.maxWidth, window.maxHeight].join(","));
 	}
 
+	public function testTheWindowIsKeptWithinLimitsSetLater():Void
+	{
+		var window = create(false);
+
+		if (window == null)
+		{
+			canCreateWindows();
+			return;
+		}
+
+		window.resize(300, 200);
+		window.setMinSize(320, 100);
+		Assert.equals("320x200", window.width + "x" + window.height, "after a wider least width");
+		window.setMinSize(320, 240);
+		Assert.equals("320x240", window.width + "x" + window.height, "after a taller least height");
+		window.setMaxSize(800, 600);
+		Assert.equals("320x240", window.width + "x" + window.height, "after limits it is within");
+
+		window.resize(700, 500);
+		window.setMaxSize(640, 600);
+		Assert.equals("640x500", window.width + "x" + window.height, "after a narrower most width");
+		window.setMaxSize(640, 480);
+		Assert.equals("640x480", window.width + "x" + window.height, "after a shorter most height");
+
+		window.resize(10, 1000);
+		Assert.equals("320x480", window.width + "x" + window.height, "resized beyond both limits");
+	}
+
+	public function testNullIsNoTitleAndNoTextInputRect():Void
+	{
+		var window = create(false);
+
+		if (window == null)
+		{
+			canCreateWindows();
+			return;
+		}
+
+		window.title = null;
+		Assert.equals("", window.title);
+		window.title = "WindowTest";
+		Assert.equals("WindowTest", window.title);
+		Assert.isNull(window.setTextInputRect(null));
+	}
+
 	public function testTheFrameRateOutlastsOtherFrameSettings():Void
 	{
 		// The first window created becomes the application's own

@@ -817,6 +817,8 @@ class NativeVideoSource
 		audioSamples = null;
 		bufferTimes = [];
 		bufferSounds = [];
+		bytesTotal = 0;
+		loopOffset = 0;
 	}
 
 	@:noCompletion private function closeLoops():Void
@@ -1683,7 +1685,9 @@ class NativeVideoSource
 				return;
 			}
 
-			var audioDone = handle == null || audioStalled || (audioDecoder.audioComplete && bufferTimes.length == 0);
+			// The next loop's sound follows this one's in the queue, and is not waited for once there are no loops left
+			var audioDone = handle == null || audioStalled || (audioDecoder.audioComplete && bufferTimes.length == 0)
+				|| (audioDecoder != decoder && bufferTimes.length > 0 && bufferTimes[0] >= audioOffset);
 
 			if (audioDone && videoDone)
 			{

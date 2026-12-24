@@ -151,12 +151,9 @@ class ImageCanvasUtil
 		{
 			if (image.transparent && sourceImage.transparent)
 			{
-				image.buffer.__srcContext.clearRect(destPoint.x
-					+ image.offsetX, destPoint.y
-					+ image.offsetY, sourceRect.width
-					+ image.offsetX,
-					sourceRect.height
-					+ image.offsetY);
+				// The pixels drawImage writes below
+				image.buffer.__srcContext.clearRect(Std.int(destPoint.x + image.offsetX), Std.int(destPoint.y + image.offsetY),
+					Std.int(sourceRect.width), Std.int(sourceRect.height));
 			}
 		}
 
@@ -272,13 +269,13 @@ class ImageCanvasUtil
 
 		if (a < 255)
 		{
-			image.buffer.__srcContext.clearRect(rect.x + image.offsetX, rect.y + image.offsetY, rect.width + image.offsetX, rect.height + image.offsetY);
+			image.buffer.__srcContext.clearRect(rect.x + image.offsetX, rect.y + image.offsetY, rect.width, rect.height);
 		}
 
 		if (a > 0)
 		{
 			image.buffer.__srcContext.fillStyle = 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (a / 255) + ')';
-			image.buffer.__srcContext.fillRect(rect.x + image.offsetX, rect.y + image.offsetY, rect.width + image.offsetX, rect.height + image.offsetY);
+			image.buffer.__srcContext.fillRect(rect.x + image.offsetX, rect.y + image.offsetY, rect.width, rect.height);
 		}
 
 		image.dirty = true;
@@ -325,11 +322,13 @@ class ImageCanvasUtil
 	public static function resize(image:Image, newWidth:Int, newHeight:Int):Void
 	{
 		var buffer = image.buffer;
+		// Drawing a canvas with none throws
+		var hasPixels = image.width > 0 && image.height > 0;
 
 		if (buffer.__srcCanvas == null)
 		{
 			createCanvas(image, newWidth, newHeight);
-			buffer.__srcContext.drawImage(buffer.src, 0, 0, newWidth, newHeight);
+			if (hasPixels) buffer.__srcContext.drawImage(buffer.src, 0, 0, newWidth, newHeight);
 		}
 		else
 		{
@@ -337,7 +336,7 @@ class ImageCanvasUtil
 			var sourceCanvas = buffer.__srcCanvas;
 			buffer.__srcCanvas = null;
 			createCanvas(image, newWidth, newHeight);
-			buffer.__srcContext.drawImage(sourceCanvas, 0, 0, newWidth, newHeight);
+			if (hasPixels) buffer.__srcContext.drawImage(sourceCanvas, 0, 0, newWidth, newHeight);
 		}
 
 		buffer.__srcImageData = null;
