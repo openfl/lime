@@ -23,6 +23,8 @@ Changes in behavior:
 - Every application now has Lime's new haxelib dependencies on its class path, native-desktop, native-ipc, StageWebView and wsproto, which add the top-level packages `desktop` (native-desktop), `stagewebview` and `webview` (StageWebView) and `wsproto`; native-ipc adds none. With an OpenFL before 9.7, StageWebView's macro also adds `openfl.media.StageWebView`, `openfl.events.LocationChangeEvent` and `openfl.events.WebViewDrawEvent`. Haxelib installs them with Lime; rename a module of your own that has the same path as one of theirs.
 - `lime setup` installs libhxcpp and points the `hxcpp` haxelib at it, for every project on the machine. Run `haxelib run libhxcpp off` to go back to stock hxcpp.
 - Native HTTPS requests check the server's certificate. Set `HTTPRequest.verifyCertificates` to `false`, or define `lime-insecure-https`, for servers with self-signed certificates.
+- `HTTPRequest` sends a `Content-Type` header given in its `headers`, where it sent the type every request starts with instead. Take the header out where the server counted on that type.
+- The total of a native `HTTPRequest`'s progress is 0 until the length of the response is known, also after an upload, whose size it kept. Allow for 0 before dividing by it.
 - `allowHighDPI` on Windows draws at each display's own resolution, rather than stretched from 96 DPI. Size what you draw by `Window.scale`, or turn `allowHighDPI` off to keep the old size.
 - `Window.scale` follows changes to the display scale. Projects on OpenFL 9.5.2 or earlier keep the scale a window was created with; define `lime_disable_window_scale_change` to keep it elsewhere.
 - Native desktop applications update and render at no more than 30 frames a second while every window is minimised or hidden. Set `FrameOptions.backgroundFrameRate`, or `<window background-fps="0" />`, to keep the full rate.
@@ -39,6 +41,9 @@ Changes in behavior:
 - OpenAL Soft's HRTF is off by default. Set `hrtf` in an `alsoft.ini` or `alsoft.conf` to turn it on.
 - The native libraries build zlib-ng in place of zlib, which compresses to different bytes at the same level. Compare decompressed data, not compressed bytes.
 - `Image.getPixels()` gives only the part of the rectangle inside the image. Read the result by the rectangle's intersection with the image.
+- `ImageDataUtil.gaussianBlur()` keeps the brightness of translucent colors, where it raised it, so OpenFL's `BlurFilter` is darker at soft edges when it is drawn in software. Adjust a blur that was tuned by eye to the brighter colors.
+- `DataView` reads and writes floats in big-endian order when `littleEndian` is `false`, where every target but HTML5 used little-endian. Read floats an earlier version wrote that way with `littleEndian` set to `true`.
+- A typed array made from a `BytePointer` starts where it points, where it started at or near the first byte, and throws for a position that isn't a multiple of the element's size. Drop any offset added to make up for it.
 - `System.openURL()` on desktop targets opens only `http`, `https` and `mailto` URLs. Open other schemes with the platform's own tools.
 - `CURL.perform()` hands the body to the write function as it arrives, where it held all of it until the transfer ended. Append each piece rather than taking the first as the whole body.
 - `ColorMatrix.concat()` multiplies the two matrices, where 8.3.2 added their multipliers and ignored the second's offsets. Build the summed matrix yourself where that was relied on.
