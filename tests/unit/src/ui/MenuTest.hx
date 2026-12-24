@@ -250,6 +250,103 @@ class MenuTest extends Test
 		Assert.isNull(NativeMenu.getItem(items, 5));
 	}
 
+	// Without a mnemonic a label's own ampersands are still doubled, or the system takes the character after one for it
+	public function testNativeLabelsMarkTheMnemonicOnly():Void
+	{
+		var labels = [
+			{label: "File", mnemonicIndex: 0, native: "&File"},
+			{label: "File", mnemonicIndex: -1, native: "File"},
+			{label: "Save As", mnemonicIndex: 5, native: "Save &As"},
+			{label: "Save & Quit", mnemonicIndex: -1, native: "Save && Quit"},
+			{label: "Save & Quit", mnemonicIndex: 7, native: "Save && &Quit"}
+		];
+
+		for (entry in labels)
+		{
+			var menu = new Menu();
+			menu.add(new MenuItem(entry.label)).mnemonicIndex = entry.mnemonicIndex;
+
+			var bytes = NativeMenu.encode(menu, []);
+			var input = new BytesInput(bytes);
+			// The count, ID, flags, key code and modifiers
+			for (i in 0...5) input.readInt32();
+			Assert.equals(entry.native, input.readString(input.readInt32()));
+
+			var item = NativeMenu.decode(bytes).items[0];
+			Assert.equals(entry.label, item.label);
+			Assert.equals(entry.mnemonicIndex, item.mnemonicIndex, "the mnemonic of " + entry.native + " was read as " + item.mnemonicIndex);
+		}
+	}
+
+	public function testDecodingKeepsTheStateOfEachItem():Void
+	{
+		var menu = new Menu();
+		menu.add(new MenuItem("Plain"));
+		menu.add(new MenuItem("Disabled")).enabled = false;
+		menu.add(new MenuItem("Checked")).checked = true;
+
+		var items = NativeMenu.decode(NativeMenu.encode(menu, [])).items;
+
+		Assert.same(["Plain true false", "Disabled false false", "Checked true true"],
+			[for (item in items) item.label + " " + item.enabled + " " + item.checked]);
+	}
+
+	// An item the system has without a shortcut has no modifiers either, and starts with those of a new MenuItem
+	public function testAnItemReadWithoutAShortcutHasTheDefaultModifier():Void
+	{
+		var output = new haxe.io.BytesOutput();
+		// One enabled item, with no key code, no modifiers and a label that ends in an ampersand of its own
+		for (value in [1, 1, 1, 0, 0, 2]) output.writeInt32(value);
+		output.writeString("A&");
+
+		var item = NativeMenu.decode(output.getBytes()).items[0];
+
+		Assert.equals(KeyCode.UNKNOWN, item.keyCode);
+		Assert.equals(new MenuItem("").keyModifier, item.keyModifier);
+		Assert.equals("A&", item.label);
+		Assert.equals(-1, item.mnemonicIndex);
+	}
+
+	public function testAnIDWithoutAnItemGivesNone():Void
+	{
+		Assert.isNull(NativeMenu.getItem(null, 0));
+		Assert.isNull(NativeMenu.getItem(null, 1));
+		Assert.isNull(NativeMenu.getItem([new MenuItem("Item")], -1));
+	}
+
+	public function testAShortcutNeedsExactlyItsModifiers():Void
+	{
+		var modifiers:Array<KeyModifier> = [
+			KeyModifier.NONE, KeyModifier.CTRL, KeyModifier.SHIFT, KeyModifier.ALT, KeyModifier.META, KeyModifier.CTRL | KeyModifier.SHIFT,
+			KeyModifier.CTRL | KeyModifier.SHIFT | KeyModifier.ALT | KeyModifier.META
+		];
+		var menu = new Menu();
+
+		for (modifier in modifiers)
+		{
+			var item = menu.add(new MenuItem("" + (modifier : Int)));
+			item.keyCode = KeyCode.Z;
+			item.keyModifier = modifier;
+		}
+
+		for (i in 0...modifiers.length)
+		{
+			Assert.equals(menu.items[i], find(menu, KeyCode.Z, modifiers[i]), "the shortcut with the modifiers " + (modifiers[i] : Int));
+		}
+
+		// Either key of a pair is the modifier, and the locks are none
+		Assert.equals(menu.items[5], find(menu, KeyCode.Z, KeyModifier.RIGHT_CTRL | KeyModifier.LEFT_SHIFT | KeyModifier.CAPS_LOCK));
+		Assert.isNull(find(menu, KeyCode.Z, KeyModifier.CTRL | KeyModifier.ALT));
+		Assert.isNull(find(menu, KeyCode.UNKNOWN, KeyModifier.CTRL));
+	}
+
+	private static function find(menu:Menu, keyCode:KeyCode, modifier:KeyModifier):MenuItem
+	{
+		var items:Array<MenuItem> = [];
+		NativeMenu.encode(menu, items);
+		return NativeMenu.getKeyEquivalentItem(items, keyCode, modifier);
+	}
+
 	public function testNativeKeyEquivalentLookup():Void
 	{
 		var menu = new Menu();

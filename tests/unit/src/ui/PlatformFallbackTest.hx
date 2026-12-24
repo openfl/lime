@@ -58,6 +58,9 @@ class PlatformFallbackTest extends Test
 		{
 			DockIcon.icon = image;
 			DockIcon.menu = menu;
+			#if (lime_cffi && !macro)
+			Assert.isNull(@:privateAccess lime._internal.backend.native.NativeDockIcon.menuItems, "a menu no Dock shows is kept for its selections");
+			#end
 			DockIcon.bounce();
 			DockIcon.bounce(true);
 			DockIcon.icon = null;

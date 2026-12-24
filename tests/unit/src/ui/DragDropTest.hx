@@ -118,8 +118,11 @@ class DragDropTest extends Test
 		window.dropAction = LINK;
 		var heard = [];
 
+		var entered:DragData = null;
+
 		window.onDragEnter.add(function(data:DragData, x:Float, y:Float)
 		{
+			entered = data;
 			// Each drag starts refused
 			heard.push("enter " + x + "," + y + " " + (data.allowedActions : Int) + " " + (window.dropAction : Int));
 			window.dropAction = MOVE;
@@ -127,6 +130,7 @@ class DragDropTest extends Test
 
 		Assert.equals(DropAction.MOVE, drag(DRAG_ENTER, window.id, 10, 20.5, COPY | MOVE));
 		Assert.equals("enter 10,20.5 3 0", heard.join("|"));
+		Assert.isFalse(@:privateAccess entered.__active, "the drag's data can be read after its event");
 		Assert.equals(DropAction.MOVE, window.dropAction);
 	}
 
@@ -212,6 +216,13 @@ class DragDropTest extends Test
 
 		Assert.equals(DropAction.NONE, drag(DRAG_ENTER, NO_WINDOW, 0, 0, COPY));
 		Assert.equals(0, heard);
+		Assert.isNull(update(), "a drag over no known window threw");
+	}
+
+	public function testTheEndOfADragOutThatHasEndedIsIgnored():Void
+	{
+		dragQuietly(DRAG_COMPLETE, 0x7FFF0002, 0, 0, NONE, COPY);
+		Assert.isNull(update(), "the end of a drag out that has ended threw");
 	}
 
 	public function testADragOutThatEndsLaterCompletesItsFuture():Void
@@ -510,7 +521,8 @@ class DragDropTest extends Test
 		}
 		catch (e:Dynamic)
 		{
-			return e;
+			// Not null, which is what nothing thrown gives
+			return e != null ? e : "null";
 		}
 
 		return null;

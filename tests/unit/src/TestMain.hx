@@ -214,6 +214,7 @@ class TestMain extends Application
 			runner.globalPattern = new EReg("\\." + TestChild.name() + "$", "");
 		}
 		runner.addCase(new app.ApplicationBackgroundTest());
+		runner.addCase(new app.ApplicationEventTest());
 		runner.addCase(new app.ApplicationTest());
 		runner.addCase(new app.EventTest());
 		runner.addCase(new app.FrameLoopTest());

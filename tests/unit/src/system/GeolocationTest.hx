@@ -374,6 +374,46 @@ class GeolocationTest extends Test
 		}, 300);
 	}
 
+	// The answer to a request is that request's alone: it doesn't start the running watch over, nor answer the start's
+	// prompt again
+	@:timeout(8000)
+	public function testARequestMadeWhileTheLocationIsWatchedLeavesTheWatch(async:Async):Void
+	{
+		var begun = standInForThePlatform();
+
+		Geolocation.start({accuracy: GeolocationAccuracy.KILOMETER, interval: 2000});
+
+		Timer.delay(function()
+		{
+			NativeGeolocation.__testPermissionStatus = 1;
+
+			waitUntil(function() return begun.length > 0, 2, function()
+			{
+				permissions = [];
+				Geolocation.requestPermission();
+
+				waitUntil(function() return permissions.length > 0, 2, function()
+				{
+					Assert.same([PermissionStatus.GRANTED], permissions);
+					Assert.same([GeolocationAccuracy.KILOMETER + " 2000"], begun);
+
+					// Allowed already, so this start asks nobody
+					Geolocation.start({accuracy: GeolocationAccuracy.BEST, interval: 500});
+					permissions = [];
+					Geolocation.requestPermission();
+
+					waitUntil(function() return permissions.length > 0, 2, function()
+					{
+						Assert.same([PermissionStatus.GRANTED], permissions);
+						Assert.same([GeolocationAccuracy.KILOMETER + " 2000", GeolocationAccuracy.BEST + " 500"], begun);
+						Assert.isTrue(Geolocation.running);
+						async.done();
+					});
+				});
+			});
+		}, 150);
+	}
+
 	/**
 		Stands in for a system that hasn't asked the user yet, and returns what the watch begins with, as
 		`"accuracy interval"` for each time it begins
