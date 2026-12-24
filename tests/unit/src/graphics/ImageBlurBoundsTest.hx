@@ -1,6 +1,9 @@
 package graphics;
 
 import graphics.ImageFixture.*;
+#if (js && html5)
+import lime._internal.graphics.ImageCanvasUtil;
+#end
 import lime._internal.graphics.ImageDataUtil;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
@@ -231,6 +234,29 @@ class ImageBlurBoundsTest extends Test
 			}
 		}
 	}
+
+	#if (js && html5)
+	/** An image drawn on a canvas, as most are on HTML5, blurs as one whose pixels are in memory **/
+	public function testABlurIntoAPartOfACanvasBlursThatPartAlone():Void
+	{
+		for (alphaOnly in [false, true])
+		{
+			// Opaque or clear, as a canvas keeps those colors exactly
+			var own = ImageFixture.create(7, 6, 0);
+			blur(false, own, spots(14, 11, RGBA32, false), new Rectangle(1, 2, 7, 6), new Vector2(), 4, 6, 2, 1, alphaOnly);
+
+			var source = spots(14, 11, RGBA32, false);
+			var image = ImageFixture.create(14, 11, OPAQUE);
+			ImageCanvasUtil.convertToCanvas(source);
+			ImageCanvasUtil.convertToCanvas(image);
+			blur(false, image, source, new Rectangle(1, 2, 7, 6), new Vector2(5.5, 3), 4, 6, 2, 1, alphaOnly);
+
+			// A canvas takes the whole part of the point
+			ImageCanvasUtil.convertToData(image);
+			assertPixels(within(14, 11, OPAQUE, own, 5, 3), image, 0, alphaOnly ? "alpha only" : null);
+		}
+	}
+	#end
 
 	/**
 		An image that is a part of a larger buffer blurs as it does in a buffer of its own, and the rest

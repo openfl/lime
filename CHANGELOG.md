@@ -542,6 +542,7 @@ All changes:
 - Fixed `ImageDataUtil.gaussianBlur()` blurring the first pixels of the buffer, as rows of the wrong width, when given a part of an image to blur, or an image that is part of a larger buffer. OpenFL's `DropShadowFilter` with a distance gives it a part when it is drawn in software. The part is blurred alone, and the pixels around it keep their values.
 - Fixed `Image.threshold()` with a color that has no alpha, such as `0xFF0000`, making pixels of an image that is not transparent see-through, and black in a premultiplied one. They are opaque, as `setPixel32()` and `fillRect()` make them.
 - Fixed `Image.threshold()` with `copySource` leaving the image's `dirty` and `version` as they were when it copied pixels but none passed the test, so a texture made from the image was not updated.
+- Fixed `Image.copyPixels()` on an HTML5 canvas clearing other pixels than those it copied to, when `destPoint` was not in whole pixels or the image was part of a larger buffer, and `Image.fillRect()` there filling past its rectangle in an image that is part of a larger buffer.
 
 8.3.2 (05/13/2026)
 ------------------

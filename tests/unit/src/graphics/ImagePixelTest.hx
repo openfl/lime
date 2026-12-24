@@ -722,6 +722,53 @@ class ImagePixelTest extends Test
 		], whole);
 	}
 
+	#if (js && html5)
+	// An image drawn on a canvas writes the pixels it writes in memory, and no others
+
+	public function testCopyPixelsOnACanvasClearsOnlyWhatItCopiesOver():Void
+	{
+		for (offset in [0, 2])
+		{
+			for (point in [new Vector2(1, 1), new Vector2(1.5, 1.5)])
+			{
+				var whole = create(9, 8, 0xFFFF0000);
+				var image = new Image(whole.buffer, offset, offset, 7, 6, null, DATA);
+				var source = create(3, 2, 0);
+				lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image);
+				lime._internal.graphics.ImageCanvasUtil.convertToCanvas(source);
+
+				image.copyPixels(source, source.rect, point);
+
+				lime._internal.graphics.ImageCanvasUtil.convertToData(image);
+				assertPixels([
+					for (y in 0...8)
+						for (x in 0...9)
+							(x > offset && x < offset + 4 && y > offset && y < offset + 3) ? 0 : 0xFFFF0000
+				], whole, 0, "at " + point.x + ", offset " + offset);
+			}
+		}
+	}
+
+	public function testFillRectOnACanvasFillsOnlyTheRect():Void
+	{
+		for (color in [0xFF00FF00, 0])
+		{
+			var whole = create(9, 8, 0xFFFF0000);
+			var image = new Image(whole.buffer, 2, 2, 7, 6, null, DATA);
+			lime._internal.graphics.ImageCanvasUtil.convertToCanvas(image);
+
+			image.fillRect(new Rectangle(1, 1, 3, 2), color, ARGB32);
+
+			lime._internal.graphics.ImageCanvasUtil.convertToData(image);
+			assertPixels([
+				for (y in 0...8)
+					for (x in 0...9)
+						(x > 2 && x < 6 && y > 2 && y < 5) ? color : 0xFFFF0000
+			], whole, 0, hex(color));
+		}
+	}
+	#end
+
 	public function testPixelOperationsMakeTheImageDirtyAndNewer():Void
 	{
 		var operations = new Map<String, Image->Void>();
