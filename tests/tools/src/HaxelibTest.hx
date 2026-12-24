@@ -249,6 +249,24 @@ class HaxelibTest extends Test
 		Assert.contains("-D toolstest-transitive=3.0.0", flags);
 	}
 
+	// "--haxelib-name=value -- Override the path to a haxelib": the project may ask for a version other than
+	// the one in that folder. Its include.xml and native libraries are taken from the folder all the same, so
+	// its classes are too
+	public function testAHaxelibAtAPathOfItsOwnIsUsedForAnyVersion():Void
+	{
+		var path = fixture.addHaxelib("toolstest-overridden", '<project><haxedef name="toolstest-feature" /></project>');
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-overridden" version="2.0.0" />
+		</project>');
+
+		Assert.isTrue(project.haxedefs.exists("toolstest-feature"));
+
+		var flags = (project.templateContext.HAXE_FLAGS : String).split("\n");
+		Assert.contains("-cp " + Path.standardize(path), flags, "the folder's classes are missing: " + flags.join(", "));
+		Assert.contains("-D toolstest-overridden=1.0.0", flags);
+	}
+
 	// <haxelib name="..." version="..." path="..." />
 	public function testAVersionOfAHaxelibCanHaveAPathOfItsOwn():Void
 	{

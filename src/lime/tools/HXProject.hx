@@ -1453,9 +1453,13 @@ class HXProject extends Script
 
 			var args:Array<String> = [];
 
-			if (Haxelib.pathOverrides.exists(name))
+			// The library's own path comes before the one of its version, as in Haxelib.getPath(), which
+			// gives its include.xml and native libraries
+			var overridden = Haxelib.pathOverrides.exists(haxelib.name) ? haxelib.name : name;
+
+			if (Haxelib.pathOverrides.exists(overridden))
 			{
-				args = __overriddenHaxelibPathArgs(name, new Map());
+				args = __overriddenHaxelibPathArgs(overridden, new Map());
 			}
 			else
 			{
