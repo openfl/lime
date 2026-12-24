@@ -457,6 +457,39 @@ class AssetsTest extends Test
 		Fixture.assertSame(["images/a.png", "images/sub/c.png"], Fixture.targetPaths(project));
 	}
 
+	// The docs' list of types, and "bytes", which the XML schema also allows
+	public function testBytesIsAnotherNameForBinary():Void
+	{
+		var project = fixture.parse('<project>
+			<assets path="assets/data/readme.txt" rename="top.txt" type="bytes" />
+			<assets path="assets/data">
+				<asset path="readme.txt" rename="nested.txt" type="bytes" />
+			</assets>
+		</project>');
+
+		Assert.equals(AssetType.BINARY, Fixture.findAsset(project, "top.txt").type);
+		Assert.equals(AssetType.BINARY, Fixture.findAsset(project, "assets/data/nested.txt").type, "a nested asset of type bytes isn't binary");
+	}
+
+	// A mistyped type is left out with a warning, so the asset has the type it would have without one
+	public function testAnUnknownTypeIsIgnoredWithAWarning():Void
+	{
+		PlatformFixture.forgetWarnings("unknown asset type");
+
+		var project = fixture.parse('<project>
+			<assets path="assets/data/readme.txt" rename="top.txt" type="toolstest-top" />
+			<assets path="assets/data" type="binary">
+				<asset path="readme.txt" rename="nested.txt" type="toolstest-nested" />
+			</assets>
+		</project>');
+
+		Assert.equals(AssetType.TEXT, Fixture.findAsset(project, "top.txt").type);
+		Assert.isTrue(PlatformFixture.warned('Ignoring unknown asset type "toolstest-top"'));
+
+		Assert.equals(AssetType.BINARY, Fixture.findAsset(project, "assets/data/nested.txt").type, "the type of the node around it was lost");
+		Assert.isTrue(PlatformFixture.warned('Ignoring unknown asset type "toolstest-nested"'), "a nested asset's unknown type wasn't warned of");
+	}
+
 	// "you can use the type attribute to set it for the file or directory yourself"
 	public function testNestedNodesCanHaveATypeAttribute():Void
 	{

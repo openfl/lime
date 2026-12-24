@@ -546,20 +546,7 @@ class ProjectXMLParser extends HXProject
 		}
 		else if (element.has.type)
 		{
-			var typeName = substitute(element.att.type);
-
-			if (Reflect.hasField(AssetType, typeName.toUpperCase()))
-			{
-				type = Reflect.field(AssetType, typeName.toUpperCase());
-			}
-			else if (typeName == "bytes")
-			{
-				type = AssetType.BINARY;
-			}
-			else
-			{
-				Log.warn("Ignoring unknown asset type \"" + typeName + "\"");
-			}
+			type = parseAssetType(element.att.type, type);
 		}
 
 		if (path == "" && (element.has.include || element.has.exclude || type != null))
@@ -739,7 +726,7 @@ class ProjectXMLParser extends HXProject
 						default:
 							if (childElement.has.type)
 							{
-								childType = Reflect.field(AssetType, substitute(childElement.att.type).toUpperCase());
+								childType = parseAssetType(childElement.att.type, type);
 							}
 					}
 
@@ -764,6 +751,24 @@ class ProjectXMLParser extends HXProject
 				}
 			}
 		}
+	}
+
+	// The type an attribute names, or the one the asset has without it, with a warning, where it names none
+	private function parseAssetType(attribute:String, otherwise:AssetType):AssetType
+	{
+		var name = substitute(attribute);
+
+		if (Reflect.hasField(AssetType, name.toUpperCase()))
+		{
+			return Reflect.field(AssetType, name.toUpperCase());
+		}
+		else if (name == "bytes")
+		{
+			return AssetType.BINARY;
+		}
+
+		Log.warn("Ignoring unknown asset type \"" + name + "\"");
+		return otherwise;
 	}
 
 	// A nested node that is more than one file: an <assets> node, or one that

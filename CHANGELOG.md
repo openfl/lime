@@ -523,6 +523,7 @@ All changes:
 - Fixed `-minify -terser` leaving the source map of the script before it was minified, and no link to it. The map terser makes is now kept, as the Closure Compiler's is.
 - Fixed `<module source="" />` giving classes the wrong names where the name of the source folder is in their own path as well, such as `game.Level` in a folder named `game`.
 - Fixed `lime test ios -simulator` choosing a Plus, Pro or Pro Max as the standard iPhone that it runs on when no device is named and none is running.
+- Fixed `type="bytes"` on an asset nested in an `<assets>` tag of project.xml being ignored, so the asset had the type of its extension, and an unknown type there being ignored with no warning, along with the type of the tag around it.
 
 8.3.2 (05/13/2026)
 ------------------
