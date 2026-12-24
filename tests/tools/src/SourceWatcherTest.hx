@@ -87,6 +87,26 @@ class SourceWatcherTest extends Test
 		Assert.isFalse(watcher.poll());
 	}
 
+	// What a run prints is passed on whole, however much of it there is
+	@:timeout(20000)
+	public function testEverythingARunPrintsIsPassedOn():Void
+	{
+		var printed = haxe.io.Bytes.alloc(10000);
+		for (i in 0...printed.length) printed.set(i, i % 251);
+
+		var output = new haxe.io.BytesOutput();
+		@:privateAccess SourceWatcher.pipe(new SlowInput(printed), output);
+
+		var waited = 0.0;
+		while (output.length < printed.length && waited < 10)
+		{
+			Sys.sleep(0.05);
+			waited += 0.05;
+		}
+
+		Assert.equals(0, printed.compare(output.getBytes()));
+	}
+
 	@:timeout(30000)
 	public function testStoppingARunEndsWhatItStarted():Void
 	{
@@ -167,5 +187,16 @@ class SourceWatcherTest extends Test
 	private function write(file:String, content:String):Void
 	{
 		File.saveContent(Path.combine(directory, file), content);
+	}
+}
+
+/**
+	Input that gives less at a time than it is asked for, as a pipe does.
+**/
+private class SlowInput extends haxe.io.BytesInput
+{
+	override public function readBytes(buffer:haxe.io.Bytes, position:Int, length:Int):Int
+	{
+		return super.readBytes(buffer, position, length > 1500 ? 1500 : length);
 	}
 }
