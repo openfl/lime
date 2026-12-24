@@ -217,6 +217,40 @@ class ImageArgumentTest extends Test
 		});
 	}
 
+	public function testAnImageResizedToNothingIsClearWhenItGrowsAgain():Void
+	{
+		forEachPath(function(path)
+		{
+			for (size in [[0, 0], [0, 4], [4, 0]])
+			{
+				var image = varied(4, 4);
+				image.resize(size[0], size[1]);
+				Assert.equals(size[0] + "x" + size[1], image.width + "x" + image.height, path);
+
+				image.resize(3, 2);
+				Assert.equals("3x2", image.width + "x" + image.height, path);
+				samePixels(create(3, 2), image, path + ", from " + size);
+			}
+		});
+	}
+
+	#if (js && html5)
+	public function testACanvasResizedToNothingIsClearWhenItGrowsAgain():Void
+	{
+		for (size in [[0, 0], [0, 4], [4, 0]])
+		{
+			var image = new Image(null, 0, 0, 4, 4, 0xFF0000FF, CANVAS);
+			image.resize(size[0], size[1]);
+			image.resize(3, 2);
+			Assert.equals("3x2", image.width + "x" + image.height);
+			Assert.equals(0, image.getPixel32(1, 1), "from " + size);
+
+			image.setPixel32(1, 1, 0xFF0000FF);
+			Assert.equals(0xFF0000FF, image.getPixel32(1, 1), "from " + size);
+		}
+	}
+	#end
+
 	#if !(js && html5)
 	public function testBase64ThatIsNotAnImageGivesNull():Void
 	{

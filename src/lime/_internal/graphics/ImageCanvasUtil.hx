@@ -322,11 +322,13 @@ class ImageCanvasUtil
 	public static function resize(image:Image, newWidth:Int, newHeight:Int):Void
 	{
 		var buffer = image.buffer;
+		// Drawing a canvas with none throws
+		var hasPixels = image.width > 0 && image.height > 0;
 
 		if (buffer.__srcCanvas == null)
 		{
 			createCanvas(image, newWidth, newHeight);
-			buffer.__srcContext.drawImage(buffer.src, 0, 0, newWidth, newHeight);
+			if (hasPixels) buffer.__srcContext.drawImage(buffer.src, 0, 0, newWidth, newHeight);
 		}
 		else
 		{
@@ -334,7 +336,7 @@ class ImageCanvasUtil
 			var sourceCanvas = buffer.__srcCanvas;
 			buffer.__srcCanvas = null;
 			createCanvas(image, newWidth, newHeight);
-			buffer.__srcContext.drawImage(sourceCanvas, 0, 0, newWidth, newHeight);
+			if (hasPixels) buffer.__srcContext.drawImage(sourceCanvas, 0, 0, newWidth, newHeight);
 		}
 
 		buffer.__srcImageData = null;

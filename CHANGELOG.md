@@ -551,6 +551,7 @@ All changes:
 - Fixed `Image.merge()` and `Image.threshold()` with the image itself as the source, and `Image.copyPixels()` with the image itself as the alpha image, reading pixels they had already written when the pixels moved by less than their size.
 - Fixed `Image.getPixels()` with a rectangle of negative width or height failing to allocate its bytes, or giving bytes of 0 where both were negative. It gives no bytes, as for other rectangles with nothing in the image.
 - Fixed `Image.fromBase64()` on native targets giving an image without a buffer for data that is not an image, where its documentation says `null`.
+- Fixed `Image.resize()` crashing on native targets, and throwing on HTML5, for an image whose width or height is 0, such as one resized to nothing before. The image is clear at its new size.
 
 8.3.2 (05/13/2026)
 ------------------

@@ -1191,6 +1191,11 @@ class ImageDataUtil
 		if (buffer.width == newWidth && buffer.height == newHeight) return;
 		var newBuffer = new ImageBuffer(new UInt8Array(newWidth * newHeight * 4), newWidth, newHeight);
 
+		if (newWidth <= 0 || newHeight <= 0 || image.width <= 0 || image.height <= 0 || image.data == null)
+		{
+			// There are no pixels to write, or none to scale, which leaves the new ones clear
+		}
+		else
 		#if (lime_cffi && !disable_cffi && !macro)
 		if (CFFI.enabled) NativeCFFI.lime_image_data_util_resize(image, newBuffer, newWidth, newHeight);
 		else
