@@ -524,6 +524,7 @@ All changes:
 - Fixed `<module source="" />` giving classes the wrong names where the name of the source folder is in their own path as well, such as `game.Level` in a folder named `game`.
 - Fixed `lime test ios -simulator` choosing a Plus, Pro or Pro Max as the standard iPhone that it runs on when no device is named and none is running.
 - Fixed `type="bytes"` on an asset nested in an `<assets>` tag of project.xml being ignored, so the asset had the type of its extension, and an unknown type there being ignored with no warning, along with the type of the tag around it.
+- Fixed the assets of a `.bundle` folder not being found on HTML5 when the bundle is renamed or comes from a haxelib or an included file, as the application looked for them where they are in the project, and the bundle being read as an ordinary folder where Lime's native library doesn't load.
 
 8.3.2 (05/13/2026)
 ------------------

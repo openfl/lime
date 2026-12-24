@@ -32,6 +32,7 @@ class ToolsTestMain
 		runner.addCase(new AssetsTest());
 		runner.addCase(new AssetEmbeddingTest());
 		runner.addCase(new AssetLibrariesTest());
+		runner.addCase(new AssetBundleTest());
 		runner.addCase(new NativeAssetOutputTest());
 		runner.addCase(new PackedLibraryTest());
 		runner.addCase(new CreateTemplateTest());

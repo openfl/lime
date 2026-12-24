@@ -847,7 +847,9 @@ class ProjectXMLParser extends HXProject
 			#if lime
 			try
 			{
-				var manifest = AssetManifest.fromFile(jsonPath);
+				// An application that embeds the manifest finds the assets where they are copied to, not
+				// in the project. The text is read here, as fromFile() needs Lime's native library
+				var manifest = AssetManifest.parse(File.getContent(jsonPath), targetPath);
 
 				if (manifest != null)
 				{
