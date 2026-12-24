@@ -30,6 +30,12 @@ class Fixture
 	public var defines:Map<String, Dynamic>;
 
 	public var directory(default, null):String;
+
+	/**
+		The environment the project sees, which is `Sys.environment()` for `lime`. It is empty unless a test adds to it.
+	**/
+	public var environment:Map<String, String>;
+
 	public var includePaths:Array<String>;
 	public var target:Platform;
 	public var targetFlags:Map<String, String>;
@@ -47,6 +53,7 @@ class Fixture
 		command = "build";
 		debug = false;
 		defines = new Map();
+		environment = new Map();
 		includePaths = [];
 		target = System.hostPlatform;
 		targetFlags = new Map();
@@ -169,7 +176,7 @@ class Fixture
 	{
 		HXProject._command = command;
 		HXProject._debug = debug;
-		HXProject._environment = new Map();
+		HXProject._environment = [for (name in environment.keys()) name => environment.get(name)];
 		HXProject._projectFilePath = null;
 		HXProject._target = target;
 		HXProject._targetFlags = targetFlags;

@@ -529,4 +529,98 @@ class ConditionalsTest extends Test
 		var project = fixture.parse(xml + "</project>");
 		return [for (value in defaultValues) if (project.defines.exists("is-" + value)) value];
 	}
+
+	// `|` and `||` mean "or", with or without spaces around them
+	public function testBarsNeedNoSpaces():Void
+	{
+		var project = fixture.parse('<project>
+			<set name="red" />
+			<set name="one-bar" if="never-set|red" />
+			<set name="two-bars" if="never-set||red" />
+			<set name="ampersands" if="red&amp;&amp;never-set" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("one-bar"));
+		Assert.isTrue(project.defines.exists("two-bars"));
+		Assert.isFalse(project.defines.exists("ampersands"));
+	}
+
+	// An operator with nothing to work on can't be read, whatever is true around it
+	public function testAnOperatorInThePlaceOfANameCannotBeRead():Void
+	{
+		for (condition in ["red || || red", "red ||", "|| red", "red &amp;&amp; &amp;&amp; red", "red &amp;&amp;", "()", "(red", "(red || (red)", "red (", "!"])
+		{
+			var project = fixture.parse('<project>
+				<set name="red" />
+				<set name="read" if="' + condition + '" />
+			</project>');
+
+			Assert.isFalse(project.defines.exists("read"), "\"" + condition + "\" was read as true");
+		}
+	}
+
+	// `true` and `false` are themselves, even where something defines them
+	public function testTrueAndFalseAreThemselves():Void
+	{
+		var project = fixture.parse('<project>
+			<set name="false" />
+			<set name="is-true" if="true" />
+			<set name="is-false" if="false" />
+			<set name="is-not-false" if="!false" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("is-true"));
+		Assert.isFalse(project.defines.exists("is-false"));
+		Assert.isTrue(project.defines.exists("is-not-false"));
+	}
+
+	// "A name is true when it is set or defined, is in the environment or is the command"
+	public function testANameInTheEnvironmentIsTrue():Void
+	{
+		fixture.environment.set("TOOLSTEST_CI", "1");
+
+		var project = fixture.parse('<project>
+			<set name="on-ci" if="TOOLSTEST_CI" />
+			<set name="off-ci" unless="TOOLSTEST_CI" />
+			<set name="copy" value="$${TOOLSTEST_CI}" />
+		</project>');
+
+		Assert.isTrue(project.defines.exists("on-ci"));
+		Assert.isFalse(project.defines.exists("off-ci"));
+		Assert.equals("1", project.defines.get("copy"));
+	}
+
+	// $${name} is ${...} around the value of name, so a value can name another
+	public function testADoubleDollarReadsTheValueANameHolds():Void
+	{
+		var project = fixture.parse('<project>
+			<set name="which" value="color" />
+			<set name="color" value="red" />
+			<set name="copy" value="a $$$${which} b" />
+		</project>');
+
+		Assert.equals("a red b", project.defines.get("copy"));
+	}
+
+	// <setenv name="GLOBAL_DEFINE" />, which is a value for conditions, the project and the programs it runs
+	public function testSetenvSetsAnEnvironmentVariable():Void
+	{
+		var previous = [for (name in ["TOOLSTEST_NAMED", "TOOLSTEST_VALUED"]) name => Sys.getEnv(name)];
+
+		var project = fixture.parse('<project>
+			<setenv name="TOOLSTEST_NAMED" />
+			<setenv name="TOOLSTEST_VALUED" value="some value" />
+			<set name="found" if="TOOLSTEST_NAMED TOOLSTEST_VALUED" />
+		</project>');
+
+		var named = Sys.getEnv("TOOLSTEST_NAMED");
+		var valued = Sys.getEnv("TOOLSTEST_VALUED");
+		for (name in previous.keys()) Environment.restore(name, previous.get(name));
+
+		Assert.equals("1", named);
+		Assert.equals("some value", valued);
+		Assert.equals("1", project.environment.get("TOOLSTEST_NAMED"));
+		Assert.equals("some value", project.defines.get("TOOLSTEST_VALUED"));
+		Assert.isTrue(project.defines.exists("found"));
+	}
 }

@@ -102,4 +102,49 @@ class MetaAndAppTest extends Test
 		Assert.equals("MyApplication", project.app.file);
 		Assert.equals("bin/MyApplication", project.app.path);
 	}
+
+	// <app /> takes the values of <meta /> too
+	public function testAppCanDescribeTheApplication():Void
+	{
+		var project = fixture.parse('<project>
+			<app title="My Application" package="com.example.app" version="2.0.0" company="My Company" build-number="7" />
+		</project>');
+
+		Assert.equals("My Application", project.meta.title);
+		Assert.equals("com.example.app", project.meta.packageName);
+		Assert.equals("2.0.0", project.meta.version);
+		Assert.equals("My Company", project.meta.company);
+		Assert.equals("7", project.meta.buildNumber);
+	}
+
+	public function testMetaSetsItsHyphenatedAttributes():Void
+	{
+		var project = fixture.parse('<project>
+			<meta company-id="my-company" company-url="https://example.com" build-number="12" copyright-years="2020-2026" description="An application" />
+			<set name="info" value="$${APP_COMPANY_ID} $${APP_BUILD_NUMBER}" />
+		</project>');
+
+		Assert.equals("my-company", project.meta.companyId);
+		Assert.equals("https://example.com", project.meta.companyUrl);
+		Assert.equals("12", project.meta.buildNumber);
+		Assert.equals("2020-2026", project.meta.copyrightYears);
+		Assert.equals("An application", project.meta.description);
+		Assert.equals("my-company 12", project.defines.get("info"));
+	}
+
+	// A library asks for at least a version of the Flash Player, and leaves a newer one alone
+	public function testMinSwfVersionOnlyRaisesTheVersion():Void
+	{
+		var project = fixture.parse('<project>
+			<app swf-version="11" />
+			<app min-swf-version="11.8" />
+		</project>');
+		Assert.floatEquals(11.8, project.app.swfVersion);
+
+		project = fixture.parse('<project>
+			<app swf-version="32" />
+			<app min-swf-version="11.8" />
+		</project>');
+		Assert.floatEquals(32, project.app.swfVersion);
+	}
 }

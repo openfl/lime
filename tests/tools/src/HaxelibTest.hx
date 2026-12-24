@@ -412,4 +412,123 @@ class HaxelibTest extends Test
 
 		Environment.restore("HAXELIB_PATH", previous);
 	}
+
+	// "You can set `optional` to continue without the library instead."
+	public function testAnOptionalHaxelibThatIsMissingIsLeftOut():Void
+	{
+		// An empty path is what hxp gives for a haxelib that isn't installed
+		Haxelib.pathOverrides.set("toolstest-missing", "");
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-missing" optional="true" />
+			<set name="has-missing" if="toolstest-missing" />
+		</project>');
+
+		Assert.equals(0, project.haxelibs.length);
+		Assert.isFalse(project.defines.exists("has-missing"));
+	}
+
+	// "Use Actuate if available, and don't if not."
+	public function testAnOptionalHaxelibThatIsInstalledIsAdded():Void
+	{
+		fixture.addHaxelib("toolstest-optional", '<project>
+			<set name="toolstest-optional-included" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-optional" optional="true" />
+		</project>');
+
+		Assert.equals(1, project.haxelibs.length);
+		Assert.isTrue(project.defines.exists("toolstest-optional"));
+		Assert.isTrue(project.defines.exists("toolstest-optional-included"));
+	}
+
+	// The first version added is the one a project has: a later request for another is left out, with a warning
+	public function testAnotherVersionOfAHaxelibAlreadyAddedIsIgnored():Void
+	{
+		fixture.addHaxelib("toolstest-versions", "<project />");
+		PlatformFixture.forgetWarnings("toolstest-versions");
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-versions" />
+			<haxelib name="toolstest-versions" version="2.0.0" />
+		</project>');
+
+		Fixture.assertSame([""], [for (haxelib in project.haxelibs) haxelib.version]);
+		Assert.isTrue(PlatformFixture.warned('Ignoring requested haxelib "toolstest-versions" version "2.0.0"'));
+
+		// The version it has is no conflict
+		PlatformFixture.forgetWarnings("toolstest-versions");
+		fixture.parse('<project>
+			<haxelib name="toolstest-versions" />
+			<haxelib name="toolstest-versions" version="1.0.0" />
+		</project>');
+		Assert.isFalse(PlatformFixture.warned("Ignoring requested haxelib"));
+	}
+
+	// "You can specify a version or path", or both
+	public function testAHaxelibCanHaveAVersionAndAPath():Void
+	{
+		fixture.write("libs/local/haxelib.json", '{"name": "toolstest-both", "version": "3.0.0"}');
+		fixture.write("libs/local/include.xml", '<project>
+			<source path="src" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-both" version="3.0.0" path="libs/local" />
+		</project>');
+
+		Assert.equals("3.0.0", project.defines.get("toolstest-both"));
+		Assert.equals(1, [for (source in project.sources) if (StringTools.endsWith(Path.standardize(source), "libs/local/src")) source].length,
+			"sources: " + project.sources.join(", "));
+	}
+
+	// An extension's include.xml can use another haxelib's native library
+	public function testAnNdllInAHaxelibIncludeCanNameAnotherHaxelib():Void
+	{
+		fixture.addHaxelib("toolstest-extension", '<project>
+			<ndll name="toolstest-native" haxelib="toolstest-owner" />
+		</project>');
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-extension" />
+		</project>');
+
+		Assert.equals("toolstest-owner", project.ndlls[0].haxelib.name);
+	}
+
+	// A haxelib doesn't need an include.xml
+	public function testAHaxelibWithoutAnIncludeXml():Void
+	{
+		var path = fixture.addHaxelib("toolstest-bare", "<project />");
+		sys.FileSystem.deleteFile(Path.combine(path, "include.xml"));
+
+		var project = fixture.parse('<project>
+			<haxelib name="toolstest-bare" />
+			<set name="after" />
+		</project>');
+
+		Assert.equals(1, project.haxelibs.length);
+		Assert.isTrue(project.defines.exists("after"));
+	}
+
+	// "By default, an error will be thrown if the requested library isn't installed."
+	public function testAMissingHaxelibEndsWithAnError():Void
+	{
+		var repository = Path.combine(fixture.directory, "empty-haxelib-repository");
+		sys.FileSystem.createDirectory(repository);
+		fixture.write("Main.hx", "class Main {}");
+		fixture.write("project.xml", '<project>
+			<app main="Main" file="MyApplication" path="Export" />
+			<haxelib name="toolstest-missing" />
+		</project>');
+
+		var previous = Sys.getEnv("HAXELIB_PATH");
+		Sys.putEnv("HAXELIB_PATH", repository);
+		var printed = fixture.runTools(["update", "html5", "-dryrun"]);
+		Environment.restore("HAXELIB_PATH", previous);
+
+		Assert.isTrue(printed.indexOf('Could not find haxelib "toolstest-missing"') > -1, "a missing haxelib printed: " + printed);
+	}
 }

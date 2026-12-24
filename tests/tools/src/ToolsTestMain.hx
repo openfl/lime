@@ -31,11 +31,13 @@ class ToolsTestMain
 		runner.addCase(new HaxeArgumentsTest());
 		runner.addCase(new AssetsTest());
 		runner.addCase(new AssetEmbeddingTest());
+		runner.addCase(new AssetLibrariesTest());
 		runner.addCase(new NativeAssetOutputTest());
 		runner.addCase(new PackedLibraryTest());
 		runner.addCase(new CreateTemplateTest());
 		runner.addCase(new EmbeddedLibraryTest());
 		runner.addCase(new ConfigTest());
+		runner.addCase(new ConfigHelperTest());
 		runner.addCase(new ProjectElementsTest());
 		runner.addCase(new ConfigDataTest());
 		runner.addCase(new HXProjectTest());
