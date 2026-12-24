@@ -316,6 +316,25 @@ class WindowTest extends Test
 		Assert.equals(0, project.window.background);
 	}
 
+	// An attribute that can't be read leaves the value the window had
+	public function testInvalidValuesLeaveEarlierOnes():Void
+	{
+		var project = fixture.parse('<project>
+			<window background="#336699" orientation="landscape" color-depth="16" background-fps="15" vsync="adaptive" width="640" />
+			<window background="reddish" orientation="sideways" color-depth="deep" background-fps="slow" vsync="sometimes" width="wide" />
+		</project>');
+
+		var window = project.window;
+
+		Assert.equals(0x336699, window.background);
+		Assert.equals(Orientation.LANDSCAPE, window.orientation);
+		Assert.equals(16, window.colorDepth);
+		Assert.equals(15, window.backgroundFps);
+		Assert.equals(true, window.vsync);
+		Assert.equals("adaptive", window.vsyncMode);
+		Assert.equals(640, window.width);
+	}
+
 	public function testAWindowWithAnInvalidIdIsTheFirst():Void
 	{
 		var project = fixture.parse('<project>

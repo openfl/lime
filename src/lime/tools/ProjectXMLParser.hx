@@ -2275,10 +2275,11 @@ class ProjectXMLParser extends HXProject
 						}
 						else
 						{
-							var parsedValue = Std.parseInt(value);
+							// Neko reads "0x" and anything that isn't a digit as 0, which is black
+							var parsedValue = ~/^0x[0-9a-f]+\s*$/i.match(value) ? Std.parseInt(value) : null;
 							if (parsedValue == null)
 							{
-								Log.warn("Ignoring unknown " + name + "=\"" + value + "\"");
+								Log.warn("Ignoring unknown " + name + "=\"" + element.att.background + "\"");
 							}
 							else
 							{
