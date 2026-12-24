@@ -217,6 +217,31 @@ class AudioOutputChangeTest extends Test
 		check("Monitor", 2);
 	}
 
+	// An output can open and then give no context, as one another application holds, and is tried again as a missing one is
+	public function testAnOutputThatGivesNoContextIsClosedAndTriedAgain():Void
+	{
+		if (noOutput()) return;
+		AudioManager.shutdown();
+		var generation = AudioManager.__contextGeneration;
+		outputs.devicesOpen = 0;
+		outputs.givesContexts = false;
+		AudioManager.init();
+		Assert.isNull(AudioManager.currentOutputDevice);
+		Assert.equals(generation, AudioManager.__contextGeneration);
+		Assert.equals(0, outputs.devicesOpen, "the output was left open");
+
+		wait();
+		update();
+		Assert.isNull(AudioManager.currentOutputDevice);
+		Assert.equals(0, outputs.devicesOpen, "the output was left open once it was tried again");
+
+		outputs.givesContexts = true;
+		wait();
+		update();
+		check("Speakers", 1);
+		Assert.equals(1, outputs.devicesOpen);
+	}
+
 	// setOutputDevice() may be what opens it, which is then followed as one init() opened
 	public function testAnOutputOpenedBySetOutputDeviceIsFollowed():Void
 	{
@@ -345,6 +370,9 @@ class AudioOutputChangeTest extends Test
 private class FakeOutputs
 {
 	public var events:Array<Int> = [];
+	public var givesContexts:Bool = true;
+	/** How many devices are open **/
+	public var devicesOpen:Int = 0;
 	/** What OpenAL lists, where that isn't every output there is **/
 	public var listed:Array<String>;
 	public var names:Array<String>;
@@ -376,7 +404,21 @@ private class FakeOutputs
 		{
 			return param == ALC.CONNECTED ? [connected ? ALC.TRUE : ALC.FALSE] : real.get("getIntegerv")(device, param, size);
 		});
-		replace("openDevice", function(name:String):Dynamic return open(name) ? real.get("openDevice")(null) : null);
+		replace("openDevice", function(name:String):Dynamic
+		{
+			if (!open(name)) return null;
+			devicesOpen++;
+			return real.get("openDevice")(null);
+		});
+		replace("closeDevice", function(device:Dynamic):Bool
+		{
+			devicesOpen--;
+			return real.get("closeDevice")(device);
+		});
+		replace("createContext", function(device:Dynamic, attributes:Array<Int>):Dynamic
+		{
+			return givesContexts ? real.get("createContext")(device, attributes) : null;
+		});
 		replace("reopenDevice", function(device:Dynamic, name:String, attributes:Array<Int>):Bool
 		{
 			opened.push(name);

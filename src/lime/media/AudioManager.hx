@@ -133,12 +133,20 @@ class AudioManager
 					{
 						contextAttributes = getContextAttributes(device);
 						var ctx = alc.createContext(device, contextAttributes);
-						alc.makeContextCurrent(ctx);
-						alc.processContext(ctx);
-						// Sources are placed for panning, not distance, and the model
-						// belongs to the context, so it is set once here
-						alc.distanceModel(alc.NONE);
-						__contextGeneration++;
+						if (ctx != null)
+						{
+							alc.makeContextCurrent(ctx);
+							alc.processContext(ctx);
+							// Sources are placed for panning, not distance, and the model
+							// belongs to the context, so it is set once here
+							alc.distanceModel(alc.NONE);
+							__contextGeneration++;
+						}
+						else
+						{
+							// As an output another application holds, which is tried again later
+							alc.closeDevice(device);
+						}
 					}
 				}
 				#end
