@@ -298,6 +298,27 @@ class ApplicationEventTest extends Test
 		Assert.same([0, 1], exposed);
 	}
 
+	// The frame goes over the windows there were as it began, and one closed since has nothing to draw to
+	public function testAWindowClosedWhileAnotherRendersIsNotRendered():Void
+	{
+		var first = create();
+		var second = create();
+		if (first == null || second == null) return;
+
+		var heard = [];
+		first.onRender.add(function(_)
+		{
+			heard.push("first");
+			second.close();
+		});
+		second.onRender.add(function(_) heard.push("second"));
+
+		render(first, second);
+		first.onRender.removeAll();
+
+		Assert.equals("first", heard.join(","));
+	}
+
 	#if lime_cairo
 	// Canceling onRender keeps what the window shows, as for an application that found nothing to draw
 	public function testACanceledFrameIsNotShown():Void
@@ -346,12 +367,12 @@ class ApplicationEventTest extends Test
 		return window;
 	}
 
-	/** Renders one frame of the application, with this window alone **/
-	private function render(window:Window):Void
+	/** Renders one frame of the application, with these windows alone **/
+	private function render(window:Window, other:Window = null):Void
 	{
 		var application = Application.current;
 		var windows = application.__windows;
-		application.__windows = [window];
+		application.__windows = other != null ? [window, other] : [window];
 
 		quietly("a frame", function()
 		{
@@ -359,6 +380,7 @@ class ApplicationEventTest extends Test
 			backend.handleRenderEvent();
 		});
 
+		if (other != null && application.windows.indexOf(other) == -1) windows.remove(other);
 		application.__windows = windows;
 	}
 	#end
