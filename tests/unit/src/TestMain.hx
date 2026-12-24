@@ -390,6 +390,7 @@ class TestMain extends Application
 		runner.addCase(new utils.AssetsTest());
 		runner.addCase(new utils.AssetsLoadCacheTest());
 		runner.addCase(new utils.Base64Test());
+		runner.addCase(new utils.BytePointerTest());
 		runner.addCase(new utils.BytesTest());
 		runner.addCase(new utils.CompressionTest());
 		runner.addCase(new utils.CompressionOutputTest());
