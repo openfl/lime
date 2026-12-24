@@ -204,6 +204,57 @@ class ImageBlurBoundsTest extends Test
 		}
 	}
 
+	/** An even color blurs to itself whatever its alpha **/
+	public function testABlurOfAnEvenTranslucentColorKeepsIt():Void
+	{
+		for (native in paths())
+		{
+			for (format in FORMATS)
+			{
+				for (premultiplied in [false, true])
+				{
+					for (color in [0x80408020, 0x40404040])
+					{
+						var image = ImageFixture.create(7, 5, color, format, premultiplied);
+						blur(native, image, image, image.rect, new Vector2(), 4, 4, 2);
+						assertPixels([for (i in 0...35) color], image, 4,
+							pathName(native) + ", " + formatName(format) + (premultiplied ? " premultiplied" : ""));
+					}
+				}
+			}
+		}
+	}
+
+	/** What there is nothing to blur of keeps its colors: a size below 0, or a part under a pixel wide or tall **/
+	public function testABlurThatBlursNothingKeepsTranslucentColors():Void
+	{
+		for (native in paths())
+		{
+			for (format in FORMATS)
+			{
+				for (premultiplied in [false, true])
+				{
+					var label = pathName(native) + ", " + formatName(format) + (premultiplied ? " premultiplied" : "");
+					var color = 0x80408020;
+					var expected = [for (i in 0...35) color];
+
+					var image = ImageFixture.create(7, 5, color, format, premultiplied);
+					blur(native, image, image, image.rect, new Vector2(), -4, 4, 1);
+					assertPixels(expected, image, 1, label + ", -4 by 4");
+					Assert.equals(premultiplied, image.premultiplied);
+
+					image = ImageFixture.create(7, 5, color, format, premultiplied);
+					blur(native, image, image, new Rectangle(0, 0, 0.5, 5), new Vector2(), 4, 4, 1);
+					assertPixels(expected, image, 1, label + ", half a pixel wide");
+
+					image = ImageFixture.create(7, 5, color, format, premultiplied);
+					blur(native, image, image, new Rectangle(0, 0, 7, 0.5), new Vector2(), 4, 4, 1);
+					assertPixels(expected, image, 1, label + ", half a pixel tall");
+				}
+			}
+		}
+	}
+
 	/**
 		Of an even color with one pixel of another, in every format: the blurred alpha spreads from the
 		one pixel and the blur is the same whichever byte the format keeps its alpha in.
