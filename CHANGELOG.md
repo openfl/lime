@@ -463,6 +463,12 @@ All changes:
 - Fixed `BackgroundWorker.run()` throwing "Threads are not supported on Emscripten" on WebAssembly. There it does the work on the calling thread, as on HTML5 and as a `ThreadPool` job does (#2787).
 - Fixed removing the default asset library leaving what it cached under its bare IDs, a load started before `unload()` going on reporting to the library, so it didn't load again, and an asset a packed library doesn't hold whole, or that doesn't decompress, not failing its load.
 - Fixed `AssetLibrary.unload()` dropping the classes of embedded assets on Haxe 3, so an asset library couldn't give them once it was loaded again.
+- Fixed an application started from a network share on Windows, such as `\\server\apps`, not finding its assets.
+- Fixed addresses in asset manifests losing the `//` in their query, `file:///` losing a slash, and `..` removing the host.
+- Fixed an asset library loaded from an address with a `/` in its query, or from a `.bundle` address with any query, looking for its assets in the wrong folder.
+- Fixed `AssetLibrary.fromManifest()` changing the paths of sounds in the manifest it was given, so a second library made from it didn't find them.
+- Fixed `loadBytes()` failing for a text asset of an asset bundle, and `getBytes()` crashing for one whose file isn't in the bundle.
+- Fixed a change to a library that `Assets.loadLibrary()` loaded leaving its old assets in the cache, and still being reported by `Assets.onChange` once the library was unloaded.
 - Fixed the page keeping every message its HTML5 workers send after `onMessage` heard them, the HTML5 cursor setters throwing on a window with no element, and an HTML5 frame rate within 2 ms of a faster display's refresh not being capped.
 - Fixed the tools' version conditions not ordering pre-release versions as semver does and not ignoring build metadata, the application title not being escaped in Apple Info.plist files and Xcode projects, and a haxelib given a path of its own leaving out its dependencies' class paths.
 - Fixed tvOS builds setting `get-task-allow`, which belongs to the provisioning profile, having no privacy manifest, and mixing arm64 simulator libraries with device ones, as iOS builds don't.

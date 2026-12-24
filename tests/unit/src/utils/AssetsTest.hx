@@ -13,6 +13,9 @@ import sys.io.File;
 #if lime_cffi
 import lime.text.Font;
 #end
+#if target.threaded
+import net.ScriptedServer;
+#end
 #end
 import utest.Assert;
 import utest.Async;
@@ -72,6 +75,7 @@ class AssetsTest extends Test
 		Log.throwErrors = true;
 		Assets.cache.enabled = true;
 
+		@:privateAccess Assets.libraryPaths.remove(NAME);
 		if (Assets.hasLibrary(NAME)) Assets.unloadLibrary(NAME);
 	}
 
@@ -411,6 +415,81 @@ class AssetsTest extends Test
 		Assert.equals(registered + 1, changed, "Assets.onChange missed a change to a registered library");
 		Assert.equals(unloaded, changedAfter, "Assets.onChange relayed a change to a library that was unloaded");
 	}
+
+	@:timeout(5000)
+	public function testChangesToALoadedLibraryAreRelayedUntilItIsUnloaded(async:Async):Void
+	{
+		files.writeText("changing/a.txt", "alpha");
+		files.writeText("changing/library.json",
+			AssetTestFiles.manifest(null, [{id: "a", path: "a.txt", type: "TEXT", size: 5}]).serialize());
+		@:privateAccess Assets.libraryPaths.set(NAME, files.path("changing/library.json"));
+
+		Assets.loadLibrary(NAME).onComplete(function(library)
+		{
+			var changes = 0;
+			var listener = function():Void
+			{
+				changes++;
+			};
+			Assets.onChange.add(listener);
+
+			Assets.getText(NAME + ":a", true);
+			Assert.isTrue(Assets.cache.text.exists(NAME + ":a"));
+			library.onChange.dispatch();
+			Assert.equals(1, changes, "Assets.onChange missed a change to a loaded library");
+			Assert.isFalse(Assets.cache.text.exists(NAME + ":a"), "the cache kept what a changed library gave");
+
+			Assets.unloadLibrary(NAME);
+			var unloaded = changes;
+			library.onChange.dispatch();
+			Assert.equals(unloaded, changes, "Assets.onChange relayed a change to a library that was unloaded");
+
+			Assets.onChange.remove(listener);
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("loadLibrary() failed: " + error);
+			async.done();
+		});
+	}
+
+	#if target.threaded
+	// An address can end in a query, which isn't part of the folder the assets are under
+	@:timeout(10000)
+	public function testALibraryAtAnAddressWithAQueryFindsItsAssets(async:Async):Void
+	{
+		var manifest = AssetTestFiles.manifest(null, [{id: "a", path: "a.txt", type: "TEXT", size: 5, preload: true}]).serialize();
+		var server = new ScriptedServer(function(request)
+		{
+			return switch (request.target.split("?")[0])
+			{
+				case "/files/library.json", "/files/lib.bundle/library.json": ScriptedResponse.text(200, manifest);
+				case "/files/a.txt", "/files/lib.bundle/a.txt": ScriptedResponse.text(200, "alpha");
+				default: ScriptedResponse.text(404, "");
+			}
+		});
+
+		ScriptedServer.each(["/files/library.json?key=a/b", "/files/lib.bundle?key=a/b"], function(target, next)
+		{
+			var id = server.url(target);
+
+			Assets.loadLibrary(id).onComplete(function(library)
+			{
+				Assert.equals("alpha", library.getText("a"));
+				Assets.unloadLibrary(id);
+				next();
+			}).onError(function(error)
+			{
+				Assert.fail(target + " failed, after requests for " + [for (request in server.requests()) request.target].join(", ") + ": " + error);
+				next();
+			});
+		}, function()
+		{
+			server.stop();
+			async.done();
+		});
+	}
+	#end
 
 	@:timeout(5000)
 	public function testLoadingARegisteredLibraryGivesIt(async:Async):Void
