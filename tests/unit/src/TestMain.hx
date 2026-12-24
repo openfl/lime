@@ -301,6 +301,7 @@ class TestMain extends Application
 		runner.addCase(new media.VideoNetworkTest());
 		runner.addCase(new media.VideoFrameTest());
 		runner.addCase(new media.VideoSourceEventTest());
+		runner.addCase(new media.VideoSourceLoopTest());
 		runner.addCase(new media.VideoSourceTest());
 		runner.addCase(new media.VorbisFileTest());
 		runner.addCase(new net.CURLEasyTest());

@@ -817,6 +817,8 @@ class NativeVideoSource
 		audioSamples = null;
 		bufferTimes = [];
 		bufferSounds = [];
+		bytesTotal = 0;
+		loopOffset = 0;
 	}
 
 	@:noCompletion private function closeLoops():Void
