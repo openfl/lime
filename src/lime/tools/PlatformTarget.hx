@@ -104,10 +104,12 @@ class PlatformTarget
 			logCommand("update");
 
 			_touchedFiles = [];
+			ProjectHelper.copiedTemplates = [];
 			update();
 
 			deleteStaleFiles(_touchedFiles);
 			_touchedFiles = null;
+			ProjectHelper.copiedTemplates = null;
 		}
 
 		if (command == "build" || command == "test")
@@ -318,9 +320,21 @@ class PlatformTarget
 		var record:String = targetDirectory + "/.files";
 		if (FileSystem.exists(record))
 		{
+			// A file of the project's that replaced one of Lime's templates, and was taken out since, has
+			// Lime's own written in its place by this update
+			var templates = new Map<String, Bool>();
+
+			if (ProjectHelper.copiedTemplates != null)
+			{
+				for (template in ProjectHelper.copiedTemplates)
+				{
+					templates.set(Path.normalize(template), true);
+				}
+			}
+
 			for (oldFile in File.getContent(record).split("\n"))
 			{
-				if (oldFile.length > 0 && touchedFiles.indexOf(oldFile) < 0)
+				if (oldFile.length > 0 && touchedFiles.indexOf(oldFile) < 0 && !templates.exists(Path.normalize(oldFile)))
 				{
 					System.deleteFile(oldFile);
 				}

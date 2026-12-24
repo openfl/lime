@@ -506,6 +506,7 @@ All changes:
 - Fixed `lime create project` from a haxelib install making a project that doesn't build, as the template's empty `Assets` folder wasn't in the package, and `lime create extension` leaving out the template's `.gitignore`.
 - Fixed a `Timer` made on another thread on native targets never running, or stopping the main thread on HashLink, as threads changed the list of running timers at once (#2628).
 - Fixed `new PlatformTarget()` crashing without a project, though its arguments are optional.
+- Fixed the first update after a project's own copy of one of Lime's templates, such as `index.html`, was taken out of project.xml deleting the file that Lime's template had just written.
 
 8.3.2 (05/13/2026)
 ------------------

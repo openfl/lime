@@ -217,6 +217,21 @@ class PlatformTargetTest extends Test
 		assertExists(["lib/one.js"], []);
 	}
 
+	// A project's own copy of one of Lime's templates, such as index.html, replaces it. Taken out again,
+	// Lime's is written in its place, and that is not a file the last update left
+	public function testLimesTemplateComesBackWhenTheProjectsOwnIsTakenOut():Void
+	{
+		fixture.write("own.html", "<html>of the project</html>");
+
+		var output = new PlatformFixture(fixture);
+		output.update(projectWith('<template path="own.html" rename="index.html" />'));
+		Assert.equals("<html>of the project</html>", output.read("bin/index.html"));
+
+		output.update(projectWith(""));
+		Assert.isTrue(output.exists("bin/index.html"), "index.html was written, then deleted");
+		if (output.exists("bin/index.html")) Assert.isTrue(output.read("bin/index.html").indexOf("of the project") == -1);
+	}
+
 	// An absolute folder is used as it is, and any other is in the output folder
 	public function testAssetsCanGoToAFolderOfTheirOwn():Void
 	{
