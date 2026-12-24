@@ -281,6 +281,38 @@ class OpenALStateTest extends Test
 		Assert.isFalse(ALC.isExtensionPresent(sandbox.device, "ALC_LIME_not_an_extension"));
 	}
 
+	// AudioManager.context.openal takes a device's names without a device, as OpenAL's own call does
+	public function testTheContextGivesTheStringsOfDevicesAndOfOpenAL():Void
+	{
+		if (!hasContext()) return;
+
+		var openal = lime.media.AudioManager.context.openal;
+		var device = ALC.getContextsDevice(ALC.getCurrentContext());
+
+		for (param in [
+			ALC.DEFAULT_DEVICE_SPECIFIER, ALC.DEVICE_SPECIFIER, ALC.EXTENSIONS, ALC.DEFAULT_ALL_DEVICES_SPECIFIER, ALC.ALL_DEVICES_SPECIFIER,
+			ALC.CAPTURE_DEVICE_SPECIFIER, ALC.CAPTURE_DEFAULT_DEVICE_SPECIFIER
+		])
+		{
+			Assert.equals(ALC.getString(null, param), openal.getString(param), "0x" + StringTools.hex(param));
+		}
+
+		Assert.equals(ALC.getString(device, ALC.ALL_DEVICES_SPECIFIER), openal.getString(ALC.ALL_DEVICES_SPECIFIER, device));
+
+		for (param in [AL.VENDOR, AL.VERSION, AL.RENDERER, AL.EXTENSIONS])
+		{
+			Assert.notNull(openal.getString(param));
+			Assert.equals(AL.getString(param), openal.getString(param), "0x" + StringTools.hex(param));
+		}
+
+		Assert.isFalse(openal.isExtensionPresent(null));
+		Assert.isFalse(openal.isExtensionPresent(null, device));
+		for (name in ["ALC_EXT_disconnect", "ALC_EXT_CAPTURE", "ALC_no_such_extension"])
+		{
+			Assert.equals(ALC.isExtensionPresent(device, name), openal.isExtensionPresent(name, device), name);
+		}
+	}
+
 	public function testTheStringOfAnUnknownNameIsNull():Void
 	{
 		if (!hasContext()) return;
