@@ -249,6 +249,8 @@ import lime.ui.MouseButton;
 import lime.ui.MouseCursor;
 import lime.ui.MouseWheelMode;
 import lime.ui.ScanCode;
+import lime.ui.TextInputReturnKey;
+import lime.ui.TextInputType;
 import lime.ui.Touch;
 import lime.ui.TrayIcon;
 import lime.ui.WebView;

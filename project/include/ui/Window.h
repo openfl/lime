@@ -88,6 +88,8 @@ namespace lime {
 			virtual bool SetResizable (bool resizable) = 0;
 			virtual void SetTextInputEnabled (bool enable) = 0;
 			virtual void SetTextInputRect (Rectangle *rect) = 0;
+			// What the keyboard on the screen is told of the text it types: the kinds and keys are NativeWindow's
+			virtual void SetTextInputType (int type, int returnKey) {}
 			virtual const char* SetTitle (const char* title) = 0;
 			virtual void SetVSyncMode (int vsyncMode) {}
 			virtual bool SetVisible (bool visible) = 0;

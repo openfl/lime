@@ -28,6 +28,8 @@ import lime.ui.Menu;
 import lime.ui.MouseButton;
 import lime.ui.MouseCursor;
 import lime.ui.MouseWheelMode;
+import lime.ui.TextInputReturnKey;
+import lime.ui.TextInputType;
 import lime.ui.Touch;
 import lime.system.Display;
 import lime.system.DisplayMode;
@@ -727,6 +729,8 @@ class FlashWindow
 	{
 		return textInputRect = value;
 	}
+
+	public function setTextInputType(type:TextInputType, returnKey:TextInputReturnKey):Void {}
 
 	public function setAppearance(value:lime.ui.WindowAppearance):Void {}
 

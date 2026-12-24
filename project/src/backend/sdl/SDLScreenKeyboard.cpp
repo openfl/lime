@@ -125,6 +125,9 @@ namespace lime {
 	// iOS observes UIKit's notifications, in SDLScreenKeyboardUIKit.mm. Android's GameActivity calls in
 	// through JNI, below.
 	void SDLScreenKeyboard::Observe () {}
+
+	// Only iOS is told here what the keyboard types. Android's GameActivity is told by Haxe
+	void SDLScreenKeyboard::SetType (SDL_Window* window, int type, int returnKey) {}
 	#endif
 
 

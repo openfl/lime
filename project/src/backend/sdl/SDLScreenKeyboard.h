@@ -19,6 +19,7 @@ namespace lime {
 			static void Init ();
 			static bool ProcessEvent (SDL_Event* event, WindowEvent* windowEvent);
 			static bool Push (Uint32 windowID, bool shown, int x, int y, int width, int height);
+			static void SetType (SDL_Window* window, int type, int returnKey);
 
 		private:
 

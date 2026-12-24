@@ -1107,6 +1107,11 @@ class NativeCFFI
 
 	@:cffi private static function lime_window_set_text_input_rect(handle:Dynamic, rect:Dynamic):Void;
 
+	// Android's is GameActivity's
+	#if ios
+	@:cffi private static function lime_window_set_text_input_type(handle:Dynamic, type:Int, returnKey:Int):Void;
+	#end
+
 	@:cffi private static function lime_window_set_title(handle:Dynamic, title:String):Dynamic;
 	@:cffi private static function lime_window_set_appearance(handle:Dynamic, appearance:Int):Void;
 	@:cffi private static function lime_window_get_appearance(handle:Dynamic):Int;
@@ -1946,6 +1951,11 @@ class NativeCFFI
 		"lime_window_set_text_input_enabled", "obv", false));
 	private static var lime_window_set_text_input_rect = new cpp.Callable<cpp.Object->cpp.Object->cpp.Void>(cpp.Prime._loadPrime("lime",
 		"lime_window_set_text_input_rect", "oov", false));
+	// Android's is GameActivity's
+	#if ios
+	private static var lime_window_set_text_input_type = new cpp.Callable<cpp.Object->Int->Int->cpp.Void>(cpp.Prime._loadPrime("lime",
+		"lime_window_set_text_input_type", "oiiv", false));
+	#end
 	private static var lime_window_set_appearance = new cpp.Callable<cpp.Object->Int->cpp.Void>(cpp.Prime._loadPrime("lime", "lime_window_set_appearance", "oiv", false));
 	private static var lime_window_get_appearance = new cpp.Callable<cpp.Object->Int>(cpp.Prime._loadPrime("lime", "lime_window_get_appearance", "oi", false));
 	private static var lime_window_set_title = new cpp.Callable<cpp.Object->String->cpp.Object>(cpp.Prime._loadPrime("lime", "lime_window_set_title", "oso",

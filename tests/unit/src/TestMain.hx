@@ -359,6 +359,7 @@ class TestMain extends Application
 		runner.addCase(new ui.MenuOpenCloseTest());
 		runner.addCase(new ui.MouseLockTest());
 		runner.addCase(new ui.ScreenKeyboardTest());
+		runner.addCase(new ui.TextInputTypeTest());
 		runner.addCase(new ui.TrayIconTest());
 		runner.addCase(new ui.WebViewTest());
 		runner.addCase(new ui.WindowCompositorTest());

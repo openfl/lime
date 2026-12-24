@@ -77,6 +77,7 @@ namespace lime {
 			virtual bool SetResizable (bool resizable);
 			virtual void SetTextInputEnabled (bool enabled);
 			virtual void SetTextInputRect (Rectangle *rect);
+			virtual void SetTextInputType (int type, int returnKey);
 			virtual const char* SetTitle (const char* title);
 			virtual void SetVSyncMode (int vsyncMode);
 			virtual bool SetAlwaysOnTop (bool alwaysOnTop);
