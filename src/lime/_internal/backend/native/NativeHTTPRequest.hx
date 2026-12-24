@@ -189,7 +189,8 @@ class NativeHTTPRequest
 			}
 		}
 
-		if (parent.contentType != null)
+		// A request has this type from the start, so a header given for the data is used over it
+		if (parent.contentType != null && (contentType == null || parent.contentType != "application/x-www-form-urlencoded"))
 		{
 			contentType = parent.contentType;
 		}

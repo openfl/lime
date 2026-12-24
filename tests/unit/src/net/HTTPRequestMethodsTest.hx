@@ -304,6 +304,26 @@ class HTTPRequestMethodsTest extends Test
 	}
 
 	@:timeout(15000)
+	public function testAContentTypeHeaderIsUsedOverTheTypeARequestStartsWith(async:Async):Void
+	{
+		var server = serve(function(_) return ScriptedResponse.text(200, "ok"));
+
+		ScriptedServer.each(["Content-Type", "content-type"], function(name, next)
+		{
+			var request = new HTTPRequest<String>();
+			request.method = POST;
+			request.headers.push(new HTTPRequestHeader(name, "application/json"));
+			request.data = Bytes.ofString("{}");
+			LoadOutcome.watch(request.load(server.url("/typed")), async, function(outcome)
+			{
+				Assert.isTrue(outcome.completed, name + " " + outcome);
+				Assert.same(["application/json"], last(server).headerValues("Content-Type"), "with a " + name + " header: " + last(server).head);
+				next();
+			});
+		}, function() async.done());
+	}
+
+	@:timeout(15000)
 	public function testDataWithoutATypeIsBytes(async:Async):Void
 	{
 		// RFC 9110 section 8.3: data of an unknown type is application/octet-stream. Without data there is nothing to name

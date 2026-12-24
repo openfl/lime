@@ -105,7 +105,8 @@ class HTML5HTTPRequestTest extends Test
 
 	/**
 		A Content-Type header names the data whatever its case, as header names have none (RFC 9110 section 5.1). The
-		browser joins the values of a header that is set twice, so the server was sent two types
+		browser joins the values of a header that is set twice, so the server was sent two types. It is used over the
+		type a request starts with too
 	**/
 	@:timeout(10000)
 	public function testAContentTypeHeaderNamesTheDataInAnyCase(async:Async):Void
@@ -119,12 +120,12 @@ class HTML5HTTPRequestTest extends Test
 		};
 		cleanups.push(function() prototype.setRequestHeader = original);
 
-		for (name in ["Content-Type", "content-type"])
+		for (name in ["Content-Type", "content-type"]) for (keepsType in [false, true])
 		{
 			types = [];
 			var request = new HTTPRequest<String>();
 			request.method = POST;
-			request.contentType = null;
+			if (!keepsType) request.contentType = null;
 			request.headers.push(new lime.net.HTTPRequestHeader(name, "application/json"));
 			request.data = Bytes.ofString("{}");
 			// The headers are set as the load starts
