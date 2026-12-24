@@ -40,6 +40,8 @@ class ClipboardFormatTest extends Test
 	public function testAnImageWithoutPixelsIsRefused():Void
 	{
 		// One that was not loaded, or was let go of, has no pixels to write, and kept, it broke every later setData()
+		// An image another test set is not the one looked for
+		@:privateAccess Clipboard.__items.remove(IMAGE);
 		var threw:Dynamic = null;
 		var taken = true;
 		try
