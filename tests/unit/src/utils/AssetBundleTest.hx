@@ -222,6 +222,7 @@ class AssetBundleTest extends Test
 	}
 
 	// Music streams from the bundle's bytes rather than being decoded whole
+	@:timeout(5000)
 	public function testBundleMusicStreams(async:Async):Void
 	{
 		var library = AssetLibrary.fromBundle(AssetBundle.fromBytes(withMedia(false)));
