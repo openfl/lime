@@ -104,7 +104,7 @@ class NativeWindow
 		cursor = DEFAULT;
 		displayMode = new DisplayMode(0, 0, 0, 0);
 		var attributes = parent.__attributes;
-		var contextAttributes:RenderContextAttributes = Reflect.hasField(attributes, "context") ? attributes.context : {};
+		var contextAttributes:RenderContextAttributes = attributes.context != null ? attributes.context : {};
 		this.contextAttributes = contextAttributes;
 
 		var resolvedFrameRate = parent.application.__resolveFrameRate(attributes);
