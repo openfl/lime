@@ -359,6 +359,74 @@ class ThreadPoolTest extends Test
 		Assert.equals(2000, completed);
 	}
 
+	public function testAJobCanceledAsItBeginsNeverRuns():Void
+	{
+		// onRun says a job is about to begin, and a listener that canceled it there still had its work function called
+		var pool = new ThreadPool(0, 1, SINGLE_THREADED);
+		var ran = [];
+		var completed = [];
+		var first = -1;
+		pool.onRun.add(function(state) if (state.name == "first") pool.cancelJob(first));
+		pool.onComplete.add(function(message) completed.push(message));
+
+		first = pool.run(recordRun, {name: "first", ran: ran});
+		pool.run(recordRun, {name: "second", ran: ran});
+		pumpUntil(pool, function() return completed.length > 0);
+		pumpFor(pool, 0.05);
+
+		Assert.equals("second", ran.join(","), "the work functions called");
+		Assert.equals("second", completed.join(","));
+		Assert.equals(0, pool.activeJobs);
+	}
+
+	public function testCancelingThePoolAsAJobBeginsRunsNoJob():Void
+	{
+		var pool = new ThreadPool(0, 1, SINGLE_THREADED);
+		var ran = [];
+		var completed = 0;
+		pool.onRun.add(function(state) pool.cancel());
+		pool.onComplete.add(function(message) completed++);
+
+		pool.run(recordRun, {name: "first", ran: ran});
+		pool.run(recordRun, {name: "second", ran: ran});
+		pumpFor(pool, 0.05);
+
+		Assert.equals("", ran.join(","), "the work functions called");
+		Assert.equals(0, completed);
+		Assert.equals(0, pool.activeJobs);
+	}
+
+	public function testAJobOnTheMainThreadCanCancelItsPool():Void
+	{
+		// What a canceled job sends is ignored, and what the job does after that still runs
+		var pool = new ThreadPool(0, 1, SINGLE_THREADED);
+		var events = [];
+		pool.onProgress.add(function(message) events.push("progress"));
+		pool.onComplete.add(function(message) events.push("complete " + message));
+		pool.onError.add(function(message) events.push("error"));
+
+		var reached = [];
+		pool.run(function(state:Dynamic, output:WorkOutput)
+		{
+			pool.cancel();
+			output.sendProgress(1);
+			reached.push("progress");
+			output.sendComplete("canceled");
+			reached.push("complete");
+		});
+		pumpFor(pool, 0.05);
+
+		Assert.equals("progress,complete", reached.join(","), "how far the job went after it canceled the pool");
+		Assert.equals("", events.join(","));
+		Assert.equals(0, pool.activeJobs);
+		Assert.isNull(pool.activeJob);
+
+		// The pool takes more jobs
+		pool.run(recordRun, {name: "next", ran: []});
+		pumpUntil(pool, function() return events.length > 0);
+		Assert.equals("complete next", events.join(","));
+	}
+
 	// Work functions
 
 	private static function countToThree(state:Dynamic, output:WorkOutput):Void
@@ -414,6 +482,12 @@ class ThreadPoolTest extends Test
 	{
 		Sys.sleep(0.005);
 		output.sendProgress(0);
+	}
+
+	private static function recordRun(state:Dynamic, output:WorkOutput):Void
+	{
+		(state.ran : Array<String>).push(state.name);
+		output.sendComplete(state.name);
 	}
 
 	private static function recordStart(state:Dynamic, output:WorkOutput):Void

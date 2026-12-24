@@ -294,6 +294,8 @@ class ThreadPool extends WorkOutput
 			throw "Call cancel() only from the main thread.";
 		}
 
+		var oldActiveJob:Null<JobData> = activeJob;
+
 		#if lime_threads
 		// Dispatch error events.
 		if (error != null)
@@ -364,7 +366,9 @@ class ThreadPool extends WorkOutput
 		__singleThreadedJobRunning = false;
 
 		__jobComplete.value = false;
-		activeJob = null;
+
+		// The job this was called from, if any, may still send events, which are ignored by its ID
+		activeJob = oldActiveJob;
 	}
 
 	/**
@@ -907,6 +911,13 @@ class ThreadPool extends WorkOutput
 			{
 				job.startTime = jobStartTime;
 				onRun.dispatch(job.state);
+
+				// A listener may cancel the job before any of it runs
+				if (__singleThreadedJobs.first() != job)
+				{
+					activeJob = null;
+					continue;
+				}
 			}
 
 			__jobComplete.value = false;
