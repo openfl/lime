@@ -125,7 +125,8 @@ class HTML5HTTPRequest
 
 		for (header in parent.headers)
 		{
-			if (header.name == "Content-Type")
+			// Field names are case-insensitive, and the browser joins the values of a header that is set twice
+			if (header.name.toLowerCase() == "content-type")
 			{
 				contentType = header.value;
 			}

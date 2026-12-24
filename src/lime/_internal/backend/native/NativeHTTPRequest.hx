@@ -176,7 +176,7 @@ class NativeHTTPRequest
 
 		for (header in cast(parent.headers, Array<Dynamic>))
 		{
-			if (header.name == "Content-Type")
+			if (isContentType(header.name))
 			{
 				contentType = header.value;
 			}
@@ -290,7 +290,7 @@ class NativeHTTPRequest
 
 		for (header in cast(parent.headers, Array<Dynamic>))
 		{
-			if (header.name != "Content-Type")
+			if (!isContentType(header.name))
 			{
 				var name = Std.string(header.name).toLowerCase();
 				if (!sendCredentials && (name == "authorization" || name == "cookie")) continue;
@@ -432,6 +432,12 @@ class NativeHTTPRequest
 			multiProgressTimer.run = multiProgressTimer_onRun;
 			multiProgressTimer_onRun();
 		}
+	}
+
+	// RFC 9110 section 5.1: field names are case-insensitive
+	private static function isContentType(name:Dynamic):Bool
+	{
+		return Std.string(name).toLowerCase() == "content-type";
 	}
 
 	// The scheme, host and port of a URL, with the scheme's own port when it has none
