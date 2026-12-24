@@ -367,8 +367,8 @@ class HTTPRequestResponseTest extends Test
 	@:timeout(20000)
 	public function testAnUploadReportsItsProgress(async:Async):Void
 	{
-		// Against its own length, as the server reads it
-		var size = 8 * 1024 * 1024;
+		// Against its own length, as the server reads it. Linux takes several megabytes into its buffers at once
+		var size = 64 * 1024 * 1024;
 		var listener = new sys.net.Socket();
 		listener.bind(new sys.net.Host("127.0.0.1"), 0);
 		listener.listen(1);
@@ -383,7 +383,7 @@ class HTTPRequestResponseTest extends Test
 				for (i in 0...Std.int(size / buffer.length))
 				{
 					connection.input.readFullBytes(buffer, 0, buffer.length);
-					Sys.sleep(0.05);
+					Sys.sleep(0.01);
 				}
 				connection.output.writeString("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
 				connection.close();
