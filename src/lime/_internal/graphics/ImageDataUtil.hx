@@ -1529,6 +1529,8 @@ class ImageDataUtil
 				_threshold = threshold;
 		}
 
+		if (!image.transparent) _color.a = 0xFF;
+
 		var _operation = switch (operation)
 		{
 			case "!=": NOT_EQUALS;

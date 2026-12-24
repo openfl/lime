@@ -591,6 +591,22 @@ class ImageCopyTest extends Test
 		Assert.equals(1, count);
 	}
 
+	public function testThresholdKeepsAnOpaqueImageOpaque():Void
+	{
+		// A color with no alpha, such as 0xFF0000, is opaque in an opaque image, as with setPixel32 and fillRect
+		for (format in [RGBA32, ARGB32, BGRA32])
+		{
+			for (premultiplied in [false, true])
+			{
+				var image = ImageFixture.create(2, 1, 0xFF102030, format, premultiplied, false);
+				ImageFixture.poke(image, 1, 0, 0xFFF0F0F0);
+
+				Assert.equals(1, image.threshold(image, image.rect, new Vector2(), "<", 0xFF808080, 0x00FF8040, 0xFFFFFFFF, false, ARGB32));
+				ImageFixture.assertPixels([0xFFFF8040, 0xFFF0F0F0], image, 0, ImageFixture.formatName(format) + (premultiplied ? ", premultiplied" : ""));
+			}
+		}
+	}
+
 	public function testThresholdSetsTheColorInAPremultipliedImage():Void
 	{
 		var source = fromRows([[0xFF300000]]);
