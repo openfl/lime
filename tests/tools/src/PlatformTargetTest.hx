@@ -107,6 +107,26 @@ class PlatformTargetTest extends Test
 		Assert.isFalse(target.project.config.exists("project.rebuild.path"));
 	}
 
+	// A tools extension's own target may leave out the last arguments, which have defaults
+	public function testATargetNeedsNoTargetFlagsOfItsOwn():Void
+	{
+		fixture.prepare();
+		FileSystem.createDirectory(Path.combine(fixture.directory, "Export"));
+		var target = new RecordingTarget("build", new HXProject());
+		target.targetDirectory = Path.combine(fixture.directory, "Export");
+		target.execute([]);
+
+		Fixture.assertSame(["update", "build"], target.steps);
+	}
+
+	public function testATargetCanBeMadeWithoutAProject():Void
+	{
+		var target = new PlatformTarget();
+
+		Assert.isNull(target.project);
+		Assert.equals("release", target.buildType);
+	}
+
 	public function testTheBuildTypeFollowsDebugAndFinal():Void
 	{
 		Assert.equals("release", create("build").buildType);

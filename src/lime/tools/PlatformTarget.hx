@@ -37,13 +37,13 @@ class PlatformTarget
 			{
 				buildType = "final";
 			}
-		}
 
-		for (haxeflag in project.haxeflags)
-		{
-			if (haxeflag == "--no-output")
+			for (haxeflag in project.haxeflags)
 			{
-				noOutput = true;
+				if (haxeflag == "--no-output")
+				{
+					noOutput = true;
+				}
 			}
 		}
 	}
@@ -99,7 +99,7 @@ class PlatformTarget
 		}
 
 		if (command == "update"
-				|| ((command == "build" || command == "test") && !targetFlags.exists("noupdate")))
+				|| ((command == "build" || command == "test") && !project.targetFlags.exists("noupdate")))
 		{
 			logCommand("update");
 
