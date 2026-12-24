@@ -599,6 +599,25 @@ class ProjectElementsTest extends Test
 		Assert.equals("4321", project.keystore.aliasPassword);
 	}
 
+	// "every node in the project file format supports if and unless attributes"
+	public function testCommandArgumentsHonourIfAndUnless():Void
+	{
+		var project = fixture.parse('<project>
+			<set name="red" />
+			<prebuild command="tool one">
+				<arg>two</arg>
+				<arg if="red">three</arg>
+				<arg unless="red">four</arg>
+			</prebuild>
+			<postbuild cmd="tool" if="never-set" />
+		</project>');
+
+		Assert.equals(1, project.preBuildCallbacks.length);
+		Assert.equals("tool", project.preBuildCallbacks[0].command);
+		Fixture.assertSame(["one", "two", "three"], project.preBuildCallbacks[0].args);
+		Assert.equals(0, project.postBuildCallbacks.length);
+	}
+
 	// A size that isn't a number is left out with a warning, as an icon's is
 	public function testAStoryboardImagesetWithAnInvalidSizeIsKeptWithoutIt():Void
 	{

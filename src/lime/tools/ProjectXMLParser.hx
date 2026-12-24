@@ -920,7 +920,7 @@ class ProjectXMLParser extends HXProject
 		{
 			for (arg in element.elements)
 			{
-				if (arg.name == "arg")
+				if (arg.name == "arg" && isValidElement(arg, ""))
 				{
 					command.args.push(arg.innerData);
 				}
