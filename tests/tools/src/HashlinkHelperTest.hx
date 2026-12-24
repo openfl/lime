@@ -71,6 +71,15 @@ class HashlinkHelperTest extends Test
 		Assert.equals(WINDOWS_CUI, launcherSubsystem(false, true));
 	}
 
+	// SHOW_CONSOLE is what a release build that failed in silence is built again with
+	public function testShowConsoleGivesTheConsoleBackToAnEarlierReleaseBuild():Void
+	{
+		// HashLink was installed some time before the application was built
+		Sys.sleep(1.1);
+		Assert.equals(WINDOWS_GUI, launcherSubsystem(false, false));
+		Assert.equals(WINDOWS_CUI, launcherSubsystem(false, true));
+	}
+
 	/** Copies the stand-in hl.exe as the tools do for a build, and reads the copy's subsystem **/
 	private function launcherSubsystem(debug:Bool, showConsole:Bool):Int
 	{
