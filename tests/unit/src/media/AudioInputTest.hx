@@ -4,6 +4,7 @@ import haxe.Timer;
 import lime.media.AudioInput;
 import lime.system.PermissionStatus;
 #if (lime_cffi && lime_openal && !macro)
+import lime.media.openal.AL;
 import lime.media.openal.ALC;
 #end
 import utest.Assert;
@@ -75,6 +76,70 @@ class AudioInputTest extends Test
 		var marked = [for (device in AudioInput.devices) if (device.isDefault) device.name];
 
 		Assert.same(defaultDevice != null ? [defaultDevice.name] : [], marked);
+	}
+
+	public function testCaptureIsSupportedWhereThereIsADevice():Void
+	{
+		Assert.equals(AudioInput.defaultDevice != null || AudioInput.devices.length > 0, AudioInput.isSupported);
+	}
+
+	// What OpenAL names can leave the default out, and be nothing at all where it can't capture
+	public function testTheDefaultDeviceIsListedFirstWhereOpenALLeavesItOut():Void
+	{
+		Assert.same(["Line In", "Microphone*"], list(["Line In", "Microphone"], "Microphone"));
+		Assert.same(["Microphone*", "Line In"], list(["Line In"], "Microphone"));
+		Assert.same(["Microphone*"], list([], "Microphone"));
+		Assert.same(["Microphone*"], list(null, "Microphone"));
+		Assert.same(["Line In"], list(["", null, "Line In"], null));
+		Assert.same(["Line In"], list(["Line In"], ""));
+		Assert.same([], list(null, null));
+	}
+
+	private static function list(names:Array<String>, defaultName:String):Array<String>
+	{
+		var devices:Array<lime.media.AudioInputDevice> = @:privateAccess lime._internal.backend.native.NativeAudioInput.createDevices(names, defaultName);
+		return [for (device in devices) device.name + (device.isDefault ? "*" : "")];
+	}
+
+	// The microphone gives samples as they were asked for, so each format is asked of OpenAL as its own, and one Lime
+	// doesn't have is refused rather than read as another
+	public function testEachFormatIsAskedForAsItIs():Void
+	{
+		for (format in [
+			{channels: 1, bits: 8, expected: AL.FORMAT_MONO8},
+			{channels: 1, bits: 16, expected: AL.FORMAT_MONO16},
+			{channels: 2, bits: 8, expected: AL.FORMAT_STEREO8},
+			{channels: 2, bits: 16, expected: AL.FORMAT_STEREO16},
+			{channels: 1, bits: 24, expected: 0},
+			{channels: 2, bits: 32, expected: 0},
+			{channels: 0, bits: 16, expected: 0},
+			{channels: 4, bits: 16, expected: 0}
+		])
+		{
+			// Opened as an input it can't be, as creating one opens the microphone where there is one
+			var input = new AudioInput(null, 44100, 0, 16);
+			@:privateAccess input.channels = format.channels;
+			@:privateAccess input.bitsPerSample = format.bits;
+			Assert.equals(format.expected, @:privateAccess input.__backend.getFormat(), format.channels + " channels of " + format.bits + " bits");
+			input.dispose();
+		}
+	}
+
+	public function testAFormatThereIsNotDoesNotStart():Void
+	{
+		for (processed in [false, true])
+		{
+			for (format in [[1, 24], [2, 32], [0, 16], [3, 16]])
+			{
+				var input = new AudioInput(null, 44100, format[0], format[1]);
+				input.noiseSuppression = processed;
+				input.start();
+				Assert.isFalse(input.running, format[0] + " channels of " + format[1] + " bits started");
+				Assert.equals(0, input.samplesAvailable);
+				Assert.equals(0, input.read(haxe.io.Bytes.alloc(64), 4));
+				input.dispose();
+			}
+		}
 	}
 	#end
 

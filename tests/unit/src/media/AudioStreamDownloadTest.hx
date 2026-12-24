@@ -342,6 +342,101 @@ class AudioStreamDownloadTest extends Test
 		});
 	}
 
+	public function testTheFormatComesFromTheURLsExtension():Void
+	{
+		// An MP3's bytes don't say what they are, so SDL_sound is given the extension
+		for (url in [
+			{path: "http://localhost/sounds/theme.mp3", ext: "mp3"},
+			{path: "http://localhost/theme.mp3?version=1.2", ext: "mp3"},
+			{path: "http://localhost/theme.mp3#start", ext: "mp3"},
+			{path: "http://localhost/theme.mp3?file=old.wav#part.ogg", ext: "mp3"},
+			{path: "http://localhost/theme.mp3#part?file=old.wav", ext: "mp3"},
+			{path: "http://localhost/v1.2/theme", ext: null},
+			{path: "http://localhost/theme?file=old.wav", ext: null}
+		])
+		{
+			var download = new NativeAudioDownload(url.path);
+			Assert.equals(url.ext, download.ext, "the extension of " + url.path + " is " + download.ext);
+			download.cancel();
+		}
+	}
+
+	@:timeout(20000)
+	public function testAURLStreamIsGivenOnceEnoughHasArrivedAndReportsProgressUntilThen(async:Async):Void
+	{
+		// Small pieces, so many arrive before the sound opens, though it could open from the first
+		NativeAudioDownload.START_BYTES = 40 * 1024;
+		var url = serve(tone(8), 4 * 1024, 0.05);
+		var given = false;
+		var furthest = 0;
+		var late = 0;
+
+		AudioBuffer.loadFromFileStream(url).onProgress(function(loaded, total)
+		{
+			if (given) late++;
+			if (loaded > furthest) furthest = loaded;
+		}).onComplete(function(buffer)
+		{
+			given = true;
+			var download:NativeAudioDownload = buffer.__srcSDLSoundDownload;
+			Assert.notNull(download, "the stream was given after all of it had arrived");
+			if (download == null)
+			{
+				async.done();
+				return;
+			}
+
+			var arrived = NativeCFFI.lime_sdl_sound_download_get_length(download.handle);
+			Assert.isTrue(arrived >= NativeAudioDownload.START_BYTES, "the stream was given once " + arrived + " bytes had arrived");
+			Assert.isTrue(furthest > 0, "no progress was reported before the stream was given");
+
+			waitFor(function() return buffer.__srcSDLSoundBytes != null, 15, function(whole)
+			{
+				Assert.isTrue(whole, "all of the sound never arrived");
+				Assert.equals(0, late, "progress was reported " + late + " times after the stream was given");
+				Assert.isNull(download.timer, "the download still checks for more once all of it has arrived");
+				buffer.dispose();
+				async.done();
+			});
+		}).onError(function(error)
+		{
+			Assert.fail("the URL did not stream: " + error);
+			async.done();
+		});
+	}
+
+	@:timeout(20000)
+	public function testAnMP3WithALongTagStreamsOnceItsSoundStarts(async:Async):Void
+	{
+		// An ID3v2 tag of 64 KB, as one that holds a picture, before 14 s of frames: nothing can be opened from the
+		// first part of it
+		var frames = silentMP3(550);
+		var tag = Bytes.alloc(10 + 64 * 1024);
+		tag.fill(0, tag.length, 0);
+		tag.blit(0, Bytes.ofString("ID3"), 0, 3);
+		tag.set(3, 3);
+		// The size, seven bits to a byte
+		tag.set(7, (64 * 1024) >> 14);
+
+		var body = new BytesBuffer();
+		body.add(tag);
+		body.add(frames);
+		var url = serve(body.getBytes(), 16 * 1024, 0.05, "/sound.mp3");
+
+		AudioBuffer.loadFromFileStream(url).onComplete(function(buffer)
+		{
+			Assert.notNull(buffer.__srcSDLSoundDownload, "the stream was given after all of it had arrived");
+			Assert.equals(44100, buffer.sampleRate);
+			Assert.equals(1, buffer.channels);
+			buffer.dispose();
+			async.done();
+		}).onError(function(error)
+		{
+			Assert.fail("the URL did not stream: " + error);
+			async.done();
+		});
+	}
+
 	// A source that plays a sound as it downloads reads it as it was when it opened, so it is opened again to seek, also
 	// once all of the sound has arrived. The first seek after that went to the start instead
 	@:timeout(20000)

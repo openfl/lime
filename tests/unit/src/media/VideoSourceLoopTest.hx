@@ -46,6 +46,41 @@ class VideoSourceLoopTest extends Test
 		videos = [];
 	}
 
+	@:timeout(40000)
+	public function testAVideoPlaysOnceMoreForEachLoopAndCompletesOnce(async:Async):Void
+	{
+		var video = open(SILENT_PATH, async);
+		if (video == null) return;
+
+		var completions = 0;
+		var passes = 1;
+		var last = 0;
+		video.onComplete.add(function() completions++);
+		video.loops = 2;
+		video.play();
+
+		play(video, function()
+		{
+			var time = video.currentTime;
+			if (time < last - video.length / 2) passes++;
+			last = time;
+			return completions > 0;
+		}, TIMEOUT * 2, function(done)
+		{
+			Assert.isTrue(done, "the video never completed, at " + video.currentTime + " ms of pass " + passes);
+			Assert.equals(3, passes, "a video with 2 loops played " + passes + " times");
+			Assert.equals(0, video.loops);
+			Assert.isFalse(video.playing);
+			Assert.isTrue(Math.abs(video.currentTime - video.length) < 50, "completed at " + video.currentTime + " ms of " + video.length);
+
+			Timer.delay(function()
+			{
+				Assert.equals(1, completions, "onComplete was dispatched " + completions + " times");
+				async.done();
+			}, 200);
+		});
+	}
+
 	// The next loop's sound is queued before this one's picture ends, and a video told not to loop then completed only
 	// once all of the next loop's sound had played, over a still picture
 	@:timeout(40000)
@@ -123,6 +158,153 @@ class VideoSourceLoopTest extends Test
 		assertNothingOpen(video, "a video that failed to open");
 		async.done();
 	}
+
+	@:timeout(30000)
+	public function testAVideoFromBytesIsAsLongAsItsBytes(async:Async):Void
+	{
+		var bytes = sys.io.File.getBytes(lime.media.VideoDecoder.__resolvePath(PATH));
+		var video = open(PATH, async);
+		if (video == null) return;
+
+		Assert.isTrue(video.openBytes(bytes));
+		Assert.equals(bytes.length, Std.int(video.bytesTotal));
+		Assert.equals(bytes.length, Std.int(video.bytesLoaded));
+		async.done();
+	}
+
+	@:timeout(30000)
+	public function testStoppingReturnsToTheFirstFrame(async:Async):Void
+	{
+		var video = open(PATH, async);
+		if (video == null) return;
+
+		video.gain = 0;
+		video.play();
+
+		play(video, function() return video.currentTime > 400, TIMEOUT, function(played)
+		{
+			Assert.isTrue(played, "the video did not play");
+			video.stop();
+			Assert.isFalse(video.playing);
+			Assert.equals(0, video.currentTime);
+
+			var read = false;
+			waitUntil(function() return read = video.readFrame(frame), TIMEOUT, function(_)
+			{
+				Assert.isTrue(read, "no frame came once the video had stopped");
+				Assert.isTrue(frame.time < 0.04, "the frame shown once stopped is at " + frame.time + " s");
+				Assert.equals(0, video.currentTime);
+				async.done();
+			});
+		});
+	}
+
+	// Playback stops where a stream can't be decoded, reported once, and playing again tries again from there
+	@:timeout(30000)
+	public function testAVideoThatCannotBeDecodedPausesAndIsReportedOnce(async:Async):Void
+	{
+		var video = open(PATH, async);
+		if (video == null) return;
+
+		var errors:Array<String> = [];
+		var completions = 0;
+		video.onError.add(function(message) errors.push(message));
+		video.onComplete.add(function() completions++);
+		video.gain = 0;
+		video.play();
+
+		play(video, function() return video.currentTime > 400, TIMEOUT, function(_)
+		{
+			// What a read that fails leaves
+			video.__backend.decoder.error = true;
+
+			var stopped = -1;
+			var until = Timer.stamp() + 0.3;
+			play(video, function() return Timer.stamp() > until, TIMEOUT, function(_)
+			{
+				stopped = video.currentTime;
+				Assert.equals(1, errors.length, "the error was reported " + errors.length + " times");
+				Assert.isTrue(errors.length > 0 && errors[0].indexOf(PATH) > -1, "the error doesn't name the video: " + errors);
+				Assert.isFalse(video.playing);
+				Assert.isTrue(stopped >= 400 && stopped < 1500, "the video stopped at " + stopped + " ms");
+
+				video.play();
+				Assert.isTrue(video.playing, "the video did not play again");
+				Assert.isTrue(Math.abs(video.currentTime - stopped) < 50, "played again from " + video.currentTime + " ms, having stopped at " + stopped);
+
+				play(video, function() return completions > 0, TIMEOUT, function(completed)
+				{
+					Assert.isTrue(completed, "the video did not play on to its end");
+					Assert.equals(1, errors.length);
+					async.done();
+				});
+			});
+		});
+	}
+
+	@:timeout(30000)
+	public function testDropLateFramesIsKeptForTheNextLoop(async:Async):Void
+	{
+		var video = open(SILENT_PATH, async);
+		if (video == null) return;
+
+		var backend = video.__backend;
+		video.loops = 1;
+		video.dropLateFrames = false;
+		video.play();
+
+		play(video, function() return backend.loopDecoder != null, TIMEOUT, function(opened)
+		{
+			Assert.isTrue(opened, "the next loop was not opened");
+			if (opened)
+			{
+				Assert.isFalse(backend.loopDecoder.dropLateFrames, "the next loop skips late frames, which was turned off");
+				video.dropLateFrames = true;
+				Assert.isTrue(backend.loopDecoder.dropLateFrames, "the next loop keeps late frames, though skipping them was turned on");
+				Assert.isTrue(backend.decoder.dropLateFrames);
+			}
+			async.done();
+		});
+	}
+
+	#if lime_threads
+	// The thread that opens and closes loops ends once it has had nothing to do for a while, and starts again
+	@:timeout(60000)
+	public function testTheLoopThreadEndsOnceIdleAndStartsAgain(async:Async):Void
+	{
+		var video = open(SILENT_PATH, async);
+		if (video == null) return;
+
+		var first = video.__backend.decoder;
+		video.loops = 1;
+		video.play();
+
+		play(video, function() return video.__backend.decoder != first, TIMEOUT, function(looped)
+		{
+			Assert.isTrue(looped, "the video did not go on to its next loop");
+			video.dispose();
+
+			waitUntil(function() return !NativeVideoSource.loopThreadStarted, 12, function(ended)
+			{
+				Assert.isTrue(ended, "the loop thread was kept running with nothing to do");
+				Assert.equals(0, NativeVideoSource.retiredDecoders.length, "decoders were left to close");
+				Assert.isNull(first.source, "the first loop's decoder was never closed");
+
+				var next = open(SILENT_PATH, async);
+				if (next == null) return;
+				first = next.__backend.decoder;
+				next.loops = 1;
+				next.play();
+
+				play(next, function() return next.__backend.decoder != first, TIMEOUT, function(loopedAgain)
+				{
+					Assert.isTrue(loopedAgain, "a video played after the loop thread had ended did not go on to its next loop");
+					async.done();
+				});
+			});
+		});
+	}
+	#end
 
 	// Helpers
 

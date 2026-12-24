@@ -232,7 +232,12 @@ class CameraInputTest extends Test
 
 		Assert.isFalse(input.running, "a camera that does not exist started");
 		Assert.equals(1, errors.length, "onError was not dispatched once");
-		if (errors.length > 0) Assert.isTrue(errors[0] != null && errors[0] != "", "onError has no message");
+		if (errors.length > 0)
+		{
+			Assert.isTrue(errors[0] != null && errors[0] != "", "onError has no message");
+			// Only a platform with no cameras is said to have none
+			Assert.equals(!CameraInput.isSupported, Std.string(errors[0]).indexOf("not supported") > -1, "the message was " + errors[0]);
+		}
 		Assert.isFalse(input.readFrame(new VideoFrame()));
 
 		// The values asked for are kept
