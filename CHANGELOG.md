@@ -510,6 +510,7 @@ All changes:
 - Fixed assets taken out of a project staying in the application on macOS, iOS, tvOS and Android until the output folder was cleaned.
 - Fixed a system environment variable named after a target, such as `android`, still making `if="android"` hold in builds for other targets.
 - Fixed a system environment variable that a project removes with `<unset>` still reaching its templates.
+- Fixed `setenv()` in HXP projects not replacing a variable the system had already set in what the platform and its templates read, such as `ANDROID_SDK`, and not removing one given `null`.
 
 8.3.2 (05/13/2026)
 ------------------

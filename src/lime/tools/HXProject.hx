@@ -532,10 +532,7 @@ class HXProject extends Script
 
 		if (project != null)
 		{
-			for (key in project.environment.keys())
-			{
-				Sys.putEnv(key, project.environment[key]);
-			}
+			useEnvironment(project.environment);
 
 			var defines = MapTools.copyDynamic(userDefines);
 			MapTools.copyKeys(project.defines, defines);
@@ -1125,6 +1122,33 @@ class HXProject extends Script
 		if (value != "")
 		{
 			environment.set(name, value);
+		}
+	}
+
+	/**
+		Makes the environment of a project that ran in another process the one of this process, and of the
+		projects made here from now on, as setenv() does in a project that is read here. A platform's own
+		project, which the project is merged into, would otherwise keep the values from before it ran.
+	**/
+	private static function useEnvironment(environment:Map<String, String>):Void
+	{
+		if (_environment != null)
+		{
+			for (key in [for (key in _environment.keys()) key])
+			{
+				if (!environment.exists(key))
+				{
+					_environment.remove(key);
+					Sys.putEnv(key, "");
+				}
+			}
+		}
+
+		for (key in environment.keys())
+		{
+			var value = environment.get(key);
+			if (_environment != null) _environment.set(key, value);
+			Sys.putEnv(key, value);
 		}
 	}
 

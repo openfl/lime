@@ -398,6 +398,47 @@ class HXProjectTest extends Test
 		Environment.restore(name, previous);
 	}
 
+	// A project.hxp runs in a process of its own, and its setenv() calls count in the tools as a project.xml's
+	// <setenv> tags do: in the commands they run, and in the platform's project, which it is merged into
+	public function testTheEnvironmentOfAnHxpProjectIsTheOneTheToolsGoOnWith():Void
+	{
+		fixture.prepare();
+
+		var names = ["LIME_TOOLS_TEST_CHANGED", "LIME_TOOLS_TEST_REMOVED", "LIME_TOOLS_TEST_ADDED", "LIME_TOOLS_TEST_KEPT"];
+		var previous = [for (name in names) Sys.getEnv(name)];
+
+		for (name in names)
+		{
+			if (name == "LIME_TOOLS_TEST_ADDED") continue;
+			HXProject._environment.set(name, "before");
+			Sys.putEnv(name, "before");
+		}
+
+		// The project has a copy, which its process gives back
+		var project = new HXProject();
+		project.environment = ["LIME_TOOLS_TEST_CHANGED" => "after", "LIME_TOOLS_TEST_ADDED" => "after", "LIME_TOOLS_TEST_KEPT" => "before"];
+		@:privateAccess HXProject.useEnvironment(project.environment);
+
+		var variables = [for (name in names) Sys.getEnv(name)];
+		var platformProject = new HXProject();
+		platformProject.merge(project);
+
+		for (i in 0...names.length)
+		{
+			Environment.restore(names[i], previous[i]);
+		}
+
+		Assert.equals("after", variables[0]);
+		Assert.isTrue(isEmpty(variables[1]));
+		Assert.equals("after", variables[2]);
+		Assert.equals("before", variables[3]);
+
+		Assert.equals("after", platformProject.environment.get(names[0]));
+		Assert.isFalse(platformProject.environment.exists(names[1]));
+		Assert.equals("after", platformProject.environment.get(names[2]));
+		Assert.equals("before", platformProject.environment.get(names[3]));
+	}
+
 	// <haxelib repository="..." />: the tools start again when the project's repository is another one
 	public function testAnotherHaxelibRepositoryStartsTheToolsAgain():Void
 	{
