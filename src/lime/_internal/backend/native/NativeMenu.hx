@@ -206,7 +206,11 @@ class NativeMenu
 		return (items != null && id > 0 && id <= items.length) ? items[id - 1] : null;
 	}
 
-	public static function getKeyEquivalentItem(items:Array<MenuItem>, keyCode:KeyCode, modifier:KeyModifier):MenuItem
+	/**
+		The item a key press selects. `items` also has those removed from `menu` while it was shown, whose IDs are
+		kept for a late selection, and which are left out here.
+	**/
+	public static function getKeyEquivalentItem(items:Array<MenuItem>, keyCode:KeyCode, modifier:KeyModifier, menu:Menu = null):MenuItem
 	{
 		if (items == null || keyCode == UNKNOWN) return null;
 
@@ -218,7 +222,8 @@ class NativeMenu
 				&& item.submenu == null
 				&& !item.isSeparator
 				&& getModifierMask(item.keyModifier) == modifiers
-				&& isEnabled(item))
+				&& isEnabled(item)
+				&& (menu == null || (item.menu != null && item.menu.__isDescendantOf(menu))))
 			{
 				return item;
 			}

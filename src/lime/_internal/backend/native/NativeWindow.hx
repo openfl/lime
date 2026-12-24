@@ -605,7 +605,7 @@ class NativeWindow
 
 	public function handleMenuKeyEquivalent(keyCode:KeyCode, modifier:KeyModifier):Bool
 	{
-		var item = NativeMenu.getKeyEquivalentItem(menuItems, keyCode, modifier);
+		var item = NativeMenu.getKeyEquivalentItem(menuItems, keyCode, modifier, parent.__menu);
 		if (item == null) return false;
 
 		item.__select();

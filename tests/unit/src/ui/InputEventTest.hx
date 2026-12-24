@@ -441,8 +441,9 @@ class InputEventTest extends Test
 		var window = open();
 		if (window == null) return;
 
-		// A key that is held repeats its press, and is released once
-		for (repeat in 0...3)
+		// A key that is held repeats its press, and is released once. An even number of presses, as an odd one leaves
+		// the window fullscreen if each toggles it too
+		for (repeat in 0...4)
 		{
 			key(KEY_DOWN, window.id, shortcutKey(), shortcutModifier(false));
 		}
@@ -478,6 +479,73 @@ class InputEventTest extends Test
 		}
 
 		Assert.equals("", toggled.join(","), "modifiers that toggled fullscreen: " + toggled.join(","));
+	}
+
+	public function testOtherKeysWithTheShortcutsModifiersAreNotTheShortcut():Void
+	{
+		var window = open();
+		if (window == null) return;
+
+		var toggled = [];
+
+		for (keyCode in [KeyCode.A, KeyCode.SPACE, KeyCode.NUMPAD_ENTER, KeyCode.LEFT_ALT])
+		{
+			key(KEY_DOWN, window.id, keyCode, shortcutModifier(false));
+			if (window.fullscreen) toggled.push(code(keyCode));
+			key(KEY_UP, window.id, keyCode, shortcutModifier(false));
+		}
+
+		Assert.equals("", toggled.join(","), "keys that toggled fullscreen: " + toggled.join(","));
+	}
+
+	/**
+		A menu that is filled again as it opens, as a list of recent files or an Edit menu is, has the shortcuts of
+		the items it has now. Those it had before are gone with their items.
+	**/
+	public function testAMenuFilledAgainAsItOpensHasTheShortcutsOfItsItems():Void
+	{
+		var window = open();
+		if (window == null) return;
+
+		if (!Window.supportsMenu)
+		{
+			// Only windows with a menu bar of their own have its key equivalents
+			Assert.pass();
+			return;
+		}
+
+		var bar = new Menu();
+		var file = new Menu();
+		bar.addSubmenu("File", file);
+
+		var heard = [];
+		var filled = 0;
+		var fill = function()
+		{
+			file.clear();
+			filled++;
+
+			var save = file.add(new MenuItem("Save " + filled));
+			save.keyCode = KeyCode.S;
+
+			// Only the first time
+			if (filled == 1) file.add(new MenuItem("Close")).keyCode = KeyCode.W;
+		};
+
+		fill();
+		window.menu = bar;
+		file.onOpen.add(fill);
+		bar.onSelect.add(function(item) heard.push("select " + item.label));
+		window.onKeyDown.add(function(keyCode:KeyCode, modifier:KeyModifier) heard.push("down " + code(keyCode)));
+
+		// As the native menu opens and closes
+		@:privateAccess file.__dispatchOpen();
+		@:privateAccess Menu.__applyDeferred();
+
+		key(KEY_DOWN, window.id, KeyCode.S, file.items[0].keyModifier);
+		key(KEY_DOWN, window.id, KeyCode.W, file.items[0].keyModifier);
+
+		Assert.equals("select Save 2,down " + code(KeyCode.W), heard.join(","));
 	}
 
 	public function testAMenuKeyEquivalentSelectsItsItemInsteadOfAKeyPress():Void
