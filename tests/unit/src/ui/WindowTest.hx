@@ -160,6 +160,23 @@ class WindowTest extends Test
 		Assert.equals("320x480", window.width + "x" + window.height, "resized beyond both limits");
 	}
 
+	public function testNullIsNoTitleAndNoTextInputRect():Void
+	{
+		var window = create(false);
+
+		if (window == null)
+		{
+			canCreateWindows();
+			return;
+		}
+
+		window.title = null;
+		Assert.equals("", window.title);
+		window.title = "WindowTest";
+		Assert.equals("WindowTest", window.title);
+		Assert.isNull(window.setTextInputRect(null));
+	}
+
 	public function testTheFrameRateOutlastsOtherFrameSettings():Void
 	{
 		// The first window created becomes the application's own

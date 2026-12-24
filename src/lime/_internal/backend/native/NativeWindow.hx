@@ -1034,7 +1034,7 @@ class NativeWindow
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
-			NativeCFFI.lime_window_set_text_input_rect(handle, value);
+			if (value != null) NativeCFFI.lime_window_set_text_input_rect(handle, value);
 			#end
 		}
 
@@ -1217,6 +1217,8 @@ class NativeWindow
 
 	public function setTitle(value:String):String
 	{
+		if (value == null) value = "";
+
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
