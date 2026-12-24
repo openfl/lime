@@ -3,8 +3,11 @@ package media;
 import utest.Assert;
 import utest.Test;
 #if (neko && lime_cffi && !macro && lime_openalsoft)
+import lime.media.AudioBuffer;
 import lime.media.AudioManager;
 import lime.media.AudioOutputDevice;
+import lime.media.AudioSource;
+import lime.media.openal.AL;
 import lime.media.openal.ALC;
 #end
 
@@ -281,6 +284,47 @@ class AudioOutputChangeTest extends Test
 		update();
 		check("Speakers", 1);
 		Assert.equals(1, outputs.pauses, "the output that came was not paused");
+	}
+
+	// A sound loaded with no output has no OpenAL source, and is given one once it can have it
+	public function testASoundLoadedWithoutAnOutputPlaysOnceOneComes():Void
+	{
+		if (noOutput()) return;
+		var before = outputs.names.copy();
+		startWithoutOutput();
+		var sources = [for (load in [AudioBuffer.fromFile, AudioBuffer.fromFileStream]) new AudioSource(load("assets/tone.wav"))];
+		var disposed = new AudioSource(AudioBuffer.fromFile("assets/tone.wav"));
+		disposed.dispose();
+
+		for (source in sources)
+		{
+			source.gain = 0.5;
+			source.loops = 2;
+			source.play();
+			Assert.isFalse(isPlaying(source));
+		}
+
+		outputs.names = before;
+		wait();
+		update();
+
+		for (source in sources)
+		{
+			source.play();
+			Assert.isTrue(isPlaying(source), "a sound loaded before the output came doesn't play");
+			Assert.floatEquals(0.5, source.gain);
+			Assert.equals(2, source.loops);
+			source.dispose();
+		}
+
+		disposed.play();
+		Assert.isFalse(isPlaying(disposed), "a disposed sound plays");
+	}
+
+	private function isPlaying(source:AudioSource):Bool
+	{
+		var handle = @:privateAccess source.__backend.handle;
+		return handle != null && AL.getSourcei(handle, AL.SOURCE_STATE) == AL.PLAYING;
 	}
 
 	private function startWithoutOutput():Void

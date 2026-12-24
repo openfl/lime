@@ -6,6 +6,7 @@ import haxe.Timer;
 import lime.math.Vector4;
 import lime.media.openal.AL;
 import lime.media.openal.ALBuffer;
+import lime.media.openal.ALC;
 import lime.media.openal.ALSource;
 import lime.media.vorbis.VorbisFile;
 import lime.media.AudioManager;
@@ -78,6 +79,8 @@ class NativeAudioSource
 	private static var contextGeneration:Int = 0;
 
 	private var handleGeneration:Int = 0;
+	// Made with no OpenAL context, as before the first output comes, so it makes its OpenAL source once there is one
+	private var waitingForContext:Bool = false;
 	// As set, for a source whose OpenAL source is made again
 	private var gain:Float = 1;
 	private var pitch:Float = 1;
@@ -329,6 +332,7 @@ class NativeAudioSource
 	{
 		stopFeeding();
 		activeSources.remove(this);
+		waitingForContext = false;
 
 		// An OpenAL source and buffers of a context made again since are gone with it, and their ids are the new
 		// context's, so nothing is asked of them
@@ -367,6 +371,7 @@ class NativeAudioSource
 		try
 		{
 			__init();
+			waitingForContext = handle == null && ALC.getCurrentContext() == null;
 		}
 		catch (e:Dynamic)
 		{
@@ -513,7 +518,8 @@ class NativeAudioSource
 		}
 
 		#if lime_openalsoft
-		if (hasDirectChannelsExt == null)
+		// Without a context, OpenAL has no extension
+		if (hasDirectChannelsExt == null && handle != null)
 		{
 			hasDirectChannelsExt = AL.isExtensionPresent("AL_SOFT_direct_channels")
 				&& AL.isExtensionPresent("AL_SOFT_direct_channels_remix");
@@ -1180,8 +1186,15 @@ class NativeAudioSource
 	// to OpenAL calls this first, before it locks, as the new context gives the old id to a source of its own
 	private function recoverStaleHandle():Void
 	{
-		if (handle == null || handleGeneration == contextGeneration || parent.buffer == null) return;
+		if (parent.buffer == null) return;
 
+		if (handle == null)
+		{
+			if (!waitingForContext || ALC.getCurrentContext() == null) return;
+		}
+		else if (handleGeneration == contextGeneration) return;
+
+		waitingForContext = false;
 		lockAll();
 
 		try
