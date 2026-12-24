@@ -136,6 +136,45 @@ class IOSOutputTest extends Test
 		onAppleSiliconMac(function() Assert.isTrue(IOSHelper.useArm64Simulator(project), "an Apple silicon Mac with libhxcpp and arm64 simulator ndlls"));
 	}
 
+	// The Apple TV simulator needs libraries of its own, as an iPhone's don't link into its build
+	public function testTheAppleTVSimulatorLooksForItsOwnLibraries():Void
+	{
+		var project = arm64SimulatorProject(true, "toolstest-tvoshxcpp");
+		fixture.addHaxelib("toolstest-tvoshxcpp", "<project />", [
+			"toolchain/finish-setup.xml" => '<xml><set name="LIBEXTRA" value=".iphonesim-arm64"/><set name="LIBEXTRA" value=".appletvsim-arm64"/></xml>'
+		]);
+
+		onAppleSiliconMac(function()
+		{
+			Assert.isTrue(IOSHelper.useArm64Simulator(project), "iPhone");
+			Assert.isFalse(IOSHelper.useArm64Simulator(project, true), "Apple TV with the iPhone's libraries alone");
+			fixture.write("haxelib/toolstest-extension/ndll/AppleTV/libtoolstest-native.appletvsim-arm64.a", "");
+			Assert.isTrue(IOSHelper.useArm64Simulator(project, true), "Apple TV with its own library");
+		});
+	}
+
+	// -arm64 that can't be followed says why, and a build that didn't ask for it says nothing
+	public function testOnlyAnArm64SimulatorAskedForIsWarnedAboutWhenItCannotBeBuilt():Void
+	{
+		// The one without the library comes first, as the fixture keeps the files it was given
+		for (build in [{hxcpp: "toolstest-newhxcpp", ndll: false}, {hxcpp: "toolstest-oldhxcpp", ndll: true}])
+		{
+			for (asked in [false, true])
+			{
+				var project = arm64SimulatorProject(build.ndll, build.hxcpp);
+				if (asked) project.targetFlags.set("arm64", "");
+
+				var mute = hxp.Log.mute;
+				hxp.Log.mute = false;
+				PlatformFixture.forgetWarnings("arm64 simulator");
+				onAppleSiliconMac(function() Assert.isFalse(IOSHelper.useArm64Simulator(project)));
+				hxp.Log.mute = mute;
+
+				Assert.equals(asked, PlatformFixture.warned("arm64 simulator"), build.hxcpp + (asked ? " with -arm64" : " without -arm64"));
+			}
+		}
+	}
+
 	// An Intel Mac's simulator runs x86_64 applications alone
 	public function testAnotherMacBuildsTheSimulatorForX86_64():Void
 	{

@@ -136,6 +136,10 @@ class XCodeHelperTest extends Test
 
 		Assert.equals("iPad (10th generation)", select(project(["ipad"]), null, others.concat(["iPad Air 11-inch (M2)", "iPad (10th generation)"])).name);
 		Assert.equals("iPad mini (A17 Pro)", select(project(["ipad"]), null, ["iPhone 16", "iPad mini (A17 Pro)"]).name);
+
+		// -ipad names the plain iPad as well, where a project for iPads alone doesn't
+		var ipadOnly:HXProject = fixture.parse('<project><config:ios device="ipad" /></project>');
+		Assert.equals("iPad (10th generation)", select(ipadOnly, null, others.concat(["iPad Air 11-inch (M2)", "iPad (10th generation)"])).name);
 	}
 
 	// Those of a runtime that is gone are listed too, and can't be started

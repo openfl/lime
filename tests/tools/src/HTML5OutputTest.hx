@@ -682,6 +682,32 @@ class HTML5OutputTest extends Test
 		return pattern.match(html) ? pattern.matched(1) : null;
 	}
 
+	// <prebuild /> and <postbuild /> run a command before and after the build, and not for an update
+	public function testTheCommandsBeforeAndAfterABuildAreRun():Void
+	{
+		var xml = '<project>
+			<app main="Main" file="Commands" path="Export" />
+			<postbuild command="toolstest-command after" />
+			<prebuild command="toolstest-command before"><arg>two words</arg></prebuild>
+			<prebuild command="toolstest-command second" />
+		</project>';
+
+		var standIn = new StandIn(fixture);
+		standIn.installCommand("toolstest-command");
+
+		output.update(xml);
+		var updateRuns = standIn.runs().length;
+		sys.io.File.saveContent(output.path("haxe/release.hxml"), "--version\n");
+		sys.io.File.saveContent(output.path("bin/Commands.js"), APPLICATION);
+		output.build(xml);
+
+		var runs = standIn.runs();
+		standIn.dispose();
+
+		Assert.equals(0, updateRuns, "an update ran the commands of a build");
+		Fixture.assertSame([["before", "two words"], ["second"], ["after"]], [for (run in runs) run.args]);
+	}
+
 	// The application as the compiler would write it, with a comment and long names a minifier drops
 	private static inline var APPLICATION = "(function () {\n\t/* an application comment */\n\tfunction applicationMarker(aRatherLongArgumentName) {\n\t\tvar aRatherLongLocalName = aRatherLongArgumentName + 41;\n\t\treturn aRatherLongLocalName;\n\t}\n\twindow.applicationResult = applicationMarker(1);\n})();\n";
 
