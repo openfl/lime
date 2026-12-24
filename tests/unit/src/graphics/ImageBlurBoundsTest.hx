@@ -159,6 +159,51 @@ class ImageBlurBoundsTest extends Test
 		}
 	}
 
+	public function testABlurWithoutARectOrAPointChangesNothing():Void
+	{
+		for (native in paths())
+		{
+			var image = spots(9, 7, RGBA32, true);
+			var before = ImageFixture.pixels(image);
+			var version = image.version;
+
+			blur(native, image, image, null, new Vector2(), 4, 4, 1);
+			blur(native, image, image, image.rect, null, 4, 4, 1);
+
+			assertPixels(before, image, 0, pathName(native));
+			Assert.equals(version, image.version, pathName(native) + ": version");
+
+			// Without a source, the image is blurred as it is
+			var itself = spots(9, 7, RGBA32, true);
+			blur(native, itself, itself, itself.rect, new Vector2(), 4, 4, 1);
+			blur(native, image, null, image.rect, new Vector2(), 4, 4, 1);
+			assertPixels(ImageFixture.pixels(itself), image, 0, pathName(native) + ", no source");
+		}
+	}
+
+	public function testAPremultipliedImageBlursToTheSameColors():Void
+	{
+		for (native in paths())
+		{
+			var straight = spots(9, 7, RGBA32, false);
+			var image = spots(9, 7, RGBA32, true);
+			blur(native, straight, straight, straight.rect, new Vector2(), 4, 4, 2);
+			blur(native, image, image, image.rect, new Vector2(), 4, 4, 2);
+
+			for (y in 0...7)
+			{
+				for (x in 0...9)
+				{
+					var color = ImageFixture.read(straight, x, y);
+					var a = color >>> 24;
+					var expected = ImageFixture.argb(a, ImageFixture.premultiply((color >>> 16) & 0xFF, a), ImageFixture.premultiply((color >>> 8) & 0xFF, a),
+						ImageFixture.premultiply(color & 0xFF, a));
+					ImageFixture.assertColor(expected, ImageFixture.peek(image, x, y), 1, pathName(native) + ", pixel " + x + "," + y);
+				}
+			}
+		}
+	}
+
 	/**
 		Of an even color with one pixel of another, in every format: the blurred alpha spreads from the
 		one pixel and the blur is the same whichever byte the format keeps its alpha in.
