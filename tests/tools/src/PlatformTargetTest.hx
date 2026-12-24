@@ -249,6 +249,23 @@ class PlatformTargetTest extends Test
 		}
 	}
 
+	// Windows and macOS keep one file for both names, which the update left under its old one and then deleted
+	public function testAnAssetWhoseNameChangesItsCaseIsKeptUnderTheNewName():Void
+	{
+		fixture.write("assets/file.txt", "file");
+		var output = new PlatformFixture(fixture);
+
+		output.update(projectWith('<assets path="assets/file.txt" rename="data/File.txt" />'));
+		Fixture.assertSame(["File.txt"], FileSystem.readDirectory(output.path("bin/data")));
+
+		output.update(projectWith('<assets path="assets/file.txt" rename="data/file.txt" />'));
+		Fixture.assertSame(["file.txt"], FileSystem.readDirectory(output.path("bin/data")));
+
+		// A folder's name too, though the folder itself stays as it was
+		output.update(projectWith('<assets path="assets/file.txt" rename="Data/file.txt" />'));
+		Assert.isTrue(output.exists("bin/Data/file.txt"), "the asset in a folder whose name changed its case was deleted");
+	}
+
 	// A project's own copy of one of Lime's templates, such as index.html, replaces it. Taken out again,
 	// Lime's is written in its place, and that is not a file the last update left
 	public function testLimesTemplateComesBackWhenTheProjectsOwnIsTakenOut():Void
