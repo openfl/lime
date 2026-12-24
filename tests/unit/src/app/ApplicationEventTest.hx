@@ -51,6 +51,7 @@ class ApplicationEventTest extends Test
 	**/
 	public function setup(async:Async):Void
 	{
+		async.setTimeout(10000);
 		var wait:Void->Void = null;
 		wait = function()
 		{

@@ -34,6 +34,7 @@ class HTML5WindowScaleTest extends Test
 	/** The first tests of a run start before the application has made its window **/
 	public function setup(async:Async):Void
 	{
+		async.setTimeout(10000);
 		var wait:Void->Void = null;
 		wait = function()
 		{
