@@ -513,6 +513,7 @@ All changes:
 - Fixed `setenv()` in HXP projects not replacing a variable the system had already set in what the platform and its templates read, such as `ANDROID_SDK`, and not removing one given `null`.
 - Fixed `HXProject.setenv()` with an empty value leaving the variable's old value in the project's environment.
 - Fixed templates seeing the host's own values, such as `SET_DESKTOP` and `SET_CPP`, in builds for other targets, as in an HTML5 build.
+- Fixed `if="js"` being false in UWP builds, as it was in HTML5 builds.
 
 8.3.2 (05/13/2026)
 ------------------

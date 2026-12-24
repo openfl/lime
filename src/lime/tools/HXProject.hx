@@ -771,6 +771,7 @@ class HXProject extends Script
 		else if (target == Platform.FIREFOX)
 		{
 			defines.set("targetType", "js");
+			defines.set("js", "1");
 			defines.set("html5", "1");
 		}
 		else if (target == Platform.AIR)
@@ -786,6 +787,7 @@ class HXProject extends Script
 			targetFlags.set("winjs", "");
 
 			defines.set("targetType", "js");
+			defines.set("js", "1");
 			defines.set("html5", "1");
 			defines.set("uwp", "1");
 			defines.set("winjs", "1");

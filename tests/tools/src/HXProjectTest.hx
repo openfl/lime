@@ -80,6 +80,27 @@ class HXProjectTest extends Test
 		assertValues(create(FLASH), ["targetType" => "swf", "flash" => "1", "web" => "1"], ["js", "html5", "native", "cpp"]);
 	}
 
+	// "(windows) -winjs -- Build for WinJS instead of C++ (implies UWP)", "uwp/winjs -- Alias for windows -uwp".
+	// It is Haxe's JavaScript running Lime's HTML5 code, so both conditions hold as they do for HTML5
+	public function testUWPBuildsAreJavaScriptBuilds():Void
+	{
+		for (flag in ["uwp", "winjs"])
+		{
+			var project = create(WINDOWS, [flag]);
+
+			assertValues(project, ["targetType" => "js", "html5" => "1", "js" => "1", "uwp" => "1", "winjs" => "1", "windows" => "1"], ["cpp", "neko", "native"]);
+			Assert.isTrue(project.targetFlags.exists("uwp"), "-" + flag + " did not set the uwp flag");
+			Assert.isTrue(project.targetFlags.exists("winjs"), "-" + flag + " did not set the winjs flag");
+		}
+
+		assertValues(create(WINDOWS, ["cpp"]), ["targetType" => "cpp"], ["html5", "js", "uwp", "winjs"]);
+	}
+
+	public function testFirefoxBuildsAreJavaScriptBuilds():Void
+	{
+		assertValues(create(FIREFOX), ["targetType" => "js", "html5" => "1", "js" => "1", "web" => "1"], ["cpp", "native"]);
+	}
+
 	// WebAssembly is C++ built by Emscripten, for the web
 	public function testWebAssemblyBuildsAreCppBuildsForTheWeb():Void
 	{
