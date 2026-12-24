@@ -46,7 +46,7 @@ class CommandLineTools
 		additionalArguments = new Array<String>();
 		command = "";
 		debug = false;
-		environment = Sys.environment();
+		environment = HXProject.getSystemEnvironment();
 		includePaths = new Array<String>();
 		projectDefines = new Map<String, String>();
 		targetFlags = new Map<String, String>();

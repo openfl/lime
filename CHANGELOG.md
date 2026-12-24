@@ -508,6 +508,7 @@ All changes:
 - Fixed `new PlatformTarget()` crashing without a project, though its arguments are optional.
 - Fixed the first update after a project's own copy of one of Lime's templates, such as `index.html`, was taken out of project.xml deleting the file that Lime's template had just written.
 - Fixed assets taken out of a project staying in the application on macOS, iOS, tvOS and Android until the output folder was cleaned.
+- Fixed a system environment variable named after a target, such as `android`, still making `if="android"` hold in builds for other targets.
 
 8.3.2 (05/13/2026)
 ------------------

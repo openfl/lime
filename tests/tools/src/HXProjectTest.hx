@@ -177,6 +177,32 @@ class HXProjectTest extends Test
 		Assert.equals("kept", environment.get("LIME_TOOLS_TEST_OTHER"));
 	}
 
+	// The same from the command line, whose tools read the environment before the project
+	public function testASystemVariableNamedAsATargetIsNoConditionFromTheCommandLine():Void
+	{
+		fixture.write("Main.hx", "class Main {}");
+		fixture.write("project.xml", '<project>
+			<app main="Main" file="MyApplication" path="Export" />
+			<echo value="for android" if="android" />
+			<echo value="for html5" if="html5" />
+			<echo value="has the other" if="LIME_TOOLS_TEST_OTHER" />
+		</project>');
+
+		var previousTarget = Sys.getEnv("android");
+		var previousOther = Sys.getEnv("LIME_TOOLS_TEST_OTHER");
+		Sys.putEnv("android", "1");
+		Sys.putEnv("LIME_TOOLS_TEST_OTHER", "kept");
+
+		var printed = fixture.runTools(["update", "html5"]);
+
+		Environment.restore("android", previousTarget);
+		Environment.restore("LIME_TOOLS_TEST_OTHER", previousOther);
+
+		Assert.stringContains("for html5", printed);
+		Assert.stringContains("has the other", printed);
+		Assert.isTrue(printed.indexOf("for android") == -1, "if=\"android\" held in an HTML5 build, for a system variable of that name: " + printed);
+	}
+
 	public function testMergeAddsEveryListOfTheOtherProject():Void
 	{
 		var project = create(HTML5);

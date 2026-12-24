@@ -196,24 +196,7 @@ class HXProject extends Script
 		}
 		else
 		{
-			environment = Sys.environment();
-			for (conflict in [
-				"air",
-				"android",
-				"cpp",
-				"flash",
-				"hl",
-				"html5",
-				"ios",
-				"linux",
-				"mac",
-				"neko",
-				"webassembly",
-				"windows"
-			])
-			{
-				environment.remove(conflict);
-			}
+			environment = getSystemEnvironment();
 		}
 
 		if (_projectFilePath != null)
@@ -1143,6 +1126,35 @@ class HXProject extends Script
 		{
 			environment.set(name, value);
 		}
+	}
+
+	/**
+		The system's environment variables, without any that has the name of a target, which
+		would make a condition such as `if="cpp"` hold in every build.
+	**/
+	@:noCompletion public static function getSystemEnvironment():Map<String, String>
+	{
+		var environment = Sys.environment();
+
+		for (conflict in [
+			"air",
+			"android",
+			"cpp",
+			"flash",
+			"hl",
+			"html5",
+			"ios",
+			"linux",
+			"mac",
+			"neko",
+			"webassembly",
+			"windows"
+		])
+		{
+			environment.remove(conflict);
+		}
+
+		return environment;
 	}
 
 	// Getters & Setters
