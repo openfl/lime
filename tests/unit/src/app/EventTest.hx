@@ -711,6 +711,217 @@ class EventTest extends Test
 		event.dispatch();
 		Assert.equals(0, calls);
 	}
+
+	public function testTimestampBeforeTheFirstDispatchIsTheCurrentTime():Void
+	{
+		var event = new Event<Int->Void>();
+		var before = System.getTimer();
+		var timestamp = event.timestamp;
+		var after = System.getTimer();
+
+		Assert.isTrue(timestamp >= before);
+		Assert.isTrue(timestamp <= after);
+	}
+
+	public function testListenerRemovingSeveralEarlierListenersDoesNotSkipNext():Void
+	{
+		var event = new Event<Void->Void>();
+		var calls:Array<String> = [];
+
+		function first():Void
+		{
+			calls.push("first");
+		}
+
+		function second():Void
+		{
+			calls.push("second");
+		}
+
+		function third():Void
+		{
+			calls.push("third");
+			event.remove(first);
+			event.remove(second);
+		}
+
+		function fourth():Void
+		{
+			calls.push("fourth");
+		}
+
+		function fifth():Void
+		{
+			calls.push("fifth");
+		}
+
+		event.add(first);
+		event.add(second);
+		event.add(third);
+		event.add(fourth);
+		event.add(fifth);
+
+		event.dispatch();
+		Assert.same(["first", "second", "third", "fourth", "fifth"], calls);
+	}
+
+	public function testListenerAddingAheadAndRemovingBehindRunsOnce():Void
+	{
+		var event = new Event<Void->Void>();
+		var calls:Array<String> = [];
+		var edited = false;
+
+		function ahead():Void
+		{
+			calls.push("ahead");
+		}
+
+		function first():Void
+		{
+			calls.push("first");
+		}
+
+		function behind():Void
+		{
+			calls.push("behind");
+		}
+
+		function editing():Void
+		{
+			calls.push("editing");
+
+			if (!edited)
+			{
+				edited = true;
+				event.add(ahead, false, 5);
+				event.remove(behind);
+			}
+		}
+
+		event.add(first);
+		event.add(editing);
+		event.add(behind);
+
+		event.dispatch();
+		Assert.same(["first", "editing"], calls);
+	}
+
+	public function testListenerClearingAndRefillingTheEventContinuesWithTheNewOnes():Void
+	{
+		var event = new Event<Void->Void>();
+		var calls:Array<String> = [];
+
+		function first():Void
+		{
+			calls.push("first");
+		}
+
+		function last():Void
+		{
+			calls.push("last");
+		}
+
+		function clearing():Void
+		{
+			calls.push("clearing");
+			event.removeAll();
+			event.removeAll();
+			event.add(first);
+			event.add(last);
+		}
+
+		event.add(first);
+		event.add(clearing);
+		event.add(last);
+
+		event.dispatch();
+
+		// The new listeners start where the one that cleared the event was, which is behind the first of them
+		Assert.same(["first", "clearing", "last"], calls);
+		Assert.isTrue(event.has(first));
+		Assert.isTrue(event.has(last));
+	}
+
+	public function testOnceListenerAddingAnotherListenerKeepsItsOwnPermanentCopy():Void
+	{
+		var event = new Event<Void->Void>();
+		var calls:Array<String> = [];
+		var added = false;
+
+		function other():Void
+		{
+			calls.push("other");
+		}
+
+		function twice():Void
+		{
+			calls.push("twice");
+
+			if (!added)
+			{
+				added = true;
+				event.add(other);
+			}
+		}
+
+		event.add(twice, true);
+		event.add(twice);
+
+		event.dispatch();
+		Assert.same(["twice", "twice", "other"], calls);
+	}
+
+	public function testOnceListenerAddingItselfAgainDoesNotSkipTheListenersAfterIt():Void
+	{
+		var event = new Event<Void->Void>();
+		var calls:Array<String> = [];
+
+		function after():Void
+		{
+			calls.push("after");
+		}
+
+		function again():Void
+		{
+			calls.push("again");
+			if (calls.length < 5) event.add(again, true);
+		}
+
+		event.add(again, true);
+		event.add(after);
+
+		event.dispatch();
+		Assert.same(["again", "after"], calls);
+
+		event.dispatch();
+		Assert.same(["again", "after", "after", "again"], calls);
+	}
+
+	public function testOnceListenerAddingItselfAgainDoesNotHideATwinRegistration():Void
+	{
+		var event = new Event<Void->Void>();
+		var calls = 0;
+		var added = false;
+
+		function twin():Void
+		{
+			calls++;
+
+			if (!added)
+			{
+				added = true;
+				event.add(twin, true);
+			}
+		}
+
+		event.add(twin, true);
+		event.add(twin);
+
+		// The registrations can't be told apart, so what counts is that two of the three run, and one is held
+		// back for the next dispatch
+		event.dispatch();
+		Assert.equals(2, calls);
+	}
 }
 
 private class Counter

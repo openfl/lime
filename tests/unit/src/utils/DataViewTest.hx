@@ -3,6 +3,9 @@ package utils;
 import haxe.Int64;
 import lime.utils.DataView;
 import lime.utils.ArrayBuffer;
+#if !js
+import lime.utils.ArrayBufferView.TAError;
+#end
 import utest.Assert;
 import utest.Test;
 
@@ -420,6 +423,82 @@ class DataViewTest extends Test
 		Assert.notEquals(1.5, view.getFloat64(0, false));
 	}
 
+	public function testViewCoversTheWholeBufferByDefault():Void
+	{
+		var view = new DataView(new ArrayBuffer(8));
+
+		Assert.equals(0, view.byteOffset);
+		Assert.equals(8, view.byteLength);
+	}
+
+	public function testByteOffsetShortensTheView():Void
+	{
+		var view = new DataView(new ArrayBuffer(8), 3);
+
+		Assert.equals(3, view.byteOffset);
+		Assert.equals(5, view.byteLength);
+	}
+
+	public function testByteLengthSetsTheLengthOfTheView():Void
+	{
+		var view = new DataView(new ArrayBuffer(8), 2, 4);
+
+		Assert.equals(2, view.byteOffset);
+		Assert.equals(4, view.byteLength);
+	}
+
+	public function testAZeroByteLengthIsAnEmptyView():Void
+	{
+		var view = new DataView(new ArrayBuffer(8), 2, 0);
+
+		Assert.equals(0, view.byteLength);
+	}
+
+	public function testViewMayEndAtTheEndOfTheBuffer():Void
+	{
+		var view = new DataView(new ArrayBuffer(8), 4, 4);
+
+		Assert.equals(4, view.byteLength);
+	}
+
+	public function testByteOffsetMayBeTheEndOfTheBuffer():Void
+	{
+		var view = new DataView(new ArrayBuffer(8), 8);
+
+		Assert.equals(8, view.byteOffset);
+		Assert.equals(0, view.byteLength);
+	}
+
+	public function testANegativeByteOffsetIsARangeError():Void
+	{
+		Assert.isTrue(throwsRangeError(function() new DataView(new ArrayBuffer(8), -1)));
+	}
+
+	public function testAByteOffsetPastTheBufferIsARangeError():Void
+	{
+		Assert.isTrue(throwsRangeError(function() new DataView(new ArrayBuffer(8), 9)));
+	}
+
+	public function testANegativeByteLengthIsARangeError():Void
+	{
+		Assert.isTrue(throwsRangeError(function() new DataView(new ArrayBuffer(8), 0, -1)));
+	}
+
+	public function testAViewPastTheEndOfTheBufferIsARangeError():Void
+	{
+		Assert.isTrue(throwsRangeError(function() new DataView(new ArrayBuffer(8), 4, 5)));
+		Assert.isTrue(throwsRangeError(function() new DataView(new ArrayBuffer(8), 0, 9)));
+	}
+
+	public function testGetUint32ReadsEitherByteOrder():Void
+	{
+		var view = viewOf([0xde, 0xad, 0xbe, 0xef]);
+
+		Assert.equals("EFBEADDE", StringTools.hex(view.getUint32(0), 8));
+		Assert.equals("EFBEADDE", StringTools.hex(view.getUint32(0, true), 8));
+		Assert.equals("DEADBEEF", StringTools.hex(view.getUint32(0, false), 8));
+	}
+
 	private function viewOf(bytes:Array<Int>):DataView
 	{
 		var view = new DataView(new ArrayBuffer(bytes.length));
@@ -435,5 +514,23 @@ class DataViewTest extends Test
 	private function bytesOf(view:DataView, count:Int):Array<Int>
 	{
 		return [for (i in 0...count) view.getUint8(i)];
+	}
+
+	private function throwsRangeError(create:Void->Void):Bool
+	{
+		try
+		{
+			create();
+		}
+		#if js
+		catch (e:js.lib.Error.RangeError)
+		#else
+		catch (e:TAError)
+		#end
+		{
+			return true;
+		}
+
+		return false;
 	}
 }
