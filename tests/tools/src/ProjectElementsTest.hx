@@ -599,6 +599,27 @@ class ProjectElementsTest extends Test
 		Assert.equals("4321", project.keystore.aliasPassword);
 	}
 
+	// A size that isn't a number is left out with a warning, as an icon's is
+	public function testAStoryboardImagesetWithAnInvalidSizeIsKeptWithoutIt():Void
+	{
+		fixture.target = IOS;
+
+		var project = fixture.parse('<project>
+			<launchStoryboard template="splash.storyboard" assetsPath="Images/splash">
+				<imageset name="splash.png" width="wide" height="tall" />
+				<imageset name="sized.png" width="320" height="480" />
+			</launchStoryboard>
+		</project>');
+
+		var images:Array<Dynamic> = cast project.launchStoryboard.assets;
+		Assert.equals(2, images.length);
+		Assert.equals("splash.png", images[0].name);
+		Assert.equals(0, images[0].width);
+		Assert.equals(0, images[0].height);
+		Assert.equals(320, images[1].width);
+		Assert.equals(480, images[1].height);
+	}
+
 	// A tag Lime doesn't know, such as another tool's, is no <config />
 	public function testUnknownTagsAreIgnored():Void
 	{

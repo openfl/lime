@@ -527,6 +527,7 @@ All changes:
 - Fixed the assets of a `.bundle` folder not being found on HTML5 when the bundle is renamed or comes from a haxelib or an included file, as the application looked for them where they are in the project, and the bundle being read as an ordinary folder where Lime's native library doesn't load.
 - Fixed the values a `<meta>` tag sets, such as `${APP_TITLE}`, keeping what the project had before an included file whose `<meta>` replaced it.
 - Fixed a `<window background="..." />` that isn't a hexadecimal color, such as `white`, being read as black. It is ignored with a warning, as other values that can't be read are.
+- Fixed the tools ending with "launchStoryboard is missing attribute width" for an `<imageset>` whose width or height isn't a number, where they meant to warn and go on.
 
 8.3.2 (05/13/2026)
 ------------------

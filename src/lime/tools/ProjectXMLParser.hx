@@ -1591,7 +1591,7 @@ class ProjectXMLParser extends HXProject
 								var parsedValue = Std.parseInt(substitute(childElement.att.width));
 								if (parsedValue == null)
 								{
-									Log.warn("Ignoring unknown width=\"" + element.att.width + "\"");
+									Log.warn("Ignoring unknown width=\"" + childElement.att.width + "\"");
 								}
 								else
 								{
@@ -1603,7 +1603,7 @@ class ProjectXMLParser extends HXProject
 								var parsedValue = Std.parseInt(substitute(childElement.att.height));
 								if (parsedValue == null)
 								{
-									Log.warn("Ignoring unknown height=\"" + element.att.height + "\"");
+									Log.warn("Ignoring unknown height=\"" + childElement.att.height + "\"");
 								}
 								else
 								{
