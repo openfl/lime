@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.text.InputType;
 import android.view.DisplayCutout;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -25,6 +26,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.Manifest;
 import org.haxe.extension.Extension;
 import org.libsdl.app.SDLActivity;
@@ -828,6 +830,40 @@ public class GameActivity extends SDLActivity {
 			}
 
 		});
+
+	}
+
+
+	// What the keyboard on the screen is told of the text it types, as lime.ui.TextInputType and
+	// lime.ui.TextInputReturnKey name it
+	public static void setTextInputType (String type, String returnKey) {
+
+		int inputType = InputType.TYPE_CLASS_TEXT;
+		int imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN;
+
+		if ("password".equals (type)) {
+
+			inputType |= InputType.TYPE_TEXT_VARIATION_PASSWORD;
+			imeOptions |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+
+		} else if ("email".equals (type)) {
+
+			inputType |= InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+
+		} else if ("default".equals (returnKey)) {
+
+			// The return key begins a new line, where a field of one line has it say what it does
+			inputType |= InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+
+		}
+
+		if ("done".equals (returnKey)) imeOptions |= EditorInfo.IME_ACTION_DONE;
+		else if ("go".equals (returnKey)) imeOptions |= EditorInfo.IME_ACTION_GO;
+		else if ("next".equals (returnKey)) imeOptions |= EditorInfo.IME_ACTION_NEXT;
+		else if ("search".equals (returnKey)) imeOptions |= EditorInfo.IME_ACTION_SEARCH;
+		else if ("send".equals (returnKey)) imeOptions |= EditorInfo.IME_ACTION_SEND;
+
+		setTextInputOptions (inputType, imeOptions);
 
 	}
 

@@ -2,6 +2,7 @@
 #include "SDLCursor.h"
 #include "SDLApplication.h"
 #include "SDLMenu.h"
+#include "SDLScreenKeyboard.h"
 #include "../../graphics/opengl/OpenGL.h"
 #include "../../graphics/opengl/OpenGLBindings.h"
 #include "../../graphics/opengl/OpenGLShareGroups.h"
@@ -2937,6 +2938,13 @@ namespace lime {
 		}
 
 		SDL_SetTextInputRect(&bounds);
+	}
+
+
+	void SDLWindow::SetTextInputType (int type, int returnKey) {
+
+		SDLScreenKeyboard::SetType (sdlWindow, type, returnKey);
+
 	}
 
 

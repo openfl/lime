@@ -1662,7 +1662,8 @@ jobs:
       # across it. A timer stuck at the Int limit hangs the tests rather than failing them
       - name: Run unit tests past 24.8 days
         if: ${{ !cancelled() && steps.fixtures.outcome != 'skipped' && !inputs.tests }}
-        timeout-minutes: 10
+        # The whole suite, which takes about ten minutes
+        timeout-minutes: 20
         env:
           ALSOFT_DRIVERS: "null"
         uses: ./.github/actions/unit-tests

@@ -11,7 +11,7 @@ Highlights:
 - Video: `VideoSource` and `VideoDecoder` play video on Windows, macOS, iOS, Android, Linux and HTML5, into a texture or into pixels, with HDR tone mapping, gapless loops and network streams.
 - Audio: SDL_sound decoding and streaming, including sounds that play from a URL as they download, choosing and following output devices, `AudioInput` for the microphone and `CameraInput` for the camera.
 - Windows and input: native menu bars, context menus, tray icons and the macOS Dock (`Menu`, `TrayIcon`, `DockIcon`), `WebView`, drag and drop, transparent and always-on-top windows, custom cursors, and gamepad motion sensors, touchpads and trigger rumble.
-- The on-screen keyboard: `Window.screenKeyboardShown`, `screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide` on Android, iOS and HTML5, and a keyboard for text input in HTML5 applications in Android's System WebView, as in in-app browsers.
+- The on-screen keyboard: `Window.screenKeyboardShown`, `screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide` on Android, iOS and HTML5, `Window.textInputType` for passwords and e-mail addresses, and a keyboard for text input in HTML5 applications in Android's System WebView, as in in-app browsers.
 - Networking: `WebSocket` and `WebSocketServer` for `ws://` and `wss://`, `LocalSocket` and `LocalServer` between processes, `NetworkInterface`, and HTTPS requests that check the server's certificate.
 - Device and system: `Geolocation` on Android, iOS, macOS and HTML5, and `SecureStorage`, values the system encrypts in its keychain or keystore, as AIR's `EncryptedLocalStore`.
 - Files, text and the clipboard: clipboard formats for HTML, images and file lists, installed fonts with `Font.fromSystem()`, variable fonts, `StorageVolume`, `System.moveToTrash()`, and GIF decoding on native targets.
@@ -139,6 +139,7 @@ All changes:
 - Added `Window.appearance` and `Window.effectiveAppearance` to prefer light or dark window decorations.
 - Added `Window.onDisplayScaleChange`.
 - Added `Window.screenKeyboardShown`, `Window.screenKeyboardRect`, `onScreenKeyboardShow` and `onScreenKeyboardHide`, which report the keyboard that text input shows on the screen and the area of the window it covers, on Android, iOS and HTML5, and `Window.supportsScreenKeyboard`, for OpenFL's soft keyboard events and `Stage.softKeyboardRect`.
+- Added `Window.textInputType`, which tells the keyboard on the screen that a password or an e-mail address is being typed, so it offers no words for a password, nor learns it, and `Window.textInputReturnKey`, what its return key says, on Android, iOS and HTML5.
 - Added `Display.onConnect`, `Display.onDisconnect`, and `Display.onMove`.
 - Added `WindowAttributes.display`, to open a window centered on a chosen display, which `<window display="1" />` in project.xml now sets, and `WindowAttributes.displayMode`, to open a window in exclusive fullscreen at a display mode.
 - Added `Window.minimizeOnFocusLoss`, to keep a window in exclusive fullscreen while another window has focus.

@@ -35,6 +35,8 @@ import lime.ui.KeyModifier;
 import lime.ui.Menu;
 import lime.ui.MenuItem;
 import lime.ui.MouseCursor;
+import lime.ui.TextInputReturnKey;
+import lime.ui.TextInputType;
 import lime.ui.Window;
 import lime.ui.WindowHandle;
 import lime.utils.UInt8Array;
@@ -66,6 +68,11 @@ class NativeWindow
 	// Drags out that end after doDragDrop returns, as on macOS and X11, by ID
 	private static var dragPromises:Map<Int, Promise<DropAction>> = new Map();
 	private static var nextDragID:Int = 1;
+
+	#if android
+	private static var gameActivitySetTextInputType:Dynamic;
+	private static var triedGameActivitySetTextInputType:Bool = false;
+	#end
 
 	public var handle:Dynamic;
 
@@ -1030,6 +1037,43 @@ class NativeWindow
 		}
 
 		return value;
+	}
+
+	public function setTextInputType(type:TextInputType, returnKey:TextInputReturnKey):Void
+	{
+		#if android
+		if (!triedGameActivitySetTextInputType)
+		{
+			// A project's own GameActivity from before this has no such method, and its keyboard is as it was
+			triedGameActivitySetTextInputType = true;
+			gameActivitySetTextInputType = JNI.createStaticMethod("org/haxe/lime/GameActivity", "setTextInputType",
+				"(Ljava/lang/String;Ljava/lang/String;)V", false, true);
+		}
+
+		if (gameActivitySetTextInputType != null) gameActivitySetTextInputType((type : String), (returnKey : String));
+		#elseif (ios && lime_cffi && !macro)
+		if (handle != null)
+		{
+			var nativeType = switch (type)
+			{
+				case PASSWORD: 1;
+				case EMAIL: 2;
+				default: 0;
+			}
+
+			var nativeReturnKey = switch (returnKey)
+			{
+				case DONE: 1;
+				case GO: 2;
+				case NEXT: 3;
+				case SEARCH: 4;
+				case SEND: 5;
+				default: 0;
+			}
+
+			NativeCFFI.lime_window_set_text_input_type(handle, nativeType, nativeReturnKey);
+		}
+		#end
 	}
 
 	public function setFrameRate(value:Float):Float

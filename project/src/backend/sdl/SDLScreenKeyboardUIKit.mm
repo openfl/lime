@@ -61,4 +61,34 @@ namespace lime {
 	}
 
 
+	void SDLScreenKeyboard::SetType (SDL_Window* window, int type, int returnKey) {
+
+		UIReturnKeyType returnKeyType = UIReturnKeyDefault;
+
+		switch (returnKey) {
+
+			case 1: returnKeyType = UIReturnKeyDone; break;
+			case 2: returnKeyType = UIReturnKeyGo; break;
+			case 3: returnKeyType = UIReturnKeyNext; break;
+			case 4: returnKeyType = UIReturnKeySearch; break;
+			case 5: returnKeyType = UIReturnKeySend; break;
+
+		}
+
+		// SDL types into a hidden text field in the window's view
+		for (UIView* child in GetView (window).subviews) {
+
+			if (![child isKindOfClass:[UITextField class]]) continue;
+
+			UITextField* field = (UITextField*)child;
+			field.secureTextEntry = (type == 1);
+			field.keyboardType = (type == 2) ? UIKeyboardTypeEmailAddress : UIKeyboardTypeDefault;
+			field.returnKeyType = returnKeyType;
+			[field reloadInputViews];
+
+		}
+
+	}
+
+
 }

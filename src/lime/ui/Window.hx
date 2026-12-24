@@ -420,6 +420,26 @@ class Window
 		shows the keyboard on the screen, and turning it off hides it.
 	**/
 	public var textInputEnabled(get, set):Bool;
+
+	/**
+		What the return key says on the keyboard on the screen, on Android,
+		iOS and HTML5. Elsewhere it is only kept.
+
+		On Android, a return key that says anything but `DEFAULT` takes the
+		place of the one that begins a new line.
+	**/
+	public var textInputReturnKey(get, set):TextInputReturnKey;
+
+	/**
+		What kind of text the window takes, which the keyboard on the screen
+		is told on Android, iOS and HTML5, so it offers no words for a
+		password, nor learns it. Elsewhere it is only kept.
+
+		Set it before turning on `textInputEnabled`, as the keyboard is then
+		shown for it. Set while text input is on, the keyboard changes as it
+		is shown.
+	**/
+	public var textInputType(get, set):TextInputType;
 	public var title(get, set):String;
 	/**
 		Whether the window was made transparent, where pixels drawn with alpha
@@ -458,6 +478,8 @@ class Window
 	@:noCompletion private var __scale:Float;
 	@:noCompletion private var __screenKeyboardRect:Rectangle = new Rectangle();
 	@:noCompletion private var __screenKeyboardShown:Bool = false;
+	@:noCompletion private var __textInputReturnKey:TextInputReturnKey = DEFAULT;
+	@:noCompletion private var __textInputType:TextInputType = TEXT;
 	@:noCompletion private var __title:String;
 	@:noCompletion private var __alwaysOnTop:Bool;
 	@:noCompletion private var __width:Int;
@@ -504,6 +526,8 @@ class Window
 				"screenKeyboardShown": {get: p.get_screenKeyboardShown},
 
 				"textInputEnabled": {get: p.get_textInputEnabled, set: p.set_textInputEnabled},
+				"textInputReturnKey": {get: p.get_textInputReturnKey, set: p.set_textInputReturnKey},
+				"textInputType": {get: p.get_textInputType, set: p.set_textInputType},
 				"title": {get: p.get_title, set: p.set_title},
 				"alwaysOnTop": {get: p.get_alwaysOnTop, set: p.set_alwaysOnTop},
 				"vsyncMode": {get: p.get_vsyncMode, set: p.set_vsyncMode},
@@ -3354,6 +3378,42 @@ class Window
 	@:noCompletion private inline function set_textInputEnabled(value:Bool):Bool
 	{
 		return __backend.setTextInputEnabled(value);
+	}
+
+	@:noCompletion private inline function get_textInputReturnKey():TextInputReturnKey
+	{
+		return __textInputReturnKey;
+	}
+
+	@:noCompletion private function set_textInputReturnKey(value:TextInputReturnKey):TextInputReturnKey
+	{
+		if (value == null) value = DEFAULT;
+
+		if (__textInputReturnKey != value)
+		{
+			__textInputReturnKey = value;
+			__backend.setTextInputType(__textInputType, __textInputReturnKey);
+		}
+
+		return value;
+	}
+
+	@:noCompletion private inline function get_textInputType():TextInputType
+	{
+		return __textInputType;
+	}
+
+	@:noCompletion private function set_textInputType(value:TextInputType):TextInputType
+	{
+		if (value == null) value = TEXT;
+
+		if (__textInputType != value)
+		{
+			__textInputType = value;
+			__backend.setTextInputType(__textInputType, __textInputReturnKey);
+		}
+
+		return value;
 	}
 
 	/**

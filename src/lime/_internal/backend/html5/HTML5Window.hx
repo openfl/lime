@@ -40,6 +40,8 @@ import lime.ui.KeyModifier;
 import lime.ui.Menu;
 import lime.ui.MouseCursor;
 import lime.ui.MouseWheelMode;
+import lime.ui.TextInputReturnKey;
+import lime.ui.TextInputType;
 import lime.ui.Touch;
 import lime.ui.Window;
 import lime.ui.WindowHandle;
@@ -1936,12 +1938,6 @@ class HTML5Window
 			if (textInput == null)
 			{
 				textInput = cast Browser.document.createElement('input');
-				#if lime_enable_html5_ime
-				textInput.type = 'text';
-				#else
-				// use password instead of text to avoid IME issues on Android
-				textInput.type = Browser.navigator.userAgent.indexOf("Android") >= 0 ? 'password' : 'text';
-				#end
 				textInput.style.position = 'absolute';
 				textInput.style.opacity = "0";
 				textInput.style.color = "transparent";
@@ -1976,6 +1972,9 @@ class HTML5Window
 			{
 				parent.element.appendChild(textInput);
 			}
+
+			// The element is every window's, so this window's kind of text is given to it as it is taken
+			updateTextInputType();
 
 			if (!textInputEnabled)
 			{
@@ -2015,6 +2014,40 @@ class HTML5Window
 	public function setTextInputRect(value:Rectangle):Rectangle
 	{
 		return textInputRect = value;
+	}
+
+	public function setTextInputType(type:TextInputType, returnKey:TextInputReturnKey):Void
+	{
+		if (textInputEnabled && textInput != null)
+		{
+			updateTextInputType();
+			textInput.select();
+		}
+	}
+
+	private function updateTextInputType():Void
+	{
+		var type = "text";
+
+		#if !lime_enable_html5_ime
+		// use password instead of text to avoid IME issues on Android
+		if (Browser.navigator.userAgent.indexOf("Android") >= 0) type = "password";
+		#end
+
+		// Only for a keyboard on the screen. Without one there is nothing to tell, and the browser would offer to
+		// fill a password in, or to save the one it saw
+		if (parent.textInputType == PASSWORD && supportsScreenKeyboard()) type = "password";
+
+		if (textInput.type != type) textInput.type = type;
+
+		// Not the type "email", as the browser keeps what it thinks isn't an address from its value
+		if (parent.textInputType == EMAIL) textInput.setAttribute("inputmode", "email");
+		else
+			textInput.removeAttribute("inputmode");
+
+		if (parent.textInputReturnKey != DEFAULT) textInput.setAttribute("enterkeyhint", parent.textInputReturnKey);
+		else
+			textInput.removeAttribute("enterkeyhint");
 	}
 
 	private var imeCompositionActive = false;

@@ -15835,6 +15835,14 @@ namespace lime {
 	}
 
 
+	void lime_window_set_text_input_type (value window, int type, int returnKey) {
+
+		Window* targetWindow = (Window*)val_data (window);
+		targetWindow->SetTextInputType (type, returnKey);
+
+	}
+
+
 	HL_PRIM void HL_NAME(hl_window_set_text_input_rect) (HL_CFFIPointer* window, Rectangle* rect) {
 
 		Window* targetWindow = (Window*)window->ptr;
@@ -16410,6 +16418,7 @@ namespace lime {
 	DEFINE_PRIME2 (lime_window_set_resizable);
 	DEFINE_PRIME2v (lime_window_set_text_input_enabled);
 	DEFINE_PRIME2v (lime_window_set_text_input_rect);
+	DEFINE_PRIME3v (lime_window_set_text_input_type);
 	DEFINE_PRIME2 (lime_window_set_title);
 	DEFINE_PRIME2v (lime_window_set_appearance);
 	DEFINE_PRIME1 (lime_window_get_appearance);
