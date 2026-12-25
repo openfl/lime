@@ -26,6 +26,7 @@ On Windows 10, 64-bit, compared with a build of 8.4.0 on the same machine:
 | Native libraries for C++ and HashLink, with SDL 3 | Build | Build, with SDL 2 |
 | Tools tests | 3472 assertions, no failures. Not run again since the last few changes | No failures |
 | Unit tests on HashLink, without `app` and `ui` | 28,151 assertions, no failures | No failures |
+| `app` and `ui` unit tests on HashLink, which cover windows, input and frame timing | 454 tests, no failures | 452 tests, no failures |
 | Unit tests on Neko, without `app` and `ui` | 28,256 assertions, 7 errors | The same 7 errors |
 
 The 7 errors are certificate tests that need Python, which the machine doesn't have.
@@ -34,13 +35,13 @@ OpenFL 9.5.3 compiled for Neko, in the tool that draws icons, once its progress 
 
 ## Not tested
 
-- The `app` and `ui` unit tests, which cover windows, input and frame timing, so most of what SDL 3 changes. A run on Neko was stopped part of the way through, and HashLink's hadn't started.
+- The `app` and `ui` unit tests on Neko. A run was stopped part of the way through.
 - The unit tests as a C++ build.
 - The desktop with `-Dlime-sdl2`. It hasn't been built since the port.
 - HTML5, which hasn't been built.
 - macOS and Linux with SDL 3. The code is ported, but it has only been compiled on Windows. The Linux configuration has X11 and no Wayland.
 - Android, iOS, tvOS and WebAssembly. They stay on SDL 2, but share files that changed.
-- Physical gamepads, touch screens, pens and input methods with SDL 3.
+- Physical gamepads, touch screens, pens, input methods and files dragged in by hand with SDL 3.
 - The CI workflow. It now builds the samples with Haxe 4.3.7 only, and has not run.
 
 ## Left in the 9.0 cut
