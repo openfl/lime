@@ -1768,6 +1768,9 @@ class CommandLineTools
 			HXProject._targetFlags = targetFlags;
 			HXProject._userDefines = userDefines;
 
+			// A path given from the folder the tools were started in leads nowhere from the project's
+			projectFile = FileSystem.absolutePath(projectFile);
+
 			try
 			{
 				Sys.setCwd(Path.directory(projectFile));
