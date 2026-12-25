@@ -42,9 +42,6 @@ class Timer
 {
 	#if (flash || js)
 	private var id:Null<Int>;
-	#elseif java
-	private var timer:java.util.Timer;
-	private var task:java.util.TimerTask;
 	#else
 	private var event:MainLoop.MainEvent;
 	#end
@@ -71,9 +68,6 @@ class Timer
 		#elseif js
 		var me = this;
 		id = untyped setInterval(function() me.run(), time_ms);
-		#elseif java
-		timer = new java.util.Timer();
-		timer.scheduleAtFixedRate(task = new TimerTask(this), haxe.Int64.ofInt(time_ms), haxe.Int64.ofInt(time_ms));
 		#else
 		var dt = time_ms / 1000;
 		event = MainLoop.add(function()
@@ -103,13 +97,6 @@ class Timer
 		untyped clearInterval(id);
 		#end
 		id = null;
-		#elseif java
-		if (timer != null)
-		{
-			timer.cancel();
-			timer = null;
-		}
-		task = null;
 		#else
 		if (event != null)
 		{
@@ -197,24 +184,6 @@ class Timer
 	}
 }
 
-#if java
-@:nativeGen
-private class TimerTask extends java.util.TimerTask
-{
-	var timer:Timer;
-
-	public function new(timer:Timer):Void
-	{
-		super();
-		this.timer = timer;
-	}
-
-	@:overload override public function run():Void
-	{
-		timer.run();
-	}
-}
-#end
 #else
 import lime.system.System;
 

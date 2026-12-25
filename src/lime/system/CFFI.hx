@@ -80,8 +80,6 @@ class CFFI
 			{
 				#if neko
 				result = neko.Lib.loadLazy(library, method, args);
-				#elseif java
-				result = __loadJava(library, method, args);
 				#elseif cpp
 				result = cpp.Lib.loadLazy(library, method, args);
 				#end
@@ -113,10 +111,6 @@ class CFFI
 				#end
 				#elseif nodejs
 				return untyped __nodeNDLLModule.load_lib(__moduleNames.get(library), method, args);
-				#elseif java
-				result = __loadJava(__moduleNames.get(library), method, args);
-				#elseif cs
-				return untyped CSFunctionLoader.load(__moduleNames.get(library), method, args);
 				#else
 				return null;
 				#end
@@ -256,27 +250,6 @@ class CFFI
 		#end
 	}
 
-	#if java
-	private static var __loadedLibraries = new Map<String, Bool>();
-
-	private static function __loadJava(library:String, method:String, args:Int = 0)
-	{
-		if (!__loadedLibraries.exists(library))
-		{
-			var extension = #if android ".so" #else ".ndll" #end;
-			var path = Sys.getCwd() + "/" + library + extension;
-
-			java.lang.System.load(path);
-
-			__loadedLibraries.set(library, true);
-
-			trace("load library: " + library);
-		}
-
-		return null;
-	}
-	#end
-
 	#if neko
 	private static function __loadNekoAPI(lazy:Bool):Void
 	{
@@ -346,10 +319,6 @@ class CFFI
 			var result = neko.Lib.load(name, func, args);
 			#elseif nodejs
 			var result = untyped __nodeNDLLModule.load_lib(name, func, args);
-			#elseif java
-			var result = __loadJava(name, func, args);
-			#elseif cs
-			var result = CSFunctionLoader.load(name, func, args);
 			#else
 			var result = null;
 			#end
@@ -370,73 +339,4 @@ class CFFI
 		return null;
 	}
 }
-
-#if cs
-@:dox(hide) private class CSFunctionLoader
-{
-	public static function load(name:String, func:String, args:Int):Dynamic
-	{
-		var func:cs.ndll.NDLLFunction = cs.ndll.NDLLFunction.Load(name, func, args);
-
-		if (func == null)
-		{
-			return null;
-		}
-
-		if (args == -1)
-		{
-			var haxeFunc:Dynamic = function(args:Array<Dynamic>):Dynamic
-			{
-				return func.CallMult(args);
-			}
-
-			return Reflect.makeVarArgs(haxeFunc);
-		}
-		else if (args == 0)
-		{
-			return function():Dynamic
-			{
-				return func.Call0();
-			}
-		}
-		else if (args == 1)
-		{
-			return function(arg1:Dynamic):Dynamic
-			{
-				return func.Call1(arg1);
-			}
-		}
-		else if (args == 2)
-		{
-			return function(arg1:Dynamic, arg2:Dynamic):Dynamic
-			{
-				return func.Call2(arg1, arg2);
-			}
-		}
-		else if (args == 3)
-		{
-			return function(arg1:Dynamic, arg2:Dynamic, arg3:Dynamic):Dynamic
-			{
-				return func.Call3(arg1, arg2, arg3);
-			}
-		}
-		else if (args == 4)
-		{
-			return function(arg1:Dynamic, arg2:Dynamic, arg3:Dynamic, arg4:Dynamic):Dynamic
-			{
-				return func.Call4(arg1, arg2, arg3, arg4);
-			}
-		}
-		else if (args == 5)
-		{
-			return function(arg1:Dynamic, arg2:Dynamic, arg3:Dynamic, arg4:Dynamic, arg5:Dynamic):Dynamic
-			{
-				return func.Call5(arg1, arg2, arg3, arg4, arg5);
-			}
-		}
-
-		return null;
-	}
-}
-#end
 #end

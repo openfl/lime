@@ -33,13 +33,7 @@ class LZMA
 		if (level > 9) level = 9;
 
 		#if (lime_cffi && !macro)
-		#if !cs
 		return NativeCFFI.lime_lzma_compress_level(bytes, Bytes.alloc(0), level);
-		#else
-		var data:Dynamic = NativeCFFI.lime_lzma_compress_level(bytes, null, level);
-		if (data == null) return null;
-		return @:privateAccess new Bytes(data.length, data.b);
-		#end
 		#elseif js
 		var data = untyped js.Syntax.code("LZMA.compress")(@:privateAccess bytes.b, level < 0 ? 5 : (level < 1 ? 1 : level));
 		return __jsBytes(data);
@@ -63,13 +57,7 @@ class LZMA
 	public static function decompress(bytes:Bytes):Bytes
 	{
 		#if (lime_cffi && !macro)
-		#if !cs
 		return NativeCFFI.lime_lzma_decompress(bytes, Bytes.alloc(0));
-		#else
-		var data:Dynamic = NativeCFFI.lime_lzma_decompress(bytes, null);
-		if (data == null) return null;
-		return @:privateAccess new Bytes(data.length, data.b);
-		#end
 		#elseif js
 		// The header's size is all ones when it isn't known. LZMA-JS stops at an end marker without checking it
 		// against a known size, and reads a size of 0 as unknown.

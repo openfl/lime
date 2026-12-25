@@ -13,7 +13,6 @@
 	
 	<set name="SLIBEXT" value=".lib" if="windows"/>
 	<set name="SLIBEXT" value=".a" unless="windows"/>
-	<set name="SLIBEXT" value=".so" if="webos"/>
 	
 	<set name="DEBUGEXTRA" value="-debug" if="fulldebug" />
 	

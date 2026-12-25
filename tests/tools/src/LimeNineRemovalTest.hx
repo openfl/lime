@@ -5,6 +5,7 @@ import hxp.System;
 import lime.tools.HTML5Helper;
 import lime.tools.HXProject;
 import sys.FileSystem;
+import utils.RemovedTargets;
 import utest.Assert;
 import utest.Test;
 
@@ -13,7 +14,7 @@ import utest.Test;
 	armv5 and armv6 architectures on Android, whose armeabi the Android NDK dropped in r17, are left out
 	of the build, and `-yui` minifies with the Closure Compiler. Neither is mentioned where it isn't
 	asked for: armv7 and arm64 alone, `-minify` without `-yui`, or `display`, which an IDE reads as
-	build arguments, and `clean`.
+	build arguments, and `clean`. The targets it removed are an error, as nothing takes their place.
 
 	A warning is read from what hxp's Log keeps of each one it prints, so the log is not muted while
 	they run, and each test forgets the warnings first.
@@ -91,6 +92,43 @@ class LimeNineRemovalTest extends Test
 	{
 		minify(["minify" => ""]);
 		Assert.isFalse(warned(YUI));
+	}
+
+	// Each was a target's name, and "lime build tizen" would say only that the target is unknown
+	public function testTheRemovedTargetsAreNamed():Void
+	{
+		for (name in ["blackberry", "cs", "firefox", "firefoxos", "java", "nodejs", "tizen", "uwp", "webos", "winjs"])
+		{
+			var message = RemovedTargets.getMessage(name, new Map());
+			Assert.isTrue(message != null && StringTools.startsWith(message, "Lime 9 removed the "), name + ": " + message);
+		}
+
+		Assert.equals("Lime 9 removed the BlackBerry target.", RemovedTargets.getMessage("blackberry", new Map()));
+		Assert.equals("Lime 9 removed the Tizen target. Build for HTML5 instead.", RemovedTargets.getMessage("tizen", new Map()));
+	}
+
+	// "lime build windows -java" would build for C++ if the flag were left unread
+	public function testTheRemovedFlagsOfTheDesktopTargetsAreNamed():Void
+	{
+		for (flag in ["java", "nodejs", "cs", "uwp", "winjs"])
+		{
+			for (target in ["windows", "mac", "linux"])
+			{
+				Assert.equals(RemovedTargets.getMessage(flag, new Map()), RemovedTargets.getMessage(target, [flag => ""]), target + " -" + flag);
+			}
+		}
+	}
+
+	public function testTheTargetsThatStayAreNotMentioned():Void
+	{
+		for (name in ["air", "android", "flash", "html5", "ios", "linux", "mac", "tvos", "webassembly", "windows", "a-haxelib-of-its-own"])
+		{
+			Assert.isNull(RemovedTargets.getMessage(name, new Map()), name);
+		}
+
+		Assert.isNull(RemovedTargets.getMessage("windows", ["hl" => "", "neko" => "", "cpp" => ""]));
+		// Not a flag of these, and a haxelib's target may have one of the name
+		Assert.isNull(RemovedTargets.getMessage("android", ["java" => ""]));
 	}
 
 	/** Makes the Android target for a project, as a command would, with the SDK a folder of the fixture's, and gives the project it builds **/

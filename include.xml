@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension>
 
-	<log error="Lime ${lime} is not compatible with Haxe ${haxe} (version 3.2.0 or higher is required)" if="${haxe < 3.2.0}" />
-
-	<log error="Lime ${lime} requires Haxe 4 to target HashLink (version ${haxe} found)" if="hl ${${haxe} < 4.0}" />
+	<log error="Lime ${lime} is not compatible with Haxe ${haxe} (version 4.3.7 or higher is required)" if="${haxe < 4.3.7}" />
 
 	<set name="lime" />
 
-	<define name="native" if="cpp || neko || nodejs || cs || java || hl" />
+	<define name="native" if="cpp || neko || hl" />
 	<define name="howlerjs" if="html5" />
 
 	<define name="lime-cairo" if="native" />
@@ -32,16 +30,12 @@
 	<define name="lime-webgl" if="html5" />
 	<haxedef name="lime_sdl_sound" if="native" />
 
-	<define name="no-typedarray-inline" if="cs" />
 	<haxedef name="no-compilation" />
 
 	<templatePath name="templates" />
 	<source path="externs/air" if="air" />
 	<haxeflag name="--macro" value="allowPackage('sys')" if="air" />
 	<sample path="samples" unless="openfl" />
-
-	<haxelib name="nodejs" if="nodejs" />
-	<haxelib name="format" if="java" />
 
 	<target name="ps3" handler="lime-ps3" />
 	<haxelib name="lime-ps3" if="ps3" />
@@ -84,10 +78,10 @@
 		<section unless="force-synchronous || force_synchronous">
 			<haxedef name="lime-threads" if="neko || cpp || html5" unless="emscripten" />
 			<!-- `target.threaded` isn't available, so enumerate the targets instead. -->
-			<haxedef name="lime-threads" if="cs || java || python || hl" />
+			<haxedef name="lime-threads" if="python || hl" />
 
 			<!-- For internal use; may be removed or renamed without warning. -->
-			<haxedef name="lime-threads-deque" if="neko || cpp || cs || java || python || hl" />
+			<haxedef name="lime-threads-deque" if="neko || cpp || python || hl" />
 		</section>
 
 		<ndll name="lime" if="native" unless="lime-console static_link || lime-switch static_link" />

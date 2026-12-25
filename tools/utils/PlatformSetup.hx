@@ -366,9 +366,6 @@ class PlatformSetup
 				case "android":
 					setupAndroid();
 
-				case "blackberry":
-					// setupBlackBerry ();
-
 				case "html5":
 					Log.println("\x1b[0;3mNo additional configuration is required.\x1b[0m");
 				// setupHTML5 ();
@@ -391,14 +388,8 @@ class PlatformSetup
 						setupMac();
 					}
 
-				case "tizen":
-					// setupTizen ();
-
 				case "webassembly", "wasm", "emscripten":
 					setupWebAssembly();
-
-				case "webos":
-					// setupWebOS ();
 
 				case "electron":
 					setupElectron();
@@ -409,7 +400,7 @@ class PlatformSetup
 						setupWindows();
 					}
 
-				case "neko", "cs", "uwp", "winjs", "nodejs", "java":
+				case "neko":
 					Log.println("\x1b[0;3mNo additional configuration is required.\x1b[0m");
 
 				case "hl", "hashlink":

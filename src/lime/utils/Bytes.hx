@@ -108,14 +108,9 @@ abstract Bytes(HaxeBytes) from HaxeBytes to HaxeBytes
 		if (path == null) return null;
 
 		#if (sys && lime_cffi && !macro)
-		#if !cs
 		// Null for a file that can't be read, and empty Bytes for an empty one
 		var bytes = Bytes.alloc(0);
 		if (NativeCFFI.lime_bytes_read_file(path, bytes) != null) return bytes;
-		#else
-		var data:Dynamic = NativeCFFI.lime_bytes_read_file(path, null);
-		if (data != null) return new Bytes(data.length, data.b);
-		#end
 		#end
 		return null;
 	}

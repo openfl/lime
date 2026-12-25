@@ -145,10 +145,10 @@ class HXProject extends Script
 			case AIR if (targetFlags.exists("ios") || targetFlags.exists("android")):
 				PlatformType.MOBILE;
 
-			case FLASH, HTML5, FIREFOX, WEB_ASSEMBLY:
+			case FLASH, HTML5, WEB_ASSEMBLY:
 				PlatformType.WEB;
 
-			case ANDROID, BLACKBERRY, IOS, TIZEN, WEBOS, TVOS:
+			case ANDROID, IOS, TVOS:
 				PlatformType.MOBILE;
 
 			case WINDOWS, MAC, LINUX, AIR:
@@ -157,12 +157,6 @@ class HXProject extends Script
 			default:
 				// TODO: Better handling of platform type for pluggable targets
 				PlatformType.CONSOLE;
-		}
-
-		if (target == WINDOWS && targetFlags.exists("uwp") || targetFlags.exists("winjs"))
-		{
-			targetFlags.set("uwp", "");
-			targetFlags.set("winjs", "");
 		}
 
 		meta = {};
@@ -739,47 +733,12 @@ class HXProject extends Script
 				defines.set("hlc", "1");
 			}
 		}
-		else if (targetFlags.exists("java"))
-		{
-			defines.set("targetType", "java");
-			defines.set("native", "1");
-			defines.set("java", "1");
-		}
-		else if (targetFlags.exists("nodejs"))
-		{
-			defines.set("targetType", "nodejs");
-			defines.set("native", "1");
-			defines.set("nodejs", "1");
-		}
-		else if (targetFlags.exists("cs"))
-		{
-			defines.set("targetType", "cs");
-			defines.set("native", "1");
-			defines.set("cs", "1");
-		}
-		else if (target == Platform.FIREFOX)
-		{
-			defines.set("targetType", "js");
-			defines.set("js", "1");
-			defines.set("html5", "1");
-		}
 		else if (target == Platform.AIR)
 		{
 			defines.set("targetType", "swf");
 			defines.set("flash", "1");
 			if (targetFlags.exists("ios")) defines.set("ios", "1");
 			if (targetFlags.exists("android")) defines.set("android", "1");
-		}
-		else if (target == Platform.WINDOWS && (targetFlags.exists("uwp") || targetFlags.exists("winjs")))
-		{
-			targetFlags.set("uwp", "");
-			targetFlags.set("winjs", "");
-
-			defines.set("targetType", "js");
-			defines.set("js", "1");
-			defines.set("html5", "1");
-			defines.set("uwp", "1");
-			defines.set("winjs", "1");
 		}
 		else if (platformType == DESKTOP && target != System.hostPlatform)
 		{

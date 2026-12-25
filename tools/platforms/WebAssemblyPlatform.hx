@@ -168,15 +168,12 @@ class WebAssemblyPlatform extends PlatformTarget
 
 		args = args.concat(["libApplicationMain" + (project.debug ? "-debug" : "") + ".a"]);
 
-		if (!project.targetFlags.exists("asmjs"))
+		args.push("-s");
+		args.push("WASM=1");
+
+		if (project.targetFlags.exists("asmjs"))
 		{
-			args.push("-s");
-			args.push("WASM=1");
-		}
-		else
-		{
-			args.push("-s");
-			args.push("ASM_JS=1");
+			Log.warn("Lime 9 removed asm.js, so -asmjs does nothing and the build is WebAssembly. Every current browser runs it.");
 		}
 
 		args.push("-s");

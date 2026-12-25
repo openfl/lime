@@ -180,12 +180,12 @@ class TemplateAssetOutputTest extends Test
 		Assert.isFalse(output.exists("data/notes.txt"), "the asset is with the template assets");
 	}
 
-	// A small font of Lime's own
+	// A small font of the unit tests' own
 	private function addFont():Void
 	{
 		var font = Path.combine(fixture.directory, "fonts/Symbols.ttf");
 		FileSystem.createDirectory(Path.directory(font));
-		File.copy(Path.combine(PlatformFixture.templates(), "winjs/template/source/lib/winjs-4.0.1/fonts/Symbols.ttf"), font);
+		File.copy(Path.combine(LimeRepo.path(), "tests/unit/assets/mono.ttf"), font);
 	}
 
 	private function writeTemplates(folder:String, count:Int, text:String):Void

@@ -185,7 +185,6 @@ class BuildEnvironmentTest extends Test
 		Assert.isFalse(BuildEnvironment.usesHxcpp(project(WINDOWS, ["neko" => ""])));
 		Assert.isFalse(BuildEnvironment.usesHxcpp(project(WINDOWS, ["hl" => ""])));
 		Assert.isFalse(BuildEnvironment.usesHxcpp(project(LINUX, ["hl" => "", "hlc" => ""])));
-		Assert.isFalse(BuildEnvironment.usesHxcpp(project(MAC, ["java" => ""])));
 		Assert.isFalse(BuildEnvironment.usesHxcpp(project(HTML5)));
 		Assert.isFalse(BuildEnvironment.usesHxcpp(project(FLASH)));
 		Assert.isFalse(BuildEnvironment.usesHxcpp(project(AIR)));

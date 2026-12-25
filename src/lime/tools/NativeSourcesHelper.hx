@@ -518,8 +518,7 @@ class NativeSourcesHelper
 			["Android", "android"],
 			["iPhone", "ios"],
 			["AppleTV", "tvos"],
-			["Emscripten", "webassembly"],
-			["Tizen", "tizen"]
+			["Emscripten", "webassembly"]
 		];
 
 		for (target in targets)

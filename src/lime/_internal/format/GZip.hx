@@ -23,13 +23,7 @@ class GZip
 		if (level > 9) level = 9;
 
 		#if (lime_cffi && !macro)
-		#if !cs
 		return NativeCFFI.lime_gzip_compress_level(bytes, Bytes.alloc(0), level);
-		#else
-		var data:Dynamic = NativeCFFI.lime_gzip_compress_level(bytes, null, level);
-		if (data == null) return null;
-		return @:privateAccess new Bytes(data.length, data.b);
-		#end
 		#elseif js
 		#if commonjs
 		var data = untyped js.Syntax.code("require (\"pako\").gzip")(bytes.getData(), level < 0 ? null : {level: level});
@@ -62,13 +56,7 @@ class GZip
 	public static function decompress(bytes:Bytes):Bytes
 	{
 		#if (lime_cffi && !macro)
-		#if !cs
 		return NativeCFFI.lime_gzip_decompress(bytes, Bytes.alloc(0));
-		#else
-		var data:Dynamic = NativeCFFI.lime_gzip_decompress(bytes, null);
-		if (data == null) return null;
-		return @:privateAccess new Bytes(data.length, data.b);
-		#end
 		#elseif js
 		return PakoInflate.inflate(bytes, PakoInflate.GZIP);
 		#elseif flash

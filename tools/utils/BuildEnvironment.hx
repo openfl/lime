@@ -135,8 +135,7 @@ class BuildEnvironment
 		{
 			case WINDOWS, MAC, LINUX:
 				// A rebuild compiles the native libraries for Neko and HashLink too
-				rebuild || !(flags.exists("neko") || flags.exists("hl") || flags.exists("java") || flags.exists("nodejs") || flags.exists("cs")
-					|| flags.exists("winjs"));
+				rebuild || !(flags.exists("neko") || flags.exists("hl"));
 			case ANDROID, IOS, TVOS, WEB_ASSEMBLY, EMSCRIPTEN:
 				true;
 			default:
