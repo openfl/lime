@@ -213,6 +213,14 @@ class TestMain extends Application
 		{
 			runner.globalPattern = new EReg("\\." + TestChild.name() + "$", "");
 		}
+		#if (sys && !macro)
+		// UTEST_PATTERN as an environment variable, so one build can run in parts, side by side. A test's name starts
+		// with its package, as in ^(math|utils)\\.
+		else if (Sys.getEnv("LIME_TEST_PATTERN") != null)
+		{
+			runner.globalPattern = new EReg(Sys.getEnv("LIME_TEST_PATTERN"), "");
+		}
+		#end
 		runner.addCase(new app.ApplicationBackgroundTest());
 		runner.addCase(new app.ApplicationEventTest());
 		runner.addCase(new app.ApplicationTest());
