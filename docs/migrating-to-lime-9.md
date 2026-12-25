@@ -79,6 +79,25 @@ A listener that leaves the types out, such as `(loaded, total) -> ...`, compiles
 
 In a `project.hxp` or a tool, `lime.tools.Architecture` is an `enum abstract` over `String`. `switch` works as before. `Type.enumEq()` and other `Type` functions for enums do not.
 
+### `Window.onDropFile` on HTML5
+
+`onDropFile` is dispatched for each dropped file with a `String`, as on native targets. The string is a `blob:` URL, as a page isn't told a file's path. In Lime 8 it was dispatched once for the whole drop, with the page's `FileList` in place of the `String`, which had to be cast.
+
+```haxe
+// Lime 8
+window.onDropFile.add(function(file) {
+	var files:js.html.FileList = cast file;
+});
+
+// Lime 9
+window.onDropFile.add(function(url) {
+	Image.loadFromFile(url).onComplete(function(image) {});
+});
+```
+
+- The browser keeps the file until the page closes. Call `js.html.URL.revokeObjectURL(url)` when you're done with a large one.
+- For the names of the files, in the same order, set `window.dropTarget` to `true` and read `data.getData(FILE_LIST)` in `window.onDrop`.
+
 ## SDL 3
 
 Windows, macOS and Linux builds use SDL 3. Mobile and web builds stay on SDL 2. Lime's Haxe API is the same with both, and key codes keep the values they had.

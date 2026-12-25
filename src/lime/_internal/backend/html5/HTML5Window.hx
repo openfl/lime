@@ -776,16 +776,8 @@ class HTML5Window
 			case "drop":
 				if (event.dataTransfer == null) return true;
 
-				// TODO: Create a formal API that supports HTML5 file objects
-				var hasFiles = event.dataTransfer.files.length > 0;
-				var text = hasFiles ? "" : event.dataTransfer.getData("text/plain");
-
-				if (hasFiles || (text != null && text != ""))
+				if (dispatchDrop(event))
 				{
-					parent.onDropStart.dispatch();
-					if (hasFiles) parent.onDropFile.dispatch(cast event.dataTransfer.files);
-					else parent.onDropText.dispatch(text);
-					parent.onDropEnd.dispatch();
 					event.preventDefault();
 					return false;
 				}
@@ -810,18 +802,23 @@ class HTML5Window
 		return false;
 	}
 
-	private function dispatchDrop(event:DragEvent):Void
+	// Whether the drop held files or text to dispatch
+	private function dispatchDrop(event:DragEvent):Bool
 	{
-		var hasFiles = event.dataTransfer.files.length > 0;
-		var text = hasFiles ? "" : event.dataTransfer.getData("text/plain");
+		var files = event.dataTransfer.files;
+		var text = files.length > 0 ? "" : event.dataTransfer.getData("text/plain");
 
-		if (hasFiles || (text != null && text != ""))
-		{
-			parent.onDropStart.dispatch();
-			if (hasFiles) parent.onDropFile.dispatch(cast event.dataTransfer.files);
-			else parent.onDropText.dispatch(text);
-			parent.onDropEnd.dispatch();
-		}
+		if (files.length == 0 && (text == null || text == "")) return false;
+
+		// A page isn't told where a file is, so each one is given a URL that it can be loaded from
+		var urls = [for (i in 0...files.length) js.html.URL.createObjectURL(files[i])];
+
+		parent.onDropStart.dispatch();
+		for (url in urls) parent.onDropFile.dispatch(url);
+		if (urls.length == 0) parent.onDropText.dispatch(text);
+		parent.onDropEnd.dispatch();
+
+		return true;
 	}
 
 	private function finishDragOut(action:DropAction):Void

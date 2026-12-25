@@ -1418,8 +1418,13 @@ class InputEventTest extends Test
 			timer.stop();
 
 			var heard = [];
+			var dropped:Array<String> = [];
 			window.onDropStart.add(function() heard.push("start"));
-			window.onDropFile.add(function(file) heard.push("file"));
+			window.onDropFile.add(function(file)
+			{
+				heard.push("file");
+				dropped.push(file);
+			});
 			window.onDropText.add(function(text) heard.push("text " + text));
 			window.onDropEnd.add(function() heard.push("end"));
 
@@ -1443,10 +1448,30 @@ class InputEventTest extends Test
 			window.onDropText.removeAll();
 			window.onDropEnd.removeAll();
 
-			// The files come as the page's FileList, in one dispatch
-			Assert.equals("start|text Dropped text|end|start|file|end", heard.join("|"));
+			// Each file comes on its own, as on native targets
+			Assert.equals("start|text Dropped text|end|start|file|file|end", heard.join("|"));
 			Assert.isFalse(textDropped, "the browser's own handling of the drop was not prevented");
-			async.done();
+
+			// A listener is given a String that the file loads from, where it was once given the page's FileList
+			for (file in dropped) Assert.isTrue(Std.isOfType(file, String) && StringTools.startsWith(file, "blob:"), "not a URL: " + file);
+
+			var texts = [];
+			var left = dropped.length;
+
+			for (i in 0...dropped.length)
+			{
+				var loaded = function(text:String)
+				{
+					texts[i] = text;
+					js.html.URL.revokeObjectURL(dropped[i]);
+					if (--left > 0) return;
+
+					Assert.equals("one|two", texts.join("|"));
+					async.done();
+				}
+
+				new lime.net.HTTPRequest<String>().load(dropped[i]).onComplete(loaded).onError(function(error) loaded("failed: " + error));
+			}
 		};
 	}
 	#end

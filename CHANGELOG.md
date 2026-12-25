@@ -14,6 +14,7 @@ Changes in behavior:
 - Progress counts are `Float` in `Future.onProgress()`, `Promise.progress()`, `Preloader.onProgress` and `Application.onPreloadProgress()`, so a transfer larger than 2 GB is counted. Change listeners that name `Int`.
 - `Promise` is no longer `@:generic`, and `lime.tools.Architecture` is an `enum abstract` over `String`.
 - Android builds leave out `armv7` unless the project asks for it.
+- On HTML5, `Window.onDropFile` is dispatched for each dropped file, with a `blob:` URL to load it from, where it was dispatched once with the page's `FileList` in place of the `String`.
 - The tools no longer turn off `Window.onDisplayScaleChange` for projects on OpenFL 9.5.2 or earlier. Define `lime_disable_window_scale_change` to keep the scale a window was created with.
 
 Removed:

@@ -254,6 +254,18 @@ class Window
 		the data can only be read while the listener runs.
 	**/
 	public var onDrop(default, null) = new Event<DragData->Float->Float->Void>();
+
+	/**
+		Dispatched for each file dropped on the window, with its path.
+
+		On HTML5, where a page isn't told a file's path, it is given a `blob:`
+		URL instead, which loads as any other URL does. The browser keeps the
+		file for as long as the page is open, unless the URL is given to
+		`js.html.URL.revokeObjectURL()`. To get the names of the files, in the
+		same order, turn on `dropTarget` and read `FILE_LIST` in `onDrop`.
+
+		Dispatched on native desktop targets and HTML5.
+	**/
 	public var onDropFile(default, null) = new Event<String->Void>();
 
 	/**
