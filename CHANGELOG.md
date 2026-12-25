@@ -16,7 +16,7 @@ Highlights:
 - Device and system: `Geolocation` on Android, iOS, macOS and HTML5, and `SecureStorage`, values the system encrypts in its keychain or keystore, as AIR's `EncryptedLocalStore`.
 - Files, text and the clipboard: clipboard formats for HTML, images and file lists, installed fonts with `Font.fromSystem()`, variable fonts, `StorageVolume`, `System.moveToTrash()`, and GIF decoding on native targets.
 - Platforms: the UIScene life cycle and privacy manifest that current iOS builds need, arm64 iOS simulators, Android adaptive icons and support for Gradle 9, HashLink/C on Apple silicon Macs, and libhxcpp's incremental collector.
-- Tools: `lime test html5` served by the tools themselves, with no bundled Node.js, `lime diagnose`, `-noupdate`, and `&&`, `!` and parentheses in project.xml conditions.
+- Tools: `lime test html5` served by the tools themselves, with no bundled Node.js, `lime diagnose`, `-noupdate`, `&&`, `!` and parentheses in project.xml conditions, and an experimental `zest` target, which runs a project as a script on a host that is already built.
 
 Deprecated:
 
@@ -182,6 +182,7 @@ All changes:
 - Added `AL.deleteAux()`, `AL.deleteEffect()` and `AL.deleteFilter()` to free the effect slots, effects and filters that `AL.createAux()`, `AL.createEffect()` and `AL.createFilter()` make.
 - Added `ALC.reopenDevice()` and `ALC.eventIsSupported()` for OpenAL Soft's reopen-device and system-event extensions.
 - Added window icons on Linux.
+- Added an experimental `zest` target for Windows. `lime test zest` compiles a Lime or OpenFL project to a cppia script, packs it with its assets into a `.zest` file and runs it on a host that is already built, from the new `zest` haxelib, so it needs no C++ compiler. `lime build zest` makes the `.zest` file, for every platform the haxelib has a host for, and a folder with the application in it. A library's native code, and compiler arguments other than class paths and defines, can't go into a script, and the build names those it leaves out.
 - Added the `-noupdate` flag to `lime build` and `lime test` to skip the update step.
 - Added the `-arm64` flag to build HashLink/C applications for Apple Silicon on macOS, with binaries from `lime rebuild hl -arm64`. HashLink's JIT does not run on Apple Silicon yet. The HashLink runtime the haxelib carries for it needs macOS 15 or later, as do the Homebrew libraries it carries.
 - Added running Windows builds through Wine with `lime test` on other platforms.

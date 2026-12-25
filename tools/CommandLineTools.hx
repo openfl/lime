@@ -263,6 +263,10 @@ class CommandLineTools
 							target = System.hostPlatform;
 							targetFlags.set("cppia", "");
 
+						case "zest":
+							target = System.hostPlatform;
+							targetFlags.set("zest", "");
+
 						case "java":
 							target = System.hostPlatform;
 							targetFlags.set("java", "");
@@ -985,6 +989,7 @@ class CommandLineTools
 			#if (lime >= "7.6.0")
 			// Log.println("  \x1b[1mcppia\x1b[0m -- Alias for host platform (using \x1b[1m-cppia\x1b[0m)");
 			#end
+			Log.println("  \x1b[1mzest\x1b[0m -- Alias for \x1b[1mwindows -zest\x1b[0m");
 			Log.println("  \x1b[1muwp\x1b[0;3m/\x1b[0m\x1b[1mwinjs\x1b[0m -- Alias for \x1b[1mwindows -uwp\x1b[0m");
 			// Log.println ("  \x1b[1miphone\x1b[0;3m/\x1b[0m\x1b[1miphoneos\x1b[0m -- \x1b[1mios\x1b[0m");
 			// Log.println ("  \x1b[1miphonesim\x1b[0m -- Alias for \x1b[1mios -simulator\x1b[0m");
@@ -1112,6 +1117,7 @@ class CommandLineTools
 			#if (lime >= "7.6.0")
 			// Log.println("  \x1b[3m(windows|mac|linux)\x1b[0m \x1b[1m-cppia\x1b[0m -- Build for CPPIA instead of C++");
 			#end
+			Log.println("  \x1b[3m(windows)\x1b[0m \x1b[1m-zest\x1b[0m -- Build a script for a Zest host instead of C++");
 			Log.println("  \x1b[3m(windows)\x1b[0m \x1b[1m-winjs\x1b[0m -- Build for WinJS instead of C++ (implies UWP)");
 			Log.println("  \x1b[3m(windows)\x1b[0m \x1b[1m-uwp\x1b[0m -- Build for Universal Windows Platform");
 			Log.println("  \x1b[3m(html5)\x1b[0m \x1b[1m-electron\x1b[0m -- Target Electron instead of the browser");
@@ -1595,6 +1601,10 @@ class CommandLineTools
 				target = System.hostPlatform;
 				targetFlags.set("cppia", "");
 
+			case "zest":
+				target = System.hostPlatform;
+				targetFlags.set("zest", "");
+
 			case "java":
 				target = System.hostPlatform;
 				targetFlags.set("java", "");
@@ -1645,6 +1655,11 @@ class CommandLineTools
 
 			default:
 				target = cast targetName.toLowerCase();
+		}
+
+		if (targetFlags.exists("zest") && (target != Platform.WINDOWS || System.hostPlatform != WINDOWS))
+		{
+			Log.error("The zest target runs on Windows in this release of Lime");
 		}
 
 		HXProject._command = command;

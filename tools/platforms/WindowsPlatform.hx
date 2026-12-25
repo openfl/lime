@@ -28,6 +28,7 @@ import lime.tools.Orientation;
 import lime.tools.Platform;
 import lime.tools.PlatformTarget;
 import lime.tools.ProjectHelper;
+import lime.tools.ZestHelper;
 import sys.io.File;
 import sys.io.Process;
 import sys.FileSystem;
@@ -169,6 +170,11 @@ class WindowsPlatform extends PlatformTarget
 				}
 			}
 		}
+		else if (project.targetFlags.exists("zest"))
+		{
+			targetType = "zest";
+			is64 = true;
+		}
 		else if (project.targetFlags.exists("cppia"))
 		{
 			targetType = "cppia";
@@ -246,7 +252,7 @@ class WindowsPlatform extends PlatformTarget
 		else
 		{
 			applicationDirectory = targetDirectory + "/bin/";
-			executablePath = applicationDirectory + project.app.file + ".exe";
+			executablePath = applicationDirectory + project.app.file + (targetType == "zest" ? ".zest" : ".exe");
 		}
 	}
 
@@ -261,6 +267,13 @@ class WindowsPlatform extends PlatformTarget
 		if (!IconHelper.hasIcons(icons))
 		{
 			icons = [new Icon(System.findTemplate(project.templatePaths, "default/icon.svg"))];
+		}
+
+		if (targetType == "zest")
+		{
+			// The script, its descriptor and its assets go into a .zest file that a prebuilt Zest host runs
+			ZestHelper.build(project, targetDirectory, icons, command == "build");
+			return;
 		}
 
 		if (targetType == "winjs")
@@ -811,7 +824,7 @@ class WindowsPlatform extends PlatformTarget
 					hxml.hl = "_.hl";
 				case "neko":
 					hxml.neko = "_.n";
-				case "cppia":
+				case "cppia", "zest":
 					hxml.cppia = "_.cppia";
 				case "java":
 					hxml.java = "_";
@@ -905,7 +918,11 @@ class WindowsPlatform extends PlatformTarget
 			arguments.push("-verbose");
 		}
 
-		if (targetType == "nodejs")
+		if (targetType == "zest")
+		{
+			ZestHelper.run(project, targetDirectory, arguments);
+		}
+		else if (targetType == "nodejs")
 		{
 			NodeJSHelper.run(project, targetDirectory + "/bin/ApplicationMain.js", arguments);
 		}
@@ -1011,6 +1028,13 @@ class WindowsPlatform extends PlatformTarget
 
 	public override function update():Void
 	{
+		if (targetType == "zest")
+		{
+			// Nothing is generated for a host to compile: the zest command reads the project's sources and assets itself
+			System.mkdir(targetDirectory);
+			return;
+		}
+
 		AssetHelper.processLibraries(project, targetDirectory);
 
 		if (targetType == "winjs")
