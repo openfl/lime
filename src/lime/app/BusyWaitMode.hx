@@ -5,7 +5,7 @@ package lime.app;
 
 	Native targets only; see `FrameProfile`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract BusyWaitMode(String) to String
+enum abstract BusyWaitMode(String) to String
 {
 	/** Use Lime's default busy-wait behavior for the active profile. **/
 	var AUTO = "auto";

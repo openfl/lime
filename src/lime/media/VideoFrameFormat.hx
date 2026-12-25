@@ -3,7 +3,7 @@ package lime.media;
 /**
 	The pixel layout of a decoded `VideoFrame`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract VideoFrameFormat(Int) from Int to Int
+enum abstract VideoFrameFormat(Int) from Int to Int
 {
 	/**
 		Two planes: `width * height` bytes of luma (Y), then interleaved chroma

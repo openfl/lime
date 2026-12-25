@@ -6,7 +6,7 @@ package lime.media;
 	Streams without color information use `BT601` for standard definition and
 	`BT709` for high definition.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract VideoColorMatrix(Int) from Int to Int
+enum abstract VideoColorMatrix(Int) from Int to Int
 {
 	/**
 		ITU-R BT.601, used by standard definition video.

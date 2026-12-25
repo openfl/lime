@@ -9,7 +9,7 @@ package lime.app;
 
 	Native targets only; see `FrameProfile`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract UncapMode(String) to String
+enum abstract UncapMode(String) to String
 {
 	/**
 		Keep the frame rate cap, unless the frame profile is

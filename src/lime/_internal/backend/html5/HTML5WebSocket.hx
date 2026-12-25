@@ -4,11 +4,7 @@ import haxe.Timer;
 import js.html.CloseEvent;
 import js.html.MessageEvent;
 import js.html.WebSocket as BrowserWebSocket;
-#if haxe4
 import js.lib.ArrayBuffer;
-#else
-import js.html.ArrayBuffer;
-#end
 import lime.net.WebSocket;
 import lime.net.WebSocketError;
 import lime.utils.Bytes;
@@ -84,7 +80,7 @@ class HTML5WebSocket
 		};
 		socket.onmessage = function(event:MessageEvent)
 		{
-			if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (event.data, String))
+			if (Std.isOfType(event.data, String))
 			{
 				parent.onText.dispatch(event.data);
 			}
@@ -174,7 +170,7 @@ class HTML5WebSocket
 
 	public static function isSupported():Bool
 	{
-		return untyped #if haxe4 js.Syntax.code #else __js__ #end ("typeof WebSocket !== 'undefined'");
+		return untyped js.Syntax.code("typeof WebSocket !== 'undefined'");
 	}
 
 	public function ping(data:Bytes):Void {}

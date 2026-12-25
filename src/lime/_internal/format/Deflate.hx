@@ -32,9 +32,9 @@ class Deflate
 		#end
 		#elseif js
 		#if commonjs
-		var data = untyped #if haxe4 js.Syntax.code #else __js__ #end ("require (\"pako\").deflateRaw")(bytes.getData(), level < 0 ? null : {level: level});
+		var data = untyped js.Syntax.code("require (\"pako\").deflateRaw")(bytes.getData(), level < 0 ? null : {level: level});
 		#else
-		var data = untyped #if haxe4 js.Syntax.code #else __js__ #end ("pako.deflateRaw")(bytes.getData(), level < 0 ? null : {level: level});
+		var data = untyped js.Syntax.code("pako.deflateRaw")(bytes.getData(), level < 0 ? null : {level: level});
 		#end
 		return Bytes.ofData(data);
 		#elseif flash

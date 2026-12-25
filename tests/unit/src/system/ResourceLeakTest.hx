@@ -502,7 +502,6 @@ class ResourceLeakTest extends Test
 	}
 
 	// A WebSocket that connects and closes gives back its socket, and the server's side of it is let go of too
-	#if (haxe_ver >= 4.0)
 	public function testWebSocketsConnectedAndClosedKeepNothing(async:Async):Void
 	{
 		var server = new lime.net.WebSocketServer();
@@ -544,7 +543,6 @@ class ResourceLeakTest extends Test
 			}
 		], function() server.close());
 	}
-	#end
 
 	// A thread pool whose jobs are done and that is cancelled ends its threads, and is let go of once the application
 	// has updated, as an application that makes one for each task does

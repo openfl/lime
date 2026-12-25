@@ -63,7 +63,7 @@ class HTML5Window
 		touchstart nor its touchend is cancelled, so there a touch is left to the WebView while text input is on
 		(#1941).
 	**/
-	@:noCompletion private static var androidWebView:Bool = isAndroidWebView(untyped #if haxe4 js.Syntax.code #else __js__ #end ("typeof navigator != 'undefined' ? navigator.userAgent : null"));
+	@:noCompletion private static var androidWebView:Bool = isAndroidWebView(untyped js.Syntax.code("typeof navigator != 'undefined' ? navigator.userAgent : null"));
 
 	private static var dummyCharacter = String.fromCharCode(127);
 	private static var textArea:TextAreaElement;
@@ -232,7 +232,7 @@ class HTML5Window
 		{
 			// Browsers report the size after the frame's animation callbacks, just before the page is
 			// painted, and a new size clears the canvas, so it is taken at the start of the next frame
-			elementSizeObserver = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new ResizeObserver({0})", function(_)
+			elementSizeObserver = untyped js.Syntax.code("new ResizeObserver({0})", function(_)
 			{
 				elementSizeChanged = true;
 				if (parent.application != null) parent.application.requestFrame();
@@ -2109,22 +2109,14 @@ class HTML5Window
 		unwatchDevicePixelRatio();
 		var mediaQueryString = '(resolution: ${scale}dppx)';
 		devicePixelRatioMediaQuery = Browser.window.matchMedia(mediaQueryString);
-		#if haxe4
 		devicePixelRatioMediaQuery.addEventListener("change", watchDevicePixelRatio);
-		#else
-		devicePixelRatioMediaQuery.addListener(watchDevicePixelRatio);
-		#end
 	}
 
 	private function unwatchDevicePixelRatio():Void
 	{
 		if (devicePixelRatioMediaQuery != null)
 		{
-			#if haxe4
 			devicePixelRatioMediaQuery.removeEventListener("change", watchDevicePixelRatio);
-			#else
-			devicePixelRatioMediaQuery.removeListener(watchDevicePixelRatio);
-			#end
 			devicePixelRatioMediaQuery = null;
 		}
 	}

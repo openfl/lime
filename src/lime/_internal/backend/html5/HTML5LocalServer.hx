@@ -61,7 +61,7 @@ class HTML5LocalServer
 		id = HTML5LocalSocket.createID();
 		accepted = new Map();
 		probed = new Map();
-		channel = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new BroadcastChannel({0})", HTML5LocalSocket.channelName(name));
+		channel = untyped js.Syntax.code("new BroadcastChannel({0})", HTML5LocalSocket.channelName(name));
 		channel.onmessage = handleMessage;
 		listening = true;
 

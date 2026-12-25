@@ -530,9 +530,7 @@ class FrameLoopBench extends Application
 		var threads:Array<Float> = [];
 		var futures:Array<Float> = [];
 		var events:Array<Float> = [];
-		#if (haxe_ver >= 4.2)
 		var main = Thread.current();
-		#end
 		var pending = -1.0;
 		var threadEnded = 0.0;
 		var count = 0;
@@ -579,7 +577,6 @@ class FrameLoopBench extends Application
 				});
 			}
 
-			#if (haxe_ver >= 4.2)
 			// An event for the main thread's loop from another thread, with no frame asked for
 			if (count % 4 == 2 && now < startUntil)
 			{
@@ -590,7 +587,6 @@ class FrameLoopBench extends Application
 					main.events.run(function() events.push((clock() - given) * 1000));
 				});
 			}
-			#end
 
 			// Work for a thread pool, as a load is, which the application asks no frame for
 			if (count % 4 == 0 && now < startUntil)

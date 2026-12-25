@@ -4,7 +4,7 @@ import haxe.io.Bytes;
 import lime.net.WebSocket;
 import lime.net.WebSocketError;
 import lime.system.CFFI;
-#if (haxe4 && (cpp || hl || neko))
+#if (cpp || hl || neko)
 import wsproto.socket.Connection;
 import wsproto.socket.ConnectionError;
 import wsproto.socket.Loop;
@@ -30,7 +30,7 @@ import wsproto.socket.Loop;
 @:access(lime.net.WebSocket)
 class NativeWebSocket
 {
-	#if (haxe4 && (cpp || hl || neko))
+	#if (cpp || hl || neko)
 	// Lime's own, so a library polling wsproto's shared loop from a thread
 	// of its own is not polled here as well
 	private static var loop:Loop;
@@ -42,7 +42,7 @@ class NativeWebSocket
 	#end
 
 	private var parent:WebSocket;
-	#if (haxe4 && (cpp || hl || neko))
+	#if (cpp || hl || neko)
 	private var connection:Connection;
 	#end
 
@@ -63,21 +63,21 @@ class NativeWebSocket
 	**/
 	public static function __update():Void
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (loop != null) loop.poll();
 		#end
 	}
 
 	public function close(code:Int, reason:String):Void
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) connection.close(code, reason);
 		#end
 	}
 
 	public function connect(url:String, protocols:Array<String>, timeout:Int):Void
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		release();
 
 		var connection = new Connection(getLoop());
@@ -100,7 +100,7 @@ class NativeWebSocket
 
 	public function getBytesPending():Int
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.bytesPending;
 		#end
 
@@ -109,7 +109,7 @@ class NativeWebSocket
 
 	public function getExtensions():String
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.extensions;
 		#end
 
@@ -118,7 +118,7 @@ class NativeWebSocket
 
 	public function getIdleTimeout():Int
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return Math.round(connection.idleTimeout * 1000);
 		#end
 
@@ -127,7 +127,7 @@ class NativeWebSocket
 
 	public function getMaxMessageSize():Int
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.maxMessageSize;
 		#end
 
@@ -136,7 +136,7 @@ class NativeWebSocket
 
 	public function getMaxQueuedBytes():Int
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.maxQueuedBytes;
 		#end
 
@@ -145,7 +145,7 @@ class NativeWebSocket
 
 	public function getPingInterval():Int
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return Math.round(connection.pingInterval * 1000);
 		#end
 
@@ -154,7 +154,7 @@ class NativeWebSocket
 
 	public function getProtocol():String
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.protocol;
 		#end
 
@@ -163,7 +163,7 @@ class NativeWebSocket
 
 	public function getRemoteAddress():String
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.remoteAddress;
 		#end
 
@@ -172,7 +172,7 @@ class NativeWebSocket
 
 	public function getRemotePort():Int
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) return connection.remotePort;
 		#end
 
@@ -181,7 +181,7 @@ class NativeWebSocket
 
 	public function isConnected():Bool
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		return connection != null && connection.connected;
 		#else
 		return false;
@@ -190,7 +190,7 @@ class NativeWebSocket
 
 	public static function isSupported():Bool
 	{
-		#if (haxe4 && (cpp || hl || neko) && lime_cffi && !macro)
+		#if ((cpp || hl || neko) && lime_cffi && !macro)
 		return true;
 		#else
 		return false;
@@ -199,21 +199,21 @@ class NativeWebSocket
 
 	public function ping(data:Bytes):Void
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null && connection.connected) connection.ping(data);
 		#end
 	}
 
 	public function pong(data:Bytes):Void
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null && connection.connected) connection.pong(data);
 		#end
 	}
 
 	public function send(data:Bytes, offset:Int, length:Int):Bool
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection == null || !connection.connected) return false;
 		connection.send(data, offset, length);
 		// Closed, if it took what waits past maxQueuedBytes
@@ -225,7 +225,7 @@ class NativeWebSocket
 
 	public function sendText(text:String):Bool
 	{
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection == null || !connection.connected) return false;
 		connection.sendText(text);
 		return connection != null && connection.connected;
@@ -237,7 +237,7 @@ class NativeWebSocket
 	public function setIdleTimeout(value:Int):Void
 	{
 		idleTimeout = value;
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) connection.idleTimeout = value / 1000;
 		#end
 	}
@@ -245,7 +245,7 @@ class NativeWebSocket
 	public function setMaxMessageSize(value:Int):Void
 	{
 		maxMessageSize = value;
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) connection.maxMessageSize = value;
 		#end
 	}
@@ -253,7 +253,7 @@ class NativeWebSocket
 	public function setMaxQueuedBytes(value:Int):Void
 	{
 		maxQueuedBytes = value;
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) connection.maxQueuedBytes = value;
 		#end
 	}
@@ -261,12 +261,12 @@ class NativeWebSocket
 	public function setPingInterval(value:Int):Void
 	{
 		pingInterval = value;
-		#if (haxe4 && (cpp || hl || neko))
+		#if (cpp || hl || neko)
 		if (connection != null) connection.pingInterval = value / 1000;
 		#end
 	}
 
-	#if (haxe4 && (cpp || hl || neko))
+	#if (cpp || hl || neko)
 	// The connection this WebSocket is from now on: a client's, or one a
 	// server accepted, open
 	private function adopt(connection:Connection):Void

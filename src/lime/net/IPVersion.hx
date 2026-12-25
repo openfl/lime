@@ -3,7 +3,7 @@ package lime.net;
 /**
 	The version of the Internet Protocol an address belongs to.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract IPVersion(String) from String to String
+enum abstract IPVersion(String) from String to String
 {
 	/**
 		An IPv4 address, such as `192.168.0.1`.

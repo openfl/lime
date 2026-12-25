@@ -1,5 +1,9 @@
 package lime.app;
 
+#if (haxe_ver < 4.307)
+#error "Lime 9 requires Haxe 4.3.7 or later"
+#end
+
 import lime.graphics.RenderContext;
 import lime.system.System;
 import lime.system.Orientation;

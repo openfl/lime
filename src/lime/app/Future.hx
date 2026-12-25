@@ -5,13 +5,7 @@ import lime.system.ThreadPool;
 import lime.system.WorkOutput;
 import lime.utils.Log;
 #if (lime_threads && !html5)
-#if target.threaded
 import sys.thread.Mutex;
-#elseif cpp
-import cpp.vm.Mutex;
-#else
-import neko.vm.Mutex;
-#end
 #end
 
 /**

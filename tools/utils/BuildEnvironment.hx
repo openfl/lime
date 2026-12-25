@@ -15,12 +15,59 @@ import sys.FileSystem;
 **/
 class BuildEnvironment
 {
+	/** The oldest Haxe that Lime builds with **/
+	public static inline var MINIMUM_HAXE = "4.3.7";
+
+	/** The oldest of Haxe's own hxcpp that Lime builds with. libhxcpp continues it, from 5.0.0 on **/
+	public static inline var MINIMUM_HXCPP = "4.3.0";
+
 	private static var checkedHxcpp = false;
+
+	/**
+		What is wrong with building on Haxe `version`, or `null` when nothing is, or when it isn't
+		a version, as a compiler built from a branch may not say one.
+	**/
+	public static function getHaxeError(version:String):String
+	{
+		if (!isOlder(version, MINIMUM_HAXE)) return null;
+		return "Lime 9 requires Haxe " + MINIMUM_HAXE + " or later, and this is Haxe " + version + ". Install a newer Haxe from https://haxe.org/download/, or build with Lime 8.4.";
+	}
+
+	/**
+		What is wrong with the hxcpp haxelib in `hxcppPath`, or `null` when it is new enough, is
+		libhxcpp, or doesn't say its version.
+	**/
+	public static function getHxcppError(hxcppPath:String):String
+	{
+		if (hxcppPath == null || hxcppPath == "" || getHaxelibName(hxcppPath) == "libhxcpp") return null;
+
+		var version = getHaxelibVersion(hxcppPath);
+		if (!isOlder(version, MINIMUM_HXCPP)) return null;
+		return "Lime 9 requires libhxcpp, or hxcpp " + MINIMUM_HXCPP + " or later, and the hxcpp haxelib in " + Path.standardize(hxcppPath, false) + " is " + version
+			+ ". To install libhxcpp and point hxcpp at it, run: haxelib install libhxcpp, then: haxelib run libhxcpp setup";
+	}
+
+	// Whether the numbers of `version` come before those of `minimum`. A pre-release counts as its version, so 4.3.7-rc.1 is new enough
+	private static function isOlder(version:String, minimum:String):Bool
+	{
+		var numbers = ~/^\s*(\d+)\.(\d+)(?:\.(\d+))?/;
+		if (version == null || !numbers.match(version)) return false;
+
+		var wanted = [for (part in minimum.split(".")) Std.parseInt(part)];
+		for (i in 0...3)
+		{
+			var part = numbers.matched(i + 1);
+			var number = (part != null ? Std.parseInt(part) : 0);
+			if (number != wanted[i]) return number < wanted[i];
+		}
+		return false;
+	}
 
 	/**
 		Warns, once, when `-lib hxcpp` is not libhxcpp where that is a setup mistake: Lime is a
 		git checkout, which is built and tested with libhxcpp, or libhxcpp is installed but
-		`haxelib run libhxcpp setup` has not pointed hxcpp at it.
+		`haxelib run libhxcpp setup` has not pointed hxcpp at it. An hxcpp older than Lime
+		builds with is an error.
 	**/
 	public static function checkHxcpp():Void
 	{
@@ -29,6 +76,9 @@ class BuildEnvironment
 
 		var hxcppPath = Haxelib.getPath(new Haxelib("hxcpp"));
 		if (hxcppPath == null || hxcppPath == "" || getHaxelibName(hxcppPath) == "libhxcpp") return;
+
+		var error = getHxcppError(hxcppPath);
+		if (error != null) Log.error(error);
 
 		var limePath = Haxelib.getPath(new Haxelib("lime"));
 		var libhxcppPath = Haxelib.getPath(new Haxelib("libhxcpp"));

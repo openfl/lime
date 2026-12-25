@@ -96,13 +96,8 @@ class HTML5Application
 		//
 		// Note: Android behaves more similarly to desktop than to iOS.
 
-		#if haxe4
 		preferVisibilityChange = js.Lib.typeof(Browser.document.visibilityState) == "string"
 			&& ~/(iPad|iPhone|iPod).*OS/gi.match(Browser.window.navigator.userAgent);
-		#else
-		preferVisibilityChange = untyped __js__ ('typeof document.visibilityState === "string"')
-			&& ~/(iPad|iPhone|iPod).*OS/gi.match(Browser.window.navigator.userAgent);
-		#end
 		if (preferVisibilityChange)
 		{
 			hidden = Browser.document.hidden;
@@ -381,7 +376,7 @@ class HTML5Application
 		Browser.window.addEventListener("beforeunload", handleWindowEvent, false);
 		Browser.document.addEventListener("visibilitychange", handleWindowEvent, false);
 
-		gamepadEvents = untyped #if haxe4 js.Syntax.code #else __js__ #end ("'ongamepadconnected' in window");
+		gamepadEvents = untyped js.Syntax.code("'ongamepadconnected' in window");
 
 		if (gamepadEvents)
 		{
@@ -405,13 +400,13 @@ class HTML5Application
 		}
 
 		#if stats
-		stats = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new Stats ()");
+		stats = untyped js.Syntax.code("new Stats ()");
 		stats.domElement.style.position = "absolute";
 		stats.domElement.style.top = "0px";
 		Browser.document.body.appendChild(stats.domElement);
 		#end
 
-		untyped #if haxe4 js.Syntax.code #else __js__ #end ("
+		untyped js.Syntax.code("
 			if (!CanvasRenderingContext2D.prototype.isPointInStroke) {
 				CanvasRenderingContext2D.prototype.isPointInStroke = function (path, x, y) {
 					return false;

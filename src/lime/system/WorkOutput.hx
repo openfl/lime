@@ -1,18 +1,8 @@
 package lime.system;
 
-#if target.threaded
 import sys.thread.Deque;
 import sys.thread.Thread;
 import sys.thread.Tls;
-#elseif cpp
-import cpp.vm.Deque;
-import cpp.vm.Thread;
-import cpp.vm.Tls;
-#elseif neko
-import neko.vm.Deque;
-import neko.vm.Thread;
-import neko.vm.Tls;
-#end
 #if html5
 import lime._internal.backend.html5.HTML5Thread as Thread;
 import lime._internal.backend.html5.HTML5Thread.Transferable;
@@ -133,7 +123,7 @@ class WorkOutput
 		}
 	}
 
-	private function sendUncaughtError(message:#if (haxe_ver >= 4.1) haxe.Exception #else Dynamic #end):Void
+	private function sendUncaughtError(message:haxe.Exception):Void
 	{
 		if (!__jobComplete.value)
 		{
@@ -208,7 +198,7 @@ class WorkOutput
 	}
 }
 
-#if haxe4 enum #else @:enum #end abstract ThreadMode(Bool)
+enum abstract ThreadMode(Bool)
 {
 	/**
 		All work will be done on the main thread, during `Application.onUpdate`.
@@ -360,7 +350,7 @@ class JobData
 	}
 }
 
-#if haxe4 enum #else @:enum #end abstract ThreadEventType(String)
+enum abstract ThreadEventType(String)
 {
 	// Events sent from a worker to the main thread, in any mode
 	var COMPLETE = "COMPLETE";
@@ -408,7 +398,7 @@ class JSAsync
 	{
 		if (Context.defined("js"))
 		{
-			var jsCode:Expr = #if haxe4 macro js.Syntax.code #else macro untyped __js__ #end;
+			var jsCode:Expr = macro js.Syntax.code;
 			return macro $jsCode("(async {0})()", function() $code);
 		}
 		else
@@ -419,9 +409,7 @@ class JSAsync
 }
 
 // Define platform-specific types
-#if target.threaded
-// Haxe 3 compatibility: "target.threaded" can't go in parentheses.
-#elseif !(cpp || neko)
+#if !target.threaded
 @:forward(push, add)
 abstract Deque<T>(List<T>) from List<T> to List<T>
 {

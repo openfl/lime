@@ -9,13 +9,7 @@ import haxe.macro.Type;
 import lime._internal.backend.native.NativeCFFI;
 #end
 #if !lime_doc_gen
-#if target.threaded
 import sys.thread.Thread;
-#elseif cpp
-import cpp.vm.Thread;
-#elseif neko
-import neko.vm.Thread;
-#end
 #end
 using StringTools;
 
@@ -387,13 +381,8 @@ class JNIMethod
 	}
 	```
 **/
-// Haxe 3 can't parse "target.threaded" inside parentheses.
-#if !(doc_gen || macro)
-#if target.threaded
+#if (target.threaded && !(doc_gen || macro))
 @:autoBuild(lime.system.JNI.JNISafetyTools.build())
-#elseif (cpp || neko)
-@:autoBuild(lime.system.JNI.JNISafetyTools.build())
-#end
 #end
 interface JNISafety {}
 
@@ -401,8 +390,6 @@ interface JNISafety {}
 class JNISafetyTools
 {
 	#if target.threaded
-	private static var mainThread:Thread = Thread.current();
-	#elseif (cpp || neko)
 	private static var mainThread:Thread = Thread.current();
 	#end
 
@@ -412,8 +399,6 @@ class JNISafetyTools
 	public static inline function onMainThread():Bool
 	{
 		#if target.threaded
-		return Thread.current() == mainThread;
-		#elseif (cpp || neko)
 		return Thread.current() == mainThread;
 		#else
 		return true;

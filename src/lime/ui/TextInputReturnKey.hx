@@ -5,7 +5,7 @@ package lime.ui;
 
 	@see `lime.ui.Window.textInputReturnKey`
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract TextInputReturnKey(String) from String to String
+enum abstract TextInputReturnKey(String) from String to String
 {
 	/** What the keyboard has it say: usually return. **/
 	var DEFAULT = "default";

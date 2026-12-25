@@ -227,19 +227,19 @@ class Clipboard
 		switch (format)
 		{
 			case FILE_LIST:
-				if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Array)) return false;
+				if (!Std.isOfType(data, Array)) return false;
 
 				var files:Array<Dynamic> = data;
 				for (file in files)
 				{
-					if (!#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (file, String)) return false;
+					if (!Std.isOfType(file, String)) return false;
 				}
 
 				return true;
 
 			case IMAGE:
 				// An image without a buffer has no pixels to write
-				return #if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (data, Image) && (data : Image).buffer != null;
+				return Std.isOfType(data, Image) && (data : Image).buffer != null;
 
 			default:
 				return true;

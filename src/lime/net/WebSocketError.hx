@@ -5,7 +5,7 @@ package lime.net;
 	dispatches it; and why a `WebSocketServer` could not listen, as its
 	`error` says. A `WebSocket`'s `onClose` follows each error it dispatches.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract WebSocketError(Int) from Int to Int
+enum abstract WebSocketError(Int) from Int to Int
 {
 	/**
 		Nothing went wrong.

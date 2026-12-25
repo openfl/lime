@@ -5,7 +5,7 @@ package lime.app;
 
 	Native targets only; see `FrameProfile`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract VSyncMode(String) from String to String
+enum abstract VSyncMode(String) from String to String
 {
 	/** Disable vertical sync. **/
 	var OFF = "off";

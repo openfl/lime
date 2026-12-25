@@ -7,7 +7,7 @@ package lime.ui;
 	The values are flags, so a source passes several to `Window.doDragDrop`
 	as `COPY | MOVE`. A target chooses one, in `Window.dropAction`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract DropAction(Int) from Int to Int
+enum abstract DropAction(Int) from Int to Int
 {
 	/**
 		No drop: the target refuses the data, or the drag was canceled.

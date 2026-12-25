@@ -21,7 +21,7 @@ package lime.app;
 	Profiles only affect native targets. HTML5 frames follow
 	`requestAnimationFrame`, and Flash frames follow the stage frame rate.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract FrameProfile(String) to String
+enum abstract FrameProfile(String) to String
 {
 	/**
 		The default profile. The application sleeps until each frame is due. On

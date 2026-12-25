@@ -942,19 +942,11 @@ class AssetLibrary
 		loaded = false;
 		promise = null;
 
-		#if haxe4
 		cachedBytes.clear();
 		cachedFonts.clear();
 		cachedImages.clear();
 		cachedAudioBuffers.clear();
 		cachedText.clear();
-		#else
-		cachedBytes = new Map<String, Bytes>();
-		cachedFonts = new Map<String, Font>();
-		cachedImages = new Map<String, Image>();
-		cachedAudioBuffers = new Map<String, AudioBuffer>();
-		cachedText = new Map<String, String>();
-		#end
 	}
 
 	// A handler of one load() that does nothing once unload() has ended that load

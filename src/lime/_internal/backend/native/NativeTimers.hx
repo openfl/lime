@@ -2,13 +2,7 @@ package lime._internal.backend.native;
 
 import haxe.Timer;
 #if lime_threads
-#if (haxe_ver >= 4.0)
 import sys.thread.Deque;
-#elseif cpp
-import cpp.vm.Deque;
-#elseif neko
-import neko.vm.Deque;
-#end
 #end
 
 /**

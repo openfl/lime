@@ -123,11 +123,7 @@ class NativeApplication
 	@:noCompletion private var __idleAgain:Bool = false;
 	// Whether frames come at an idle rate while none is asked for
 	@:noCompletion private var __idleFrameRate:Bool = false;
-	#if (haxe_ver >= 4.2)
-	#if target.threaded
 	@:noCompletion private static var __eventWatcher:sys.thread.Thread = null;
-	#end
-	#end
 	private var mouseEventInfo = new MouseEventInfo();
 	private var renderEventInfo = new RenderEventInfo(RENDER);
 	private var sensorEventInfo = new SensorEventInfo();
@@ -321,8 +317,6 @@ class NativeApplication
 	// the events, so one this thread doesn't get to see is one the main thread is collecting.
 	@:noCompletion private function __watchMainThreadEvents():Void
 	{
-		#if (haxe_ver >= 4.2)
-		#if target.threaded
 		if (__eventWatcher != null) return;
 
 		var events = sys.thread.Thread.current().events;
@@ -334,8 +328,6 @@ class NativeApplication
 				if (events.wait() && __idleFrameRate) __requestTimer(0);
 			}
 		});
-		#end
-		#end
 	}
 
 	public function requestFrame():Void
@@ -1301,8 +1293,6 @@ class NativeApplication
 				if (timer.mRunning && timer.mFireAt - currentTime < next) next = timer.mFireAt - currentTime;
 			}
 		}
-		#if (haxe_ver >= 4.2)
-		#if target.threaded
 		switch (sys.thread.Thread.current().events.progress())
 		{
 			case Now:
@@ -1318,14 +1308,6 @@ class NativeApplication
 				}
 			case Never:
 		}
-		#else
-		// Duplicate code required because Haxe 3 can't handle
-		// #if (haxe_ver >= 4.2 && target.threaded)
-		@:privateAccess haxe.EntryPoint.processEvents();
-		#end
-		#else
-		@:privateAccess haxe.EntryPoint.processEvents();
-		#end
 
 		if (__webSocketsPollDelay != null)
 		{
@@ -1359,7 +1341,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract ApplicationEventType(Int)
+private enum abstract ApplicationEventType(Int)
 {
 	var UPDATE = 0;
 	var EXIT = 1;
@@ -1382,7 +1364,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract ClipboardEventType(Int)
+private enum abstract ClipboardEventType(Int)
 {
 	var UPDATE = 0;
 }
@@ -1413,7 +1395,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract DragEventType(Int)
+private enum abstract DragEventType(Int)
 {
 	var DRAG_ENTER = 1;
 	var DRAG_OVER = 2;
@@ -1441,7 +1423,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract DropEventType(Int)
+private enum abstract DropEventType(Int)
 {
 	var DROP_FILE = 0;
 	var DROP_TEXT = 1;
@@ -1481,7 +1463,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract GamepadEventType(Int)
+private enum abstract GamepadEventType(Int)
 {
 	var AXIS_MOVE = 0;
 	var BUTTON_DOWN = 1;
@@ -1537,7 +1519,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract GeolocationEventType(Int)
+private enum abstract GeolocationEventType(Int)
 {
 	var GEOLOCATION_ERROR = 0;
 	var GEOLOCATION_UPDATE = 1;
@@ -1569,7 +1551,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract JoystickEventType(Int)
+private enum abstract JoystickEventType(Int)
 {
 	var AXIS_MOVE = 0;
 	var HAT_MOVE = 1;
@@ -1602,7 +1584,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract KeyEventType(Int)
+private enum abstract KeyEventType(Int)
 {
 	var KEY_DOWN = 0;
 	var KEY_UP = 1;
@@ -1629,7 +1611,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract LocalSocketEventType(Int)
+private enum abstract LocalSocketEventType(Int)
 {
 	var LOCAL_SOCKET_ACCEPT = 0;
 	var LOCAL_SOCKET_CLOSE = 1;
@@ -1657,7 +1639,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract MenuEventType(Int)
+private enum abstract MenuEventType(Int)
 {
 	var MENU_SELECT = 0;
 	var MENU_DOCK_SELECT = 1;
@@ -1700,7 +1682,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract MouseEventType(Int)
+private enum abstract MouseEventType(Int)
 {
 	var MOUSE_DOWN = 0;
 	var MOUSE_UP = 1;
@@ -1723,7 +1705,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract RenderEventType(Int)
+private enum abstract RenderEventType(Int)
 {
 	var RENDER = 0;
 	var RENDER_CONTEXT_LOST = 1;
@@ -1754,7 +1736,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract SensorEventType(Int)
+private enum abstract SensorEventType(Int)
 {
 	var ACCELEROMETER = 0;
 	var GYROSCOPE = 1;
@@ -1784,7 +1766,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract TextEventType(Int)
+private enum abstract TextEventType(Int)
 {
 	var TEXT_INPUT = 0;
 	var TEXT_EDIT = 1;
@@ -1823,7 +1805,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract TouchEventType(Int)
+private enum abstract TouchEventType(Int)
 {
 	var TOUCH_START = 0;
 	var TOUCH_END = 1;
@@ -1853,7 +1835,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract TrayIconEventType(Int)
+private enum abstract TrayIconEventType(Int)
 {
 	var TRAY_ICON_CLICK = 0;
 	var TRAY_ICON_MENU_SELECT = 1;
@@ -1888,7 +1870,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract WindowEventType(Int)
+private enum abstract WindowEventType(Int)
 {
 	var WINDOW_ACTIVATE = 0;
 	var WINDOW_CLOSE = 1;
@@ -1928,7 +1910,7 @@ class NativeApplication
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract OrientationEventType(Int)
+private enum abstract OrientationEventType(Int)
 {
 	var DISPLAY_ORIENTATION_CHANGE = 0;
 	var DEVICE_ORIENTATION_CHANGE = 1;

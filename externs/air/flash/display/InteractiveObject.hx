@@ -2,18 +2,6 @@ package flash.display;
 
 extern class InteractiveObject extends DisplayObject
 {
-	#if (haxe_ver < 4.3)
-	var accessibilityImplementation:flash.accessibility.AccessibilityImplementation;
-	// var contextMenu : #if air flash.display.NativeMenu #else flash.ui.ContextMenu #end;
-	var contextMenu:NativeMenu;
-	var doubleClickEnabled:Bool;
-	var focusRect:Dynamic;
-	var mouseEnabled:Bool;
-	@:require(flash11) var needsSoftKeyboard:Bool;
-	@:require(flash11) var softKeyboardInputAreaOfInterest:flash.geom.Rectangle;
-	var tabEnabled:Bool;
-	var tabIndex:Int;
-	#else
 	@:flash.property var accessibilityImplementation(get, set):flash.accessibility.AccessibilityImplementation;
 	// @:flash.property var contextMenu : #if air flash.display.NativeMenu #else flash.ui.ContextMenu #end;
 	@:flash.property var contextMenu(get, set):NativeMenu;
@@ -24,11 +12,9 @@ extern class InteractiveObject extends DisplayObject
 	@:flash.property @:require(flash11) var softKeyboardInputAreaOfInterest(get, set):flash.geom.Rectangle;
 	@:flash.property var tabEnabled(get, set):Bool;
 	@:flash.property var tabIndex(get, set):Int;
-	#end
 	function new():Void;
 	@:require(flash11) function requestSoftKeyboard():Bool;
 
-	#if (haxe_ver >= 4.3)
 	private function get_accessibilityImplementation():flash.accessibility.AccessibilityImplementation;
 	private function get_contextMenu():#if air flash.display.NativeMenu #else flash.ui.ContextMenu #end;
 	private function get_doubleClickEnabled():Bool;
@@ -47,5 +33,4 @@ extern class InteractiveObject extends DisplayObject
 	private function set_softKeyboardInputAreaOfInterest(value:flash.geom.Rectangle):flash.geom.Rectangle;
 	private function set_tabEnabled(value:Bool):Bool;
 	private function set_tabIndex(value:Int):Int;
-	#end
 }

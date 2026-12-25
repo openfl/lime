@@ -42,21 +42,6 @@ abstract DataPointer(DataPointerType) to DataPointerType
 	#end
 
 	#if (cpp && !cppia && !doc_gen)
-	#if (haxe_ver < 4)
-	@:from @:noCompletion public static inline function fromCharPointer(pointer:Pointer<Char>):DataPointer
-	{
-		var high:Int = untyped __cpp__('(int)((unsigned long long)(uintptr_t){0} >> 32)', pointer.ptr);
-		var low:Int = untyped __cpp__('(int)(unsigned int)(uintptr_t){0}', pointer.ptr);
-		return __fromAddress(high, low);
-	}
-
-	@:from @:noCompletion public static inline function fromUint8Pointer(pointer:Pointer<UInt8>):DataPointer
-	{
-		var high:Int = untyped __cpp__('(int)((unsigned long long)(uintptr_t){0} >> 32)', pointer.ptr);
-		var low:Int = untyped __cpp__('(int)(unsigned int)(uintptr_t){0}', pointer.ptr);
-		return __fromAddress(high, low);
-	}
-	#end
 
 	@:generic @:from @:noCompletion public static inline function fromPointer<T>(pointer:Pointer<T>):DataPointer
 	{

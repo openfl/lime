@@ -1647,12 +1647,8 @@ class VideoSourceTest extends Test
 	private static function runMainThreadEvents():Void
 	{
 		// As the application's loop does between frames
-		#if (haxe_ver >= 4.2)
 		#if target.threaded
 		sys.thread.Thread.current().events.progress();
-		#else
-		@:privateAccess haxe.EntryPoint.processEvents();
-		#end
 		#else
 		@:privateAccess haxe.EntryPoint.processEvents();
 		#end

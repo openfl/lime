@@ -16,16 +16,8 @@ import lime.media.VideoFrameFormat;
 import lime.media.VideoSource;
 import lime.system.System;
 #if (lime_threads && !html5)
-#if target.threaded
 import sys.thread.Mutex;
 import sys.thread.Thread;
-#elseif cpp
-import cpp.vm.Mutex;
-import cpp.vm.Thread;
-#else
-import neko.vm.Mutex;
-import neko.vm.Thread;
-#end
 #end
 import lime.utils.Int16Array;
 import lime.utils.UInt8Array;

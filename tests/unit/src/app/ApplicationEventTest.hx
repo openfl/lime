@@ -243,7 +243,6 @@ class ApplicationEventTest extends Test
 		Assert.same([true], kept, "the timers kept, by whether they still run: " + kept);
 	}
 
-	#if (haxe_ver >= 4.2)
 	#if target.threaded
 	// The thread waits for as long as the application runs, and one for each change of the frame rate would add up
 	public function testOneThreadWatchesTheMainThreadsEvents():Void
@@ -255,7 +254,6 @@ class ApplicationEventTest extends Test
 		Assert.notNull(watcher);
 		Assert.isTrue(watcher == NativeApplication.__eventWatcher, "a second thread was started");
 	}
-	#end
 	#end
 
 	#if (windows && !winrt)

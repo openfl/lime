@@ -10,7 +10,7 @@ package lime.system;
 	fix, and the network for the coarser ones. Browsers ask for high accuracy
 	for `NEAREST_TEN_METERS` and finer.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract GeolocationAccuracy(Int) from Int to Int
+enum abstract GeolocationAccuracy(Int) from Int to Int
 {
 	/**
 		The best the device can give, with more of its sensors, for navigation

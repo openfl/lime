@@ -20,9 +20,7 @@ import lime._internal.backend.html5.HTML5Thread.Transferable;
 #error "lime_threads_deque is not yet supported in HTML5"
 #end
 #end
-#if (haxe_ver >= 4.1)
 import haxe.Exception;
-#end
 
 // TODO: Revisit these problems:
 // - Jobs only report back through Application.current.onUpdate, so none
@@ -78,7 +76,7 @@ import haxe.Exception;
 #end
 class ThreadPool extends WorkOutput
 {
-	#if (haxe4 && lime_threads && !html5)
+	#if (lime_threads && !html5)
 	/**
 		A reference to the app's main thread, for use in `isMainThread()`.
 	**/
@@ -112,7 +110,7 @@ class ThreadPool extends WorkOutput
 	{
 		#if (html5 && lime_threads)
 		return !Thread.current().isWorker();
-		#elseif (haxe4 && lime_threads)
+		#elseif lime_threads
 		return Thread.current() == __mainThread;
 		#else
 		return true;
@@ -195,7 +193,6 @@ class ThreadPool extends WorkOutput
 	**/
 	public var onRun(default, null) = new Event<State->Void>();
 
-	#if (haxe_ver >= 4.1)
 	/**
 		Dispatched on the main thread when `doWork` throws an error. Dispatched
 		at most once per job.
@@ -203,7 +200,6 @@ class ThreadPool extends WorkOutput
 		If no listeners have been added, instead the error will be rethrown.
 	**/
 	public var onUncaughtError(default, null) = new Event<Exception->Void>();
-	#end
 
 	/**
 		How important this pool's single-threaded jobs are, relative to other
@@ -554,7 +550,6 @@ class ThreadPool extends WorkOutput
 			case UNCAUGHT_ERROR:
 				var message:String;
 
-				#if (haxe_ver >= 4.1)
 				if (Std.isOfType(event.message, Exception))
 				{
 					if (onUncaughtError.__listeners.length > 0)
@@ -568,7 +563,6 @@ class ThreadPool extends WorkOutput
 					}
 				}
 				else
-				#end
 				{
 					message = Std.string(event.message);
 				}
@@ -789,7 +783,7 @@ class ThreadPool extends WorkOutput
 						event.doWork.dispatch(event.state, output);
 					}
 				}
-				catch (e:#if (haxe_ver >= 4.1) Exception #else Dynamic #end)
+				catch (e:Exception)
 				{
 					output.sendUncaughtError(e);
 				}
@@ -934,7 +928,7 @@ class ThreadPool extends WorkOutput
 				// A listener may cancel the job, as a promise settled by its own job does
 				while (!__jobComplete.value && __singleThreadedJobs.first() == job && timestamp() < endTime);
 			}
-			catch (e:#if (haxe_ver >= 4.1) Exception #else Dynamic #end)
+			catch (e:Exception)
 			{
 				__jobComplete.value = true;
 				__dispatchJobOutput({event: UNCAUGHT_ERROR, message: e, jobID: job.id});
@@ -1290,11 +1284,7 @@ private class JobArray
 
 	public inline function clear():Void
 	{
-		#if haxe4
 		jobs.resize(0);
-		#else
-		jobs.splice(0, jobs.length);
-		#end
 		startIndex = 0;
 	}
 

@@ -2013,7 +2013,7 @@ private class ImageDataView
 	}
 }
 
-@:noCompletion @:dox(hide) #if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract ThresholdOperation(Int) from Int to Int
+@:noCompletion @:dox(hide) private enum abstract ThresholdOperation(Int) from Int to Int
 {
 	var NOT_EQUALS = 0;
 	var EQUALS = 1;

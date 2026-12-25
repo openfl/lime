@@ -3,7 +3,7 @@ package lime.media;
 /**
 	Which way a camera faces, from `CameraInputDevice.position`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract CameraPosition(String) from String to String
+enum abstract CameraPosition(String) from String to String
 {
 	/**
 		The camera faces the user, as a phone's selfie camera or a laptop's

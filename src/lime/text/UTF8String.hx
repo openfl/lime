@@ -1,14 +1,11 @@
 package lime.text;
 
-// Haxe 4's UnicodeString counts code points only where target.unicode is
-// defined, which Neko doesn't, so Neko keeps this abstract
-// Haxe 3 can't parse "target.unicode" inside parentheses or after "!", and
-// doesn't define it, so it is asked alone, in two conditions.
-#if target.unicode
-#else
+// UnicodeString counts code points only where target.unicode is defined, which
+// Neko doesn't, so Neko keeps this abstract
+#if !target.unicode
 // On Neko, Haxe 4's neko.Utf8 is the code haxe.Utf8 runs there, which Haxe 4 deprecates, so an application
 // isn't warned about Lime's own use of it
-#if (neko && haxe4)
+#if neko
 import neko.Utf8;
 #else
 import haxe.Utf8;
@@ -76,7 +73,6 @@ abstract UTF8String(String) from String to String
 		return CodePoint.fromInt(code);
 	}
 
-	#if haxe4
 	/**
 		Returns whether `b` is correctly encoded text in `encoding`.
 	**/
@@ -84,7 +80,6 @@ abstract UTF8String(String) from String to String
 	{
 		return UnicodeString.validate(b, encoding);
 	}
-	#end
 
 	/**
 		Returns the String made of the code points in `codes`, in order.

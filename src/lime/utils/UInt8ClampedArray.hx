@@ -1,13 +1,8 @@
 package lime.utils;
 
 #if (js && !doc_gen)
-#if haxe4
 import js.lib.Uint8Array as JSUInt8Array;
 import js.lib.Uint8ClampedArray as JSUInt8ClampedArray;
-#else
-import js.html.Uint8Array as JSUInt8Array;
-import js.html.Uint8ClampedArray as JSUInt8ClampedArray;
-#end
 @:forward
 @:transitive
 abstract UInt8ClampedArray(JSUInt8ClampedArray) from JSUInt8ClampedArray to JSUInt8ClampedArray
@@ -61,10 +56,10 @@ abstract UInt8ClampedArray(JSUInt8ClampedArray) from JSUInt8ClampedArray to JSUI
 		}
 	}
 
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end inline function __set(idx:Int, val:UInt):UInt
+	@:arrayAccess extern inline function __set(idx:Int, val:UInt):UInt
 		return this[idx] = _clamp(val);
 
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end inline function __get(idx:Int):UInt
+	@:arrayAccess extern inline function __get(idx:Int):UInt
 		return this[idx];
 
 	// non spec haxe conversions
@@ -104,9 +99,6 @@ abstract UInt8ClampedArray(ArrayBufferView) from ArrayBufferView to ArrayBufferV
 
 	public var length(get, never):Int;
 
-	#if (haxe_ver < 4.2)
-	@:generic
-	#end
 	public inline function new<T>(?elements:Int, ?buffer:ArrayBuffer, ?array:Array<T>, #if openfl ?vector:openfl.Vector<Int>, #end ?view:ArrayBufferView,
 			?byteoffset:Int = 0, ?len:Null<Int>)
 	{
@@ -158,7 +150,7 @@ abstract UInt8ClampedArray(ArrayBufferView) from ArrayBufferView to ArrayBufferV
 		return this.length;
 
 	@:noCompletion
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end
+	@:arrayAccess extern
 	public inline function __get(idx:Int)
 	{
 		// Outside the view, debug builds read 0, as ECMAScript reads undefined
@@ -174,7 +166,7 @@ abstract UInt8ClampedArray(ArrayBufferView) from ArrayBufferView to ArrayBufferV
 	}
 
 	@:noCompletion
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end
+	@:arrayAccess extern
 	public inline function __set(idx:Int, val:Int)
 	{
 		// An Int, since a negative UInt reads as a value above 255. Outside the view,

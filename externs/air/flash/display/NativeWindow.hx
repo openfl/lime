@@ -2,37 +2,6 @@ package flash.display;
 
 extern class NativeWindow extends flash.events.EventDispatcher
 {
-	#if (haxe_ver < 4.3)
-	var active(default, never):Bool;
-	var alwaysInFront:Bool;
-	var bounds:flash.geom.Rectangle;
-	var closed(default, never):Bool;
-	var displayState(default, never):NativeWindowDisplayState;
-	var height:Float;
-	var maxSize:flash.geom.Point;
-	var maximizable(default, never):Bool;
-	var menu:NativeMenu;
-	var minSize:flash.geom.Point;
-	var minimizable(default, never):Bool;
-	var owner(default, never):NativeWindow;
-	var renderMode(default, never):NativeWindowRenderMode;
-	var resizable(default, never):Bool;
-	var stage(default, never):Stage;
-	var systemChrome(default, never):NativeWindowSystemChrome;
-	var title:String;
-	var transparent(default, never):Bool;
-	var type(default, never):NativeWindowType;
-	var visible:Bool;
-	var width:Float;
-	var x:Float;
-	var y:Float;
-	static var isSupported(default, never):Bool;
-	static var supportsMenu(default, never):Bool;
-	static var supportsNotification(default, never):Bool;
-	static var supportsTransparency(default, never):Bool;
-	static var systemMaxSize(default, never):flash.geom.Point;
-	static var systemMinSize(default, never):flash.geom.Point;
-	#else
 	@:flash.property var active(get, never):Bool;
 	@:flash.property var alwaysInFront(get, set):Bool;
 	@:flash.property var bounds(get, set):flash.geom.Rectangle;
@@ -62,7 +31,6 @@ extern class NativeWindow extends flash.events.EventDispatcher
 	@:flash.property static var supportsTransparency(get, never):Bool;
 	@:flash.property static var systemMaxSize(get, never):flash.geom.Point;
 	@:flash.property static var systemMinSize(get, never):flash.geom.Point;
-	#end
 
 	function new(initOptions:NativeWindowInitOptions):Void;
 	function activate():Void;
@@ -80,7 +48,6 @@ extern class NativeWindow extends flash.events.EventDispatcher
 	function startMove():Bool;
 	function startResize(?edgeOrCorner:NativeWindowResize = NativeWindowResize.BOTTOM_RIGHT):Bool;
 
-	#if (haxe_ver >= 4.3)
 	private function get_active():Bool;
 	private function get_alwaysInFront():Bool;
 	private function get_bounds():flash.geom.Rectangle;
@@ -123,5 +90,4 @@ extern class NativeWindow extends flash.events.EventDispatcher
 	private static function get_supportsTransparency():Bool;
 	private static function get_systemMaxSize():flash.geom.Point;
 	private static function get_systemMinSize():flash.geom.Point;
-	#end
 }

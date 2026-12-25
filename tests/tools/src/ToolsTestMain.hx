@@ -48,7 +48,7 @@ class ToolsTestMain
 		runner.addCase(new HTML5OutputTest());
 		runner.addCase(new ElectronOutputTest());
 		runner.addCase(new AndroidOutputTest());
-		runner.addCase(new LimeNineWarningTest());
+		runner.addCase(new LimeNineRemovalTest());
 		runner.addCase(new AndroidIconTest());
 		runner.addCase(new IOSOutputTest());
 		runner.addCase(new TVOSOutputTest());
@@ -75,7 +75,7 @@ class ToolsTestMain
 		runner.addCase(new SourceWatcherTest());
 		runner.addCase(new UnitTestSourcesTest());
 		runner.addCase(new ScriptableSourceTest());
-		runner.addCase(new HaxeThreeSourceTest());
+		runner.addCase(new HaxeVersionSourceTest());
 		runner.addCase(new WorkflowTest());
 		runner.addCase(new AndroidSourceTest());
 		runner.addCase(new ChangelogTest());

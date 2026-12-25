@@ -5,7 +5,7 @@ package lime.ui;
 
 	@see `lime.ui.Window.textInputType`
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract TextInputType(String) from String to String
+enum abstract TextInputType(String) from String to String
 {
 	/** Words, which the keyboard may complete, correct and learn. **/
 	var TEXT = "text";

@@ -204,28 +204,9 @@ class WindowsPlatform extends PlatformTarget
 		{
 			if (architecture == Architecture.X64)
 			{
-				if ((targetType == "cpp" || targetType == "winrt"))
+				if (targetType == "cpp" || targetType == "winrt" || targetType == "neko")
 				{
 					is64 = true;
-				}
-				else if (targetType == "neko")
-				{
-					try
-					{
-						var process = new Process("haxe", ["-version"]);
-						var haxeVersion = StringTools.trim(process.stderr.readAll().toString());
-						if (haxeVersion == "")
-						{
-							haxeVersion = StringTools.trim(process.stdout.readAll().toString());
-						}
-						process.close();
-
-						if (Std.parseInt(haxeVersion.split(".")[0]) >= 4)
-						{
-							is64 = true;
-						}
-					}
-					catch (e:Dynamic) {}
 				}
 			}
 		}

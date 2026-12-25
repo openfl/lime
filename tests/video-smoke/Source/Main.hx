@@ -13,9 +13,7 @@ import lime.media.VideoFrame;
 import lime.system.System;
 import lime.utils.Float32Array;
 import lime.utils.UInt8Array;
-#if target.threaded
 import sys.thread.Thread;
-#end
 
 /**
 	Plays assets/video.mp4 as texture frames and checks every frame on the

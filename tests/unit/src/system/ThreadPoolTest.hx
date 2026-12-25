@@ -5,10 +5,8 @@ import lime.system.ThreadPool;
 import lime.system.WorkOutput;
 import utest.Assert;
 import utest.Test;
-#if target.threaded
 import sys.thread.Mutex;
 import sys.thread.Tls;
-#end
 
 /**
 	Jobs are run on the main thread or on threads of the pool's own, and report
@@ -143,7 +141,6 @@ class ThreadPoolTest extends Test
 		Assert.equals(0, completed);
 	}
 
-	#if (haxe_ver >= 4.1)
 	public function testUncaughtErrorsAreReported():Void
 	{
 		var pool = new ThreadPool(0, 1, MULTI_THREADED);
@@ -155,7 +152,6 @@ class ThreadPoolTest extends Test
 
 		Assert.equals("thrown", messages.join(","));
 	}
-	#end
 
 	public function testCanceledJobsReportNothingMore():Void
 	{

@@ -755,7 +755,6 @@ class FrameLoopTest extends Test
 			event = event.next;
 		}
 		parts.push("blocking MainLoop events at [" + blocking.join(", ") + "]");
-		#if (haxe_ver >= 4.2)
 		#if target.threaded
 		var loop = sys.thread.Thread.current().events;
 		var regular = [];
@@ -767,7 +766,6 @@ class FrameLoopTest extends Test
 		}
 		parts.push("repeating events every [" + regular.join(", ") + "] s");
 		parts.push(@:privateAccess loop.promisedEventsCount + " promised");
-		#end
 		#end
 		var webSockets = @:privateAccess lime._internal.backend.native.NativeApplication.__webSocketsPollDelay;
 		var delay = webSockets != null ? webSockets() : Math.POSITIVE_INFINITY;
@@ -1458,7 +1456,6 @@ class FrameLoopTest extends Test
 		});
 	}
 
-	#if (haxe_ver >= 4.2)
 	/**
 		The main thread's events are run with the timers, between frames as well, and the loop is
 		woken for one another thread gives it. The frame loop bench has the time an event waits
@@ -1479,7 +1476,6 @@ class FrameLoopTest extends Test
 			});
 		});
 	}
-	#end
 
 	/** WebSockets are polled, between frames as well while any is open **/
 	@:timeout(30000)

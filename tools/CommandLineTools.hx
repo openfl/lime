@@ -1710,6 +1710,8 @@ class CommandLineTools
 			}
 		}
 
+		var haxeError:String = null;
+
 		try
 		{
 			var process = new Process("haxe", ["-version"]);
@@ -1727,15 +1729,15 @@ class CommandLineTools
 
 			environment.set("haxe" + haxeVersion.split(".")[0], "1");
 
-			var haxeMajorVersion = Std.parseInt(haxeVersion.split(".")[0]);
-
-			// An IDE reads display's output as build arguments
-			if (haxeMajorVersion != null && haxeMajorVersion < 4 && command != "display")
-			{
-				Log.warn("Haxe " + haxeVersion + " is deprecated, and Lime 9 requires Haxe 4 or later.");
-			}
+			haxeError = BuildEnvironment.getHaxeError(haxeVersion);
 		}
 		catch (e:Dynamic) {}
+
+		// An IDE reads display's output as build arguments, and the application's own compile says it there
+		if (haxeError != null && command != "display")
+		{
+			Log.error(haxeError);
+		}
 
 		if (!environment.exists("HAXE_STD_PATH"))
 		{

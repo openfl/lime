@@ -3798,7 +3798,7 @@ abstract WebGL2RenderContext(Dynamic) from Dynamic to Dynamic
 		var view:Dynamic = srcData;
 
 		#if !lime_webgl
-		if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (view, Int))
+		if (Std.isOfType(view, Int))
 		{
 			this.bufferData(target, view, 0, usage);
 			return;

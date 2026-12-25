@@ -2,20 +2,6 @@ package flash.net;
 
 extern class Socket extends flash.events.EventDispatcher implements flash.utils.IDataOutput implements flash.utils.IDataInput
 {
-	#if (haxe_ver < 4.3)
-	var bytesAvailable(default, never):UInt;
-	@:require(flash11) var bytesPending(default, never):UInt;
-	var connected(default, never):Bool;
-	var endian:flash.utils.Endian;
-	var objectEncoding:#if openfl openfl.net.ObjectEncoding #else UInt #end;
-	@:require(flash10) var timeout:UInt;
-	#if air
-	var localAddress(default, never):String;
-	var localPort(default, never):Int;
-	var remoteAddress(default, never):String;
-	var remotePort(default, never):Int;
-	#end
-	#else
 	@:flash.property var bytesAvailable(get, never):UInt;
 	@:flash.property @:require(flash11) var bytesPending(get, never):UInt;
 	@:flash.property var connected(get, never):Bool;
@@ -27,7 +13,6 @@ extern class Socket extends flash.events.EventDispatcher implements flash.utils.
 	@:flash.property var localPort(get, never):Int;
 	@:flash.property var remoteAddress(get, never):String;
 	@:flash.property var remotePort(get, never):Int;
-	#end
 	#end
 	function new(?host:String, port:Int = 0):Void;
 	function close():Void;
@@ -60,7 +45,6 @@ extern class Socket extends flash.events.EventDispatcher implements flash.utils.
 	function writeUTFBytes(value:String):Void;
 	function writeUnsignedInt(value:UInt):Void;
 
-	#if (haxe_ver >= 4.3)
 	private function get_bytesAvailable():UInt;
 	private function get_bytesPending():UInt;
 	private function get_connected():Bool;
@@ -76,5 +60,4 @@ extern class Socket extends flash.events.EventDispatcher implements flash.utils.
 	private function set_endian(value:flash.utils.Endian):flash.utils.Endian;
 	private function set_objectEncoding(value:#if openfl openfl.net.ObjectEncoding #else UInt #end):#if openfl openfl.net.ObjectEncoding #else UInt #end;
 	private function set_timeout(value:UInt):UInt;
-	#end
 }

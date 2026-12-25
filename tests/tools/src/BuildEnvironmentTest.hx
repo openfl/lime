@@ -74,6 +74,35 @@ class BuildEnvironmentTest extends Test
 		return hxcpp;
 	}
 
+	public function testAHaxeOlderThanTheMinimumIsAnError():Void
+	{
+		for (version in ["3.4.7", "4.0.5", "4.2.5", "4.3.6", "4.3"])
+		{
+			var error = BuildEnvironment.getHaxeError(version);
+			Assert.isTrue(error != null && error.indexOf("requires Haxe 4.3.7 or later, and this is Haxe " + version) > -1, version + ": " + error);
+		}
+
+		// A build from a branch may say more than its version, or none at all
+		for (version in ["4.3.7", "4.3.7+e0b355c", "4.3.8", "4.4.0", "5.0.0-preview.1", "10.0.0", "nightly", "", null])
+		{
+			Assert.isNull(BuildEnvironment.getHaxeError(version), version);
+		}
+	}
+
+	public function testAnHxcppOlderThanTheMinimumIsAnError():Void
+	{
+		for (version in ["3.4.188", "4.0.64", "4.2.1"])
+		{
+			var error = BuildEnvironment.getHxcppError(addHaxelib("hxcpp-" + StringTools.replace(version, ".", "-"), "hxcpp", version));
+			Assert.isTrue(error != null && error.indexOf("requires libhxcpp, or hxcpp 4.3.0 or later") > -1, version + ": " + error);
+		}
+
+		Assert.isNull(BuildEnvironment.getHxcppError(addHaxelib("hxcpp-new", "hxcpp", "4.3.2")));
+		Assert.isNull(BuildEnvironment.getHxcppError(addHaxelib("libhxcpp-any", "libhxcpp", "1.0.0")));
+		Assert.isNull(BuildEnvironment.getHxcppError(null));
+		Assert.isNull(BuildEnvironment.getHxcppError(""));
+	}
+
 	// The desktop target of the host the tests run on, which builds C++ there
 	private static function hostTarget():String
 	{

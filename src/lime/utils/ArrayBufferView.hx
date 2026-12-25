@@ -1,7 +1,7 @@
 package lime.utils;
 
 #if (js && !doc_gen)
-typedef ArrayBufferView = #if haxe4 js.lib.ArrayBufferView #else js.html.ArrayBufferView #end;
+typedef ArrayBufferView = js.lib.ArrayBufferView;
 #else
 import lime.system.System;
 import lime.system.Endian;
@@ -415,8 +415,7 @@ class ArrayBufferView
 	RangeError;
 }
 
-@:noCompletion @:dox(hide) #if (haxe_ver >= 4.0) enum #else @:enum #end
-abstract TypedArrayType(Int) from Int to Int
+@:noCompletion @:dox(hide) enum abstract TypedArrayType(Int) from Int to Int
 {
 	var None = 0;
 	var Int8 = 1;
@@ -435,8 +434,7 @@ abstract TypedArrayType(Int) from Int to Int
 {
 	// 8
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getInt8(buffer:ArrayBuffer, byteOffset:Int):Int
 	{
@@ -450,8 +448,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setInt8(buffer:ArrayBuffer, byteOffset:Int, value:Int)
 	{
@@ -466,8 +463,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getUint8(buffer:ArrayBuffer, byteOffset:Int):Null<UInt>
 	{
@@ -479,8 +475,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setUint8Clamped(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
@@ -488,8 +483,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setUint8(buffer:ArrayBuffer, byteOffset:Int, value:UInt)
 	{
@@ -567,8 +561,7 @@ abstract TypedArrayType(Int) from Int to Int
 	} // setInt16_BE
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getUint16(buffer:ArrayBuffer, byteOffset:Int):Null<UInt>
 	{
@@ -583,8 +576,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getUint16_BE(buffer:ArrayBuffer, byteOffset:Int):Null<UInt>
 	{
@@ -601,8 +593,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setUint16(buffer:ArrayBuffer, byteOffset:Int, value:UInt)
 	{
@@ -614,8 +605,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setUint16_BE(buffer:ArrayBuffer, byteOffset:Int, value:UInt)
 	{
@@ -636,8 +626,7 @@ abstract TypedArrayType(Int) from Int to Int
 
 	// 32
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getInt32(buffer:ArrayBuffer, byteOffset:Int):Int
 	{
@@ -649,8 +638,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getInt32_BE(buffer:ArrayBuffer, byteOffset:Int):Int
 	{
@@ -671,8 +659,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setInt32(buffer:ArrayBuffer, byteOffset:Int, value:Int)
 	{
@@ -688,8 +675,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setInt32_BE(buffer:ArrayBuffer, byteOffset:Int, value:Int)
 	{
@@ -715,8 +701,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getUint32(buffer:ArrayBuffer, byteOffset:Int):Null<UInt>
 	{
@@ -732,8 +717,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getUint32_BE(buffer:ArrayBuffer, byteOffset:Int):Null<UInt>
 	{
@@ -754,8 +738,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setUint32(buffer:ArrayBuffer, byteOffset:Int, value:UInt)
 	{
@@ -767,8 +750,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setUint32_BE(buffer:ArrayBuffer, byteOffset:Int, value:UInt):Void
 	{
@@ -795,8 +777,7 @@ abstract TypedArrayType(Int) from Int to Int
 
 	// Float
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getFloat32(buffer:ArrayBuffer, byteOffset:Int):Float
 	{
@@ -808,8 +789,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getFloat32_BE(buffer:ArrayBuffer, byteOffset:Int):Float
 	{
@@ -817,8 +797,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setFloat32(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
@@ -833,8 +812,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setFloat32_BE(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
@@ -846,8 +824,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getFloat64(buffer:ArrayBuffer, byteOffset:Int):Float
 	{
@@ -859,8 +836,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function getFloat64_BE(buffer:ArrayBuffer, byteOffset:Int):Float
 	{
@@ -869,8 +845,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setFloat64(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
@@ -885,8 +860,7 @@ abstract TypedArrayType(Int) from Int to Int
 	}
 
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	public static function setFloat64_BE(buffer:ArrayBuffer, byteOffset:Int, value:Float)
 	{
@@ -903,8 +877,7 @@ abstract TypedArrayType(Int) from Int to Int
 
 	// Internal
 	#if !no_typedarray_inline
-	#if (haxe_ver >= 4.0) extern #else @:extern #end
-	inline
+	extern inline
 	#end
 	// clamp a value to a 0-255 Uint8 (for Uint8Clamped array). The value is
 	// clamped before Std.int sees it, since converting a float outside the Int32

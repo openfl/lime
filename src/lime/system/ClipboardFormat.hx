@@ -7,7 +7,7 @@ package lime.system;
 	Each format's data is a `String`, except `FILE_LIST`, an `Array<String>`
 	of native paths, and `IMAGE`, a `lime.graphics.Image`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract ClipboardFormat(Int) from Int to Int
+enum abstract ClipboardFormat(Int) from Int to Int
 {
 	/**
 		Plain text, as `Clipboard.text` reads and writes it.

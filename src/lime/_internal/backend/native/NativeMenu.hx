@@ -403,7 +403,7 @@ class NativeMenu
 	}
 }
 
-#if (haxe_ver >= 4.0) private enum #else @:enum private #end abstract MenuItemFlags(Int) from Int to Int
+private enum abstract MenuItemFlags(Int) from Int to Int
 {
 	var MENU_ITEM_ENABLED = 0x01;
 	var MENU_ITEM_CHECKED = 0x02;

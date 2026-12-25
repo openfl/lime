@@ -1,13 +1,8 @@
 package lime.utils;
 
 #if (js && !doc_gen)
-#if haxe4
 import js.lib.Float32Array as JSFloat32Array;
 import js.lib.Uint8Array as JSUInt8Array;
-#else
-import js.html.Float32Array as JSFloat32Array;
-import js.html.Uint8Array as JSUInt8Array;
-#end
 @:forward
 @:arrayAccess
 @:transitive
@@ -62,10 +57,10 @@ abstract Float32Array(JSFloat32Array) from JSFloat32Array to JSFloat32Array
 		}
 	}
 
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end inline function __set(idx:Int, val:Float):Float
+	@:arrayAccess extern inline function __set(idx:Int, val:Float):Float
 		return this[idx] = val;
 
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end inline function __get(idx:Int):Float
+	@:arrayAccess extern inline function __get(idx:Int):Float
 		return this[idx];
 
 	// non spec haxe conversions
@@ -96,9 +91,6 @@ abstract Float32Array(ArrayBufferView) from ArrayBufferView to ArrayBufferView
 
 	public var length(get, never):Int;
 
-	#if (haxe_ver < 4.2)
-	@:generic
-	#end
 	public inline function new<T>(?elements:Int, ?buffer:ArrayBuffer, ?array:Array<T>, #if openfl ?vector:openfl.Vector<Float>, #end ?view:ArrayBufferView,
 			?byteoffset:Int = 0, ?len:Null<Int>)
 	{
@@ -149,11 +141,11 @@ abstract Float32Array(ArrayBufferView) from ArrayBufferView to ArrayBufferView
 	inline function toString()
 		return this != null ? 'Float32Array [byteLength:${this.byteLength}, length:${this.length}]' : null;
 
-	#if (haxe_ver >= 4.0) extern #else @:extern #end inline function get_length()
+	extern inline function get_length()
 		return this.length;
 
 	@:noCompletion
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end
+	@:arrayAccess extern
 	public inline function __get(idx:Int):Float
 	{
 		// Outside the view, debug builds read 0, as ECMAScript reads undefined
@@ -161,7 +153,7 @@ abstract Float32Array(ArrayBufferView) from ArrayBufferView to ArrayBufferView
 	}
 
 	@:noCompletion
-	@:arrayAccess #if (haxe_ver >= 4.0) extern #else @:extern #end
+	@:arrayAccess extern
 	public inline function __set(idx:Int, val:Float):Float
 	{
 		// Outside the view, debug builds ignore the write, as ECMAScript does

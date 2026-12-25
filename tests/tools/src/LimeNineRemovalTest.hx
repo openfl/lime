@@ -9,19 +9,19 @@ import utest.Assert;
 import utest.Test;
 
 /**
-	The tools warn about what Lime 9 removes (8.4.0 changelog): the armv5 and armv6 architectures on
-	Android, whose armeabi the Android NDK dropped in r17, and the YUI Compressor, `-yui`. Neither is
-	warned about where it isn't used: armv7 and arm64 alone, `-minify` without `-yui`, or `display`, which
-	an IDE reads as build arguments, and `clean`.
+	What Lime 9 removed, a project that still asks for is told about rather than given silently: the
+	armv5 and armv6 architectures on Android, whose armeabi the Android NDK dropped in r17, are left out
+	of the build, and `-yui` minifies with the Closure Compiler. Neither is mentioned where it isn't
+	asked for: armv7 and arm64 alone, `-minify` without `-yui`, or `display`, which an IDE reads as
+	build arguments, and `clean`.
 
 	A warning is read from what hxp's Log keeps of each one it prints, so the log is not muted while
-	they run, and each test forgets the warnings first. Haxe 3's warning comes from running `haxe
-	-version`, which these tests can't answer with another version.
+	they run, and each test forgets the warnings first.
 **/
-class LimeNineWarningTest extends Test
+class LimeNineRemovalTest extends Test
 {
-	private static inline var ARMEABI = "The armv5 and armv6 architectures (armeabi) are deprecated on Android, and Lime 9 removes them. The Android NDK dropped armeabi in r17, so build armv7 or arm64 instead.";
-	private static inline var YUI = "The YUI Compressor (-yui) is deprecated, and Lime 9 removes it. Minify with -minify alone, which uses the Google Closure Compiler, or with -minify -terser.";
+	private static inline var ARMEABI = "Lime 9 no longer builds the armv5 and armv6 architectures (armeabi) on Android, which the NDK dropped in r17. They are left out of this build. Build armv7 or arm64 instead.";
+	private static inline var YUI = "Lime 9 removed the YUI Compressor, so -yui does nothing and the Google Closure Compiler minifies. Use -minify alone, or -minify -terser.";
 
 	private var fixture:Fixture;
 
@@ -42,23 +42,36 @@ class LimeNineWarningTest extends Test
 		fixture.dispose();
 	}
 
-	public function testArmv5AndArmv6AreWarnedAbout():Void
+	public function testArmv5AndArmv6AreLeftOutAndSaidToBe():Void
 	{
 		for (architecture in ["armv5", "armv6"])
 		{
 			forget(ARMEABI);
-			android('<project><architecture name="$architecture" /></project>', "update");
+			var project = android('<project><architecture name="$architecture" /><architecture name="arm64" /></project>', "update");
 			Assert.isTrue(warned(ARMEABI), architecture);
+			Assert.equals(-1, project.architectures.indexOf(ARMV5), architecture);
+			Assert.equals(-1, project.architectures.indexOf(ARMV6), architecture);
+			Assert.isTrue(project.architectures.indexOf(ARM64) > -1, architecture);
 		}
 	}
 
-	public function testArmv7AndArm64AreNotWarnedAbout():Void
+	// Google Play has asked for 64-bit since 2019, so armv7 is only built where a project lists it
+	public function testOnlyArm64IsBuiltByDefault():Void
+	{
+		Assert.equals("ARM64", android("<project />", "update").architectures.join(","));
+
+		var project = android('<project><architecture name="armv7" /></project>', "update");
+		Assert.isTrue(project.architectures.indexOf(ARMV7) > -1);
+		Assert.isTrue(project.architectures.indexOf(ARM64) > -1);
+	}
+
+	public function testArmv7AndArm64AreNotMentioned():Void
 	{
 		android('<project><architecture name="armv7" /><architecture name="arm64" /></project>', "update");
 		Assert.isFalse(warned(ARMEABI));
 	}
 
-	public function testDisplayAndCleanDoNotWarnAboutArmv5():Void
+	public function testDisplayAndCleanDoNotMentionArmv5():Void
 	{
 		for (command in ["display", "clean"])
 		{
@@ -68,20 +81,20 @@ class LimeNineWarningTest extends Test
 		}
 	}
 
-	public function testYUIIsWarnedAboutBeforeItRuns():Void
+	public function testYUIIsSaidToBeGone():Void
 	{
 		minify(["minify" => "", "yui" => ""]);
 		Assert.isTrue(warned(YUI));
 	}
 
-	public function testMinifyingWithoutYUIIsNotWarnedAbout():Void
+	public function testMinifyingWithoutYUIDoesNotMentionIt():Void
 	{
 		minify(["minify" => ""]);
 		Assert.isFalse(warned(YUI));
 	}
 
-	/** Makes the Android target for a project, as a command would, with the SDK a folder of the fixture's **/
-	private function android(xml:String, command:String):Void
+	/** Makes the Android target for a project, as a command would, with the SDK a folder of the fixture's, and gives the project it builds **/
+	private function android(xml:String, command:String):HXProject
 	{
 		fixture.target = ANDROID;
 		fixture.command = command;
@@ -94,7 +107,9 @@ class LimeNineWarningTest extends Test
 		project.environment.set("ANDROID_SDK", Path.combine(fixture.directory, "android-sdk"));
 		project.environment.set("ANDROID_NDK_ROOT", Path.combine(fixture.directory, "android-ndk"));
 
-		unmuted(function() new AndroidPlatform(command, project, fixture.targetFlags));
+		var platform:AndroidPlatform = null;
+		unmuted(function() platform = new AndroidPlatform(command, project, fixture.targetFlags));
+		return platform.project;
 	}
 
 	/** Minifies a script as an HTML5 build does with `flags`; nothing is run, so the minified file isn't there to copy back **/

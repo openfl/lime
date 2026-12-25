@@ -4,7 +4,7 @@ package lime.system;
 	What went wrong, as `Geolocation.onError` dispatches it. The values are
 	those of the W3C Geolocation API's codes.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract GeolocationError(Int) from Int to Int
+enum abstract GeolocationError(Int) from Int to Int
 {
 	/**
 		The user or the system refused the location, or stopped allowing it,

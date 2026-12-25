@@ -8,13 +8,8 @@ import hxp.Path;
 import hxp.System;
 import sys.FileSystem;
 import sys.io.Process;
-#if haxe4
 import sys.thread.Lock;
 import sys.thread.Thread;
-#else
-import neko.vm.Lock;
-import neko.vm.Thread;
-#end
 
 /**
 	What `-watch` does: runs a command, and runs it again whenever a Haxe source

@@ -3,7 +3,7 @@ package lime.ui;
 /**
 	The edge or corner of a window that `Window.startResize` moves.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract WindowEdge(Int) from Int to Int
+enum abstract WindowEdge(Int) from Int to Int
 {
 	/**
 		The top edge.

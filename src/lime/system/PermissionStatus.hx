@@ -6,7 +6,7 @@ package lime.system;
 
 	@see lime.media.AudioInput.permissionStatus
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract PermissionStatus(String) from String to String
+enum abstract PermissionStatus(String) from String to String
 {
 	/**
 		The user has not been asked yet, or the backend cannot tell.

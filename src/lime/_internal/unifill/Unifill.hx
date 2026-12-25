@@ -24,7 +24,7 @@ class Unifill
 	public static inline function uCharAt(s:String, index:Int):String
 	{
 		// On Neko, Haxe 4's neko.Utf8 is the code haxe.Utf8 runs there, which Haxe 4 deprecates
-		#if (neko && haxe4)
+		#if neko
 		return InternalEncoding.fromCodePoint(neko.Utf8.charCodeAt(s, index));
 		#elseif (neko || php || cpp)
 		return InternalEncoding.fromCodePoint(haxe.Utf8.charCodeAt(s, index));
@@ -39,7 +39,7 @@ class Unifill
 	**/
 	public static inline function uCharCodeAt(s:String, index:Int):Int
 	{
-		#if (neko && haxe4)
+		#if neko
 		return neko.Utf8.charCodeAt(s, index);
 		#elseif (neko || php || cpp || lua || macro)
 		return cast haxe.Utf8.charCodeAt(s, index);

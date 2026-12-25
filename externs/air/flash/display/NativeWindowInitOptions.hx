@@ -2,16 +2,6 @@ package flash.display;
 
 extern class NativeWindowInitOptions
 {
-	#if (haxe_ver < 4.3)
-	var maximizable:Bool;
-	var minimizable:Bool;
-	var owner:NativeWindow;
-	var renderMode:NativeWindowRenderMode;
-	var resizable:Bool;
-	var systemChrome:NativeWindowSystemChrome;
-	var transparent:Bool;
-	var type:NativeWindowType;
-	#else
 	@:flash.property var maximizable(get, set):Bool;
 	@:flash.property var minimizable(get, set):Bool;
 	@:flash.property var owner(get, set):NativeWindow;
@@ -20,11 +10,9 @@ extern class NativeWindowInitOptions
 	@:flash.property var systemChrome(get, set):NativeWindowSystemChrome;
 	@:flash.property var transparent(get, set):Bool;
 	@:flash.property var type(get, set):NativeWindowType;
-	#end
 
 	function new():Void;
 
-	#if (haxe_ver >= 4.3)
 	private function get_maximizable():Bool;
 	private function get_minimizable():Bool;
 	private function get_owner():NativeWindow;
@@ -41,5 +29,4 @@ extern class NativeWindowInitOptions
 	private function set_systemChrome(value:NativeWindowSystemChrome):NativeWindowSystemChrome;
 	private function set_transparent(value:Bool):Bool;
 	private function set_type(value:NativeWindowType):NativeWindowType;
-	#end
 }

@@ -3,7 +3,7 @@ package lime.ui;
 /**
 	A motion sensor in a `Gamepad`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract GamepadSensorType(Int) from Int to Int
+enum abstract GamepadSensorType(Int) from Int to Int
 {
 	/**
 		The accelerometer, read in metres per second squared.

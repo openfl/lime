@@ -18,7 +18,7 @@ class LZMA
 	// LZMA-JS gives bytes as an array of signed values
 	private static function __jsBytes(data:Dynamic):Bytes
 	{
-		var bytes:Dynamic = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new Uint8Array({0})", data);
+		var bytes:Dynamic = untyped js.Syntax.code("new Uint8Array({0})", data);
 		return Bytes.ofData(bytes.buffer);
 	}
 	#end
@@ -41,7 +41,7 @@ class LZMA
 		return @:privateAccess new Bytes(data.length, data.b);
 		#end
 		#elseif js
-		var data = untyped #if haxe4 js.Syntax.code #else __js__ #end ("LZMA.compress")(@:privateAccess bytes.b, level < 0 ? 5 : (level < 1 ? 1 : level));
+		var data = untyped js.Syntax.code("LZMA.compress")(@:privateAccess bytes.b, level < 0 ? 5 : (level < 1 ? 1 : level));
 		return __jsBytes(data);
 		#elseif flash
 		// Flash compresses nothing to nothing. An .lzma stream of nothing is its header, as Flash writes it, with
@@ -83,7 +83,7 @@ class LZMA
 		try
 		{
 			// decompress() would give a string when the bytes happen to read as UTF-8
-			data = untyped #if haxe4 js.Syntax.code #else __js__ #end ("LZMA.decompressBytes")(@:privateAccess bytes.b);
+			data = untyped js.Syntax.code("LZMA.decompressBytes")(@:privateAccess bytes.b);
 		}
 		catch (e:Dynamic)
 		{

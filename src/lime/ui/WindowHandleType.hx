@@ -4,7 +4,7 @@ package lime.ui;
 	The windowing system a `WindowHandle` belongs to, which says what its
 	`window` and `display` are.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract WindowHandleType(Int) from Int to Int
+enum abstract WindowHandleType(Int) from Int to Int
 {
 	/**
 		`window` is the `HWND`.

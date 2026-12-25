@@ -4,7 +4,7 @@ package lime.ui;
 	The kind of controller a `Gamepad` is, as for showing the right button
 	prompts.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract GamepadType(Int) from Int to Int
+enum abstract GamepadType(Int) from Int to Int
 {
 	/**
 		A controller of a kind SDL doesn't know, and every gamepad on HTML5.

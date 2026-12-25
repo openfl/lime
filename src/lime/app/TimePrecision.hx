@@ -5,7 +5,7 @@ package lime.app;
 
 	Native targets only; see `FrameProfile`.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract TimePrecision(String) to String
+enum abstract TimePrecision(String) to String
 {
 	/** Use Lime's default precision, which is high resolution in every profile. **/
 	var AUTO = "auto";

@@ -16,13 +16,7 @@ import lime.net.HTTPRequestMethod;
 import lime.system.ThreadPool;
 import lime.system.WorkOutput;
 #if sys
-#if haxe4
 import sys.thread.Deque;
-#elseif cpp
-import cpp.vm.Deque;
-#elseif neko
-import neko.vm.Deque;
-#end
 import sys.FileSystem;
 #end
 
@@ -507,7 +501,7 @@ class NativeHTTPRequest
 		future.onError(function(error:Dynamic)
 		{
 			// The body of an error status is text too, for a text request
-			if (#if (haxe_ver >= 4.2) Std.isOfType #else Std.is #end (error, _HTTPRequestErrorResponse))
+			if (Std.isOfType(error, _HTTPRequestErrorResponse))
 			{
 				var response:_HTTPRequestErrorResponse<Bytes> = cast error;
 				promise.error(new _HTTPRequestErrorResponse(response.error, response.responseData == null ? null : decodeText(response.responseData)));

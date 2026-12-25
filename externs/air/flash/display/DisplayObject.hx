@@ -2,42 +2,6 @@ package flash.display;
 
 extern class DisplayObject extends flash.events.EventDispatcher implements IBitmapDrawable
 {
-	#if (haxe_ver < 4.3)
-	var accessibilityProperties:flash.accessibility.AccessibilityProperties;
-	var alpha:Float;
-	var blendMode:BlendMode;
-	@:require(flash10) var blendShader(never, default):Shader;
-	var cacheAsBitmap:Bool;
-	#if air
-	var cacheAsBitmapMatrix:flash.geom.Matrix;
-	#end
-	var filters:Array<flash.filters.BitmapFilter>;
-	var height:Float;
-	var loaderInfo(default, never):LoaderInfo;
-	var mask:DisplayObject;
-	var mouseX(default, never):Float;
-	var mouseY(default, never):Float;
-	var name:String;
-	var opaqueBackground:Null<UInt>;
-	var parent(default, never):DisplayObjectContainer;
-	var root(default, never):DisplayObject;
-	var rotation:Float;
-	@:require(flash10) var rotationX:Float;
-	@:require(flash10) var rotationY:Float;
-	@:require(flash10) var rotationZ:Float;
-	var scale9Grid:flash.geom.Rectangle;
-	var scaleX:Float;
-	var scaleY:Float;
-	@:require(flash10) var scaleZ:Float;
-	var scrollRect:flash.geom.Rectangle;
-	var stage(default, never):Stage;
-	var transform:flash.geom.Transform;
-	var visible:Bool;
-	var width:Float;
-	var x:Float;
-	var y:Float;
-	@:require(flash10) var z:Float;
-	#else
 	@:flash.property var accessibilityProperties:flash.accessibility.AccessibilityProperties;
 	@:flash.property var alpha:Float;
 	@:flash.property var blendMode:BlendMode;
@@ -72,7 +36,6 @@ extern class DisplayObject extends flash.events.EventDispatcher implements IBitm
 	@:flash.property var x(get, set):Float;
 	@:flash.property var y(get, set):Float;
 	@:flash.property @:require(flash10) var z(get, set):Float;
-	#end
 	function getBounds(targetCoordinateSpace:DisplayObject):flash.geom.Rectangle;
 	function getRect(targetCoordinateSpace:DisplayObject):flash.geom.Rectangle;
 	function globalToLocal(point:flash.geom.Point):flash.geom.Point;
@@ -82,7 +45,6 @@ extern class DisplayObject extends flash.events.EventDispatcher implements IBitm
 	@:require(flash10) function local3DToGlobal(point3d:flash.geom.Vector3D):flash.geom.Point;
 	function localToGlobal(point:flash.geom.Point):flash.geom.Point;
 
-	#if (haxe_ver >= 4.3)
 	private function get_accessibilityProperties():flash.accessibility.AccessibilityProperties;
 	private function get_alpha():Float;
 	private function get_blendMode():BlendMode;
@@ -145,6 +107,5 @@ extern class DisplayObject extends flash.events.EventDispatcher implements IBitm
 	private function set_z(value:Float):Float;
 	#if air
 	private function set_cacheAsBitmapMatrix(value:flash.geom.Matrix):flash.geom.Matrix;
-	#end
 	#end
 }

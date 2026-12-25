@@ -27,9 +27,9 @@ class PakoInflate
 	public static function inflate(bytes:Bytes, windowBits:Int):Bytes
 	{
 		#if commonjs
-		var library:Dynamic = untyped #if haxe4 js.Syntax.code #else __js__ #end ("require (\"pako\")");
+		var library:Dynamic = untyped js.Syntax.code("require (\"pako\")");
 		#else
-		var library:Dynamic = untyped #if haxe4 js.Syntax.code #else __js__ #end ("pako");
+		var library:Dynamic = untyped js.Syntax.code("pako");
 		#end
 
 		var input:Dynamic = @:privateAccess bytes.b;
@@ -38,7 +38,7 @@ class PakoInflate
 
 		do
 		{
-			var inflator:Dynamic = untyped #if haxe4 js.Syntax.code #else __js__ #end ("new {0}.Inflate({1})", library, {windowBits: windowBits});
+			var inflator:Dynamic = untyped js.Syntax.code("new {0}.Inflate({1})", library, {windowBits: windowBits});
 
 			// Without Z_FINISH, the inflator ends only at the end of the stream, or on an error
 			inflator.push(input, false);

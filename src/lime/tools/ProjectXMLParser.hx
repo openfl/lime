@@ -12,11 +12,7 @@ import lime.utils.AssetManifest;
 #end
 import sys.io.File;
 import sys.FileSystem;
-#if (haxe_ver >= 4)
 import haxe.xml.Access;
-#else
-import haxe.xml.Fast as Access;
-#end
 
 class ProjectXMLParser extends HXProject
 {
@@ -126,7 +122,7 @@ class ProjectXMLParser extends HXProject
 		merge(project);
 
 		// Haxe 4.1 added downcast, and an .hxp project compiles this with the Haxe it is built with (#2599)
-		var parser = #if (haxe_ver >= 4.1) Std.downcast #else Std.instance #end (project, ProjectXMLParser);
+		var parser = Std.downcast(project, ProjectXMLParser);
 
 		if (parser == null) return;
 
@@ -1430,11 +1426,12 @@ class ProjectXMLParser extends HXProject
 				case "architecture":
 					if (element.has.name)
 					{
-						var name = new Architecture(substitute(element.att.name));
+						var name = substitute(element.att.name);
+						var architecture = new Architecture(name);
 
-						if (name != null)
+						if (architecture != null)
 						{
-							ArrayTools.addUnique(architectures, name);
+							ArrayTools.addUnique(architectures, architecture);
 						}
 						else if (name.toLowerCase() == "x86_64")
 						{
@@ -1452,11 +1449,12 @@ class ProjectXMLParser extends HXProject
 
 					if (element.has.exclude)
 					{
-						var exclude = new Architecture(substitute(element.att.exclude));
+						var exclude = substitute(element.att.exclude);
+						var architecture = new Architecture(exclude);
 
-						if (exclude != null)
+						if (architecture != null)
 						{
-							ArrayTools.addUnique(excludeArchitectures, exclude);
+							ArrayTools.addUnique(excludeArchitectures, architecture);
 						}
 						else if (exclude.toLowerCase() == "x86_64")
 						{

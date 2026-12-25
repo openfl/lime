@@ -5,7 +5,7 @@ package lime.net;
 	dispatches it; and why a `LocalServer` could not listen, as its `error`
 	says.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract LocalSocketError(Int) from Int to Int
+enum abstract LocalSocketError(Int) from Int to Int
 {
 	/**
 		Nothing went wrong.

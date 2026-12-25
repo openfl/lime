@@ -8,7 +8,7 @@ package lime.media;
 	That position only moves when the output mixes, which is every 20 ms on most
 	outputs and 60 ms or more on some.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract VideoClockMode(Int) from Int to Int
+enum abstract VideoClockMode(Int) from Int to Int
 {
 	/**
 		The clock runs on a monotonic timer, and each time the audio position

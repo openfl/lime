@@ -2,19 +2,6 @@ package flash.display;
 
 @:require(flash10_1) extern class NativeMenuItem extends flash.events.EventDispatcher
 {
-	#if (haxe_ver < 4.3)
-	var checked:Bool;
-	var data:Dynamic;
-	var enabled:Bool;
-	var isSeparator(default, never):Bool;
-	var keyEquivalent:String;
-	var keyEquivalentModifiers:Array<UInt>;
-	var label:String;
-	var menu(default, never):NativeMenu;
-	var mnemonicIndex:Int;
-	var name:String;
-	var submenu:NativeMenu;
-	#else
 	@:flash.property var checked(get, set):Bool;
 	@:flash.property var data(get, set):Dynamic;
 	@:flash.property var enabled(get, set):Bool;
@@ -26,13 +13,11 @@ package flash.display;
 	@:flash.property var mnemonicIndex(get, set):Int;
 	@:flash.property var name(get, set):String;
 	@:flash.property var submenu(get, set):NativeMenu;
-	#end
 
 	function new(?label:String = "", ?isSeparator:Bool = false):Void;
 	function clone():NativeMenuItem;
 	override function toString():String;
 
-	#if (haxe_ver >= 4.3)
 	private function get_checked():Bool;
 	private function get_data():Dynamic;
 	private function get_enabled():Bool;
@@ -53,5 +38,4 @@ package flash.display;
 	private function set_mnemonicIndex(value:Int):Int;
 	private function set_name(value:String):String;
 	private function set_submenu(value:NativeMenu):NativeMenu;
-	#end
 }

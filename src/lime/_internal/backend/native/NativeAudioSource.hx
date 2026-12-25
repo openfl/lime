@@ -14,19 +14,9 @@ import lime.media.AudioSource;
 import lime.system.CFFIPointer;
 import lime.utils.UInt8Array;
 #if (lime_threads && !html5 && !lime_audio_no_stream_thread)
-#if target.threaded
 import sys.thread.Lock;
 import sys.thread.Mutex;
 import sys.thread.Thread;
-#elseif cpp
-import cpp.vm.Lock;
-import cpp.vm.Mutex;
-import cpp.vm.Thread;
-#else
-import neko.vm.Lock;
-import neko.vm.Mutex;
-import neko.vm.Thread;
-#end
 #end
 
 #if !lime_debug

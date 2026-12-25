@@ -8,7 +8,7 @@ package lime.ui;
 	The values are those of the WebView engine, and of AIR's
 	`FocusDirection` in order.
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract FocusDirection(Int) from Int to Int
+enum abstract FocusDirection(Int) from Int to Int
 {
 	/**
 		The last element that takes the focus, as Shift+Tab enters a view.

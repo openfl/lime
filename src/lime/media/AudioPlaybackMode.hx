@@ -6,7 +6,7 @@ package lime.media;
 
 	@see lime.media.AudioManager.playbackMode
 **/
-#if (haxe_ver >= 4.0) enum #else @:enum #end abstract AudioPlaybackMode(String) from String to String
+enum abstract AudioPlaybackMode(String) from String to String
 {
 	/**
 		The system's default: the application's sound stops other applications'

@@ -1,6 +1,6 @@
 package flash.display;
 
-@:native("flash.display.NativeWindowResize") #if (haxe_ver >= 4.0) extern enum #else @:extern @:enum #end abstract NativeWindowResize(String)
+@:native("flash.display.NativeWindowResize") extern enum abstract NativeWindowResize(String)
 {
 	var BOTTOM = "bottom";
 	var BOTTOM_LEFT = "bottomLeft";
