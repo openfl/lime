@@ -5,8 +5,10 @@ import lime.system.ThreadPool;
 import lime.system.WorkOutput;
 import utest.Assert;
 import utest.Test;
+#if target.threaded
 import sys.thread.Mutex;
 import sys.thread.Tls;
+#end
 
 /**
 	Jobs are run on the main thread or on threads of the pool's own, and report

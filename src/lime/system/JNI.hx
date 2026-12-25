@@ -9,7 +9,9 @@ import haxe.macro.Type;
 import lime._internal.backend.native.NativeCFFI;
 #end
 #if !lime_doc_gen
+#if target.threaded
 import sys.thread.Thread;
+#end
 #end
 using StringTools;
 

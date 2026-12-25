@@ -1,8 +1,10 @@
 package lime.system;
 
+#if target.threaded
 import sys.thread.Deque;
 import sys.thread.Thread;
 import sys.thread.Tls;
+#end
 #if html5
 import lime._internal.backend.html5.HTML5Thread as Thread;
 import lime._internal.backend.html5.HTML5Thread.Transferable;
