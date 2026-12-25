@@ -4,7 +4,7 @@
 	"license": "MIT",
 	"tags": ["cross", "cpp", "hl", "neko", "html5", "js", "desktop", "mobile", "openfl", "opengl", "audio", "video", "game"],
 	"description": "A foundational Haxe framework for cross-platform development",
-	"version": "8.4.0",
+	"version": "9.0.0",
 	"releasenote": "Video playback, native menus and WebView, WebSockets and local sockets, microphone and camera, geolocation, secure storage, the on-screen keyboard, frame pacing, experimental Vulkan",
 	"contributors": [
 		"singmajesty",
