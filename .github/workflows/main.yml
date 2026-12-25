@@ -32,8 +32,7 @@ concurrency:
 
 env:
   UTEST_ARGS: ${{ inputs.tests != '' && format('"-DUTEST_PATTERN={0}" -Dlime_test_narrowed_by_input', inputs.tests) || '' }}
-  # The unit tests run on the newest Haxe 4. The samples jobs build on the older versions Lime supports, and
-  # neko-samples builds the unit tests on 4.2.5 for Neko and HashLink, which compiles most of Lime's API there
+  # Lime 9 needs Haxe 4.3.7, which is also the newest Haxe 4
   HAXE_VERSION: 4.3.7
   HXCPP_COMPILE_CACHE: ${{ github.workspace }}/.hxcpp_cache
   HXCPP_NONINTERACTIVE: 1
@@ -2351,9 +2350,6 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true' && (inputs.jobs == '' || inputs.jobs == null || contains(format(',{0},', inputs.jobs), ',air-samples,'))
     runs-on: windows-latest
-    strategy:
-      matrix:
-        haxe-version: [4.0.5, 4.1.5, 4.2.5, 4.3.7]
     steps:
 
       - uses: actions/checkout@v6
@@ -2362,7 +2358,7 @@ jobs:
 
       - uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: ${{ matrix.haxe-version }}
+          haxe-version: ${{ env.HAXE_VERSION }}
 
       - uses: joshtynjala/setup-adobe-air-action@v2
         with:
@@ -2502,7 +2498,7 @@ jobs:
 
       - uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: 4.3.3 # minimum required version for HL/C is 4.3.3
+          haxe-version: ${{ env.HAXE_VERSION }}
 
       - name: Set HAXEPATH (Windows)
         if: runner.os == 'Windows'
@@ -2568,16 +2564,13 @@ jobs:
     # The package is made whatever the tests did, and the samples are built with it once it is
     if: ${{ !cancelled() && needs.package-haxelib.result == 'success' }}
     runs-on: ubuntu-22.04
-    strategy:
-      matrix:
-        haxe-version: [3.4.7, 4.0.5, 4.1.5, 4.2.5, 4.3.7]
     steps:
 
       - uses: actions/checkout@v6
 
       - uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: ${{ matrix.haxe-version }}
+          haxe-version: ${{ env.HAXE_VERSION }}
 
       - name: Set HAXEPATH
         run: |
@@ -2614,7 +2607,6 @@ jobs:
           lime build HelloWorld html5 -release -verbose -nocolor
 
       - name: Build HelloWorld variants
-        if: ${{ matrix.haxe-version != '3.4.7' }}
         run: |
           lime build HelloWorld html5 -clean -release -verbose -nocolor --haxelib=genes
           lime build HelloWorld html5 -clean -release -verbose -nocolor -minify -terser
@@ -2625,7 +2617,6 @@ jobs:
           lime build SimpleImage html5 -release -verbose -nocolor
 
       - name: Build SimpleImage variants
-        if: ${{ matrix.haxe-version != '3.4.7' }}
         run: |
           lime build SimpleImage html5 -clean -release -verbose -nocolor --haxelib=genes
           lime build SimpleImage html5 -clean -release -verbose -nocolor -minify -terser
@@ -2641,13 +2632,11 @@ jobs:
           lime build SimpleVideo html5 -release -verbose -nocolor
 
       - name: Build SimpleAudio variants
-        if: ${{ matrix.haxe-version != '3.4.7' }}
         run: |
           lime build SimpleAudio html5 -clean -release -verbose -nocolor --haxelib=genes
           lime build SimpleAudio html5 -clean -release -verbose -nocolor -minify -terser
 
       - name: Build SimpleVideo variants
-        if: ${{ matrix.haxe-version != '3.4.7' }}
         run: |
           lime build SimpleVideo html5 -clean -release -verbose -nocolor --haxelib=genes
           lime build SimpleVideo html5 -clean -release -verbose -nocolor -minify -terser
@@ -2658,14 +2647,13 @@ jobs:
     if: ${{ !cancelled() && needs.package-haxelib.result == 'success' }}
     strategy:
       matrix:
-        haxe-version: [3.4.7, 4.2.5]
         os: [windows-latest, ubuntu-22.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
 
       - uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: ${{ matrix.haxe-version }}
+          haxe-version: ${{ env.HAXE_VERSION }}
 
       - name: Set HAXEPATH (Windows)
         if: runner.os == 'Windows'
@@ -2679,9 +2667,7 @@ jobs:
       # Only for the action that installs the libraries
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: |
-            .github/actions/
-            tests/unit/
+          sparse-checkout: .github/actions/
           sparse-checkout-cone-mode: false
 
       - name: Install Haxe dependencies
@@ -2711,24 +2697,12 @@ jobs:
           haxelib dev lime lime-haxelib
           haxelib run lime setup -alias -y -nocffi
 
-      # The unit tests run on the newest Haxe 4 in the jobs above. Built here on 4.2.5 for Neko and HashLink, they
-      # check that most of Lime's API compiles there, its #if hl code too, where the samples use only some of it.
-      # HTML5 is left to html5-samples, which builds on 4.2.5, and C++ and the mobile targets to the samples, as
-      # their builds take far longer
-      - name: Build the unit tests
-        if: matrix.haxe-version == '4.2.5' && runner.os == 'Linux'
-        working-directory: tests/unit
-        run: |
-          lime build neko -release -verbose -nocolor
-          lime build hl -release -verbose -nocolor
-
       - name: Build HelloWorld sample
         run: |
           lime create HelloWorld -verbose -nocolor
           lime build HelloWorld neko -release -verbose -nocolor
 
-      # A .hxp project is compiled with the Haxe it is built with, against Lime's own project
-      # classes, so they must compile on every Haxe version Lime supports (#2599). It names the
+      # A .hxp project is compiled against Lime's own project classes (#2599). It names the
       # lime haxelib, as project.xml does, for the templates Lime's include.xml gives
       - name: Build a .hxp project
         shell: bash
