@@ -10,13 +10,13 @@ import utest.Test;
 
 /**
 	The tools warn about what Lime 9 removes (8.4.0 changelog): the armv5 and armv6 architectures on
-	Android, whose armeabi the Android NDK dropped in r17, and the YUI Compressor, `-yui`. Neither is
-	warned about where it isn't used: armv7 and arm64 alone, `-minify` without `-yui`, or `display`, which
-	an IDE reads as build arguments, and `clean`.
+	Android, whose armeabi the Android NDK dropped in r17, the YUI Compressor, `-yui`, and Haxe 3. None is
+	warned about where it isn't used: armv7 and arm64 alone, `-minify` without `-yui`, Haxe 4, or `display`,
+	which an IDE reads as build arguments, and `clean`.
 
 	A warning is read from what hxp's Log keeps of each one it prints, so the log is not muted while
-	they run, and each test forgets the warnings first. Haxe 3's warning comes from running `haxe
-	-version`, which these tests can't answer with another version.
+	they run, and each test forgets the warnings first. The tools ask `haxe -version` which Haxe it is, which
+	these tests can't answer with another version, so Haxe 3's warning is asked for with the versions it prints.
 **/
 class LimeNineWarningTest extends Test
 {
@@ -78,6 +78,30 @@ class LimeNineWarningTest extends Test
 	{
 		minify(["minify" => ""]);
 		Assert.isFalse(warned(YUI));
+	}
+
+	public function testHaxe3IsWarnedAbout():Void
+	{
+		for (version in ["3.4.7", "3.4.4", "3.2.1"])
+		{
+			var message = haxe3(version);
+			forget(message);
+			unmuted(function() @:privateAccess CommandLineTools.warnAboutHaxe3(version));
+			Assert.isTrue(warned(message), version);
+			forget(message);
+		}
+	}
+
+	// Lime 9 needs 4.3.7, but only Haxe 3 is deprecated in 8.4
+	public function testHaxe4AndLaterAreNotWarnedAbout():Void
+	{
+		for (version in ["4.0.0-rc.5", "4.0.5", "4.2.5", "4.3.7", "4.3.7+e0b355c", "5.0.0-preview.1", "10.0.0", ""])
+		{
+			var message = haxe3(version);
+			forget(message);
+			unmuted(function() @:privateAccess CommandLineTools.warnAboutHaxe3(version));
+			Assert.isFalse(warned(message), version);
+		}
 	}
 
 	/** Makes the Android target for a project, as a command would, with the SDK a folder of the fixture's **/
@@ -143,6 +167,12 @@ class LimeNineWarningTest extends Test
 		Sys.setCwd(cwd);
 		System.dryRun = dryRun;
 		Log.mute = mute;
+	}
+
+	private static function haxe3(version:String):String
+	{
+		return "Haxe 3 is deprecated, and Lime 9 removes support for it. This is Haxe " + version
+			+ ": update to Haxe 4.3.7 or later, which Lime 9 requires.";
 	}
 
 	private static function warned(message:String):Bool

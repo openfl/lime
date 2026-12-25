@@ -18,6 +18,12 @@ Highlights:
 - Platforms: the UIScene life cycle and privacy manifest that current iOS builds need, arm64 iOS simulators, Android adaptive icons and support for Gradle 9, HashLink/C on Apple silicon Macs, and libhxcpp's incremental collector.
 - Tools: `lime test html5` served by the tools themselves, with no bundled Node.js, `lime diagnose`, `-noupdate`, and `&&`, `!` and parentheses in project.xml conditions.
 
+Deprecated:
+
+- Haxe 3. Lime 8.4 still builds with Haxe 3.4.7, and the command-line tools warn when they run on Haxe 3. Lime 9 removes support for it and requires Haxe 4.3.7 or later, so update Haxe before moving to Lime 9.
+- The YUI Compressor (`-yui`), which Lime 9 removes. Minify with `-minify`, or with `-minify -terser`.
+- The armv5 and armv6 architectures on Android, which Lime 9 removes. Build armv7 or arm64.
+
 Changes in behavior:
 
 - Every application now has Lime's new haxelib dependencies on its class path, native-desktop, native-ipc, StageWebView and wsproto, which add the top-level packages `desktop` (native-desktop), `stagewebview` and `webview` (StageWebView) and `wsproto`; native-ipc adds none. With an OpenFL before 9.7, StageWebView's macro also adds `openfl.media.StageWebView`, `openfl.events.LocationChangeEvent` and `openfl.events.WebViewDrawEvent`. Haxelib installs them with Lime; rename a module of your own that has the same path as one of theirs.
@@ -187,7 +193,7 @@ All changes:
 - Added a warning to `lime rebuild` when submodules are not at the commits the checkout pins, naming `git submodule update --init --recursive`.
 - Added `lime diagnose`, which prints the Haxe, Lime, OpenFL and libhxcpp versions, with git commits for git checkouts, the folder `haxelib path hxcpp` gives, the C++ compiler hxcpp picks, the host and what Lime's native libraries were built from, to paste into a bug report.
 - Added `<window preserve-drawing-buffer="true" />` and the `preserveDrawingBuffer` option of `lime.embed()`, so an HTML5 application's main window can keep its drawing buffer for `readPixels()` and `toDataURL()`.
-- Added deprecation warnings to the command-line tools for what Lime 9 removes: the YUI Compressor (`-yui`), the armv5 and armv6 Android architectures, and Haxe 3.
+- Added deprecation warnings to the command-line tools for what Lime 9 removes: the YUI Compressor (`-yui`), the armv5 and armv6 Android architectures, and Haxe 3, as Lime 9 requires Haxe 4.3.7 or later.
 - Added embedding of dynamic iOS frameworks: `<dependency path="MyFramework.framework" embed="true" />` copies a dynamic framework or `.xcframework` into the application and signs it, as a framework holding Swift code needs. A static framework is linked as before.
 - Added an `alphaOnly` argument to `ImageDataUtil.gaussianBlur()`, which blurs the alpha alone and leaves the other channels at 0, for glows and drop shadows.
 - Added `Window.setCustomCursor()`, to show an image as the mouse cursor. Building Lime on Linux now needs Xcursor's headers, such as `libxcursor-dev`.

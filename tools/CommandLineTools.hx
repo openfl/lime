@@ -1728,12 +1728,10 @@ class CommandLineTools
 
 			environment.set("haxe" + haxeVersion.split(".")[0], "1");
 
-			var haxeMajorVersion = Std.parseInt(haxeVersion.split(".")[0]);
-
 			// An IDE reads display's output as build arguments
-			if (haxeMajorVersion != null && haxeMajorVersion < 4 && command != "display")
+			if (command != "display")
 			{
-				Log.warn("Haxe " + haxeVersion + " is deprecated, and Lime 9 requires Haxe 4 or later.");
+				warnAboutHaxe3(haxeVersion);
 			}
 		}
 		catch (e:Dynamic) {}
@@ -1993,6 +1991,18 @@ class CommandLineTools
 		getBuildNumber(project, (project.command == "build" || project.command == "test"));
 
 		return project;
+	}
+
+	/** Warns that Haxe 3 is deprecated, where `haxeVersion`, as `haxe -version` gives it, is one of its versions **/
+	private static function warnAboutHaxe3(haxeVersion:String):Void
+	{
+		var major = Std.parseInt(haxeVersion.split(".")[0]);
+
+		if (major != null && major < 4)
+		{
+			Log.warn("Haxe 3 is deprecated, and Lime 9 removes support for it. This is Haxe " + haxeVersion
+				+ ": update to Haxe 4.3.7 or later, which Lime 9 requires.");
+		}
 	}
 
 	public static function main():Void

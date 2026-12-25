@@ -105,7 +105,7 @@ Building from Source
 
         lime rebuild tools
 
-    This needs Haxe 4.3 or later, for CrossByte, which serves `lime test html5`. Applications still build with older Haxe versions.
+    This needs Haxe 4.3 or later, for CrossByte, which serves `lime test html5`. Applications still build with older Haxe versions, but Haxe 3 is deprecated: Lime 9 removes support for it and requires Haxe 4.3.7 or later.
 
 5. To switch away from a source build:
 
