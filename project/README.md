@@ -46,6 +46,19 @@ See `lime help rebuild` for details and additional options.
 
 > Note: even without an explicit `rebuild` command, running `lime` will automatically build lime.ndll for your machine. Even if you never target C++ or Neko, this binary will help with small tasks such as rendering icons.
 
+### SDL 3 and SDL 2
+Windows, macOS and Linux builds use SDL 3, from [src/backend/sdl3](src/backend/sdl3), [lib/sdl3-files.xml](lib/sdl3-files.xml) and [lib/sdl3_sound-files.xml](lib/sdl3_sound-files.xml). Android, iOS, tvOS and Emscripten builds use SDL 2, from [src/backend/sdl](src/backend/sdl).
+
+To build a desktop binary with SDL 2 instead, as Lime 8 did, rebuild it with the `lime-sdl2` define. The binary replaces the SDL 3 one, so this is a choice for the whole installation of Lime rather than for one project.
+
+```bash
+lime rebuild windows -Dlime-sdl2
+```
+
+In C++, `LIME_SDL` is defined for either version, and `LIME_SDL3` as well for SDL 3. Both back ends have the same classes, so a fix in one usually belongs in the other.
+
+SDL 3 measures windows and displays in pixels on Windows, and Lime in points. [SDLDisplay.h](src/backend/sdl3/SDLDisplay.h) converts between them, so use it rather than `SDL_GetWindowSize()`, `SDL_GetWindowPosition()` or `SDL_GetDisplayBounds()`.
+
 ### Build troubleshooting
 If errors appeared after updating Lime, the update process may not be complete. Run these commands:
 

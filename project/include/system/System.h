@@ -98,8 +98,10 @@ namespace lime {
 	struct FILE_HANDLE {
 
 		void *handle;
+		// Whether the handle is C's own FILE*, where SDL opens the rest off Windows. SDL 2's streams say so themselves
+		bool stdioFile;
 
-		FILE_HANDLE (void* handle) : handle (handle) {}
+		FILE_HANDLE (void* handle, bool stdioFile = false) : handle (handle), stdioFile (stdioFile) {}
 
 		FILE* getFile ();
 		int getLength ();

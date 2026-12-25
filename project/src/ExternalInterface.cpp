@@ -9,7 +9,12 @@
 #include <system/CFFI.h>
 
 #include <app/Application.h>
-#ifdef LIME_SDL
+#if defined(LIME_SDL3)
+#include "backend/sdl3/SDLApplication.h"
+#ifdef LIME_CONTEXT_RECOVERY_TESTS
+#include "backend/sdl3/SDLWindow.h"
+#endif
+#elif defined(LIME_SDL)
 #include "backend/sdl/SDLApplication.h"
 #ifdef LIME_CONTEXT_RECOVERY_TESTS
 #include "backend/sdl/SDLWindow.h"

@@ -268,7 +268,13 @@ namespace lime {
 
 		}
 
-		if (SDL_Vulkan_LoadLibrary (NULL) != 0) {
+		#ifdef LIME_SDL3
+		bool loaded = SDL_Vulkan_LoadLibrary (NULL);
+		#else
+		bool loaded = SDL_Vulkan_LoadLibrary (NULL) == 0;
+		#endif
+
+		if (!loaded) {
 
 			SetError (std::string ("SDL_Vulkan_LoadLibrary failed: ") + SDL_GetError ());
 			return false;

@@ -32,6 +32,14 @@
 	<set name="LIME_PIXMAN" value="1" />
 	<set name="LIME_PNG" value="1" />
 	<set name="LIME_SDL" value="1" />
+	<!--
+		Which SDL. Windows, macOS and Linux have SDL 3, and -Dlime-sdl2 builds them with SDL 2 as Lime 8 did. Mobile and
+		web builds stay on SDL 2. LIME_SDL is defined for either, and LIME_SDL3 as well for SDL 3.
+	-->
+	<set name="LIME_SDL2" value="1" if="lime-sdl2" />
+	<set name="LIME_SDL3" value="1" if="windows || mac || linux" unless="LIME_SDL2 || winrt || emscripten || webassembly || rpi || android || ios || tvos" />
+	<set name="LIME_SDL_BACKEND" value="src/backend/sdl" />
+	<set name="LIME_SDL_BACKEND" value="src/backend/sdl3" if="LIME_SDL3" />
 	<!-- <set name="LIME_SDL_ANGLE" value="1" if="windows" unless="static_link" /> -->
 	<set name="LIME_SDL_ANGLE" value="1" if="windows LIME_SDL_ANGLE" unless="static_link" />
 	<set name="LIME_SDL_ANGLE" value="1" if="windows angle" unless="static_link" />
@@ -46,6 +54,7 @@
 	<set name="LIME_WEBM" value="1" /> -->
 	<set name="LIME_ZLIB" value="1" />
 	<set name="OBJEXT" value="${OBJEXT}-vk" if="LIME_VULKAN" />
+	<set name="OBJEXT" value="${OBJEXT}-sdl3" if="LIME_SDL3" />
 
 	<set name="OUTPUT_DIR" value="../ndll" unless="OUTPUT_DIR" />
 	<set name="NATIVE_TOOLKIT_PATH" value="lib" unless="NATIVE_TOOLKIT_PATH" />
@@ -60,6 +69,7 @@
 	<set name="NATIVE_TOOLKIT_HAVE_MBEDTLS" value="1" if="LIME_MBEDTLS" />
 	<set name="NATIVE_TOOLKIT_HAVE_PNG" value="1" if="LIME_PNG" />
 	<set name="NATIVE_TOOLKIT_HAVE_SDL" value="1" if="LIME_SDL" />
+	<set name="NATIVE_TOOLKIT_HAVE_SDL3" value="1" if="LIME_SDL3" />
 	<set name="NATIVE_TOOLKIT_HAVE_SDL_SOUND" value="1" if="LIME_SDL_SOUND" />
 
 	<set name="NATIVE_TOOLKIT_SDL_STATIC" value="1" />
@@ -251,7 +261,18 @@
 
 			</section>
 
-			<section unless="emscripten">
+			<section if="LIME_SDL3">
+
+				<!-- The second is for the files both SDLs build, which include <SDL.h> -->
+				<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl3/include/" />
+				<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl3/include/SDL3/" />
+				<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl3/src/video/khronos/" />
+				<compilerflag value="-DLIME_SDL3" />
+				<compilerflag value="-DHAVE_LIBC" />
+
+			</section>
+
+			<section unless="emscripten || LIME_SDL3">
 
 				<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/include/" />
 				<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/include/configs/default/" unless="windows || mac || linux || rpi" />
@@ -289,25 +310,26 @@
 			<compilerflag value="-DAPPLETV" if="tvos" />
 			<compilerflag value="-DHAVE_STDIO_H" unless="windows" />
 
-			<file name="src/backend/sdl/SDLApplication.cpp" />
-			<file name="src/backend/sdl/SDLGamepad.cpp" />
-			<file name="src/backend/sdl/SDLJoystick.cpp" />
-			<file name="src/backend/sdl/SDLScreenKeyboard.cpp" />
-			<file name="src/backend/sdl/SDLScreenKeyboardUIKit.mm" if="ios" unless="tvos" />
-			<file name="src/backend/sdl/SDLSensor.cpp" />
-			<file name="src/backend/sdl/SDLKeyCode.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLApplication.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLDisplay.cpp" if="LIME_SDL3" />
+			<file name="${LIME_SDL_BACKEND}/SDLGamepad.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLJoystick.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLScreenKeyboard.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLScreenKeyboardUIKit.mm" if="ios" unless="tvos" />
+			<file name="${LIME_SDL_BACKEND}/SDLSensor.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLKeyCode.cpp" />
 			<compilerflag value="-DLIME_NATIVE_DESKTOP" if="LIME_NATIVE_DESKTOP" />
 			<compilerflag value="-I${NATIVE_DESKTOP_PATH}/project/include" if="LIME_NATIVE_DESKTOP" />
-			<file name="src/backend/sdl/SDLMenu.cpp" if="LIME_NATIVE_DESKTOP" />
-			<file name="src/backend/sdl/SDLMenuStub.cpp" unless="LIME_NATIVE_DESKTOP" />
+			<file name="${LIME_SDL_BACKEND}/SDLMenu.cpp" if="LIME_NATIVE_DESKTOP" />
+			<file name="${LIME_SDL_BACKEND}/SDLMenuStub.cpp" unless="LIME_NATIVE_DESKTOP" />
 			<compilerflag value="-I${STAGEWEBVIEW_PATH}/project/include" if="LIME_WEBVIEW" />
 			<compilerflag value="-I${STAGEWEBVIEW_PATH}/project/include/stagewebview/windows" if="LIME_WEBVIEW windows" />
-			<file name="src/backend/sdl/SDLWebView.cpp" if="LIME_WEBVIEW" />
-			<file name="src/backend/sdl/SDLWebViewStub.cpp" unless="LIME_WEBVIEW" />
-			<file name="src/backend/sdl/SDLMutex.cpp" />
-			<file name="src/backend/sdl/SDLSystem.cpp" />
-			<file name="src/backend/sdl/SDLWindow.cpp" />
-			<file name="src/backend/sdl/SDLWindowMac.mm" if="mac" />
+			<file name="${LIME_SDL_BACKEND}/SDLWebView.cpp" if="LIME_WEBVIEW" />
+			<file name="${LIME_SDL_BACKEND}/SDLWebViewStub.cpp" unless="LIME_WEBVIEW" />
+			<file name="${LIME_SDL_BACKEND}/SDLMutex.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLSystem.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLWindow.cpp" />
+			<file name="${LIME_SDL_BACKEND}/SDLWindowMac.mm" if="mac" />
 			<file name="src/graphics/vulkan/VKRenderer.cpp" if="LIME_VULKAN" />
 
 		</section>
@@ -340,7 +362,8 @@
 			<compilerflag value="-D__APPLETVOS__" if="tvos" />
 			<compilerflag value="-DAPPLETV" if="tvos" />
 			<compilerflag value="-DHAVE_STDIO_H" unless="windows" />
-			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl_sound/src/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl_sound/src/" unless="LIME_SDL3" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl3_sound/include/" if="LIME_SDL3" />
 
 			<file name="src/media/SDLSoundBindings.cpp" />
 			<file name="src/media/SDLSound.cpp" />
@@ -480,8 +503,10 @@
 	<include name="lib/openal-files.xml" />
 	<include name="lib/pixman-files.xml" />
 	<include name="lib/png-files.xml" />
-	<include name="lib/sdl-files.xml" />
-	<include name="lib/sdl_sound-files.xml" />
+	<include name="lib/sdl-files.xml" unless="LIME_SDL3" />
+	<include name="lib/sdl_sound-files.xml" unless="LIME_SDL3" />
+	<include name="lib/sdl3-files.xml" if="LIME_SDL3" />
+	<include name="lib/sdl3_sound-files.xml" if="LIME_SDL3" />
 	<include name="lib/tinyfiledialogs-files.xml" />
 	<include name="lib/vorbis-files.xml" />
 	<include name="lib/vpx-files.xml" />
@@ -514,7 +539,8 @@
 		<files id="native-toolkit-openal" if="LIME_OPENALSOFT" />
 		<files id="native-toolkit-pixman" if="LIME_PIXMAN" />
 		<files id="native-toolkit-png" if="LIME_PNG" />
-		<files id="native-toolkit-sdl" if="LIME_SDL" unless="emscripten" />
+		<files id="native-toolkit-sdl" if="LIME_SDL" unless="emscripten || LIME_SDL3" />
+		<files id="native-toolkit-sdl3" if="LIME_SDL3" />
 		<files id="native-desktop" if="LIME_SDL LIME_NATIVE_DESKTOP" />
 		<files id="native-ipc" if="LIME_NATIVE_IPC" />
 		<files id="native-ipc-channel" if="LIME_NATIVE_IPC" />
@@ -522,7 +548,8 @@
 		<files id="stagewebview-client" if="LIME_SDL LIME_WEBVIEW linux" />
 		<files id="stagewebview-apple" if="LIME_SDL LIME_WEBVIEW mac" />
 		<files id="stagewebview-apple" if="LIME_SDL LIME_WEBVIEW ios" />
-		<files id="native-toolkit-sdl_sound" if="LIME_SDL_SOUND" />
+		<files id="native-toolkit-sdl_sound" if="LIME_SDL_SOUND" unless="LIME_SDL3" />
+		<files id="native-toolkit-sdl3_sound" if="LIME_SDL_SOUND LIME_SDL3" />
 		<files id="native-toolkit-tinyfiledialogs" if="LIME_TINYFILEDIALOGS" />
 		<files id="native-toolkit-vorbis" if="LIME_VORBIS" />
 		<files id="native-toolkit-vpx" if="LIME_VPX" />
@@ -634,6 +661,11 @@
 				<vflag name="-framework" value="OpenAL" />
 				<vflag name="-framework" value="OpenGL" />
 				<vflag name="-framework" value="Security" />
+				<vflag name="-framework" value="CoreHaptics" if="LIME_SDL3" />
+				<vflag name="-framework" value="GameController" if="LIME_SDL3" />
+				<vflag name="-framework" value="Metal" if="LIME_SDL3" />
+				<vflag name="-framework" value="QuartzCore" if="LIME_SDL3" />
+				<vflag name="-framework" value="UniformTypeIdentifiers" if="LIME_SDL3" />
 				<vflag name="-framework" value="SystemConfiguration" />
 				<vflag name="-framework" value="WebKit" if="LIME_WEBVIEW" />
 

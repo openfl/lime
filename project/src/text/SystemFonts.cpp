@@ -514,7 +514,7 @@ namespace lime {
 		if (loaded) return available;
 		loaded = true;
 
-		void* library = SDL_LoadObject ("libfontconfig.so.1");
+		auto library = SDL_LoadObject ("libfontconfig.so.1");
 		if (!library) return false;
 
 		#define LIME_FC_LOAD(name) *(void**)(&fc.name) = SDL_LoadFunction (library, "Fc" #name); if (!fc.name) return false;

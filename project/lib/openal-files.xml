@@ -135,7 +135,15 @@
         <compilerflag value="-msse3" if="linux || mac || mingw" unless="rpi || HXCPP_ARM64" />
         <compilerflag value="-mssse3" if="linux || mac || mingw" unless="rpi || HXCPP_ARM64" />
 
-        <section if="NATIVE_TOOLKIT_HAVE_SDL">
+        <section if="NATIVE_TOOLKIT_HAVE_SDL3">
+
+            <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl3/include/" />
+            <compilerflag value="-DHAVE_SDL3=1" />
+            <file name="${NATIVE_TOOLKIT_PATH}/openal/alc/backends/sdl3.cpp" />
+
+        </section>
+
+        <section if="NATIVE_TOOLKIT_HAVE_SDL" unless="NATIVE_TOOLKIT_HAVE_SDL3">
 
             <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/sdl/include/" />
             <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/include/" />

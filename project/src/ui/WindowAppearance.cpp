@@ -2,14 +2,15 @@
 
 #ifdef LIME_SDL
 #include <SDL.h>
-#if defined(HX_LINUX) && !defined(RASPBERRYPI) && !defined(SDL_VIDEO_DRIVER_X11)
-// Lime builds SDL against its minimal configuration; expose X11 window info as in SDLWindow.cpp.
-#define SDL_VIDEO_DRIVER_X11 1
+#include <stdint.h>
+#if defined(HX_LINUX) && !defined(HX_ANDROID)
+#define LIME_X11_APPEARANCE
+#include <X11/Xlib.h>
 #endif
-#include <SDL_syswm.h>
 #endif
 
 #if defined(LIME_SDL) && defined(HX_WINDOWS) && !defined(HX_WINRT)
+#include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 #ifdef LIME_NATIVE_DESKTOP
@@ -74,9 +75,8 @@ namespace lime {
 	}
 #endif
 
-#if defined(LIME_SDL) && defined(HX_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
+#ifdef LIME_X11_APPEARANCE
 	struct X11AppearanceAPI {
-		void* library;
 		Atom (*intern) (::Display*, const char*, Bool);
 		int (*change) (::Display*, ::Window, Atom, Atom, int, int, const unsigned char*, int);
 		int (*remove) (::Display*, ::Window, Atom);
@@ -84,7 +84,7 @@ namespace lime {
 		int (*release) (void*);
 		int (*flush) (::Display*);
 		X11AppearanceAPI () {
-			library = SDL_LoadObject ("libX11.so.6");
+			auto library = SDL_LoadObject ("libX11.so.6");
 			intern = library ? (decltype(intern))SDL_LoadFunction (library, "XInternAtom") : NULL;
 			change = library ? (decltype(change))SDL_LoadFunction (library, "XChangeProperty") : NULL;
 			remove = library ? (decltype(remove))SDL_LoadFunction (library, "XDeleteProperty") : NULL;
@@ -104,26 +104,32 @@ namespace lime {
 		#if defined(HX_MACOS)
 		SetCocoaWindowAppearance (native, appearance);
 		#else
-		SDL_SysWMinfo info;
-		SDL_VERSION (&info.version);
-		if (!SDL_GetWindowWMInfo (native, &info)) return;
+		void* system = NULL;
+		void* server = NULL;
+		int type = window->GetNativeHandle (&system, &server);
+		(void)type;
 		#if defined(HX_WINDOWS) && !defined(HX_WINRT)
-		if (info.subsystem != SDL_SYSWM_WINDOWS) return;
-		HWND handle = info.info.win.window;
+		if (type != WINDOW_HANDLE_WINDOWS) return;
+		HWND handle = (HWND)system;
 		if (!SetWindowSubclass (handle, AppearanceWindowProc, APPEARANCE_SUBCLASS, 0)) return;
 		if (!SetPropW (handle, APPEARANCE_PROPERTY, (HANDLE)(INT_PTR)(appearance + 1))) return;
 		ApplyWindowsAppearance (handle, appearance);
-		#elif defined(HX_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
-		if (info.subsystem != SDL_SYSWM_X11) return;
+		#elif defined(LIME_X11_APPEARANCE)
+		if (type != WINDOW_HANDLE_X11) return;
+		#ifdef LIME_SDL3
+		SDL_SetNumberProperty (SDL_GetWindowProperties (native), "Lime.WindowAppearance", appearance + 1);
+		#else
 		SDL_SetWindowData (native, "Lime.WindowAppearance", (void*)(intptr_t)(appearance + 1));
+		#endif
 		static X11AppearanceAPI x11;
 		if (!x11.ready ()) return;
-		::Display* display = info.info.x11.display;
+		::Display* display = (::Display*)server;
+		::Window handle = (::Window)(uintptr_t)system;
 		Atom property = x11.intern (display, "_GTK_THEME_VARIANT", False);
-		if (appearance == 0) x11.remove (display, info.info.x11.window, property);
+		if (appearance == 0) x11.remove (display, handle, property);
 		else {
 			const char* theme = appearance == 2 ? "dark" : "light";
-			x11.change (display, info.info.x11.window, property, x11.intern (display, "UTF8_STRING", False), 8, PropModeReplace,
+			x11.change (display, handle, property, x11.intern (display, "UTF8_STRING", False), 8, PropModeReplace,
 				(const unsigned char*)theme, (int)SDL_strlen (theme));
 		}
 		x11.flush (display);
@@ -140,22 +146,24 @@ namespace lime {
 		#if defined(HX_MACOS)
 		return GetCocoaWindowAppearance (native);
 		#else
-		SDL_SysWMinfo info;
-		SDL_VERSION (&info.version);
-		if (!SDL_GetWindowWMInfo (native, &info)) return 0;
+		void* system = NULL;
+		void* server = NULL;
+		int type = window->GetNativeHandle (&system, &server);
+		(void)type;
 		#if defined(HX_WINDOWS) && !defined(HX_WINRT)
-		if (info.subsystem != SDL_SYSWM_WINDOWS) return 0;
+		if (type != WINDOW_HANDLE_WINDOWS) return 0;
 		typedef HRESULT (WINAPI *GetAttribute) (HWND, DWORD, PVOID, DWORD);
 		static GetAttribute get = DwmLibrary () ? (GetAttribute)GetProcAddress (DwmLibrary (), "DwmGetWindowAttribute") : NULL;
 		BOOL dark = FALSE;
-		return get && SUCCEEDED (get (info.info.win.window, 20, &dark, sizeof (dark))) ? (dark ? 2 : 1) : 0;
-		#elif defined(HX_LINUX) && defined(SDL_VIDEO_DRIVER_X11)
-		if (info.subsystem != SDL_SYSWM_X11) return 0;
+		return get && SUCCEEDED (get ((HWND)system, 20, &dark, sizeof (dark))) ? (dark ? 2 : 1) : 0;
+		#elif defined(LIME_X11_APPEARANCE)
+		if (type != WINDOW_HANDLE_X11) return 0;
+		::Display* display = (::Display*)server;
 		static X11AppearanceAPI x11;
 		if (!x11.ready ()) return 0;
 		Atom actualType; int format; unsigned long count, remaining; unsigned char* value = NULL;
 		int result = 0;
-		if (x11.get (info.info.x11.display, info.info.x11.window, x11.intern (info.info.x11.display, "_GTK_THEME_VARIANT", False),
+		if (x11.get (display, (::Window)(uintptr_t)system, x11.intern (display, "_GTK_THEME_VARIANT", False),
 			0, 16, False, AnyPropertyType, &actualType, &format, &count, &remaining, &value) == Success && value && format == 8) {
 			if (count == 4 && SDL_memcmp (value, "dark", 4) == 0) result = 2;
 			if (count == 5 && SDL_memcmp (value, "light", 5) == 0) result = 1;

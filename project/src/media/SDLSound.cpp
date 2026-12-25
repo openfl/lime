@@ -9,12 +9,51 @@
 namespace lime {
 
 
+	// What SDL_sound reads a sound from, and its format, by either SDL's names
+	#ifdef LIME_SDL3
+
+	typedef SDL_IOStream SoundSource;
+	typedef SDL_AudioSpec SoundFormat;
+
+	static SoundSource* OpenSource (const char* path) { return SDL_IOFromFile (path, "rb"); }
+	static SoundSource* OpenSource (const void* bytes, Uint32 length) { return SDL_IOFromConstMem (bytes, length); }
+	static Uint32 ReadSource (SoundSource* source, void* buffer, Uint32 length) { return (Uint32)SDL_ReadIO (source, buffer, length); }
+	static void RewindSource (SoundSource* source) { SDL_SeekIO (source, 0, SDL_IO_SEEK_SET); }
+	static Sint64 GetSourceSize (SoundSource* source) { return SDL_GetIOSize (source); }
+	static void CloseSource (SoundSource* source) { SDL_CloseIO (source); }
+	static int GetRate (const SoundFormat& format) { return format.freq; }
+
+	#else
+
+	typedef SDL_RWops SoundSource;
+	typedef Sound_AudioInfo SoundFormat;
+
+	static SoundSource* OpenSource (const char* path) { return SDL_RWFromFile (path, "rb"); }
+	static SoundSource* OpenSource (const void* bytes, Uint32 length) { return SDL_RWFromConstMem (bytes, length); }
+	static Uint32 ReadSource (SoundSource* source, void* buffer, Uint32 length) { return (Uint32)SDL_RWread (source, buffer, 1, length); }
+	static void RewindSource (SoundSource* source) { SDL_RWseek (source, 0, RW_SEEK_SET); }
+	static Sint64 GetSourceSize (SoundSource* source) { return SDL_RWsize (source); }
+	static void CloseSource (SoundSource* source) { SDL_RWclose (source); }
+	static int GetRate (const SoundFormat& format) { return format.rate; }
+
+	#define SDL_AUDIO_U8 AUDIO_U8
+	#define SDL_AUDIO_S8 AUDIO_S8
+	#define SDL_AUDIO_S16LE AUDIO_S16LSB
+	#define SDL_AUDIO_S16BE AUDIO_S16MSB
+	#define SDL_AUDIO_S32LE AUDIO_S32LSB
+	#define SDL_AUDIO_S32BE AUDIO_S32MSB
+	#define SDL_AUDIO_F32LE AUDIO_F32LSB
+	#define SDL_AUDIO_F32BE AUDIO_F32MSB
+
+	#endif
+
+
 	// Calls into SDL_sound register here, so Quit can wait for the ones under
 	// way and refuse later ones before Sound_Quit frees every sample: the
 	// stream thread may be decoding when the application exits.
 	static Mutex sdlSoundMutex;
 	static bool sdlSoundQuit = false;
-	// Before Init, Sound_NewSample fails without closing the SDL_RWops it is given, which kept a file open (#2546)
+	// Before Init, Sound_NewSample fails without closing the source it is given, which kept a file open (#2546)
 	static bool sdlSoundInitialized = false;
 	static int sdlSoundCalls = 0;
 	// Counts each Quit, so a stream opened before one is refused after Init
@@ -131,10 +170,15 @@ namespace lime {
 
 		switch (format) {
 
-			case AUDIO_U8: case AUDIO_S8:
-			case AUDIO_U16LSB: case AUDIO_U16MSB: case AUDIO_S16LSB: case AUDIO_S16MSB:
-			case AUDIO_S32LSB: case AUDIO_S32MSB: case AUDIO_F32LSB: case AUDIO_F32MSB:
+			case SDL_AUDIO_U8: case SDL_AUDIO_S8:
+			case SDL_AUDIO_S16LE: case SDL_AUDIO_S16BE: case SDL_AUDIO_S32LE:
+			case SDL_AUDIO_S32BE: case SDL_AUDIO_F32LE: case SDL_AUDIO_F32BE:
 				return true;
+
+			#ifndef LIME_SDL3
+			case AUDIO_U16LSB: case AUDIO_U16MSB:
+				return true;
+			#endif
 
 			default:
 				return false;
@@ -176,16 +220,18 @@ namespace lime {
 
 			switch (format) {
 
-				case AUDIO_U8: value = (Sint16)(((int)in[0] - 128) * 256); break;
-				case AUDIO_S8: value = (Sint16)((Sint8)in[0] * 256); break;
-				case AUDIO_S16LSB: value = (Sint16)(in[0] | (in[1] << 8)); break;
-				case AUDIO_S16MSB: value = (Sint16)((in[0] << 8) | in[1]); break;
+				case SDL_AUDIO_U8: value = (Sint16)(((int)in[0] - 128) * 256); break;
+				case SDL_AUDIO_S8: value = (Sint16)((Sint8)in[0] * 256); break;
+				case SDL_AUDIO_S16LE: value = (Sint16)(in[0] | (in[1] << 8)); break;
+				case SDL_AUDIO_S16BE: value = (Sint16)((in[0] << 8) | in[1]); break;
+				#ifndef LIME_SDL3
 				case AUDIO_U16LSB: value = (Sint16)((in[0] | (in[1] << 8)) ^ 0x8000); break;
 				case AUDIO_U16MSB: value = (Sint16)(((in[0] << 8) | in[1]) ^ 0x8000); break;
-				case AUDIO_S32LSB: value = (Sint16)(in[2] | (in[3] << 8)); break;
-				case AUDIO_S32MSB: value = (Sint16)((in[0] << 8) | in[1]); break;
-				case AUDIO_F32LSB: value = FloatToS16 ((Uint32)in[0] | ((Uint32)in[1] << 8) | ((Uint32)in[2] << 16) | ((Uint32)in[3] << 24)); break;
-				case AUDIO_F32MSB: value = FloatToS16 (((Uint32)in[0] << 24) | ((Uint32)in[1] << 16) | ((Uint32)in[2] << 8) | (Uint32)in[3]); break;
+				#endif
+				case SDL_AUDIO_S32LE: value = (Sint16)(in[2] | (in[3] << 8)); break;
+				case SDL_AUDIO_S32BE: value = (Sint16)((in[0] << 8) | in[1]); break;
+				case SDL_AUDIO_F32LE: value = FloatToS16 ((Uint32)in[0] | ((Uint32)in[1] << 8) | ((Uint32)in[2] << 16) | ((Uint32)in[3] << 24)); break;
+				case SDL_AUDIO_F32BE: value = FloatToS16 (((Uint32)in[0] << 24) | ((Uint32)in[1] << 16) | ((Uint32)in[2] << 8) | (Uint32)in[3]); break;
 				default: break;
 
 			}
@@ -297,25 +343,21 @@ namespace lime {
 	static Sound_Sample* CreateSample (Resource* resource) {
 
 		// No conversion: the samples are made 16-bit here
-		Sound_AudioInfo want = {};
-		want.format = 0;
-		want.channels = 0;
-		want.rate = 0;
-
-		SDL_RWops* rw = NULL;
+		SoundFormat want = {};
+		SoundSource* rw = NULL;
 		const char* format = NULL;
 		const char* ext = NULL;
 
 		if (resource->path) {
 
-			rw = SDL_RWFromFile (resource->path, "rb");
+			rw = OpenSource (resource->path);
 
 			if (rw) {
 
 				// A file can be named without its extension, or with another format's
 				Uint8 header[20];
-				Uint32 length = (Uint32)SDL_RWread (rw, header, 1, sizeof (header));
-				SDL_RWseek (rw, 0, RW_SEEK_SET);
+				Uint32 length = ReadSource (rw, header, sizeof (header));
+				RewindSource (rw);
 				format = GuessExtension (header, length);
 
 			}
@@ -327,7 +369,7 @@ namespace lime {
 
 			const Uint8* bytes = reinterpret_cast<const Uint8*> (resource->data->b);
 			const Uint32 length = static_cast<Uint32> (resource->data->length);
-			rw = SDL_RWFromConstMem (bytes, length);
+			rw = OpenSource (bytes, length);
 			format = GuessExtension (bytes, length);
 
 		}
@@ -365,11 +407,11 @@ namespace lime {
 
 	static bool PrepareSample (Sound_Sample* sample, SDLSoundStreamInfo* streamInfo = NULL) {
 
-		const Sound_AudioInfo& actual = sample->actual;
+		const SoundFormat& actual = sample->actual;
 
-		if (actual.channels < 1 || actual.channels > 2 || actual.rate <= 0 || !IsSourceFormat (actual.format)) {
+		if (actual.channels < 1 || actual.channels > 2 || GetRate (actual) <= 0 || !IsSourceFormat (actual.format)) {
 
-			printf ("SDL_sound: unsupported stream format (channels=%d, rate=%d, format=0x%x)\n", actual.channels, actual.rate, actual.format);
+			printf ("SDL_sound: unsupported stream format (channels=%d, rate=%d, format=0x%x)\n", actual.channels, GetRate (actual), actual.format);
 			return false;
 
 		}
@@ -389,7 +431,7 @@ namespace lime {
 			streamInfo->canSeek = ((sample->flags & SOUND_SAMPLEFLAG_CANSEEK) != 0);
 			streamInfo->channels = actual.channels;
 			streamInfo->duration = Sound_GetDuration (sample);
-			streamInfo->sampleRate = actual.rate;
+			streamInfo->sampleRate = GetRate (actual);
 
 		}
 
@@ -423,10 +465,10 @@ namespace lime {
 
 		if (resource->path) {
 
-			SDL_RWops* rw = SDL_RWFromFile (resource->path, "rb");
-			if (!rw) return 0;
-			Sint64 size = SDL_RWsize (rw);
-			SDL_RWclose (rw);
+			SoundSource* source = OpenSource (resource->path);
+			if (!source) return 0;
+			Sint64 size = GetSourceSize (source);
+			CloseSource (source);
 			return (size > 0) ? (Uint64)size : 0;
 
 		}
@@ -857,7 +899,7 @@ namespace lime {
 		System::GCEnterBlocking ();
 		bool sought = (Sound_Seek (stream->sample, (Uint32)ms) != 0);
 		stream->pending.clear ();
-		stream->decodedSamples = SeekFrame (stream->sample->actual.rate, (Uint32)ms) * stream->sample->actual.channels;
+		stream->decodedSamples = SeekFrame (GetRate (stream->sample->actual), (Uint32)ms) * stream->sample->actual.channels;
 		System::GCExitBlocking ();
 
 		return sought;
@@ -888,51 +930,51 @@ namespace lime {
 	}
 
 
-	// An SDL_RWops over the bytes of a download that have arrived. It reads, seeks and measures only those, so a
-	// decoder never waits: the stream holds it back until enough has arrived ahead of it instead (GetStreamBytesAhead).
-	static SDLSoundDownloadReader* GetDownloadReader (SDL_RWops* rw) {
+	// A source of the bytes of a download that have arrived. It reads, seeks and measures only those, so a decoder
+	// never waits: the stream holds it back until enough has arrived ahead of it instead (GetStreamBytesAhead).
+	static Sint64 GetReaderSize (SDLSoundDownloadReader* reader) {
 
-		return (SDLSoundDownloadReader*)rw->hidden.unknown.data1;
-
-	}
-
-
-	static Sint64 SDLCALL DownloadSize (SDL_RWops* rw) {
-
-		SDLSoundDownloadReader* reader = GetDownloadReader (rw);
 		std::lock_guard<std::mutex> lock (reader->download->mutex);
 		return (Sint64)reader->download->data.size ();
 
 	}
 
 
-	static Sint64 SDLCALL DownloadSeek (SDL_RWops* rw, Sint64 offset, int whence) {
+	static Sint64 FailSeek (const char* error) {
 
-		SDLSoundDownloadReader* reader = GetDownloadReader (rw);
+		SDL_SetError ("%s", error);
+		return -1;
+
+	}
+
+
+	// The new position, or -1. Both SDLs number where to seek from as C does
+	static Sint64 SeekReader (SDLSoundDownloadReader* reader, Sint64 offset, int whence) {
+
 		std::lock_guard<std::mutex> lock (reader->download->mutex);
 		Sint64 size = (Sint64)reader->download->data.size ();
 		Sint64 position;
 
 		switch (whence) {
 
-			case RW_SEEK_SET: position = offset; break;
-			case RW_SEEK_CUR: position = reader->position + offset; break;
+			case SEEK_SET: position = offset; break;
+			case SEEK_CUR: position = reader->position + offset; break;
 
-			case RW_SEEK_END:
+			case SEEK_END:
 
 				// A decoder that measures the stream from its end would take what has arrived for all of it: dr_mp3
 				// reads no further than the end it finds when it opens, where it looks for tags
-				if (!reader->download->complete) return SDL_SetError ("The end of the download has not arrived");
+				if (!reader->download->complete) return FailSeek ("The end of the download has not arrived");
 				position = size + offset;
 				break;
 
-			default: return SDL_SetError ("Unknown seek");
+			default: return FailSeek ("Unknown seek");
 
 		}
 
 		if (position < 0 || position > size) {
 
-			return SDL_SetError ("Seek outside the downloaded bytes");
+			return FailSeek ("Seek outside the downloaded bytes");
 
 		}
 
@@ -942,9 +984,9 @@ namespace lime {
 	}
 
 
-	static size_t SDLCALL DownloadRead (SDL_RWops* rw, void* ptr, size_t size, size_t maxnum) {
+	// Reads as many whole items of a size as have arrived
+	static size_t ReadReader (SDLSoundDownloadReader* reader, void* ptr, size_t size, size_t maxnum) {
 
-		SDLSoundDownloadReader* reader = GetDownloadReader (rw);
 		std::lock_guard<std::mutex> lock (reader->download->mutex);
 
 		Sint64 available = (Sint64)reader->download->data.size () - reader->position;
@@ -961,6 +1003,91 @@ namespace lime {
 		}
 
 		return count;
+
+	}
+
+
+	#ifdef LIME_SDL3
+
+	static Sint64 SDLCALL DownloadSize (void* reader) {
+
+		return GetReaderSize ((SDLSoundDownloadReader*)reader);
+
+	}
+
+
+	static Sint64 SDLCALL DownloadSeek (void* reader, Sint64 offset, SDL_IOWhence whence) {
+
+		return SeekReader ((SDLSoundDownloadReader*)reader, offset, (int)whence);
+
+	}
+
+
+	static size_t SDLCALL DownloadRead (void* reader, void* ptr, size_t size, SDL_IOStatus* status) {
+
+		size_t count = ReadReader ((SDLSoundDownloadReader*)reader, ptr, 1, size);
+		if (count < size) *status = SDL_IO_STATUS_EOF;
+		return count;
+
+	}
+
+
+	static size_t SDLCALL DownloadWrite (void* reader, const void* ptr, size_t size, SDL_IOStatus* status) {
+
+		*status = SDL_IO_STATUS_READONLY;
+		return 0;
+
+	}
+
+
+	static bool SDLCALL DownloadClose (void* reader) {
+
+		delete (SDLSoundDownloadReader*)reader;
+		return true;
+
+	}
+
+
+	// Takes the reader, unless it gives NULL
+	static SoundSource* OpenSource (SDLSoundDownloadReader* reader) {
+
+		SDL_IOStreamInterface source;
+		SDL_INIT_INTERFACE (&source);
+		source.size = DownloadSize;
+		source.seek = DownloadSeek;
+		source.read = DownloadRead;
+		source.write = DownloadWrite;
+		source.close = DownloadClose;
+		return SDL_OpenIO (&source, reader);
+
+	}
+
+	#else
+
+	static SDLSoundDownloadReader* GetDownloadReader (SDL_RWops* rw) {
+
+		return (SDLSoundDownloadReader*)rw->hidden.unknown.data1;
+
+	}
+
+
+	static Sint64 SDLCALL DownloadSize (SDL_RWops* rw) {
+
+		return GetReaderSize (GetDownloadReader (rw));
+
+	}
+
+
+	static Sint64 SDLCALL DownloadSeek (SDL_RWops* rw, Sint64 offset, int whence) {
+
+		return SeekReader (GetDownloadReader (rw), offset, whence);
+
+	}
+
+
+	static size_t SDLCALL DownloadRead (SDL_RWops* rw, void* ptr, size_t size, size_t maxnum) {
+
+		return ReadReader (GetDownloadReader (rw), ptr, size, maxnum);
 
 	}
 
@@ -987,7 +1114,27 @@ namespace lime {
 	}
 
 
-	// A sample of the bytes of a download that have arrived, and the reader its SDL_RWops reads them with
+	// Takes the reader, unless it gives NULL
+	static SoundSource* OpenSource (SDLSoundDownloadReader* reader) {
+
+		SDL_RWops* rw = SDL_AllocRW ();
+		if (!rw) return NULL;
+
+		rw->size = DownloadSize;
+		rw->seek = DownloadSeek;
+		rw->read = DownloadRead;
+		rw->write = DownloadWrite;
+		rw->close = DownloadClose;
+		rw->type = SDL_RWOPS_UNKNOWN;
+		rw->hidden.unknown.data1 = reader;
+		return rw;
+
+	}
+
+	#endif
+
+
+	// A sample of the bytes of a download that have arrived, and the reader its source reads them with
 	static Sound_Sample* CreateDownloadSample (const std::shared_ptr<SDLSoundDownload>& download, const char* ext, SDLSoundDownloadReader** readerOut) {
 
 		Uint8 header[20];
@@ -1001,34 +1148,27 @@ namespace lime {
 
 		const char* format = GuessExtension (header, length);
 
-		SDL_RWops* rw = SDL_AllocRW ();
+		SDLSoundDownloadReader* reader = new SDLSoundDownloadReader ();
+		reader->download = download;
+		SoundSource* rw = OpenSource (reader);
 
 		if (!rw) {
 
 			printf ("SDL_sound: %s\n", SDL_GetError ());
+			delete reader;
 			return NULL;
 
 		}
 
-		SDLSoundDownloadReader* reader = new SDLSoundDownloadReader ();
-		reader->download = download;
-		rw->size = DownloadSize;
-		rw->seek = DownloadSeek;
-		rw->read = DownloadRead;
-		rw->write = DownloadWrite;
-		rw->close = DownloadClose;
-		rw->type = SDL_RWOPS_UNKNOWN;
-		rw->hidden.unknown.data1 = reader;
-
 		// No conversion: the samples are made 16-bit here
-		Sound_AudioInfo want = {};
+		SoundFormat want = {};
 
 		// Reading the header, and for an MP3 every frame that has arrived to count them, touches no Haxe memory
 		System::GCEnterBlocking ();
 		Sound_Sample* sample = Sound_NewSample (rw, format ? format : ext, &want, SDL_SOUND_BUFFER_SIZE);
 		System::GCExitBlocking ();
 
-		// Sound_NewSample closed the SDL_RWops, and its reader, where it failed
+		// Sound_NewSample closed the source, and its reader, where it failed
 		if (!sample) {
 
 			return NULL;
@@ -1060,7 +1200,7 @@ namespace lime {
 	// that one or before it, then decodes the frames in between
 	static bool SkipToFrame (Sound_Sample* sample, Uint64 frame) {
 
-		Uint32 rate = sample->actual.rate;
+		Uint32 rate = GetRate (sample->actual);
 		int frameBytes = sample->actual.channels * SourceSampleSize (sample);
 		if (rate == 0 || frameBytes <= 0) return false;
 
@@ -1116,10 +1256,10 @@ namespace lime {
 		Sound_Sample* sample = CreateDownloadSample (download, stream->ext.empty () ? NULL : stream->ext.c_str (), &reader);
 		if (!sample) return false;
 
-		const Sound_AudioInfo& was = previous->actual;
-		const Sound_AudioInfo& is = sample->actual;
+		const SoundFormat& was = previous->actual;
+		const SoundFormat& is = sample->actual;
 
-		if (is.channels != was.channels || is.rate != was.rate || is.format != was.format || !PrepareSample (sample)) {
+		if (is.channels != was.channels || GetRate (is) != GetRate (was) || is.format != was.format || !PrepareSample (sample)) {
 
 			Sound_FreeSample (sample);
 			return false;
@@ -1243,7 +1383,7 @@ namespace lime {
 
 	int SDLSound::GetStreamBytesAhead (SDLSoundStream* stream) {
 
-		// After Quit, Sound_Quit has freed the sample, and its SDL_RWops the reader with it
+		// After Quit, Sound_Quit has freed the sample, and its source the reader with it
 		SDLSoundCall call;
 		if (!call.entered || !stream || !stream->reader || !stream->sample || stream->generation != call.generation) return -1;
 

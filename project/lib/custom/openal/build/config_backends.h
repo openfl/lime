@@ -55,9 +55,11 @@
 
 #define HAVE_WAVE 1
 
+#ifndef HAVE_SDL3
 #define HAVE_SDL3 0
+#endif
 
-/* openal-files.xml passes -DHAVE_SDL2 when Lime builds with SDL. */
+/* openal-files.xml passes -DHAVE_SDL2 or -DHAVE_SDL3 for the SDL Lime builds with. */
 #ifndef HAVE_SDL2
 #define HAVE_SDL2 0
 #endif
