@@ -221,7 +221,8 @@ class ThreadPoolTest extends Test
 		Assert.isTrue(pool.cancelJob(first), "the first job was not canceled");
 		pumpFor(pool, 0.2);
 		release.add(true);
-		pumpUntil(pool, function() return completed.length > 0);
+		// The thread reports going idle after the completion, in a message of its own
+		pumpUntil(pool, function() return completed.length > 0 && pool.activeJobs == 0);
 
 		Assert.equals("second", completed.join(","));
 		Assert.equals(0, pool.activeJobs);
