@@ -146,8 +146,9 @@ class HashlinkHelperTest extends Test
 
 		for (folder in ["Linux", "Linux64", "LinuxArm", "LinuxArm64", "Windows64"])
 		{
-			fixture.write("templates/bin/hl/" + folder + "/hl", folder);
-			fixture.write("templates/bin/hl/" + folder + "/hl.exe", folder);
+			// Only its own system's launcher, as Lime has: another would stay in the application's folder, and
+			// the next build's isn't copied over one that is newer
+			fixture.write("templates/bin/hl/" + folder + (folder == "Windows64" ? "/hl.exe" : "/hl"), folder);
 		}
 
 		for (build in [
