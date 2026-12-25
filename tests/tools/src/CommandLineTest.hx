@@ -110,6 +110,40 @@ class CommandLineTest extends Test
 		Assert.isTrue(exists(APPLICATION_MAIN), "the update did not run: " + output);
 	}
 
+	// An IDE reads the build's arguments from `lime display`, which gives those of the last update unless the
+	// project file has changed since. The user's config is merged into the project, and its own date says nothing
+	public function testDisplayReadsAProjectFileChangedSinceTheLastUpdate():Void
+	{
+		var hxml = Path.combine(fixture.directory, "Export/html5/haxe/release.hxml");
+		var project = Path.combine(fixture.directory, "project.xml");
+
+		// A user's config is older than any build
+		var config = fixture.write("config.xml", "<project />");
+		waitUntilAfter(config);
+
+		writeProject("First Title");
+		runTools(["update", "html5", "-dryrun"]);
+
+		if (!FileSystem.exists(hxml))
+		{
+			Assert.fail("the update wrote no " + hxml);
+			return;
+		}
+
+		waitUntilAfter(hxml);
+		writeProject("First Title", '<haxedef name="added-since" />');
+		Assert.isTrue(FileSystem.stat(project).mtime.getTime() > FileSystem.stat(hxml).mtime.getTime(), "the project file is not newer");
+
+		Assert.stringContains("-D added-since", runTools(["display", "html5"]));
+	}
+
+	/** Waits until a file written now has a later date than `file`: dates are read in whole seconds **/
+	private static function waitUntilAfter(file:String):Void
+	{
+		var next = FileSystem.stat(file).mtime.getTime() + 1000;
+		while (Date.now().getTime() < next) Sys.sleep(0.05);
+	}
+
 	private function writeProject(title:String, extra:String = ""):Void
 	{
 		fixture.write("project.xml", '<project>
