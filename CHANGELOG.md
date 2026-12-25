@@ -1,6 +1,31 @@
 Changelog
 =========
 
+9.0.0 (in development)
+----------------------
+
+[Migrating from Lime 8 to Lime 9](docs/migrating-to-lime-9.md) says what to do about each change below that breaks a project.
+
+Changes in behavior:
+
+- Lime needs Haxe 4.3.7 and hxcpp 4.3 or later. Haxe 3, Haxe 4 before 4.3.7 and hxcpp 3 stop with an error that says so.
+- Windows, macOS and Linux builds use SDL 3 and SDL_sound 3. Rebuild the native libraries with `-Dlime-sdl2` to go back to SDL 2. Mobile and web builds stay on SDL 2.
+- With SDL 3, the IDs of gamepads and joysticks start at 1 rather than 0, and `Display.dpi` follows the system's scale rather than the size the monitor says it has.
+- Progress counts are `Float` in `Future.onProgress()`, `Promise.progress()`, `Preloader.onProgress` and `Application.onPreloadProgress()`, so a transfer larger than 2 GB is counted. Change listeners that name `Int`.
+- `Promise` is no longer `@:generic`, and `lime.tools.Architecture` is an `enum abstract` over `String`.
+- Android builds leave out `armv7` unless the project asks for it.
+- The tools no longer turn off `Window.onDisplayScaleChange` for projects on OpenFL 9.5.2 or earlier. Define `lime_disable_window_scale_change` to keep the scale a window was created with.
+
+Removed:
+
+- The Java, C#, Node.js, WinJS and UWP, Tizen, webOS, BlackBerry and Firefox OS targets, and `lime publish`. Asking for one says what to build for instead. Electron stays.
+- `AL.genSource()` and `genBuffer()`, `Rectangle.containsPoint()`, `ThreadPool.doWork`, and `Cairo.clipExtents()`, `fillExtents()` and `strokeExtents()`, all deprecated in Lime 8, and `lime.net.oauth`.
+- The YUI Compressor, `-asmjs`, and Android's `armv5` and `armv6`.
+
+Additions:
+
+- `Future.all()`, `allResolved()`, `any()` and `race()` wait for several futures.
+
 8.4.0 (12/25/2026)
 ------------------
 

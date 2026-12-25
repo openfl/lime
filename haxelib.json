@@ -5,7 +5,7 @@
 	"tags": ["cross", "cpp", "hl", "neko", "html5", "js", "desktop", "mobile", "openfl", "opengl", "audio", "video", "game"],
 	"description": "A foundational Haxe framework for cross-platform development",
 	"version": "9.0.0",
-	"releasenote": "Video playback, native menus and WebView, WebSockets and local sockets, microphone and camera, geolocation, secure storage, the on-screen keyboard, frame pacing, experimental Vulkan",
+	"releasenote": "SDL 3 on the desktop, Haxe 4.3.7 as the minimum, progress past 2 GB, and the targets and API that Lime 8 deprecated removed",
 	"contributors": [
 		"singmajesty",
 		"bowlerhat",
