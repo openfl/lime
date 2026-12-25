@@ -137,6 +137,33 @@ class CommandLineTest extends Test
 		Assert.stringContains("-D added-since", runTools(["display", "html5"]));
 	}
 
+	// The tools change into the project's folder, where a path given from another folder leads nowhere
+	public function testDisplayReadsAChangedProjectFileNamedFromAnotherFolder():Void
+	{
+		var hxml = Path.combine(fixture.directory, "sub/Export/html5/haxe/release.hxml");
+
+		var config = fixture.write("config.xml", "<project />");
+		waitUntilAfter(config);
+
+		fixture.write("sub/Main.hx", "class Main {}");
+		writeProject("First Title", "", "sub/project.xml");
+		runTools(["update", "sub/project.xml", "html5", "-dryrun"]);
+
+		if (!FileSystem.exists(hxml))
+		{
+			Assert.fail("the update wrote no " + hxml);
+			return;
+		}
+
+		waitUntilAfter(hxml);
+		writeProject("First Title", '<haxedef name="added-since" />', "sub/project.xml");
+
+		for (path in ["sub/project.xml", "sub"])
+		{
+			Assert.stringContains("-D added-since", runTools(["display", path, "html5"]), "display " + path);
+		}
+	}
+
 	/** Waits until a file written now has a later date than `file`: dates are read in whole seconds **/
 	private static function waitUntilAfter(file:String):Void
 	{
@@ -144,9 +171,9 @@ class CommandLineTest extends Test
 		while (Date.now().getTime() < next) Sys.sleep(0.05);
 	}
 
-	private function writeProject(title:String, extra:String = ""):Void
+	private function writeProject(title:String, extra:String = "", file:String = "project.xml"):Void
 	{
-		fixture.write("project.xml", '<project>
+		fixture.write(file, '<project>
 			<meta title="$title" />
 			<app main="Main" file="CommandLine" path="Export" />
 			<haxelib name="lime" />
