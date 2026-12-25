@@ -414,8 +414,8 @@ private class Record
 {
 	public var atCompletion:String;
 	public var completed:Int = 0;
-	public var lastLoaded:Int = 0;
-	public var lastTotal:Int = 0;
+	public var lastLoaded:Float = 0;
+	public var lastTotal:Float = 0;
 	public var reports:Array<String> = [];
 
 	private var backwards:Bool = false;
@@ -423,7 +423,7 @@ private class Record
 
 	public function new(preloader:Preloader)
 	{
-		preloader.onProgress.add(function(loaded:Int, total:Int)
+		preloader.onProgress.add(function(loaded:Float, total:Float)
 		{
 			if (loaded < lastLoaded) backwards = true;
 			if (loaded > total) pastTheTotal = true;
@@ -468,7 +468,7 @@ private class PreloadingModule
 	public function new()
 	{
 		preloader = new Preloader();
-		preloader.onProgress.add(function(loaded:Int, total:Int) progress.push(loaded + "/" + total));
+		preloader.onProgress.add(function(loaded:Float, total:Float) progress.push(loaded + "/" + total));
 		preloader.onComplete.add(function() completed++);
 	}
 }

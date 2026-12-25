@@ -32,13 +32,13 @@ class Preloader #if flash extends Sprite #end
 {
 	public var complete(default, null):Bool;
 	public var onComplete = new Event<Void->Void>();
-	public var onProgress = new Event<Int->Int->Void>();
+	public var onProgress = new Event<Float->Float->Void>();
 
-	@:noCompletion private var bytesLoaded:Int;
-	@:noCompletion private var bytesLoadedCache = new ObjectMap< #if !disable_preloader_assets AssetLibrary #else Dynamic #end, Int>();
-	@:noCompletion private var bytesLoadedCache2 = new Map<String, Int>();
-	@:noCompletion private var bytesTotal:Int;
-	@:noCompletion private var bytesTotalCache = new Map<String, Int>();
+	@:noCompletion private var bytesLoaded:Float;
+	@:noCompletion private var bytesLoadedCache = new ObjectMap< #if !disable_preloader_assets AssetLibrary #else Dynamic #end, Float>();
+	@:noCompletion private var bytesLoadedCache2 = new Map<String, Float>();
+	@:noCompletion private var bytesTotal:Float;
+	@:noCompletion private var bytesTotalCache = new Map<String, Float>();
 	@:noCompletion private var initLibraryNames:Bool;
 	@:noCompletion private var libraries:Array< #if !disable_preloader_assets AssetLibrary #else Dynamic #end>;
 	@:noCompletion private var libraryNames:Array<String>;
@@ -159,7 +159,7 @@ class Preloader #if flash extends Sprite #end
 					}
 					else
 					{
-						bytesLoaded += Std.int(library.bytesTotal) - bytesLoadedCache.get(library);
+						bytesLoaded += library.bytesTotal - bytesLoadedCache.get(library);
 					}
 
 					loadedAssetLibrary();
@@ -219,7 +219,7 @@ class Preloader #if flash extends Sprite #end
 		onComplete.dispatch();
 	}
 
-	@:noCompletion private function update(loaded:Int, total:Int):Void {}
+	@:noCompletion private function update(loaded:Float, total:Float):Void {}
 
 	@:noCompletion private function updateProgress():Void
 	{
@@ -269,7 +269,7 @@ class Preloader #if flash extends Sprite #end
 					})
 					.onComplete(function(library)
 					{
-						var total = 200;
+						var total:Float = 200;
 
 						if (bytesTotalCache.exists(name))
 						{

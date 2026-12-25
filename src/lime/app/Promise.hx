@@ -206,7 +206,7 @@ class Promise<T>
 		@param	total	A total value. This should be equal or greater to the `progress` value
 		@return	The current `Promise`
 	**/
-	public function progress(progress:Int, total:Int):Promise<T>
+	public function progress(progress:Float, total:Float):Promise<T>
 	{
 		if (__isMainThread())
 		{
@@ -305,7 +305,7 @@ class Promise<T>
 		}
 	}
 
-	@:noCompletion private function __notifyProgress(progress:Int, total:Int):Void
+	@:noCompletion private function __notifyProgress(progress:Float, total:Float):Void
 	{
 		if (future.__progressListeners != null)
 		{
@@ -317,7 +317,7 @@ class Promise<T>
 	}
 
 	// Progress another thread sent before the outcome was settled goes to its listeners before the outcome's do
-	@:noCompletion private function __notifyQueuedProgress(progress:Int, total:Int):Void
+	@:noCompletion private function __notifyQueuedProgress(progress:Float, total:Float):Void
 	{
 		#if (lime_threads && !html5)
 		Future.__mutex.acquire();

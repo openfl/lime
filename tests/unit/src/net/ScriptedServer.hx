@@ -475,7 +475,7 @@ class LoadOutcome<T>
 	/**
 		Each progress report, as `[loaded, total]`.
 	**/
-	public var progress:Array<Array<Int>> = [];
+	public var progress:Array<Array<Float>> = [];
 
 	/**
 		Whether progress was reported after the load had finished.

@@ -50,8 +50,8 @@ class NativeHTTPRequest
 	// reads it. The part is the transfer's own, so it is copied before this returns.
 	@:noCompletion private var __onData:Bytes->Void;
 	private var bytes:Bytes;
-	private var bytesLoaded:Int;
-	private var bytesTotal:Int;
+	private var bytesLoaded:Float;
+	private var bytesTotal:Float;
 	private var canceled:Bool;
 	private var collectHeaders:Bool;
 	private var contentType:String;
@@ -76,8 +76,8 @@ class NativeHTTPRequest
 	private var requestData:Bytes;
 	private var requestMethod:HTTPRequestMethod;
 	private var requestUri:String;
-	private var writeBytesLoaded:Int;
-	private var writeBytesTotal:Int;
+	private var writeBytesLoaded:Float;
+	private var writeBytesTotal:Float;
 	private var timeout:Timer;
 	// Bytes received and sent so far, as the transfer thread reports them
 	private var transferredBytes:Float;
@@ -697,10 +697,10 @@ class NativeHTTPRequest
 
 		var loaded = writeBytesLoaded;
 		var total = writeBytesTotal;
-		if (upnow > loaded) loaded = Std.int(upnow);
-		if (dlnow > loaded) loaded = Std.int(dlnow);
-		if (uptotal > total) total = Std.int(uptotal);
-		if (dltotal > total) total = Std.int(dltotal);
+		if (upnow > loaded) loaded = upnow;
+		if (dlnow > loaded) loaded = dlnow;
+		if (uptotal > total) total = uptotal;
+		if (dltotal > total) total = dltotal;
 
 		// The length of a chunked body isn't known, and the total is the upload's, which the body can pass
 		if (loaded > total) total = 0;
@@ -997,7 +997,7 @@ class NativeHTTPRequest
 					// it was decoded, is the body's length by now. Progress is the larger of the
 					// upload and the download, so an upload larger than its response doesn't go
 					// back to the response's length at the end (#2595)
-					var loaded = data != null ? data.length : 0;
+					var loaded:Float = data != null ? data.length : 0;
 					if (instance.writeBytesLoaded > loaded) loaded = instance.writeBytesLoaded;
 					if (instance.writeBytesTotal > loaded) loaded = instance.writeBytesTotal;
 					var total = loaded;

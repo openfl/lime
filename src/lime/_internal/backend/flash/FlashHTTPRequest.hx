@@ -102,7 +102,7 @@ class FlashHTTPRequest
 
 		urlLoader.addEventListener(ProgressEvent.PROGRESS, function(event)
 		{
-			promise.progress(Std.int(event.bytesLoaded), Std.int(event.bytesTotal));
+			promise.progress(event.bytesLoaded, event.bytesTotal);
 		});
 
 		urlLoader.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event)
@@ -142,7 +142,7 @@ class FlashHTTPRequest
 
 		urlLoader.addEventListener(ProgressEvent.PROGRESS, function(event)
 		{
-			promise.progress(Std.int(event.bytesLoaded), Std.int(event.bytesTotal));
+			promise.progress(event.bytesLoaded, event.bytesTotal);
 		});
 
 		urlLoader.addEventListener(HTTPStatusEvent.HTTP_STATUS, function(event)

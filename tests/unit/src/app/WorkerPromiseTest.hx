@@ -59,7 +59,7 @@ class WorkerPromiseTest extends Test
 	public function testProgressFromAWorkerArrivesInOrderBeforeItsCompletion(async:Async):Void
 	{
 		var promise = new Promise<Int>();
-		var heard:Array<Int> = [];
+		var heard:Array<Float> = [];
 		promise.future.onProgress(function(progress, total) heard.push(progress));
 		promise.future.onComplete(function(value)
 		{

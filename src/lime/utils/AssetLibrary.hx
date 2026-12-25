@@ -27,9 +27,9 @@ class AssetLibrary
 
 	@:noCompletion private var assetsLoaded:Int;
 	@:noCompletion private var assetsTotal:Int;
-	@:noCompletion private var bytesLoaded:Int;
-	@:noCompletion private var bytesLoadedCache:Map<String, Int>;
-	@:noCompletion private var bytesTotal:Int;
+	@:noCompletion private var bytesLoaded:Float;
+	@:noCompletion private var bytesLoadedCache:Map<String, Float>;
+	@:noCompletion private var bytesTotal:Float;
 	@:noCompletion private var cachedAudioBuffers = new Map<String, AudioBuffer>();
 	@:noCompletion private var cachedBytes = new Map<String, Bytes>();
 	@:noCompletion private var cachedFonts = new Map<String, Font>();
@@ -958,9 +958,9 @@ class AssetLibrary
 		};
 	}
 
-	@:noCompletion private function __ifLoadingProgress(loading:Promise<AssetLibrary>, handler:Int->Int->Void):Int->Int->Void
+	@:noCompletion private function __ifLoadingProgress(loading:Promise<AssetLibrary>, handler:Float->Float->Void):Float->Float->Void
 	{
-		return function(loaded:Int, total:Int):Void
+		return function(loaded:Float, total:Float):Void
 		{
 			if (promise == loading) handler(loaded, total);
 		};
@@ -1422,7 +1422,7 @@ class AssetLibrary
 		}
 	}
 
-	@:noCompletion private function load_onProgress(id:String, bytesLoaded:Int, bytesTotal:Int):Void
+	@:noCompletion private function load_onProgress(id:String, bytesLoaded:Float, bytesTotal:Float):Void
 	{
 		if (bytesLoaded > 0)
 		{
@@ -1435,7 +1435,7 @@ class AssetLibrary
 
 				percent = (bytesLoaded / bytesTotal);
 				if (percent > 1) percent = 1;
-				bytesLoaded = Math.floor(percent * size);
+				bytesLoaded = Math.ffloor(percent * size);
 			}
 			else if (bytesLoaded > size)
 			{

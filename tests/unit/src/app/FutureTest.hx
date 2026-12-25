@@ -53,6 +53,34 @@ class FutureTest extends Test
 		Assert.equals("1/3,2/3", progress.join(","));
 	}
 
+	// What a job sends isn't typed, so an Int, a Float and a count too large for an Int all have to arrive
+	public function testAJobReportsProgressInIntsAndFloats():Void
+	{
+		var promise = new Promise<String>();
+		var heard:Array<Float> = [];
+		promise.future.onProgress(function(loaded, total)
+		{
+			heard.push(loaded);
+			heard.push(total);
+		});
+		promise.completeAsync(function(state:Dynamic, output:WorkOutput):Void
+		{
+			output.sendProgress({progress: 1, total: 3});
+			output.sendProgress({progress: 1.5, total: 3});
+			output.sendProgress({progress: 3000000000.0, total: 5000000000.0});
+			output.sendComplete("done");
+		}, {}, SINGLE_THREADED);
+
+		Assert.equals("done", promise.future.result(1000));
+		Assert.equals(6, heard.length, heard.join(","));
+
+		var expected = [1.0, 3.0, 1.5, 3.0, 3000000000.0, 5000000000.0];
+		for (i in 0...heard.length)
+		{
+			Assert.floatEquals(expected[i], heard[i]);
+		}
+	}
+
 	public function testSingleThreadedPromiseWorkCanBeWaitedFor():Void
 	{
 		var promise = new Promise<Int>();
@@ -436,7 +464,7 @@ class FutureTest extends Test
 	{
 		var complete = new Event<Int->Void>();
 		var error = new Event<Dynamic->Void>();
-		var progress = new Event<Int->Int->Void>();
+		var progress = new Event<Float->Float->Void>();
 		var future:Future<Int> = Future.ofEvents(complete, error, progress);
 		var progressed:Array<String> = [];
 
@@ -454,7 +482,7 @@ class FutureTest extends Test
 	public function testOfEventsForwardsEveryProgressUpdate():Void
 	{
 		var complete = new Event<Int->Void>();
-		var progress = new Event<Int->Int->Void>();
+		var progress = new Event<Float->Float->Void>();
 		var future:Future<Int> = Future.ofEvents(complete, null, progress);
 		var progressed:Array<String> = [];
 
@@ -493,7 +521,7 @@ class FutureTest extends Test
 	{
 		var complete = new Event<Int->Void>();
 		var error = new Event<Dynamic->Void>();
-		var progress = new Event<Int->Int->Void>();
+		var progress = new Event<Float->Float->Void>();
 		var future:Future<Int> = Future.ofEvents(complete, error, progress);
 		var calls:Array<String> = [];
 
@@ -515,7 +543,7 @@ class FutureTest extends Test
 	{
 		var complete = new Event<Int->Void>();
 		var error = new Event<Dynamic->Void>();
-		var progress = new Event<Int->Int->Void>();
+		var progress = new Event<Float->Float->Void>();
 		var future:Future<Int> = Future.ofEvents(complete, error, progress);
 
 		progress.dispatch(1, 2);

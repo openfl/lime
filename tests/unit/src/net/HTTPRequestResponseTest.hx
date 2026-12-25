@@ -209,7 +209,7 @@ class HTTPRequestResponseTest extends Test
 			Assert.equals(describe(data), describe(outcome.value));
 			Assert.isTrue(outcome.progress.length > 0, "no progress was reported");
 
-			var previous = -1;
+			var previous = -1.0;
 			for (report in outcome.progress)
 			{
 				Assert.isTrue(report[0] >= previous, "progress went from " + previous + " to " + report[0]);
@@ -823,7 +823,7 @@ class HTTPRequestResponseTest extends Test
 		});
 	}
 
-	private static function assertNoRepeats(progress:Array<Array<Int>>, ?pos:haxe.PosInfos):Void
+	private static function assertNoRepeats(progress:Array<Array<Float>>, ?pos:haxe.PosInfos):Void
 	{
 		for (i in 1...progress.length)
 		{
@@ -856,7 +856,7 @@ class HTTPRequestResponseTest extends Test
 			Assert.isTrue(outcome.completed, Std.string(outcome));
 			Assert.isTrue(outcome.progress.length > 0, "no progress was reported");
 
-			var previous:Array<Int> = null;
+			var previous:Array<Float> = null;
 			var backwards:String = null;
 
 			for (report in outcome.progress)

@@ -137,6 +137,20 @@ class PromiseTest extends Test
 		Assert.same(["first"], errors);
 	}
 
+	// An Int counts to 2 GB, and the count of a larger download was negative past it (#2767)
+	public function testProgressCountsPastTwoGigabytes():Void
+	{
+		var promise = new Promise<String>();
+		var last:Array<Float> = [];
+
+		promise.future.onProgress(function(loaded, total) last = [loaded, total]);
+		promise.progress(3000000000.0, 5000000000.0);
+
+		Assert.equals(2, last.length);
+		Assert.floatEquals(3000000000.0, last[0]);
+		Assert.floatEquals(5000000000.0, last[1]);
+	}
+
 	public function testProgressAfterCompletionIsNotReported():Void
 	{
 		var promise = new Promise<Int>();

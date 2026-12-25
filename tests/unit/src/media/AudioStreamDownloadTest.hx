@@ -368,7 +368,7 @@ class AudioStreamDownloadTest extends Test
 		NativeAudioDownload.START_BYTES = 40 * 1024;
 		var url = serve(tone(8), 4 * 1024, 0.05);
 		var given = false;
-		var furthest = 0;
+		var furthest = 0.0;
 		var late = 0;
 
 		AudioBuffer.loadFromFileStream(url).onProgress(function(loaded, total)

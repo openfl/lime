@@ -68,7 +68,7 @@ import sys.thread.Mutex;
 
 	@:noCompletion private var __completeListeners:Array<T->Void>;
 	@:noCompletion private var __errorListeners:Array<Dynamic->Void>;
-	@:noCompletion private var __progressListeners:Array<Int->Int->Void>;
+	@:noCompletion private var __progressListeners:Array<Float->Float->Void>;
 
 	// Set while an outcome settled on another thread waits for the main thread to call its listeners
 	@:noCompletion private var __listenersPending:Bool = false;
@@ -118,7 +118,7 @@ import sys.thread.Mutex;
 		then removed from all three events.
 	**/
 	public static function ofEvents<T>(onComplete:{function add(listener:T->Void, ?once:Bool, ?priority:Int):Void; function remove(listener:T->Void):Void;},
-			onError:Event<Dynamic->Void> = null, onProgress:Event<Int->Int->Void> = null):Future<T>
+			onError:Event<Dynamic->Void> = null, onProgress:Event<Float->Float->Void> = null):Future<T>
 	{
 		var promise = new Promise<T>();
 
@@ -128,7 +128,7 @@ import sys.thread.Mutex;
 		var pending = promise;
 		var completeListener:T->Void = null;
 		var errorListener:Dynamic->Void = null;
-		var progressListener:Int->Int->Void = null;
+		var progressListener:Float->Float->Void = null;
 
 		function removeListeners():Void
 		{
@@ -152,7 +152,7 @@ import sys.thread.Mutex;
 			removeListeners();
 			promise.error(error);
 		};
-		progressListener = function(progress:Int, total:Int):Void
+		progressListener = function(progress:Float, total:Float):Void
 		{
 			if (pending != null) pending.progress(progress, total);
 		};
@@ -227,10 +227,11 @@ import sys.thread.Mutex;
 		Register a listener for when the `Future` updates progress.
 
 		If the `Future` is already completed, this will not be called.
-		@param	listener	A callback method to receive the progress value
+		@param	listener	A callback method to receive the progress value, and the total. Both are
+		`Float`, as a transfer can be larger than the 2 GB an `Int` counts
 		@return	The current `Future`
 	**/
-	public function onProgress(listener:Int->Int->Void):Future<T>
+	public function onProgress(listener:Float->Float->Void):Future<T>
 	{
 		if (listener != null)
 		{
@@ -716,10 +717,10 @@ import sys.thread.Mutex;
 		settle(threadPool, false, error);
 	}
 
-	private static function threadPool_onProgress(progress:{progress:Int, total:Int}):Void
+	private static function threadPool_onProgress(progress:{progress:Dynamic, total:Dynamic}):Void
 	{
-		// ThreadPool doesn't enforce types, so check manually
-		if (Type.typeof(progress) == TObject && Type.typeof(progress.progress) == TInt && Type.typeof(progress.total) == TInt)
+		// ThreadPool doesn't enforce types, so check manually. An Int is a Float too
+		if (Type.typeof(progress) == TObject && (progress.progress is Float) && (progress.total is Float))
 		{
 			promises[threadPool.activeJob.id].progress(progress.progress, progress.total);
 		}
@@ -751,12 +752,11 @@ import sys.thread.Mutex;
 }
 
 /**
-	The functions that resolve a `Promise`. `Promise` is `@:generic`, so it passes
-	these rather than itself, whose type outside it is a different class.
+	The functions that resolve a `Promise`, whatever its type parameter is.
 **/
 private typedef PromiseCallbacks =
 {
 	var complete:Dynamic->Dynamic;
 	var error:Dynamic->Dynamic;
-	var progress:Int->Int->Dynamic;
+	var progress:Float->Float->Dynamic;
 }

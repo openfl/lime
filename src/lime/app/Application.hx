@@ -456,7 +456,7 @@ class Application extends Module
 		@param	loaded	The number of items that are loaded
 		@param	total	The total number of items will be loaded
 	**/
-	public function onPreloadProgress(loaded:Int, total:Int):Void {}
+	public function onPreloadProgress(loaded:Float, total:Float):Void {}
 
 	/**
 		Called when a render context is lost on the primary window
