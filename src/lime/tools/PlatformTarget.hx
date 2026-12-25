@@ -334,10 +334,21 @@ class PlatformTarget
 				}
 			}
 
+			// A project can have thousands of files, so each of the last update's is looked up rather than searched for
+			var touched = new Map<String, Bool>();
+			var touchedNames = new Map<String, String>();
+
+			for (file in touchedFiles)
+			{
+				touched.set(file, true);
+				var name = file.toLowerCase();
+				if (!touchedNames.exists(name)) touchedNames.set(name, file);
+			}
+
 			for (oldFile in File.getContent(record).split("\n"))
 			{
-				if (oldFile.length > 0 && touchedFiles.indexOf(oldFile) < 0 && !templates.exists(Path.normalize(oldFile))
-					&& !renameToTouchedFile(oldFile, touchedFiles))
+				if (oldFile.length > 0 && !touched.exists(oldFile) && !templates.exists(Path.normalize(oldFile))
+					&& !renameToTouchedFile(oldFile, touchedNames.get(oldFile.toLowerCase())))
 				{
 					System.deleteFile(oldFile);
 				}
@@ -350,28 +361,22 @@ class PlatformTarget
 	/**
 		Where file names ignore case, a file whose name only changed its case is still the file that
 		was there, under its old name. This gives it the new one, and returns whether it was such a
-		file, which must not be deleted.
+		file, which must not be deleted. `file` is the one of the touched files whose name is the same
+		but for its case, or null.
 	**/
-	private function renameToTouchedFile(oldFile:String, touchedFiles:Array<String>):Bool
+	private function renameToTouchedFile(oldFile:String, file:String):Bool
 	{
-		if (System.hostPlatform == LINUX || !FileSystem.exists(oldFile)) return false;
+		if (file == null || System.hostPlatform == LINUX || !FileSystem.exists(oldFile)) return false;
 
-		for (file in touchedFiles)
-		{
-			if (file.toLowerCase() != oldFile.toLowerCase()) continue;
+		var oldName = Path.withoutDirectory(oldFile);
+		var name = Path.withoutDirectory(file);
+		var names = FileSystem.readDirectory(Path.directory(oldFile));
 
-			var oldName = Path.withoutDirectory(oldFile);
-			var name = Path.withoutDirectory(file);
-			var names = FileSystem.readDirectory(Path.directory(oldFile));
+		// Both are there on a disk that tells them apart, as one of a Mac's can
+		if (oldName != name && names.indexOf(oldName) > -1 && names.indexOf(name) > -1) return false;
 
-			// Both are there on a disk that tells them apart, as one of a Mac's can
-			if (oldName != name && names.indexOf(oldName) > -1 && names.indexOf(name) > -1) return false;
-
-			if (names.indexOf(name) == -1) FileSystem.rename(oldFile, file);
-			return true;
-		}
-
-		return false;
+		if (names.indexOf(name) == -1) FileSystem.rename(oldFile, file);
+		return true;
 	}
 
 	/**

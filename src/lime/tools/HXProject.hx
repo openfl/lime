@@ -80,6 +80,8 @@ class HXProject extends Script
 	public static var _userDefines:Map<String, Dynamic>;
 
 	private static var initialized:Bool;
+	// The regular expression of each file name pattern, as the same few are asked of every file of a project
+	private static var patternExpressions = new Map<String, EReg>();
 
 	public static function main()
 	{
@@ -382,14 +384,22 @@ class HXProject extends Script
 	**/
 	private static function matchesPattern(text:String, pattern:String):Bool
 	{
-		var parts = pattern.split("*");
+		var expression = patternExpressions.get(pattern);
 
-		for (i in 0...parts.length)
+		if (expression == null)
 		{
-			parts[i] = escapePattern(parts[i]);
+			var parts = pattern.split("*");
+
+			for (i in 0...parts.length)
+			{
+				parts[i] = escapePattern(parts[i]);
+			}
+
+			expression = new EReg("^" + parts.join(".*") + "$", "i");
+			patternExpressions.set(pattern, expression);
 		}
 
-		return new EReg("^" + parts.join(".*") + "$", "i").match(text);
+		return expression.match(text);
 	}
 
 	/**
