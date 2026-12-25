@@ -16,6 +16,8 @@
 
 #ifdef LIME_SDL_MENU_WIN32
 #include <windows.h>
+#include <ole2.h>
+#include <shellapi.h>
 #endif
 
 #ifndef LIME_SDL_MENU_WIN32
@@ -693,6 +695,27 @@ namespace lime {
 
 		native_desktop::Window native;
 		if (!window || !GetDesktopWindow (((SDLWindow*)window)->sdlWindow, &native)) return false;
+
+		#ifdef LIME_SDL_MENU_WIN32
+		// OLE takes one drop target for each window, and SDL 3 registers its own as it makes the window, so the first
+		// time a window becomes Lime's, SDL's is let go. From then on, files dropped while Lime's is off come as
+		// WM_DROPFILES, which SDL still reads, and which native-desktop counts on
+		SDL_PropertiesID properties = SDL_GetWindowProperties (((SDLWindow*)window)->sdlWindow);
+
+		if (enabled && !SDL_GetBooleanProperty (properties, "lime.window.drop_target_released", false)) {
+
+			HWND handle = (HWND)SDL_GetPointerProperty (properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+
+			if (handle && SDL_SetBooleanProperty (properties, "lime.window.drop_target_released", true)) {
+
+				RevokeDragDrop (handle);
+				DragAcceptFiles (handle, TRUE);
+
+			}
+
+		}
+		#endif
+
 		return native_desktop::DragDrop::SetTarget (&native, enabled);
 
 	}

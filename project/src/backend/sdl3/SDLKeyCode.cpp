@@ -124,6 +124,9 @@ namespace lime {
 
 	int32_t KeyCode::ToScanCode (int32_t keyCode) {
 
+		// SDL 3 gives one of the scan codes that has no key
+		if (keyCode == (int32_t)SDLK_UNKNOWN) return 0;
+
 		if (keyCode & SDLK_SCANCODE_MASK) {
 
 			int32_t scanCode = keyCode & ~(int32_t)SDLK_SCANCODE_MASK;
@@ -131,7 +134,13 @@ namespace lime {
 
 		}
 
-		return SDLKeyCode::FromSDLScancode (SDL_GetScancodeFromKey (SDLKeyCode::ToSDL (keyCode), NULL));
+		SDL_Keycode sdlKey = SDLKeyCode::ToSDL (keyCode);
+		SDL_Scancode scancode = SDL_GetScancodeFromKey (sdlKey, NULL);
+
+		// SDL 3 takes the number out of any key code with the mask, also where no key has that code
+		if ((keyCode & SDLK_SCANCODE_MASK) && SDL_GetKeyFromScancode (scancode, SDL_KMOD_NONE, true) != sdlKey) return 0;
+
+		return SDLKeyCode::FromSDLScancode (scancode);
 
 	}
 

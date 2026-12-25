@@ -2595,6 +2595,20 @@ namespace lime {
 
 		} else {
 
+			#if defined (HX_WINDOWS) && !defined (HX_WINRT)
+			// SDL 3 restores only windows that aren't fullscreen, and leaves a fullscreen one minimized, so it is
+			// restored as the taskbar does it, which SDL follows
+			SDL_WindowFlags flags = SDL_GetWindowFlags (sdlWindow);
+
+			if ((flags & SDL_WINDOW_FULLSCREEN) && (flags & SDL_WINDOW_MINIMIZED)) {
+
+				HWND handle = GetWin32Window (sdlWindow);
+				if (handle) ShowWindow (handle, SW_RESTORE);
+				return minimized;
+
+			}
+			#endif
+
 			SDL_RestoreWindow (sdlWindow);
 
 		}
