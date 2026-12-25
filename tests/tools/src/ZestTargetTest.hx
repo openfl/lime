@@ -268,6 +268,34 @@ class ZestTargetTest extends Test
 		Assert.isFalse(FileSystem.exists(Path.combine(fixture.directory, "Export/zest/bin/App.zest")));
 	}
 
+	// The zest command reads the project's assets from the file itself, and only as XML
+	public function testAnHxpProjectIsRefusedBeforeItsScriptIsCompiled():Void
+	{
+		if (System.hostPlatform != host) return skip();
+
+		fixture.write("project.hxp", 'class Project extends lime.tools.HXProject
+		{
+			public function new()
+			{
+				super();
+				meta.packageName = "com.example.zest";
+				app.main = "Main";
+				app.file = "App";
+				app.path = "Export";
+				sources.push("Source");
+			}
+		}');
+
+		for (command in ["test", "build"])
+		{
+			var said = tools([command, "project.hxp", "zest"], PROJECT_START + "</project>");
+			Assert.stringContains("project.hxp", said, command);
+			Assert.stringContains("The zest target takes a project.xml", said, command);
+		}
+
+		Fixture.assertSame([], commandsRun());
+	}
+
 	public function testWithoutTheZestLibraryTheTargetSaysHowToInstallIt():Void
 	{
 		if (System.hostPlatform != host) return skip();

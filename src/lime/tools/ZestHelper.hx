@@ -51,6 +51,7 @@ class ZestHelper
 	**/
 	public static function build(project:HXProject, targetDirectory:String, icons:Array<Icon>, everyPlatform:Bool):String
 	{
+		refuseHxp(project);
 		warnExperimental(targetDirectory);
 
 		var zest = new ZestLayout(project);
@@ -629,6 +630,21 @@ class ZestHelper
 		}
 
 		runZest(zest, args);
+	}
+
+	/**
+		`zest pack` reads the project's assets from the project file as XML,
+		so a build of an HXP project would stop there, after its script is
+		compiled, without saying why.
+	**/
+	private static function refuseHxp(project:HXProject):Void
+	{
+		var file = projectFile(project);
+
+		if (Path.extension(file).toLowerCase() == "hxp")
+		{
+			Log.error("The zest target takes a project.xml in this release of Lime, and " + Path.withoutDirectory(file) + " is an HXP project");
+		}
 	}
 
 	private static function projectFile(project:HXProject):String
