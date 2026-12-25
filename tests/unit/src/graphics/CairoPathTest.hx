@@ -426,23 +426,6 @@ class CairoPathTest extends Test
 
 	// Extents
 
-	public function testExtentsLeaveThePathInPlace():Void
-	{
-		var fixture = new CairoFixture(4, 2);
-		var cairo = fixture.cairo;
-
-		cairo.setSourceRGB(1, 0, 0);
-		cairo.rectangle(1, 0, 2, 2);
-		cairo.fillExtents(0, 0, 0, 0);
-		cairo.strokeExtents(0, 0, 0, 0);
-		cairo.clipExtents(0, 0, 0, 0);
-
-		Assert.equals(CairoStatus.SUCCESS, cairo.status());
-		assertPoint(1, 0, cairo.currentPoint);
-		cairo.fill();
-		fixture.assertRows([".RR.", ".RR."]);
-	}
-
 	// getClipExtents(), getFillExtents() and getStrokeExtents() give cairo's x1, y1, x2 and y2 as a
 	// rectangle from (x1, y1) to (x2, y2), in user space (#2257)
 

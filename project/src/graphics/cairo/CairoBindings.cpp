@@ -285,20 +285,6 @@ namespace lime {
 	}
 
 
-	void lime_cairo_clip_extents (value handle, double x1, double y1, double x2, double y2) {
-
-		cairo_clip_extents ((cairo_t*)val_data (handle), &x1, &y1, &x2, &y2);
-
-	}
-
-
-	HL_PRIM void HL_NAME(hl_cairo_clip_extents) (HL_CFFIPointer* handle, double x1, double y1, double x2, double y2) {
-
-		cairo_clip_extents ((cairo_t*)handle->ptr, &x1, &y1, &x2, &y2);
-
-	}
-
-
 	value lime_cairo_get_clip_extents (value handle) {
 
 		double x1, y1, x2, y2;
@@ -424,20 +410,6 @@ namespace lime {
 		cairo_fill (cairo);
 		System::GCExitBlocking ();
 		cairo_destroy (cairo);
-
-	}
-
-
-	void lime_cairo_fill_extents (value handle, double x1, double y1, double x2, double y2) {
-
-		cairo_fill_extents ((cairo_t*)val_data (handle), &x1, &y1, &x2, &y2);
-
-	}
-
-
-	HL_PRIM void HL_NAME(hl_cairo_fill_extents) (HL_CFFIPointer* handle, double x1, double y1, double x2, double y2) {
-
-		cairo_fill_extents ((cairo_t*)handle->ptr, &x1, &y1, &x2, &y2);
 
 	}
 
@@ -2306,20 +2278,6 @@ namespace lime {
 	}
 
 
-	void lime_cairo_stroke_extents (value handle, double x1, double y1, double x2, double y2) {
-
-		cairo_stroke_extents ((cairo_t*)val_data (handle), &x1, &y1, &x2, &y2);
-
-	}
-
-
-	HL_PRIM void HL_NAME(hl_cairo_stroke_extents) (HL_CFFIPointer* handle, double x1, double y1, double x2, double y2) {
-
-		cairo_stroke_extents ((cairo_t*)handle->ptr, &x1, &y1, &x2, &y2);
-
-	}
-
-
 	value lime_cairo_get_stroke_extents (value handle) {
 
 		double x1, y1, x2, y2;
@@ -2470,7 +2428,6 @@ namespace lime {
 	DEFINE_PRIME6v (lime_cairo_arc);
 	DEFINE_PRIME6v (lime_cairo_arc_negative);
 	DEFINE_PRIME1v (lime_cairo_clip);
-	DEFINE_PRIME5v (lime_cairo_clip_extents);
 	DEFINE_PRIME1 (lime_cairo_get_clip_extents);
 	DEFINE_PRIME1v (lime_cairo_clip_preserve);
 	DEFINE_PRIME1v (lime_cairo_close_path);
@@ -2478,7 +2435,6 @@ namespace lime {
 	DEFINE_PRIME1 (lime_cairo_create);
 	DEFINE_PRIME7v (lime_cairo_curve_to);
 	DEFINE_PRIME1v (lime_cairo_fill);
-	DEFINE_PRIME5v (lime_cairo_fill_extents);
 	DEFINE_PRIME1 (lime_cairo_get_fill_extents);
 	DEFINE_PRIME1v (lime_cairo_fill_preserve);
 	DEFINE_PRIME2 (lime_cairo_ft_font_face_create);
@@ -2579,7 +2535,6 @@ namespace lime {
 	DEFINE_PRIME2v (lime_cairo_show_text);
 	DEFINE_PRIME1 (lime_cairo_status);
 	DEFINE_PRIME1v (lime_cairo_stroke);
-	DEFINE_PRIME5v (lime_cairo_stroke_extents);
 	DEFINE_PRIME1 (lime_cairo_get_stroke_extents);
 	DEFINE_PRIME1v (lime_cairo_stroke_preserve);
 	DEFINE_PRIME1v (lime_cairo_surface_flush);
@@ -2599,7 +2554,6 @@ namespace lime {
 	DEFINE_HL_PRIM (_VOID, hl_cairo_arc, _TCFFIPOINTER _F64 _F64 _F64 _F64 _F64);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_arc_negative, _TCFFIPOINTER _F64 _F64 _F64 _F64 _F64);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_clip, _TCFFIPOINTER);
-	DEFINE_HL_PRIM (_VOID, hl_cairo_clip_extents, _TCFFIPOINTER _F64 _F64 _F64 _F64);
 	DEFINE_HL_PRIM (_TRECTANGLE, hl_cairo_get_clip_extents, _TCFFIPOINTER _TRECTANGLE);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_clip_preserve, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_close_path, _TCFFIPOINTER);
@@ -2607,7 +2561,6 @@ namespace lime {
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_cairo_create, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_curve_to, _TCFFIPOINTER _F64 _F64 _F64 _F64 _F64 _F64);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_fill, _TCFFIPOINTER);
-	DEFINE_HL_PRIM (_VOID, hl_cairo_fill_extents, _TCFFIPOINTER _F64 _F64 _F64 _F64);
 	DEFINE_HL_PRIM (_TRECTANGLE, hl_cairo_get_fill_extents, _TCFFIPOINTER _TRECTANGLE);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_fill_preserve, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_cairo_ft_font_face_create, _TCFFIPOINTER _I32);
@@ -2707,7 +2660,6 @@ namespace lime {
 	DEFINE_HL_PRIM (_VOID, hl_cairo_show_text, _TCFFIPOINTER _STRING);
 	DEFINE_HL_PRIM (_I32, hl_cairo_status, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_stroke, _TCFFIPOINTER);
-	DEFINE_HL_PRIM (_VOID, hl_cairo_stroke_extents, _TCFFIPOINTER _F64 _F64 _F64 _F64);
 	DEFINE_HL_PRIM (_TRECTANGLE, hl_cairo_get_stroke_extents, _TCFFIPOINTER _TRECTANGLE);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_stroke_preserve, _TCFFIPOINTER);
 	DEFINE_HL_PRIM (_VOID, hl_cairo_surface_flush, _TCFFIPOINTER);

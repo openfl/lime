@@ -521,22 +521,6 @@ class OpenALSourceTest extends Test
 		Assert.isTrue(sources != null && sources.length == 0, "genSources gave " + sources + " with no context");
 	}
 
-	@:haxe.warning("-WDeprecated")
-	public function testTheOldNamesStillMakeASourceAndABuffer():Void
-	{
-		if (!hasContext()) return;
-
-		var source = AL.genSource();
-		var buffer = AL.genBuffer();
-
-		Assert.isTrue(AL.isSource(source));
-		Assert.isTrue(AL.isBuffer(buffer));
-		OpenALSandbox.error(AL.NO_ERROR);
-
-		AL.deleteSource(source);
-		AL.deleteBuffer(buffer);
-	}
-
 	public function testASourcePlaysPausesStopsAndRewinds():Void
 	{
 		if (!hasContext()) return;

@@ -565,15 +565,6 @@ class AL
 		#end
 	}
 
-	@:deprecated("genSource has been renamed to 'createSource' for consistency with OpenGL") public static function genSource():ALSource
-	{
-		#if (lime_cffi && lime_openal && !macro)
-		return NativeCFFI.lime_al_gen_source();
-		#else
-		return null;
-		#end
-	}
-
 	public static function genSources(n:Int):Array<ALSource>
 	{
 		#if (lime_cffi && lime_openal && !macro)
@@ -588,15 +579,6 @@ class AL
 		#else
 		return result;
 		#end
-		#else
-		return null;
-		#end
-	}
-
-	@:deprecated("genBuffer has been renamed to 'createBuffer' for consistency with OpenGL") public static function genBuffer():ALBuffer
-	{
-		#if (lime_cffi && lime_openal && !macro)
-		return NativeCFFI.lime_al_gen_buffer();
 		#else
 		return null;
 		#end

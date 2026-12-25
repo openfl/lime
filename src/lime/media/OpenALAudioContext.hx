@@ -261,19 +261,9 @@ class OpenALAudioContext
 		return ALC.eventIsSupported(eventType, deviceType);
 	}
 
-	@:deprecated public function genSource():ALSource
-	{
-		return createSource();
-	}
-
 	public function genSources(n:Int):Array<ALSource>
 	{
 		return AL.genSources(n);
-	}
-
-	@:deprecated public function genBuffer():ALBuffer
-	{
-		return createBuffer();
 	}
 
 	public function genBuffers(n:Int):Array<ALBuffer>

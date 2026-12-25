@@ -173,6 +173,50 @@ class LimeNineRemovalTest extends Test
 	}
 
 	/** Runs `work` with the log printing, as warnings are only kept while it does, and no command run **/
+	// svg.n, which draws icons, is built ahead of time and loads each native function by name as it starts, so one
+	// that is gone stops it and every icon is drawn by a slower fallback, with nothing to say why (#2462, #2729).
+	// Build tools/svg.hxml again when this fails
+	public function testTheIconToolOnlyLoadsFunctionsTheNativesHave():Void
+	{
+		var declared = new Map<String, Bool>();
+		var macros = ~/DEFINE_PRIM\w*\s*\(\s*(lime_\w+)/;
+
+		function read(folder:String):Void
+		{
+			for (name in FileSystem.readDirectory(folder))
+			{
+				var path = Path.combine(folder, name);
+				if (FileSystem.isDirectory(path)) read(path);
+				else if (~/\.(cpp|mm)$/.match(name))
+				{
+					var rest = sys.io.File.getContent(path);
+					while (macros.match(rest))
+					{
+						declared.set(macros.matched(1), true);
+						rest = macros.matchedRight();
+					}
+				}
+			}
+		}
+
+		read(Path.combine(LimeRepo.path(), "project/src"));
+		Assert.isTrue(declared.exists("lime_cairo_create"), "the native functions were not found");
+
+		var missing = [];
+		var names = ~/lime_[a-z0-9_]*[a-z0-9]/;
+		// Read as bytes, as the file isn't text
+		var rest = sys.io.File.getBytes(Path.combine(LimeRepo.path(), "svg.n")).toString();
+		while (names.match(rest))
+		{
+			var name = names.matched(0);
+			rest = names.matchedRight();
+			// Package names have the same form, such as lime_utils_Log
+			if (!~/^[A-Z_]/.match(rest) && !declared.exists(name) && missing.indexOf(name) == -1) missing.push(name);
+		}
+
+		Assert.same([], missing);
+	}
+
 	private function unmuted(work:Void->Void):Void
 	{
 		var cwd = Sys.getCwd();

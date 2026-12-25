@@ -7,12 +7,6 @@ import lime.utils.Log;
 #if target.threaded
 import sys.thread.Deque;
 import sys.thread.Thread;
-#elseif cpp
-import cpp.vm.Deque;
-import cpp.vm.Thread;
-#elseif neko
-import neko.vm.Deque;
-import neko.vm.Thread;
 #elseif html5
 import lime._internal.backend.html5.HTML5Thread as Thread;
 import lime._internal.backend.html5.HTML5Thread.Transferable;
@@ -211,11 +205,6 @@ class ThreadPool extends WorkOutput
 		value of 2, it will run approximately twice as long as the others.
 	**/
 	public var workPriority(default, set):Float = 1;
-
-	@:deprecated("Instead pass the callback to ThreadPool.run().")
-	@:noCompletion @:dox(hide) public var doWork(get, never):PseudoEvent;
-
-	private var __doWork:WorkFunction<State->WorkOutput->Void>;
 
 	#if lime_threads
 	/**
@@ -417,7 +406,7 @@ class ThreadPool extends WorkOutput
 	/**
 		Alias for `ThreadPool.run()`.
 	**/
-	@:noCompletion public inline function queue(doWork:WorkFunction<State->WorkOutput->Void> = null, state:State = null):Int
+	@:noCompletion public inline function queue(doWork:WorkFunction<State->WorkOutput->Void>, state:State = null):Int
 	{
 		return run(doWork, state);
 	}
@@ -434,7 +423,7 @@ class ThreadPool extends WorkOutput
 		mode will be used.
 		@return The job's unique ID.
 	**/
-	public function run(doWork:WorkFunction<State->WorkOutput->Void> = null, state:State = null, ?mode:ThreadMode = null):Int
+	public function run(doWork:WorkFunction<State->WorkOutput->Void>, state:State = null, ?mode:ThreadMode = null):Int
 	{
 		if (!isMainThread())
 		{
@@ -448,14 +437,7 @@ class ThreadPool extends WorkOutput
 
 		if (doWork == null)
 		{
-			if (__doWork == null #if html5 || mode == MULTI_THREADED #end)
-			{
-				throw "run() requires doWork argument.";
-			}
-			else
-			{
-				doWork = __doWork;
-			}
+			throw "run() requires doWork argument.";
 		}
 
 		if (state == null)
@@ -1181,11 +1163,6 @@ class ThreadPool extends WorkOutput
 		return activeThreads + idleThreads;
 	}
 
-	private function get_doWork():PseudoEvent
-	{
-		return this;
-	}
-
 	private inline function get_idleThreads():Int
 	{
 		return __idleThreads
@@ -1215,57 +1192,6 @@ class ThreadPool extends WorkOutput
 			__totalWorkPriority += value - workPriority;
 		}
 		return workPriority = value;
-	}
-}
-
-@:access(lime.system.ThreadPool)
-private abstract PseudoEvent(ThreadPool) from ThreadPool
-{
-	@:noCompletion @:dox(hide) public var __listeners(get, never):Array<Dynamic>;
-
-	private inline function get___listeners():Array<Dynamic>
-	{
-		return [];
-	};
-
-	@:noCompletion @:dox(hide) public var __repeat(get, never):Array<Bool>;
-
-	private inline function get___repeat():Array<Bool>
-	{
-		return [];
-	};
-
-	public function add(callback:Dynamic->Void):Void
-	{
-		function callCallback(state:State, output:WorkOutput):Void
-		{
-			callback(state);
-		}
-
-		#if (lime_threads && html5)
-		this.__doWork = {func: callCallback};
-		#else
-		this.__doWork = callCallback;
-		#end
-	}
-
-	public inline function cancel():Void {}
-
-	public inline function dispatch():Void {}
-
-	public inline function has(callback:Dynamic->Void):Bool
-	{
-		return this.__doWork != null;
-	}
-
-	public inline function remove(callback:Dynamic->Void):Void
-	{
-		this.__doWork = null;
-	}
-
-	public inline function removeAll():Void
-	{
-		this.__doWork = null;
 	}
 }
 

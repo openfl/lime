@@ -71,14 +71,6 @@ class Cairo
 		#end
 	}
 
-	@:deprecated("clipExtents() can't give its results, as Haxe passes numbers by value. Use getClipExtents()")
-	public function clipExtents(x1:Float, y1:Float, x2:Float, y2:Float):Void
-	{
-		#if (lime_cffi && lime_cairo && !macro)
-		NativeCFFI.lime_cairo_clip_extents(handle, x1, y1, x2, y2);
-		#end
-	}
-
 	public function clipPreserve():Void
 	{
 		#if (lime_cffi && lime_cairo && !macro)
@@ -111,14 +103,6 @@ class Cairo
 	{
 		#if (lime_cffi && lime_cairo && !macro)
 		NativeCFFI.lime_cairo_fill(handle);
-		#end
-	}
-
-	@:deprecated("fillExtents() can't give its results, as Haxe passes numbers by value. Use getFillExtents()")
-	public function fillExtents(x1:Float, y1:Float, x2:Float, y2:Float):Void
-	{
-		#if (lime_cffi && lime_cairo && !macro)
-		NativeCFFI.lime_cairo_fill_extents(handle, x1, y1, x2, y2);
 		#end
 	}
 
@@ -470,14 +454,6 @@ class Cairo
 	{
 		#if (lime_cffi && lime_cairo && !macro)
 		NativeCFFI.lime_cairo_stroke(handle);
-		#end
-	}
-
-	@:deprecated("strokeExtents() can't give its results, as Haxe passes numbers by value. Use getStrokeExtents()")
-	public function strokeExtents(x1:Float, y1:Float, x2:Float, y2:Float):Void
-	{
-		#if (lime_cffi && lime_cairo && !macro)
-		NativeCFFI.lime_cairo_stroke_extents(handle, x1, y1, x2, y2);
 		#end
 	}
 

@@ -107,11 +107,6 @@ class Rectangle
 		return x >= this.x && y >= this.y && x < right && y < bottom;
 	}
 
-	@:dox(hide) @:noCompletion @:deprecated("Use containsVector") public function containsPoint(point:Vector2):Bool
-	{
-		return containsVector(point);
-	}
-
 	/**
 		Returns whether this rectangle contains another rectangle
 		This will return `false` if the second rectangle only
