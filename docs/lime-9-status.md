@@ -14,8 +14,16 @@ The `9.0.0-prototype` branch starts from `develop` at `efd26db88`, which is Lime
 | API deprecated in 8.x removed | New |
 | OpenFL 9.5.2 window scale check removed (#2717) | New |
 | Progress counts as `Float` (#2767) | New |
+| `Window.onDropFile` dispatched for each file on HTML5, with a URL | `9.0.0-dev`, applied to 8.4's drag and drop |
 
 Commits taken from `9.0.0-dev` keep their authors.
+
+## Compared with `9.0.0-dev`
+
+`9.0.0-dev` has 23 commits, apart from merges, that `develop` doesn't. Everything in them is on this branch, or in 8.4 in the same or another form, except for two things that are different on purpose:
+
+- **`UTF8String`** is a `typedef` for `UnicodeString` there. Here Neko keeps Lime's own version, as `UnicodeString` counts characters only on targets that define `target.unicode`, and Neko doesn't.
+- **`lime rebuild android`** builds the `armv7` library here as well, so that a project can still ask for `armv7`. Projects don't build it by default on either branch.
 
 ## Tested
 
@@ -27,6 +35,7 @@ On Windows 10, 64-bit, compared with a build of 8.4.0 on the same machine:
 | Tools tests | 3472 assertions, no failures. Not run again since the last few changes | No failures |
 | Unit tests on HashLink, without `app` and `ui` | 28,151 assertions, no failures | No failures |
 | `app` and `ui` unit tests on HashLink, which cover windows, input and frame timing | 454 tests, no failures | 452 tests, no failures |
+| Unit tests on HTML5, in headless Chrome | 1,234 tests, no failures | Not run |
 | Unit tests on Neko, without `app` and `ui` | 28,256 assertions, 7 errors | The same 7 errors |
 
 The 7 errors are certificate tests that need Python, which the machine doesn't have.
@@ -38,7 +47,7 @@ OpenFL 9.5.3 compiled for Neko, in the tool that draws icons, once its progress 
 - The `app` and `ui` unit tests on Neko. A run was stopped part of the way through.
 - The unit tests as a C++ build.
 - The desktop with `-Dlime-sdl2`. It hasn't been built since the port.
-- HTML5, which hasn't been built.
+- HTML5 on Electron, in browsers other than Chrome, and with `-minify` or `-final`.
 - macOS and Linux with SDL 3. The code is ported, but it has only been compiled on Windows. The Linux configuration has X11 and no Wayland.
 - Android, iOS, tvOS and WebAssembly. They stay on SDL 2, but share files that changed.
 - Physical gamepads, touch screens, pens, input methods and files dragged in by hand with SDL 3.
@@ -62,6 +71,7 @@ OpenFL 9.5.3 compiled for Neko, in the tool that draws icons, once its progress 
 
 ## Open questions
 
+- **`Future.all()`** gives its results in the order the futures finish, as on `9.0.0-dev`. JavaScript's `Promise.all()` gives them in the order they were passed, which lets each result be matched to its future.
 - **MIDI.** `migration/sdl3` builds SDL_sound's TiMidity decoder, which is under the LGPL or the Perl Artistic License. This branch leaves it out unless `SDLSOUND_DECODER_MIDI` is defined, as Lime 8 does.
 - **`Dockerfile`** starts from Haxe 3.4.3 and Ubuntu 16.04, so it can't build Lime 9. It could be updated or removed.
 - **WinRT** is still here and on SDL 2. The roadmap doesn't plan to finish it.
