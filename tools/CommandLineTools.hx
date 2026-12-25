@@ -1926,7 +1926,6 @@ class CommandLineTools
 		}
 
 		MapTools.copyKeysDynamic(userDefines, project.haxedefs);
-		ProjectHelper.keepWindowScaleForOlderOpenFL(project);
 
 		getBuildNumber(project, (project.command == "build" || project.command == "test"));
 

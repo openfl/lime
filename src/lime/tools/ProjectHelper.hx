@@ -220,41 +220,6 @@ class ProjectHelper
 	}
 
 	/**
-		Keeps each window's scale as it was created, with `lime_disable_window_scale_change`,
-		for a project that uses OpenFL 9.5.2 or earlier. Those versions read the scale once,
-		so a window that followed a change of the display's scale would be drawn at the old
-		one. A project can define `lime_window_scale_change` to follow it anyway.
-	**/
-	public static function keepWindowScaleForOlderOpenFL(project:HXProject):Void
-	{
-		for (define in project.haxedefs.keys())
-		{
-			// Haxe reads dashes in a define's name as underscores, so lime-window-scale-change is the same define
-			var name = StringTools.replace(define, "-", "_");
-
-			if (name == "lime_disable_window_scale_change" || name == "lime_window_scale_change")
-			{
-				return;
-			}
-		}
-
-		for (haxelib in project.haxelibs)
-		{
-			if (haxelib.name == "openfl")
-			{
-				var version:Version = Haxelib.getVersion(haxelib);
-
-				if (version != null && version < ("9.5.3" : Version))
-				{
-					project.haxedefs.set("lime_disable_window_scale_change", "1");
-				}
-
-				return;
-			}
-		}
-	}
-
-	/**
 		Compares two values of a condition: numbers as numbers, dotted versions such as
 		10.0.0 part by part, and anything else as text. A number with at most one dot,
 		such as `haxe_ver`'s 4.307, is a decimal number, so 4.005 comes before 4.1.
