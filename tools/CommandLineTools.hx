@@ -1768,6 +1768,9 @@ class CommandLineTools
 			HXProject._targetFlags = targetFlags;
 			HXProject._userDefines = userDefines;
 
+			// A path given from the folder the tools were started in leads nowhere from the project's
+			projectFile = FileSystem.absolutePath(projectFile);
+
 			try
 			{
 				Sys.setCwd(Path.directory(projectFile));
@@ -1838,8 +1841,11 @@ class CommandLineTools
 
 		if (config != null)
 		{
+			// The merged project is the user's config with the project merged in, and its file is still the project's
+			var projectFilePath = project.projectFilePath;
 			config.merge(project);
 			project = config;
+			if (projectFilePath != null) project.projectFilePath = projectFilePath;
 		}
 
 		project.haxedefs.set("tools", version);
