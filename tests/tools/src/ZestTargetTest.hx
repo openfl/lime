@@ -1,4 +1,5 @@
 import haxe.Json;
+import hxp.HostArchitecture;
 import hxp.HostPlatform;
 import hxp.Path;
 import hxp.System;
@@ -14,9 +15,9 @@ import utest.Test;
 	project's profile, from the project's sources and the libraries the host doesn't hold, a `.zest` file
 	with its descriptor and assets, and a run on the host.
 
-	The zest library here is one the test writes, with SDKs that hold no more than the two files the tools
+	The zest libraries here are ones the test writes, with SDKs that hold no more than the two files the tools
 	read, and `ZestCommand` in place of its command, so no host is needed. The host platform is set as hxp
-	detects it, as the target runs on Windows, so these run the same on any host.
+	detects it, to Windows unless a test names another, so these run the same on any host.
 **/
 class ZestTargetTest extends Test
 {
@@ -27,6 +28,8 @@ class ZestTargetTest extends Test
 		<source path="Source" />';
 
 	private var fixture:Fixture;
+	private var architecture:HostArchitecture;
+	private var commandFolder:String;
 	private var host:HostPlatform;
 	private var output:PlatformFixture;
 	private var zest:String;
@@ -39,24 +42,21 @@ class ZestTargetTest extends Test
 	public function setup():Void
 	{
 		fixture = new Fixture();
-		fixture.target = WINDOWS;
 		fixture.targetFlags.set("zest", "");
 		fixture.write("Source/Main.hx", "class Main {}");
 		fixture.addHaxelib("held", '<project><haxeflag name="--macro" value="held.Macro.run()" /></project>');
 
 		zest = fixture.addHaxelib("zest", "<project />");
-		addSDK("lime", "Windows64", "windows");
-		System.mkdir(Path.combine(zest, "bin/Windows64"));
-		bootZestCommand(Path.combine(zest, "bin/Windows64"));
-
 		output = new PlatformFixture(fixture);
-		host = @:privateAccess System._hostPlatform;
-		@:privateAccess System._hostPlatform = WINDOWS;
+		host = System.hostPlatform;
+		architecture = System.hostArchitecture;
+		useMachine(WINDOWS, X64);
 	}
 
 	public function teardown():Void
 	{
 		@:privateAccess System._hostPlatform = host;
+		@:privateAccess System._hostArchitecture = architecture;
 		fixture.dispose();
 	}
 
@@ -98,6 +98,50 @@ class ZestTargetTest extends Test
 		Fixture.assertSame(["run", "--sdk", "zest/hosts/lime/Windows64/sdk", "--release", "Export/zest/bin/ZestTarget.zest"], commands[2]);
 	}
 
+	// The library's folders are named as Lime names its native folders, and its command has a name of its own on Windows alone
+	public function testEachMachineRunsItsOwnHost():Void
+	{
+		for (machine in machines())
+		{
+			useMachine(machine.host, machine.architecture);
+			var commands = run("test", PROJECT_START + "</project>");
+			var sdk = "zest/hosts/lime/" + machine.name + "/sdk";
+
+			Fixture.assertSame(["build " + sdk, "pack " + sdk, "run " + sdk], [for (command in commands) command[0] + " " + given(command, "--sdk").join(" ")]);
+			if (commands.length == 3) Fixture.assertSame(["run", "--sdk", sdk, "--release", "Export/zest/bin/ZestTarget.zest"], commands[2]);
+		}
+	}
+
+	// A build for every platform starts with the machine's own, whichever that is
+	public function testBuildOnAnotherMachineMakesTheOtherPlatformsFilesToo():Void
+	{
+		useMachine(LINUX, X64);
+		addSDK("lime", "Windows64", "windows");
+		var commands = run("build", PROJECT_START + '<haxedef name="on-windows" if="windows" /></project>');
+		var packs = [for (command in commands) if (command[0] == "pack") command];
+
+		Fixture.assertSame(["Export/zest/bin/ZestTarget.zest", "Export/zest/bin/ZestTarget-Windows64.zest"], [for (pack in packs) given(pack, "--out").join(" ")]);
+		Fixture.assertSame(["Linux64", "Windows64"], [for (pack in packs) given(pack, "--sdk").join(" ").split("/")[3]]);
+	}
+
+	// haxelib writes a library's files without the mode that lets a program be run
+	public function testACommandThatHaxelibUnpackedIsRun():Void
+	{
+		if (host == WINDOWS)
+		{
+			haxe.Log.trace("Windows has no such mode, so this isn't tested here");
+			Assert.pass();
+			return;
+		}
+
+		useMachine(host, architecture);
+		var command = Path.combine(zest, "bin/" + nameOf(host, architecture) + "/zest");
+		Sys.command("chmod", ["644", command]);
+		var commands = run("test", PROJECT_START + "</project>");
+
+		Fixture.assertSame(["build", "pack", "run"], [for (command in commands) command[0]]);
+	}
+
 	public function testADebugBuildIsCompiledWithDebugAndRunOnTheDebugHost():Void
 	{
 		fixture.debug = true;
@@ -132,15 +176,20 @@ class ZestTargetTest extends Test
 		Assert.equals("#102030", descriptor.window.background);
 	}
 
+	// A host holds one version of OpenFL, so an OpenFL project's has a library of its own, with its own command
 	public function testAProjectThatNamesOpenFLRunsOnItsHost():Void
 	{
 		addSDK("openfl", "Windows64", "windows", ["held", "openfl"]);
+		commandFolder = Path.combine(fixture.addHaxelib("zest-openfl", "<project />"), "bin/Windows64");
+		System.mkdir(commandFolder);
+		bootZestCommand(commandFolder, WINDOWS);
 		fixture.addHaxelib("openfl", "<project />");
 		var commands = run("test", PROJECT_START + '<haxelib name="openfl" /></project>');
 
+		Assert.equals(3, commands.length);
 		for (command in commands)
 		{
-			Assert.equals("zest/hosts/openfl/Windows64/sdk", command[command.indexOf("--sdk") + 1], command[0]);
+			Assert.equals("zest-openfl/hosts/openfl/Windows64/sdk", command[command.indexOf("--sdk") + 1], command[0]);
 		}
 		Assert.equals("openfl", Json.parse(output.read("obj/app.json")).entry.type);
 	}
@@ -244,23 +293,27 @@ class ZestTargetTest extends Test
 	// An IDE reads the build's arguments and its output file from `lime display`
 	public function testDisplayGivesTheScriptsTargetAndFile():Void
 	{
-		output.update(PROJECT_START + "</project>");
-		var hxml = @:privateAccess cast(output.platform, WindowsPlatform).getDisplayHXML().toString();
+		for (machine in machines())
+		{
+			useMachine(machine.host, machine.architecture);
+			output.update(PROJECT_START + "</project>");
+			var hxml = @:privateAccess output.platform.getDisplayHXML().toString();
 
-		Assert.stringContains("-cppia ", hxml);
-		Assert.isTrue(hxml.indexOf("-cpp ") == -1, hxml);
-		Assert.equals("Export/zest/bin/ZestTarget.zest", @:privateAccess cast(output.platform, WindowsPlatform).executablePath);
+			Assert.stringContains("-cppia ", hxml, machine.name);
+			Assert.isTrue(hxml.indexOf("-cpp ") == -1, machine.name + ": " + hxml);
+			Assert.equals("Export/zest/bin/ZestTarget.zest", Reflect.field(output.platform, "executablePath"), machine.name);
+		}
 	}
 
-	// The tools exit on an error, so they are started again to read what they say
+	// The tools exit on an error, so they are started again, on the machine as it is, to read what they say
 
 	public function testAPackageThatIsNoApplicationIdStopsAndNamesIt():Void
 	{
-		if (System.hostPlatform != host) return skip();
+		useMachine(host, architecture);
 
 		for (id in ["oneword", "com.9lives.game", "com.my-company.game", "con.example.game"])
 		{
-			var said = tools(["build", "windows", "-zest"], '<project><meta title="Zest" package="$id" version="1.0.0" /><app main="Main" file="App" path="Export" /><source path="Source" /></project>');
+			var said = tools(["build", "zest"], '<project><meta title="Zest" package="$id" version="1.0.0" /><app main="Main" file="App" path="Export" /><source path="Source" /></project>');
 			Assert.stringContains("<meta package>", said, id);
 			Assert.stringContains('"$id"', said, id);
 		}
@@ -269,15 +322,17 @@ class ZestTargetTest extends Test
 	}
 
 	// The zest command reads the project's assets from the file itself, and only as XML
+	// Reading one takes an installed Lime, so this also passes where there is none
 	public function testAnHxpProjectIsRefusedBeforeItsScriptIsCompiled():Void
 	{
-		if (System.hostPlatform != host) return skip();
+		useMachine(host, architecture);
 
 		fixture.write("project.hxp", 'class Project extends lime.tools.HXProject
 		{
 			public function new()
 			{
 				super();
+				Sys.println("project.hxp was run");
 				meta.packageName = "com.example.zest";
 				app.main = "Main";
 				app.file = "App";
@@ -291,6 +346,7 @@ class ZestTargetTest extends Test
 			var said = tools([command, "project.hxp", "zest"], PROJECT_START + "</project>");
 			Assert.stringContains("project.hxp", said, command);
 			Assert.stringContains("The zest target takes a project.xml", said, command);
+			Assert.isTrue(said.indexOf("project.hxp was run") < 0, command + ": the project is compiled and run before it is refused");
 		}
 
 		Fixture.assertSame([], commandsRun());
@@ -298,45 +354,93 @@ class ZestTargetTest extends Test
 
 	public function testWithoutTheZestLibraryTheTargetSaysHowToInstallIt():Void
 	{
-		if (System.hostPlatform != host) return skip();
+		var said = toolsWithNoLibrary(["test", "zest"], PROJECT_START + "</project>");
 
-		// A haxelib folder that holds nothing
-		var previous = Sys.getEnv("HAXELIB_PATH");
-		System.mkdir(Path.combine(fixture.directory, "empty"));
-		Sys.putEnv("HAXELIB_PATH", Path.combine(fixture.directory, "empty"));
-		var said = tools(["test", "zest"], PROJECT_START + "</project>", false);
-		Environment.restore("HAXELIB_PATH", previous);
-
-		Assert.stringContains("haxelib install zest", said);
+		Assert.stringContains("run \"haxelib install zest\"", said);
 	}
 
-	public function testAnotherPlatformThanWindowsIsRefusedRatherThanBuiltAsCpp():Void
+	// The zest library is not the one an OpenFL project runs on, so having it is not enough
+	public function testWithoutItsOwnLibraryAnOpenFLProjectSaysHowToInstallIt():Void
 	{
-		for (target in ["linux", "mac"])
-		{
-			var said = tools(["update", target, "-zest"], PROJECT_START + "</project>");
-			Assert.stringContains("The zest target runs on Windows", said, target);
-		}
+		useMachine(host, architecture);
+		var openfl = fixture.addHaxelib("openfl", "<project />");
+		var said = toolsWithNoLibrary(["--haxelib-zest=" + zest, "--haxelib-openfl=" + openfl, "test", "zest"],
+			PROJECT_START + '<haxelib name="openfl" /></project>');
 
-		if (host != WINDOWS)
+		Assert.stringContains("run \"haxelib install zest-openfl\"", said);
+	}
+
+	public function testALibraryWithNoHostForThisMachineSaysWhich():Void
+	{
+		// The library as it is for a machine of another kind
+		useMachine(host == WINDOWS ? LINUX : WINDOWS, X64);
+		var said = tools(["test", "zest"], PROJECT_START + "</project>");
+
+		Assert.stringContains("has no lime host for " + nameOf(host, architecture), said);
+	}
+
+	public function testAnotherPlatformThanTheMachinesOwnIsRefusedRatherThanBuiltAsCpp():Void
+	{
+		useMachine(host, architecture);
+
+		for (target in [WINDOWS, LINUX, MAC])
 		{
-			Assert.stringContains("The zest target runs on Windows", tools(["update", "zest"], PROJECT_START + "</project>"));
+			if (target == host) continue;
+			var said = tools(["update", Std.string(target), "-zest"], PROJECT_START + "</project>");
+			Assert.stringContains("The zest target runs on this machine's own platform", said, Std.string(target));
 		}
 
 		Assert.isFalse(FileSystem.exists(Path.combine(fixture.directory, "Export")));
 	}
 
-	/** A test of the tools as a process, which sees the machine's own platform, only runs on Windows **/
-	private function skip():Void
+	/** Every machine the target knows, with the name of its folder in the zest library **/
+	private static function machines():Array<{host:HostPlatform, architecture:HostArchitecture, name:String}>
 	{
-		haxe.Log.trace("The zest target runs on Windows, so this isn't tested here");
-		Assert.pass();
+		return [
+			{host: WINDOWS, architecture: X64, name: "Windows64"},
+			{host: LINUX, architecture: X64, name: "Linux64"},
+			{host: LINUX, architecture: ARM64, name: "LinuxArm64"},
+			// Neither can start the x64 host, so neither may be taken for Linux64
+			{host: LINUX, architecture: X86, name: "Linux"},
+			{host: LINUX, architecture: ARMV7, name: "LinuxArm"},
+			{host: MAC, architecture: ARM64, name: "MacArm64"},
+			{host: MAC, architecture: X64, name: "Mac64"}
+		];
+	}
+
+	private static function nameOf(host:HostPlatform, architecture:HostArchitecture):String
+	{
+		for (machine in machines())
+		{
+			if (machine.host == host && (machine.host == WINDOWS || machine.architecture == architecture)) return machine.name;
+		}
+
+		return "Linux64";
+	}
+
+	/** Has the tools take this machine for another, with a zest library that holds that one's host alone **/
+	private function useMachine(machine:HostPlatform, processor:HostArchitecture):Void
+	{
+		@:privateAccess System._hostPlatform = machine;
+		@:privateAccess System._hostArchitecture = processor;
+		fixture.target = machine;
+
+		for (folder in ["bin", "hosts"])
+		{
+			if (FileSystem.exists(Path.combine(zest, folder))) System.removeDirectory(Path.combine(zest, folder));
+		}
+
+		var name = nameOf(machine, processor);
+		addSDK("lime", name, Std.string(machine));
+		commandFolder = Path.combine(zest, "bin/" + name);
+		System.mkdir(commandFolder);
+		bootZestCommand(commandFolder, machine);
 	}
 
 	private function addSDK(profile:String, name:String, platform:String, holds:Array<String> = null):Void
 	{
 		if (holds == null) holds = ["held"];
-		var folder = "haxelib/zest/hosts/" + profile + "/" + name + "/sdk/";
+		var folder = "haxelib/" + (profile == "lime" ? "zest" : "zest-" + profile) + "/hosts/" + profile + "/" + name + "/sdk/";
 		fixture.write(folder + "script.hxml", "-D " + platform + "=1\n-D given_define=1\n");
 		fixture.write(folder + "profile.json",
 			Json.stringify({profile: profile, libraries: [for (library in holds) {name: library, version: "1.0.0"}], defines: {host_define: "1"}}));
@@ -351,14 +455,17 @@ class ZestTargetTest extends Test
 		]);
 	}
 
-	private static function bootZestCommand(folder:String):Void
+	private function bootZestCommand(folder:String, machine:HostPlatform):Void
 	{
 		var program = Path.combine(folder, "zest.n");
 		File.copy(Path.combine(LimeRepo.path(), "tests/tools/bin/tools-tests.n"), program);
 		Sys.command("nekotools", ["boot", program]);
-		// Neko names it for the machine it is on
-		var booted = Path.combine(folder, "zest");
-		if (FileSystem.exists(booted)) FileSystem.rename(booted, Path.combine(folder, ZestCommand.FILE_NAME));
+
+		// Neko names it for the machine it is on. Windows starts zest.exe for zest, and the tools look for zest there first
+		var booted = Path.combine(folder, host == WINDOWS ? "zest.exe" : "zest");
+		var named = Path.combine(folder, machine == WINDOWS ? "zest.exe" : "zest");
+		if (host == WINDOWS && machine != WINDOWS) File.copy(booted, named);
+		else if (booted != named) FileSystem.rename(booted, named);
 	}
 
 	/**
@@ -367,7 +474,7 @@ class ZestTargetTest extends Test
 	**/
 	private function run(command:String, xml:String, arguments:Array<String> = null, mute:Bool = true):Array<Array<String>>
 	{
-		var log = Path.combine(zest, "bin/Windows64/" + ZestCommand.LOG);
+		var log = Path.combine(commandFolder, ZestCommand.LOG);
 		if (FileSystem.exists(log)) FileSystem.deleteFile(log);
 		PlatformFixture.forgetWarnings("leaves out");
 
@@ -378,7 +485,7 @@ class ZestTargetTest extends Test
 
 	private function commandsRun():Array<Array<String>>
 	{
-		var log = Path.combine(zest, "bin/Windows64/" + ZestCommand.LOG);
+		var log = Path.combine(commandFolder, ZestCommand.LOG);
 		if (!FileSystem.exists(log)) return [];
 
 		var folder = Path.withoutDirectory(fixture.directory) + "/";
@@ -395,7 +502,7 @@ class ZestTargetTest extends Test
 							var start = path.indexOf(folder);
 							var inside = start < 0 ? argument : path.substr(start + folder.length);
 							if (StringTools.endsWith(inside, "/")) inside = inside.substr(0, inside.length - 1);
-							StringTools.startsWith(inside, "haxelib/zest/") ? inside.substr("haxelib/".length) : inside;
+							StringTools.startsWith(inside, "haxelib/zest") ? inside.substr("haxelib/".length) : inside;
 						}
 					];
 				}
@@ -408,9 +515,21 @@ class ZestTargetTest extends Test
 		return [for (i in 1...command.length) if (command[i - 1] == option) command[i]];
 	}
 
-	private function tools(arguments:Array<String>, xml:String, withZest:Bool = true):String
+	private function tools(arguments:Array<String>, xml:String):String
 	{
 		fixture.write("project.xml", xml);
-		return fixture.runTools(withZest ? ["--haxelib-zest=" + zest].concat(arguments) : arguments);
+		return fixture.runTools(["--haxelib-zest=" + zest].concat(arguments));
+	}
+
+	/** Runs the tools with a haxelib folder that holds nothing **/
+	private function toolsWithNoLibrary(arguments:Array<String>, xml:String):String
+	{
+		var previous = Sys.getEnv("HAXELIB_PATH");
+		System.mkdir(Path.combine(fixture.directory, "empty"));
+		Sys.putEnv("HAXELIB_PATH", Path.combine(fixture.directory, "empty"));
+		fixture.write("project.xml", xml);
+		var said = fixture.runTools(arguments);
+		Environment.restore("HAXELIB_PATH", previous);
+		return said;
 	}
 }

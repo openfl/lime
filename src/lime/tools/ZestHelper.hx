@@ -14,11 +14,16 @@ import sys.io.File;
 	a prebuilt Zest host, which holds hxcpp's cppia interpreter, Lime and, for
 	an OpenFL project, OpenFL.
 
-	The hosts, their SDKs and the `zest` command come from the `zest` library,
-	laid out as `bin/<Platform>/zest.exe` and, for each profile and platform,
-	`hosts/<profile>/<Platform>/sdk` with the hosts in `bin` beside it. A
-	platform's folder is named as Lime names its native folders: `Windows64`,
-	`Linux64`, `Mac64` and `MacArm64`.
+	The host, its SDK and the `zest` command come from the `zest` library, or
+	for an OpenFL project from `zest-openfl`, since a host holds one version of
+	OpenFL and is released with it. Each library has a `zest` command of its
+	own, so a command and a host are always of one release. Both are laid out
+	as `bin/<Platform>/zest`, `zest.exe` on Windows, and, for each profile and
+	platform, `hosts/<profile>/<Platform>/sdk` with the hosts in `bin` beside
+	it. A platform's folder is named as Lime names its native
+	folders: `Windows64`, `Linux64`, `LinuxArm64`, `Mac64` and `MacArm64`. The
+	library says which platforms there are hosts for, not the tools, so one
+	it gains later needs no change here.
 **/
 class ZestHelper
 {
@@ -51,7 +56,6 @@ class ZestHelper
 	**/
 	public static function build(project:HXProject, targetDirectory:String, icons:Array<Icon>, everyPlatform:Bool):String
 	{
-		refuseHxp(project);
 		warnExperimental(targetDirectory);
 
 		var zest = new ZestLayout(project);
@@ -615,9 +619,17 @@ class ZestHelper
 		}
 
 		var args = ["package", file, "--sdk", zest.own.folder, "--out", folder, "--program", project.app.file];
-		var iconPath = Path.combine(Path.combine(Path.directory(binDirectory), "obj"), "icon.ico");
+		var iconPath = Path.combine(Path.combine(Path.directory(binDirectory), "obj"), zest.own.platform == Platform.MAC ? "icon.icns" : "icon.ico");
 
-		if (IconHelper.createWindowsIcon(icons, iconPath))
+		// A program for Linux holds no icon
+		var hasIcon = switch (zest.own.platform)
+		{
+			case WINDOWS: IconHelper.createWindowsIcon(icons, iconPath);
+			case MAC: IconHelper.createMacIcon(icons, iconPath);
+			default: false;
+		}
+
+		if (hasIcon)
 		{
 			args.push("--icon");
 			args.push(iconPath);
@@ -633,14 +645,12 @@ class ZestHelper
 	}
 
 	/**
-		`zest pack` reads the project's assets from the project file as XML,
-		so a build of an HXP project would stop there, after its script is
-		compiled, without saying why.
+		Stops a build of an HXP project, whose assets `zest pack` can't read,
+		since it reads them from the project file as XML. The tools ask this
+		before they read the project, which would compile and run its script.
 	**/
-	private static function refuseHxp(project:HXProject):Void
+	public static function refuseHxp(file:String):Void
 	{
-		var file = projectFile(project);
-
 		if (Path.extension(file).toLowerCase() == "hxp")
 		{
 			Log.error("The zest target takes a project.xml in this release of Lime, and " + Path.withoutDirectory(file) + " is an HXP project");
@@ -695,8 +705,8 @@ private typedef ScriptLibrary =
 }
 
 /**
-	Where the `zest` library holds the command, and the SDKs and hosts of the
-	profile a project runs on.
+	Where the library of the profile a project runs on holds the command, and
+	the profile's SDKs and hosts.
 **/
 private class ZestLayout
 {
@@ -709,19 +719,12 @@ private class ZestLayout
 	**/
 	public var own(default, null):ZestSdk;
 
+	private var library:String;
 	private var root:String;
 
 	public function new(project:HXProject)
 	{
-		root = Haxelib.getPath(new Haxelib("zest"));
-
-		if (root == null || root == "" || !FileSystem.exists(root))
-		{
-			Log.error("The zest target needs the zest library: run \"haxelib install zest\"");
-		}
-
-		// The tools refuse the target on any other machine
-		var platform = "Windows64";
+		var name = platformName();
 
 		profile = "lime";
 		for (haxelib in project.haxelibs)
@@ -730,15 +733,64 @@ private class ZestLayout
 		}
 		entryType = profile;
 
-		command = Path.combine(root, "bin/" + platform + "/zest.exe");
-		var sdk = Path.combine(root, "hosts/" + profile + "/" + platform + "/sdk");
+		library = profile == "lime" ? "zest" : "zest-" + profile;
+		root = Haxelib.getPath(new Haxelib(library));
+
+		if (root == null || root == "" || !FileSystem.exists(root))
+		{
+			Log.error("The zest target needs the " + library + " library for " + (profile == "openfl" ? "an OpenFL" : "a Lime")
+				+ " project: run \"haxelib install " + library + "\"");
+		}
+
+		command = Path.combine(root, "bin/" + name + "/zest" + (System.hostPlatform == WINDOWS ? ".exe" : ""));
+		var sdk = Path.combine(root, "hosts/" + profile + "/" + name + "/sdk");
 
 		if (!FileSystem.exists(command) || !FileSystem.exists(sdk))
 		{
-			Log.error("The zest library at " + root + " has no " + profile + " host for " + platform);
+			// Lime's own name for this folder doesn't say which Linux it is for
+			Log.error("The " + library + " library at " + root + " has no " + profile + " host for " + (name == "Linux" ? "32-bit Linux" : name));
 		}
 
-		own = new ZestSdk(platform, Platform.WINDOWS, sdk);
+		if (System.hostPlatform != WINDOWS && (FileSystem.stat(command).mode & 0x49) == 0)
+		{
+			// haxelib writes every file of a library as one that can't be run
+			System.runCommand("", "chmod", ["755", command], true, true);
+		}
+
+		own = new ZestSdk(name, platformOf(name), sdk);
+	}
+
+	/**
+		The name of this machine's own platform folder.
+	**/
+	private static function platformName():String
+	{
+		return switch (System.hostPlatform)
+		{
+			// Windows on ARM runs the x64 hosts
+			case WINDOWS: "Windows64";
+			case MAC: System.hostArchitecture == ARM64 ? "MacArm64" : "Mac64";
+			default:
+				switch (System.hostArchitecture)
+				{
+					case ARM64: "LinuxArm64";
+					case X64: "Linux64";
+					case X86: "Linux";
+					default: "LinuxArm";
+				}
+		}
+	}
+
+	/**
+		The platform Lime's tools read a project for, from a platform folder's
+		name, or `null` for a name that says none.
+	**/
+	private static function platformOf(name:String):Platform
+	{
+		return if (StringTools.startsWith(name, "Windows")) Platform.WINDOWS
+			else if (StringTools.startsWith(name, "Linux")) Platform.LINUX
+			else if (StringTools.startsWith(name, "Mac")) Platform.MAC
+			else null;
 	}
 
 	/**
@@ -759,14 +811,11 @@ private class ZestLayout
 			var sdk = Path.combine(Path.combine(folder, name), "sdk");
 			if (name == own.name || !FileSystem.exists(sdk) || !FileSystem.isDirectory(sdk)) continue;
 
-			var platform:Platform = if (StringTools.startsWith(name, "Windows")) Platform.WINDOWS
-				else if (StringTools.startsWith(name, "Linux")) Platform.LINUX
-				else if (StringTools.startsWith(name, "Mac")) Platform.MAC
-				else null;
+			var platform = platformOf(name);
 
 			if (platform == null)
 			{
-				Log.error("The zest library at " + root + " has an SDK of the " + profile + " profile for " + name + ", a platform the zest target does not know");
+				Log.error("The " + library + " library at " + root + " has an SDK of the " + profile + " profile for " + name + ", a platform the zest target does not know");
 			}
 
 			result.push(new ZestSdk(name, platform, sdk));
@@ -777,7 +826,7 @@ private class ZestLayout
 }
 
 /**
-	One platform's SDK in the `zest` library: its folder, the platform Lime's
+	One platform's SDK in a profile's library: its folder, the platform Lime's
 	tools read a project for, and what its host holds.
 **/
 private class ZestSdk

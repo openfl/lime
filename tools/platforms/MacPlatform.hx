@@ -26,6 +26,7 @@ import lime.tools.Orientation;
 import lime.tools.Platform;
 import lime.tools.PlatformTarget;
 import lime.tools.ProjectHelper;
+import lime.tools.ZestHelper;
 import sys.io.File;
 import sys.io.Process;
 import sys.FileSystem;
@@ -145,6 +146,10 @@ class MacPlatform extends PlatformTarget
 				}
 			}
 		}
+		else if (project.targetFlags.exists("zest"))
+		{
+			targetType = "zest";
+		}
 		else if (project.targetFlags.exists("java"))
 		{
 			targetType = "java";
@@ -173,7 +178,7 @@ class MacPlatform extends PlatformTarget
 		applicationDirectory = targetDirectory + "/bin/" + project.app.file + ".app";
 		contentDirectory = applicationDirectory + "/Contents/Resources";
 		executableDirectory = applicationDirectory + "/Contents/MacOS";
-		executablePath = executableDirectory + "/" + project.app.file;
+		executablePath = targetType == "zest" ? targetDirectory + "/bin/" + project.app.file + ".zest" : executableDirectory + "/" + project.app.file;
 	}
 
 	public override function build():Void
@@ -181,6 +186,20 @@ class MacPlatform extends PlatformTarget
 		var hxml = targetDirectory + "/haxe/" + buildType + ".hxml";
 
 		System.mkdir(targetDirectory);
+
+		if (targetType == "zest")
+		{
+			var icons = project.icons;
+
+			if (!IconHelper.hasIcons(icons))
+			{
+				icons = [new Icon(System.findTemplate(project.templatePaths, "default/icon.svg"))];
+			}
+
+			// The script, its descriptor and its assets go into a .zest file that a prebuilt Zest host runs
+			ZestHelper.build(project, targetDirectory, icons, command == "build");
+			return;
+		}
 
 		if (!project.targetFlags.exists("static") || targetType != "cpp")
 		{
@@ -456,6 +475,8 @@ class MacPlatform extends PlatformTarget
 					hxml.hl = "_.hl";
 				case "neko":
 					hxml.neko = "_.n";
+				case "zest":
+					hxml.cppia = "_.cppia";
 				case "java":
 					hxml.java = "_";
 				case "nodejs":
@@ -543,7 +564,11 @@ class MacPlatform extends PlatformTarget
 			arguments.push("-verbose");
 		}
 
-		if (targetType == "nodejs")
+		if (targetType == "zest")
+		{
+			ZestHelper.run(project, targetDirectory, arguments);
+		}
+		else if (targetType == "nodejs")
 		{
 			NodeJSHelper.run(project, executableDirectory + "/ApplicationMain.js", arguments);
 		}
@@ -560,6 +585,13 @@ class MacPlatform extends PlatformTarget
 
 	public override function update():Void
 	{
+		if (targetType == "zest")
+		{
+			// Nothing is generated for a host to compile: the zest command reads the project's sources and assets itself
+			System.mkdir(targetDirectory);
+			return;
+		}
+
 		AssetHelper.processLibraries(project, targetDirectory);
 
 		// project = project.clone ();

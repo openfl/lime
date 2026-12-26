@@ -23,6 +23,7 @@ import lime.tools.Orientation;
 import lime.tools.Platform;
 import lime.tools.PlatformTarget;
 import lime.tools.ProjectHelper;
+import lime.tools.ZestHelper;
 import sys.io.File;
 import sys.io.Process;
 import sys.FileSystem;
@@ -160,6 +161,11 @@ class LinuxPlatform extends PlatformTarget
 				}
 			}
 		}
+		else if (project.targetFlags.exists("zest"))
+		{
+			targetType = "zest";
+			is64 = true;
+		}
 		else if (project.targetFlags.exists("nodejs"))
 		{
 			targetType = "nodejs";
@@ -182,7 +188,7 @@ class LinuxPlatform extends PlatformTarget
 		targetDirectory = Path.combine(project.app.path, project.config.getString("linux.output-directory", defaultTargetDirectory));
 		targetDirectory = StringTools.replace(targetDirectory, "arch64", is64 ? "64" : "");
 		applicationDirectory = targetDirectory + "/bin/";
-		executablePath = Path.combine(applicationDirectory, project.app.file);
+		executablePath = Path.combine(applicationDirectory, project.app.file + (targetType == "zest" ? ".zest" : ""));
 	}
 
 	public override function build():Void
@@ -190,6 +196,13 @@ class LinuxPlatform extends PlatformTarget
 		var hxml = targetDirectory + "/haxe/" + buildType + ".hxml";
 
 		System.mkdir(targetDirectory);
+
+		if (targetType == "zest")
+		{
+			// The script, its descriptor and its assets go into a .zest file that a prebuilt Zest host runs
+			ZestHelper.build(project, targetDirectory, project.icons, command == "build");
+			return;
+		}
 
 		if (!project.targetFlags.exists("static") || targetType != "cpp")
 		{
@@ -486,6 +499,8 @@ class LinuxPlatform extends PlatformTarget
 					hxml.hl = "_.hl";
 				case "neko":
 					hxml.neko = "_.n";
+				case "zest":
+					hxml.cppia = "_.cppia";
 				case "java":
 					hxml.java = "_";
 				case "nodejs":
@@ -569,7 +584,11 @@ class LinuxPlatform extends PlatformTarget
 			arguments.push("-verbose");
 		}
 
-		if (targetType == "nodejs")
+		if (targetType == "zest")
+		{
+			ZestHelper.run(project, targetDirectory, arguments);
+		}
+		else if (targetType == "nodejs")
 		{
 			NodeJSHelper.run(project, targetDirectory + "/bin/ApplicationMain.js", arguments);
 		}
@@ -586,6 +605,13 @@ class LinuxPlatform extends PlatformTarget
 
 	public override function update():Void
 	{
+		if (targetType == "zest")
+		{
+			// Nothing is generated for a host to compile: the zest command reads the project's sources and assets itself
+			System.mkdir(targetDirectory);
+			return;
+		}
+
 		AssetHelper.processLibraries(project, targetDirectory);
 
 		// project = project.clone ();
