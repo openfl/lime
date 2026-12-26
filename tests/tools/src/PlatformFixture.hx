@@ -101,7 +101,8 @@ class PlatformFixture
 		if (!noupdate) fixture.targetFlags.remove("noupdate");
 	}
 
-	private function execute(xml:String, command:String, dryRun:Bool, configure:HXProject->Void, prepare:PlatformTarget->Void):Void
+	private function execute(xml:String, command:String, dryRun:Bool, configure:HXProject->Void, prepare:PlatformTarget->Void,
+			arguments:Array<String> = null):Void
 	{
 		var previousCommand = fixture.command;
 		fixture.command = command;
@@ -156,7 +157,7 @@ class PlatformFixture
 		{
 			platform = create(parsed, command);
 			if (prepare != null) prepare(platform);
-			platform.execute([]);
+			platform.execute(arguments == null ? [] : arguments);
 		}
 		catch (e:Dynamic)
 		{

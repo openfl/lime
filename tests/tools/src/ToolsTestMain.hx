@@ -5,6 +5,13 @@ class ToolsTestMain
 {
 	public static function main():Void
 	{
+		// ZestTargetTest gives the tools this program in place of the zest command
+		if (ZestCommand.isThisProgram())
+		{
+			ZestCommand.main();
+			return;
+		}
+
 		// LaunchArgumentsTest starts this program as the command-line tools, which read their own
 		// command line, so what reaches the application from it can be tested
 		if (Sys.getEnv(LaunchArgumentsTest.RUN_TOOLS) == "1")
@@ -56,6 +63,7 @@ class ToolsTestMain
 		runner.addCase(new XCodeHelperTest());
 		runner.addCase(new WindowsOutputTest());
 		runner.addCase(new WindowsCrossBuildTest());
+		runner.addCase(new ZestTargetTest());
 		runner.addCase(new NativeFilesTest());
 		runner.addCase(new TemplateAssetOutputTest());
 		runner.addCase(new HashlinkHelperTest());

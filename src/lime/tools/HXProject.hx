@@ -799,7 +799,13 @@ class HXProject extends Script
 		{
 			defines.set("native", "1");
 
-			if (target == Platform.LINUX && targetFlags.exists("cpp"))
+			if (targetFlags.exists("zest"))
+			{
+				// A Zest script is compiled against the Zest SDK of the platform's host, which a C++ build of the platform made
+				defines.set("targetType", "cpp");
+				defines.set("cpp", "1");
+			}
+			else if (target == Platform.LINUX && targetFlags.exists("cpp"))
 			{
 				defines.set("targetType", "cpp");
 				defines.set("cpp", "1");
@@ -883,6 +889,12 @@ class HXProject extends Script
 				defines.set("host", "linux");
 			default:
 				defines.set("host", "unknown");
+		}
+
+		if (targetFlags.exists("zest") && target != System.hostPlatform && (target == Platform.WINDOWS || target == Platform.MAC || target == Platform.LINUX))
+		{
+			// The zest command reads a project for another platform's Zest SDK as a build made on that platform, and this read must agree with it
+			defines.set("host", defines.get("target"));
 		}
 
 		#if lime
