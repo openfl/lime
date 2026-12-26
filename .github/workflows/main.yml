@@ -383,6 +383,10 @@ jobs:
           xvfb-run -a lime test neko -release -verbose -nocolor
           xvfb-run -a lime test hl -release -verbose -nocolor
           xvfb-run -a lime test linux -release -verbose -nocolor
+          # From another folder it has to find lime.ndll beside itself. It would take the one of the Lime haxelib
+          # has, so haxelib has none here
+          program="$PWD/bin/linux/bin/WindowCreationTest"
+          (cd / && HAXELIB_PATH="$(mktemp -d)" xvfb-run -a "$program")
           lime build neko -release -verbose -nocolor -Dwindow_creation_startup_failure
           python check_startup.py bin/neko/bin/WindowCreationTest
 
@@ -663,6 +667,10 @@ jobs:
         run: |
           xvfb-run -a lime test neko -release -verbose -nocolor
           xvfb-run -a lime test linux -release -verbose -nocolor
+          # From another folder it has to find lime.ndll beside itself. It would take the one of the Lime haxelib
+          # has, so haxelib has none here
+          program="$PWD/bin/linux/bin/WindowCreationTest"
+          (cd / && HAXELIB_PATH="$(mktemp -d)" xvfb-run -a "$program")
           lime build neko -release -verbose -nocolor -Dwindow_creation_startup_failure
           python check_startup.py bin/neko/bin/WindowCreationTest
 

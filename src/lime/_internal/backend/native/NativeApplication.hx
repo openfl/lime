@@ -52,6 +52,15 @@ import lime.ui.Window;
 </linker>
 ')
 #end
+#if linux
+// The runtime tries lime.ndll in the folder the application is started from, then by its name alone, which Linux
+// looks for beside the program only when the program was linked to
+@:buildXml('
+<linker id="exe">
+	<flag value="-Wl,-rpath,$ORIGIN" />
+</linker>
+')
+#end
 @:access(haxe.Timer)
 @:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime._internal.backend.native.NativeOpenGLRenderContext)

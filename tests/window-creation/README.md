@@ -16,3 +16,11 @@ python3 check_startup.py bin/neko/bin/WindowCreationTest
 ```
 
 This checks that startup reports the SDL error and exits with code 1.
+
+A C++ build has to run from any folder, with the _lime.ndll_ beside it. To check that on Linux after
+`lime test linux`, with no Lime for the program to find in haxelib:
+
+```sh
+program="$PWD/bin/linux/bin/WindowCreationTest"
+(cd / && HAXELIB_PATH="$(mktemp -d)" xvfb-run -a "$program")
+```
