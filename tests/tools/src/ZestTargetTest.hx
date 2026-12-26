@@ -1,4 +1,5 @@
 import haxe.Json;
+import hxp.Haxelib;
 import hxp.HostArchitecture;
 import hxp.HostPlatform;
 import hxp.Path;
@@ -192,6 +193,19 @@ class ZestTargetTest extends Test
 			Assert.equals("zest-openfl/hosts/openfl/Windows64/sdk", command[command.indexOf("--sdk") + 1], command[0]);
 		}
 		Assert.equals("openfl", Json.parse(output.read("obj/app.json")).entry.type);
+	}
+
+	// The host's own OpenFL is what the project runs on, whichever version haxelib has set
+	public function testAnotherVersionOfOpenFLThanTheHostsIsWarnedAbout():Void
+	{
+		runWithOpenFL("1.0.1");
+		Assert.isTrue(PlatformFixture.warned("runs on OpenFL 1.0.0 here, which the zest host holds, and not on the installed OpenFL 1.0.1"));
+	}
+
+	public function testTheHostsOwnVersionOfOpenFLIsNotWarnedAbout():Void
+	{
+		runWithOpenFL("1.0.0");
+		Assert.isFalse(PlatformFixture.warned("not on the installed"));
 	}
 
 	// Lime's tools build every other target with what `haxelib path` lists, a library's own dependencies among it
@@ -444,6 +458,21 @@ class ZestTargetTest extends Test
 		fixture.write(folder + "script.hxml", "-D " + platform + "=1\n-D given_define=1\n");
 		fixture.write(folder + "profile.json",
 			Json.stringify({profile: profile, libraries: [for (library in holds) {name: library, version: "1.0.0"}], defines: {host_define: "1"}}));
+	}
+
+	/** Runs an OpenFL project whose host holds OpenFL 1.0.0, with `version` of it installed **/
+	private function runWithOpenFL(version:String):Void
+	{
+		addSDK("openfl", "Windows64", "windows", ["held", "openfl"]);
+		commandFolder = Path.combine(fixture.addHaxelib("zest-openfl", "<project />"), "bin/Windows64");
+		System.mkdir(commandFolder);
+		bootZestCommand(commandFolder, WINDOWS);
+		fixture.addHaxelib("openfl", "<project />", ["haxelib.json" => '{"name": "openfl", "version": "$version"}']);
+		// hxp keeps the version another test's library of this name had, and the log what it warned about
+		@:privateAccess Haxelib.versions.remove("openfl");
+		PlatformFixture.forgetWarnings("not on the installed");
+
+		Assert.equals(3, run("test", PROJECT_START + '<haxelib name="openfl" /></project>', [], false).length, "the project is built and run");
 	}
 
 	private function addLibrary(name:String, dependencies:String, extraParams:String):Void

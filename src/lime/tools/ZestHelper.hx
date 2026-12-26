@@ -59,6 +59,7 @@ class ZestHelper
 		warnExperimental(targetDirectory);
 
 		var zest = new ZestLayout(project);
+		zest.warnOtherVersions();
 		var objDirectory = Path.combine(targetDirectory, "obj");
 		var binDirectory = Path.combine(targetDirectory, "bin");
 		System.mkdir(objDirectory);
@@ -761,6 +762,28 @@ private class ZestLayout
 	}
 
 	/**
+		A host holds its own Lime and OpenFL, so a project may run on another
+		version here than on every other target, which takes the one haxelib
+		has set.
+	**/
+	public function warnOtherVersions():Void
+	{
+		for (library in [{name: "lime", title: "Lime"}, {name: "openfl", title: "OpenFL"}])
+		{
+			var held = own.versions.get(library.name);
+			if (held == null) continue;
+
+			var installed = Haxelib.getVersion(new Haxelib(library.name));
+
+			if (installed != null && Std.string(installed) != held)
+			{
+				Log.warn("The project runs on " + library.title + " " + held + " here, which the zest host holds, and not on the installed "
+					+ library.title + " " + installed);
+			}
+		}
+	}
+
+	/**
 		The name of this machine's own platform folder.
 	**/
 	private static function platformName():String
@@ -835,6 +858,9 @@ private class ZestSdk
 	public var platform(default, null):Platform;
 	public var folder(default, null):String;
 
+	/** The version of each library the host holds, by the library's name. **/
+	public var versions(default, null):Map<String, String>;
+
 	private var held:Array<String>;
 	private var compiledWith:Array<String>;
 	private var includes:String;
@@ -846,6 +872,7 @@ private class ZestSdk
 		this.folder = folder;
 
 		held = ["hxcpp"];
+		versions = new Map();
 		compiledWith = [];
 		var profileFile = Path.combine(folder, "profile.json");
 
@@ -858,6 +885,7 @@ private class ZestSdk
 				for (library in libraries)
 				{
 					held.push(library.name);
+					versions.set(library.name, library.version);
 				}
 			}
 
