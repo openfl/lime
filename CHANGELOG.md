@@ -249,7 +249,7 @@ All changes:
 - Changed native windows to let the garbage collector run while a buffer swap waits for the display, so a collection started on another thread no longer waits for the swap to finish.
 - Changed Windows file dialogs to open on a worker thread again, as on the other platforms, so the application keeps drawing while one is open, and a dialog over a borderless fullscreen window no longer stays hidden behind it.
 - Changed native OpenGL windows to ask for a 24-bit depth buffer, rather than at least 8 bits.
-- Changed an OpenGL window whose pixel format the driver refuses, as over Remote Desktop, to try again with a basic one, and an application whose first window still can't be made to show why in a message box and exit, rather than run on with nothing on screen.
+- Changed an OpenGL window whose pixel format the driver refuses, as over Remote Desktop, to try again with a basic one, and then without OpenGL, drawn in software, as with SDL's dummy driver. An application whose first window still can't be made shows why in a message box and exits, rather than run on with nothing on screen.
 - Changed setting `Window.frameRate` to the rate it already has to do nothing, and setting a new rate to keep the next frame's time rather than draw a frame at once.
 - Changed live resizing on Windows to draw each size the window takes, rather than stretch the last frame.
 - Changed native frame timing to use the performance counter in every profile, so a frame starts when it is due rather than on the next whole millisecond. `TimePrecision.MILLISECOND` keeps whole milliseconds.

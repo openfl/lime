@@ -5,7 +5,8 @@ On Linux, use `xvfb-run -a lime test neko` or `xvfb-run -a lime test linux`.
 
 The application rejects its first window using an invalid SDL video driver,
 checks that the error reaches Haxe without registering a window, then restores
-the driver and creates a window in the same process.
+the driver and creates a window in the same process. It then refuses every OpenGL
+window, and checks that a window drawn in software is made instead.
 
 To check the generated startup failure path on a Linux runner without a display:
 

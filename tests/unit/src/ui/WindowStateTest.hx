@@ -135,8 +135,8 @@ class WindowStateTest extends Test
 	}
 
 	// And after the basic format is refused too, the first window draws in software where Lime is built with
-	// -Dsoftware-gl, and isn't made elsewhere. Linux chooses software OpenGL before the first try, from whether the X
-	// server has hardware OpenGL, and doesn't try again once a window is refused, so there it isn't made either. CI's
+	// -Dsoftware-gl, and is made without OpenGL elsewhere. Linux chooses software OpenGL before the first try, from whether
+	// the X server has hardware OpenGL, and doesn't try again once a window is refused, so there it has no OpenGL either. CI's
 	// -Dsoftware-gl steps run OpenGLTest only, so the software branch runs by hand
 	public function testAnOpenGLWindowThatCantBeMadeFallsBackToSoftware():Void
 	{

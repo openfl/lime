@@ -1133,6 +1133,17 @@ namespace lime {
 		}
 		#endif
 
+		// Where no OpenGL window can be made at all, as with SDL's dummy driver, which tests run on without a display,
+		// the window is drawn in software, as it is where only its context can't be made
+		if (!sdlWindow && (sdlWindowFlags & SDL_WINDOW_OPENGL)) {
+
+			SDL_LogWarn (SDL_LOG_CATEGORY_VIDEO, "Could not create an OpenGL window, drawing without OpenGL: %s", SDL_GetError ());
+
+			sdlWindowFlags &= ~SDL_WINDOW_OPENGL;
+			sdlWindow = SDL_CreateWindow (title, windowX, windowY, width, height, sdlWindowFlags);
+
+		}
+
 		// Each try above keeps the compositor, and later windows ask for themselves
 		#ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR
 		if (keepCompositor) {
@@ -1186,7 +1197,7 @@ namespace lime {
 
 			// }
 
-			CreateOpenGLContext ();
+			if (sdlWindowFlags & SDL_WINDOW_OPENGL) CreateOpenGLContext ();
 
 			#ifdef SOFTWARE_OPENGL
 			// Without a hardware context, the first window tries again in software

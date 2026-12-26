@@ -28,6 +28,14 @@ class Main extends Application
 		require(created == 1, "Recovery did not dispatch onCreateWindow once");
 		require(__windowCreationError == null, "Successful creation kept the previous error");
 
+		// Where no OpenGL window can be made, as with SDL's dummy driver, a window that didn't ask to be drawn in software
+		// is all the same, where it wasn't made and the application ended
+		Sys.putEnv("LIME_TEST_FAIL_OPENGL_WINDOWS", "99");
+		var software = createWindow({width: 64, height: 64, hidden: true});
+		require(software != null, "No window was made where OpenGL windows can't be");
+		require(software.context != null && software.context.type == CAIRO, "The window made without OpenGL isn't drawn in software");
+		require(!software.context.attributes.hardware, "The window made without OpenGL says that it is drawn in hardware");
+
 		Sys.println("Window creation recovered after a failed first window");
 		System.exit(0);
 		#end
