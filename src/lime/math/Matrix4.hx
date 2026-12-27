@@ -138,9 +138,16 @@ abstract Matrix4(Float32Array) from Float32Array to Float32Array
 	**/
 	public function appendTranslation(x:Float, y:Float, z:Float):Void
 	{
-		this[12] = this[12] + x;
-		this[13] = this[13] + y;
-		this[14] = this[14] + z;
+		// After projection, the translation is scaled by the homogeneous w.
+		for (column in 0...4)
+		{
+			var i = column * 4;
+			var w = this[i + 3];
+			if (w == 0) continue;
+			this[i] += x * w;
+			this[i + 1] += y * w;
+			this[i + 2] += z * w;
+		}
 	}
 
 	/**
