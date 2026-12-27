@@ -77,7 +77,7 @@ Common errors and their solutions:
    <file name="${NATIVE_TOOLKIT_PATH}/path/to/anotherfile.c"/>
    ```
 
-- `'std::istringstream' has no member named 'swap'`: To rebuild Lime's native Android libraries with OpenAL Soft, use Android NDK r26 or later and an hxcpp that supports the `cxx_standard` attribute (such as hxcpp 4.3.135 or later). OpenAL Soft requires C++20.
+- `'std::istringstream' has no member named 'swap'`: To rebuild Lime's native Android libraries with OpenAL Soft, use Android NDK r26 or later and libhxcpp or hxcpp 4.3.135 or later for C++20 support. In Lime 8.4.0, `lime setup` installs libhxcpp and points the `hxcpp` haxelib at it for all projects on the machine.
 
 See also [submodule troubleshooting](#submodule-troubleshooting).
 
