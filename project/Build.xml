@@ -65,7 +65,115 @@
 	<set name="NATIVE_TOOLKIT_SDL_STATIC" value="1" />
 	<set name="NATIVE_TOOLKIT_SDL_ANGLE" value="1" if="LIME_SDL_ANGLE" />
 
+	<!--
+		hxcpp doesn't read #include, so a source file is only compiled again for a header listed here.
+		List every header in include and src: one that is missing leaves files built from its old version,
+		which crash once a class or struct in it changes. tests/tools checks the list.
+	-->
+	<files id="lime-depends">
+
+		<depend name="include/app/Application.h" />
+		<depend name="include/app/ApplicationEvent.h" />
+		<depend name="include/graphics/Image.h" />
+		<depend name="include/graphics/ImageBuffer.h" />
+		<depend name="include/graphics/PixelFormat.h" />
+		<depend name="include/graphics/RenderEvent.h" />
+		<depend name="include/graphics/format/GIF.h" />
+		<depend name="include/graphics/format/JPEG.h" />
+		<depend name="include/graphics/format/PNG.h" />
+		<depend name="include/graphics/utils/ImageDataUtil.h" />
+		<depend name="include/graphics/vulkan/VKRenderer.h" />
+		<depend name="include/hx/CFFIExt.h" />
+		<depend name="include/math/ColorMatrix.h" />
+		<depend name="include/math/Matrix3.h" />
+		<depend name="include/math/Rectangle.h" />
+		<depend name="include/math/Vector2.h" />
+		<depend name="include/math/color/RGBA.h" />
+		<depend name="include/media/AudioBuffer.h" />
+		<depend name="include/media/AudioInputPermission.h" />
+		<depend name="include/media/CameraCapture.h" />
+		<depend name="include/media/MediaFoundation.h" />
+		<depend name="include/media/SDLSound.h" />
+		<depend name="include/media/VideoDecoder.h" />
+		<depend name="include/media/VoiceCapture.h" />
+		<depend name="include/media/codecs/vorbis/VorbisFile.h" />
+		<depend name="include/media/containers/OGG.h" />
+		<depend name="include/media/containers/WAV.h" />
+		<depend name="include/net/LocalSocket.h" />
+		<depend name="include/net/LocalSocketEvent.h" />
+		<depend name="include/system/CFFI.h" />
+		<depend name="include/system/CFFIPointer.h" />
+		<depend name="include/system/Clipboard.h" />
+		<depend name="include/system/ClipboardEvent.h" />
+		<depend name="include/system/Display.h" />
+		<depend name="include/system/DisplayMode.h" />
+		<depend name="include/system/Endian.h" />
+		<depend name="include/system/FileWatcher.h" />
+		<depend name="include/system/Geolocation.h" />
+		<depend name="include/system/GeolocationEvent.h" />
+		<depend name="include/system/JNI.h" />
+		<depend name="include/system/Locale.h" />
+		<depend name="include/system/Mutex.h" />
+		<depend name="include/system/OrientationEvent.h" />
+		<depend name="include/system/SecureStorage.h" />
+		<depend name="include/system/Sensor.h" />
+		<depend name="include/system/SensorEvent.h" />
+		<depend name="include/system/System.h" />
+		<depend name="include/system/ValuePointer.h" />
+		<depend name="include/text/Font.h" />
+		<depend name="include/text/SystemFonts.h" />
+		<depend name="include/ui/Cursor.h" />
+		<depend name="include/ui/DockIcon.h" />
+		<depend name="include/ui/DragDrop.h" />
+		<depend name="include/ui/DragEvent.h" />
+		<depend name="include/ui/DropEvent.h" />
+		<depend name="include/ui/FileDialog.h" />
+		<depend name="include/ui/Gamepad.h" />
+		<depend name="include/ui/GamepadEvent.h" />
+		<depend name="include/ui/Haptic.h" />
+		<depend name="include/ui/Joystick.h" />
+		<depend name="include/ui/JoystickEvent.h" />
+		<depend name="include/ui/KeyCode.h" />
+		<depend name="include/ui/KeyEvent.h" />
+		<depend name="include/ui/Menu.h" />
+		<depend name="include/ui/MenuEvent.h" />
+		<depend name="include/ui/MouseEvent.h" />
+		<depend name="include/ui/TextEvent.h" />
+		<depend name="include/ui/TouchEvent.h" />
+		<depend name="include/ui/TrayIcon.h" />
+		<depend name="include/ui/TrayIconEvent.h" />
+		<depend name="include/ui/WebView.h" />
+		<depend name="include/ui/Window.h" />
+		<depend name="include/ui/WindowEvent.h" />
+		<depend name="include/utils/ArrayBufferView.h" />
+		<depend name="include/utils/Bytes.h" />
+		<depend name="include/utils/DataPointer.h" />
+		<depend name="include/utils/Object.h" />
+		<depend name="include/utils/QuickVec.h" />
+		<depend name="include/utils/Resource.h" />
+		<depend name="include/utils/compress/LZMA.h" />
+		<depend name="include/utils/compress/Zlib.h" />
+		<depend name="include/utils/stdint.h" />
+		<depend name="include/vm/NekoVM.h" />
+		<depend name="src/backend/sdl/SDLApplication.h" />
+		<depend name="src/backend/sdl/SDLCursor.h" />
+		<depend name="src/backend/sdl/SDLGamepad.h" />
+		<depend name="src/backend/sdl/SDLJoystick.h" />
+		<depend name="src/backend/sdl/SDLMenu.h" />
+		<depend name="src/backend/sdl/SDLScreenKeyboard.h" />
+		<depend name="src/backend/sdl/SDLSensor.h" />
+		<depend name="src/backend/sdl/SDLTrayIcon.h" />
+		<depend name="src/backend/sdl/SDLWindow.h" />
+		<depend name="src/graphics/opengl/OpenGL.h" />
+		<depend name="src/graphics/opengl/OpenGLBindings.h" />
+		<depend name="src/graphics/opengl/OpenGLExtensions.h" />
+		<depend name="src/graphics/opengl/OpenGLShareGroups.h" />
+
+	</files>
+
 	<files id="lime">
+
+		<depend files="lime-depends" />
 
 		<!-- setting HXCPP_CPP11 doesn't seem to apply to .mm files -->
         <compilerflag value="-std=c++11" unless="isMsvc" />
