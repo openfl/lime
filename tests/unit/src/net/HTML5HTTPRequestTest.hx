@@ -137,6 +137,45 @@ class HTML5HTTPRequestTest extends Test
 		async.done();
 	}
 
+	/**
+		A field whose name has `[]` and whose value is an array is sent once for each item, with an `&` between them. It
+		was `&amp;`, so a server read every item but the first as a field named `amp;` and the name
+	**/
+	@:timeout(10000)
+	public function testAnArrayIsSentAsAFieldForEachItem(async:Async):Void
+	{
+		var prototype:Dynamic = js.Syntax.code("XMLHttpRequest.prototype");
+		var open:Dynamic = prototype.open;
+		var send:Dynamic = prototype.send;
+		var urls:Array<String> = [];
+		var bodies:Array<Dynamic> = [];
+		prototype.open = function(method:String, url:String) urls.push(url);
+		prototype.send = function(data:Dynamic) bodies.push(data);
+		var setRequestHeader:Dynamic = prototype.setRequestHeader;
+		prototype.setRequestHeader = function(name:String, value:String) {};
+		cleanups.push(function()
+		{
+			prototype.open = open;
+			prototype.send = send;
+			prototype.setRequestHeader = setRequestHeader;
+		});
+
+		var expected = "a%5B%5D=1&a%5B%5D=x%20%26%20y&a%5B%5D=3";
+		for (method in ([GET, POST] : Array<lime.net.HTTPRequestMethod>))
+		{
+			var request = new HTTPRequest<String>();
+			request.method = method;
+			request.formData.set("a[]", ["1", "x & y", "3"]);
+			request.load(TEXT);
+			request.cancel();
+		}
+
+		Assert.same([TEXT + "?" + expected, TEXT], urls);
+		Assert.equals(2, bodies.length);
+		Assert.equals(expected, bodies[1]);
+		async.done();
+	}
+
 	private function missingImageFails(async:Async, xmlHttpRequest:Bool):Void
 	{
 		var through = useImagePath(xmlHttpRequest);
