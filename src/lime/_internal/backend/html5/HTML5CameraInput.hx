@@ -303,7 +303,7 @@ class HTML5CameraInput
 		var navigator:Dynamic = Browser.navigator;
 		var promise:Dynamic = navigator.mediaDevices.enumerateDevices();
 
-		promise.then(function(devices)
+		promise.then(function(devices:Dynamic)
 		{
 			var result:Array<CameraInputDevice> = [];
 			var length:Int = devices.length;
