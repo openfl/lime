@@ -260,9 +260,8 @@ class Fixture
 	}
 
 	/**
-		Whether a line of CHANGELOG.md's newest release, the one Lime is working towards, holds each of
-		`words`. Some issues let a change be either undone or said in the changelog, and their tests
-		take either.
+		Whether a line of `changelogLines()` holds each of `words`. Some issues let a change be either
+		undone or said in the changelog, and their tests take either.
 	**/
 	public static function changelogSays(words:Array<String>):Bool
 	{
@@ -280,24 +279,29 @@ class Fixture
 	}
 
 	/**
-		The lines of CHANGELOG.md's newest release, under its heading.
+		The lines of CHANGELOG.md's newest release, the one Lime is working towards, and of the releases that share its
+		major and minor version, without their headings. What 8.4.0 changed still holds for a project on 8.4.1, whose
+		own section only has what changed since.
 	**/
 	public static function changelogLines():Array<String>
 	{
 		var lines = StringTools.replace(File.getContent(Path.combine(LimeRepo.path(), "CHANGELOG.md")), "\r\n", "\n").split("\n");
+		var version = ~/^([0-9]+\.[0-9]+)\./;
 		var newest = [];
-		var releases = 0;
+		var series:String = null;
 
 		for (i in 0...lines.length)
 		{
 			// A release is a line underlined with dashes
 			if (i + 1 < lines.length && ~/^-{3,}$/.match(lines[i + 1]))
 			{
-				if (++releases > 1) break;
+				var release = version.match(lines[i]) ? version.matched(1) : lines[i];
+				if (series != null && release != series) break;
+				series = release;
 				continue;
 			}
 
-			if (releases == 1 && !~/^-{3,}$/.match(lines[i])) newest.push(lines[i]);
+			if (series != null && !~/^-{3,}$/.match(lines[i])) newest.push(lines[i]);
 		}
 
 		return newest;

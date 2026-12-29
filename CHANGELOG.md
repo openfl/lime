@@ -1,6 +1,12 @@
 Changelog
 =========
 
+8.4.1 (12/28/2026)
+------------------
+
+- Fixed HTML5 projects that use `AudioInput` or `CameraInput` failing to compile on Haxe 4.1, with "Array access is not allowed on {+ length : Int }" (#2830).
+- Fixed `lime rebuild` without `-clean` keeping native files that include a header that had changed since, so parts of the library could disagree about a class and crash. They are compiled again.
+
 8.4.0 (12/26/2026)
 ------------------
 
