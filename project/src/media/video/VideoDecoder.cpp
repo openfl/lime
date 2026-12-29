@@ -119,6 +119,8 @@ namespace lime {
 
 
 	// Decoding stops once this many frames or seconds of audio are queued
+	// No real video comes near it: a frame of 16384 by 16384 pixels
+	static const int64_t MAX_FRAME_LENGTH = 1 << 30;
 	static const size_t MAX_QUEUED_FRAMES = 4;
 	static const double MAX_QUEUED_AUDIO = 0.75;
 
@@ -516,16 +518,25 @@ namespace lime {
 
 		if (width <= 0 || height <= 0) return 0;
 
+		// The size comes from the file, and four bytes for each pixel of a size
+		// an int holds may be more than an int holds
+		int64_t pixels = (int64_t)width * height;
+		int64_t length = 0;
+
+		if (pixels > MAX_FRAME_LENGTH) return 0;
+
 		switch (format) {
 
-			case VIDEO_FRAME_FORMAT_NV12: return width * height + ((width + 1) / 2) * 2 * ((height + 1) / 2);
+			case VIDEO_FRAME_FORMAT_NV12: length = pixels + (((int64_t)width + 1) / 2) * 2 * (((int64_t)height + 1) / 2); break;
 			case VIDEO_FRAME_FORMAT_RGBA:
 			case VIDEO_FRAME_FORMAT_BGRA:
 			case VIDEO_FRAME_FORMAT_ARGB:
-			case VIDEO_FRAME_FORMAT_TEXTURE: return width * height * 4;
-			default: return 0;
+			case VIDEO_FRAME_FORMAT_TEXTURE: length = pixels * 4; break;
+			default: break;
 
 		}
+
+		return length > MAX_FRAME_LENGTH ? 0 : (int)length;
 
 	}
 
@@ -563,6 +574,14 @@ namespace lime {
 		}
 
 		if (!streamInfo.hasAudio && !streamInfo.hasVideo) {
+
+			backend->Close ();
+			return false;
+
+		}
+
+		// Too large for a frame to be kept
+		if (streamInfo.hasVideo && streamInfo.width > 0 && streamInfo.height > 0 && GetFrameLength (format, streamInfo.width, streamInfo.height) == 0) {
 
 			backend->Close ();
 			return false;
@@ -963,8 +982,54 @@ namespace lime {
 		quit = false;
 		runningThreads = (info.hasAudio ? 1 : 0) + (info.hasVideo ? 1 : 0);
 
-		if (info.hasAudio) audioThread = std::thread ([this] { AudioThread (); ThreadStopped (); });
-		if (info.hasVideo) videoThread = std::thread ([this] { VideoThread (); ThreadStopped (); });
+		// An exception that leaves a thread ends the application, and memory for a
+		// large frame can run out. The stream ends with an error instead, and the
+		// thread waits for a seek or for the decoder to close.
+		if (info.hasAudio) audioThread = std::thread ([this] {
+
+			while (true) {
+
+				try {
+
+					AudioThread ();
+					break;
+
+				} catch (...) {
+
+					std::lock_guard<std::mutex> lock (mutex);
+					audioEnded = true;
+					audioError = true;
+
+				}
+
+			}
+
+			ThreadStopped ();
+
+		});
+
+		if (info.hasVideo) videoThread = std::thread ([this] {
+
+			while (true) {
+
+				try {
+
+					VideoThread ();
+					break;
+
+				} catch (...) {
+
+					std::lock_guard<std::mutex> lock (mutex);
+					videoEnded = true;
+					videoError = true;
+
+				}
+
+			}
+
+			ThreadStopped ();
+
+		});
 
 	}
 
@@ -1113,12 +1178,22 @@ namespace lime {
 
 			} else {
 
-				if (planes.transfer != VIDEO_COLOR_TRANSFER_SDR) toneMapper.Map (&planes);
-
 				// Texture output without GPU support converts to RGBA here and uploads
 				VideoFrameFormat outputFormat = format == VIDEO_FRAME_FORMAT_TEXTURE ? VIDEO_FRAME_FORMAT_RGBA : format;
 				int length = GetFrameLength (outputFormat, planes.width, planes.height);
-				if ((int)frame->data.size () < length) frame->data.resize (length);
+
+				try {
+
+					if (length > 0 && planes.transfer != VIDEO_COLOR_TRANSFER_SDR) toneMapper.Map (&planes);
+					if ((int)frame->data.size () < length) frame->data.resize (length);
+
+				} catch (...) {
+
+					std::lock_guard<std::mutex> lock (mutex);
+					ReleaseFrame (frame);
+					throw;
+
+				}
 
 				frame->colorMatrix = planes.colorMatrix;
 				frame->fullRange = planes.fullRange;
@@ -1557,10 +1632,10 @@ namespace lime {
 
 		for (int row = 0; row < planes->height; row++) {
 
-			const unsigned char* y = planes->y + row * planes->yStride;
-			const unsigned char* u = planes->u + (row / 2) * planes->uvStride;
-			const unsigned char* v = planes->v + (row / 2) * planes->uvStride;
-			unsigned char* out = data + row * width * 4;
+			const unsigned char* y = planes->y + (ptrdiff_t)row * planes->yStride;
+			const unsigned char* u = planes->u + (ptrdiff_t)(row / 2) * planes->uvStride;
+			const unsigned char* v = planes->v + (ptrdiff_t)(row / 2) * planes->uvStride;
+			unsigned char* out = data + (ptrdiff_t)row * width * 4;
 
 			if (planes->uvPixelStride == 1) {
 

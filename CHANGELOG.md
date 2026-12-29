@@ -6,6 +6,9 @@ Changelog
 
 - Fixed HTML5 projects that use `AudioInput` or `CameraInput` failing to compile on Haxe 4.1, with "Array access is not allowed on {+ length : Int }" (#2830).
 - Fixed `lime rebuild` without `-clean` keeping native files that include a header that had changed since, so parts of the library could disagree about a class and crash. They are compiled again.
+- Fixed `VideoDecoder` and `VideoSource` on native targets writing past the end of a frame's memory for a video whose picture is larger than an `Int` can count in bytes. Such a video, over 1 GB a frame, isn't opened, and running out of memory while decoding is an error of the video and doesn't end the application.
+- Fixed a leak on Windows each time a video from the network was closed while it was being read.
+- Fixed HTML5 applications not starting in Safari and on iOS before version 14, with "addEventListener is not a function".
 
 8.4.0 (12/26/2026)
 ------------------

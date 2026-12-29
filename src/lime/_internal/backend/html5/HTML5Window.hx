@@ -2109,22 +2109,19 @@ class HTML5Window
 		unwatchDevicePixelRatio();
 		var mediaQueryString = '(resolution: ${scale}dppx)';
 		devicePixelRatioMediaQuery = Browser.window.matchMedia(mediaQueryString);
-		#if haxe4
-		devicePixelRatioMediaQuery.addEventListener("change", watchDevicePixelRatio);
-		#else
-		devicePixelRatioMediaQuery.addListener(watchDevicePixelRatio);
-		#end
+		// Safari has only addListener here before version 14
+		var query:Dynamic = devicePixelRatioMediaQuery;
+		if (query.addEventListener != null) query.addEventListener("change", watchDevicePixelRatio);
+		else query.addListener(watchDevicePixelRatio);
 	}
 
 	private function unwatchDevicePixelRatio():Void
 	{
 		if (devicePixelRatioMediaQuery != null)
 		{
-			#if haxe4
-			devicePixelRatioMediaQuery.removeEventListener("change", watchDevicePixelRatio);
-			#else
-			devicePixelRatioMediaQuery.removeListener(watchDevicePixelRatio);
-			#end
+			var query:Dynamic = devicePixelRatioMediaQuery;
+			if (query.removeEventListener != null) query.removeEventListener("change", watchDevicePixelRatio);
+			else query.removeListener(watchDevicePixelRatio);
 			devicePixelRatioMediaQuery = null;
 		}
 	}
