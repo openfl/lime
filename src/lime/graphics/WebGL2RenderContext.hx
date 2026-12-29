@@ -314,7 +314,7 @@ abstract WebGL2RenderContext(Dynamic) from Dynamic to Dynamic
 		if (view == null) return 0;
 
 		var start = (offset != null && offset > 0) ? offset : 0;
-		var available = view.length - start;
+		var available = __viewLength(view) - start;
 		if (available <= 0) return 0;
 
 		return (length != null && length > 0 && length < available) ? length : available;
@@ -322,7 +322,7 @@ abstract WebGL2RenderContext(Dynamic) from Dynamic to Dynamic
 
 	@:noCompletion private static inline function __viewBytes(view:ArrayBufferView, offset:Null<Int>, length:Null<Int>):Int
 	{
-		return view != null ? __viewElements(view, offset, length) * view.bytesPerElement : 0;
+		return view != null ? __viewElements(view, offset, length) * __viewElementSize(view) : 0;
 	}
 
 	@:noCompletion private static function __viewPointer(view:ArrayBufferView, offset:Null<Int>):DataPointer
@@ -331,8 +331,20 @@ abstract WebGL2RenderContext(Dynamic) from Dynamic to Dynamic
 
 		var pointer:DataPointer = view;
 		if (offset == null || offset <= 0) return pointer;
-		if (offset > view.length) offset = view.length;
-		return pointer + offset * view.bytesPerElement;
+		if (offset > __viewLength(view)) offset = __viewLength(view);
+		return pointer + offset * __viewElementSize(view);
+	}
+
+	// JavaScript without WebGL, as on Node.js, compiles this too. A view is one of its typed
+	// arrays there, and the ArrayBufferView they share declares neither of these
+	@:noCompletion private static inline function __viewLength(view:ArrayBufferView):Int
+	{
+		return #if (js && !doc_gen) (view : Dynamic).length #else view.length #end;
+	}
+
+	@:noCompletion private static inline function __viewElementSize(view:ArrayBufferView):Int
+	{
+		return #if (js && !doc_gen) (view : Dynamic).BYTES_PER_ELEMENT #else view.bytesPerElement #end;
 	}
 
 	public var DEPTH_BUFFER_BIT(get, never):Int;

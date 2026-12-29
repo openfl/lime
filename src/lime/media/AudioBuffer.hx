@@ -818,7 +818,8 @@ class AudioBuffer
 			if (position >= frames) return 0;
 			if (count > frames - position) count = frames - position;
 
-			#if (js && html5)
+			// On Node.js too, where the array's buffer isn't Bytes either
+			#if (js && !doc_gen)
 			for (i in 0...count * frameSize)
 			{
 				output.set(outputOffset + i, data[position * frameSize + i]);

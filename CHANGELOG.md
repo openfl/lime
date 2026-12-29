@@ -5,6 +5,7 @@ Changelog
 ------------------
 
 - Fixed HTML5 projects that use `AudioInput` or `CameraInput` failing to compile on Haxe 4.1, with "Array access is not allowed on {+ length : Int }" (#2830).
+- Fixed Lime's classes not compiling for Node.js, as OpenFL's npm package builds its command-line tools, with "lime.utils.ArrayBufferView has no field length".
 - Fixed HTML5 windows not dispatching `onMouseMove` for the move that brings the mouse into the window, so an application didn't know where the mouse was until it moved again (#2829).
 - Fixed `lime rebuild` without `-clean` keeping native files that include a header that had changed since, so parts of the library could disagree about a class and crash. They are compiled again.
 - Fixed `VideoDecoder` and `VideoSource` on native targets writing past the end of a frame's memory for a video whose picture is larger than an `Int` can count in bytes. Such a video, over 1 GB a frame, isn't opened, and running out of memory while decoding is an error of the video and doesn't end the application.
