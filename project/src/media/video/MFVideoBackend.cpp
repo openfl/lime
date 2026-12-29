@@ -802,6 +802,12 @@ namespace lime {
 
 					}
 
+				} else {
+
+					// The stream was closed before the read began, so nobody is
+					// called back, and the result and the read would keep each other
+					read->ReleaseResult ();
+
 				}
 
 				read->Release ();
