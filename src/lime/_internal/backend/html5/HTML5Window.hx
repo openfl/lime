@@ -90,6 +90,8 @@ class HTML5Window
 	private var elementSizeObserver:Dynamic;
 	private var cacheMouseX:Float;
 	private var cacheMouseY:Float;
+	// Whether the mouse was last seen at cacheMouseX and cacheMouseY, and hasn't left since
+	private var cacheMouseValid:Bool = false;
 	private var cursor:MouseCursor;
 	private var customCursor:String;
 	private var dragDepth:Int = 0;
@@ -1230,6 +1232,16 @@ class HTML5Window
 					// While the pointer is locked, the event's position stays where the lock
 					// began, and only its movement says how far the mouse moved, in CSS pixels
 					var locked = getMouseLock();
+
+					// The first move since the mouse came in says where it is, and is no distance from
+					// where it left, as on native targets
+					var entered = !cacheMouseValid;
+					if (entered)
+					{
+						cacheMouseX = x;
+						cacheMouseY = y;
+					}
+
 					var movementX = x - cacheMouseX;
 					var movementY = y - cacheMouseY;
 
@@ -1251,7 +1263,7 @@ class HTML5Window
 						movementY = (untyped event.movementY : Float) * scaleY;
 					}
 
-					if (locked ? (movementX != 0 || movementY != 0) : (x != cacheMouseX || y != cacheMouseY))
+					if (locked ? (movementX != 0 || movementY != 0) : (entered || x != cacheMouseX || y != cacheMouseY))
 					{
 						parent.onMouseMove.dispatch(x, y);
 						parent.onMouseMoveRelative.dispatch(movementX, movementY);
@@ -1265,8 +1277,22 @@ class HTML5Window
 				default:
 			}
 
-			cacheMouseX = x;
-			cacheMouseY = y;
+			switch (event.type)
+			{
+				// The browser sends both of these just before the mousemove that caused them, at the same
+				// position, so keeping it would leave that move with nothing to report
+				case "mouseenter":
+
+				case "mouseleave":
+					// With a button held, the mouse is followed outside the element too
+					if (event.target == parent.element && event.buttons == 0) cacheMouseValid = false;
+
+				default:
+					cacheMouseX = x;
+					cacheMouseY = y;
+					// Once the button is let go outside the element, the mouse isn't followed from there
+					cacheMouseValid = event.type != "mouseup" || event.currentTarget == parent.element;
+			}
 		}
 		else
 		{
