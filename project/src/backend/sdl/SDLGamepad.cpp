@@ -202,6 +202,9 @@ namespace lime {
 
 	int Gamepad::AttachVirtual () {
 
+		// With lime-disable-gamepads, there are no gamepads at all
+		if (!SDL_WasInit (SDL_INIT_GAMECONTROLLER)) return -1;
+
 		VirtualGamepadOutput* output = new VirtualGamepadOutput ();
 		output->led = -1;
 		output->lowRumble = output->highRumble = output->leftRumble = output->rightRumble = -1;
