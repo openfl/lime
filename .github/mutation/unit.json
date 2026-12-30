@@ -1,0 +1,29 @@
+{
+  "dir": "tests/unit",
+  "lime": {"target": "neko", "args": ["-release"]},
+  "reportDir": "reports-unit",
+  "mutate": [
+    "src/lime/math/**/*.hx",
+    "src/lime/utils/ArrayBuffer*.hx",
+    "src/lime/utils/AssetManifest.hx",
+    "src/lime/utils/Bytes.hx",
+    "src/lime/utils/DataView.hx",
+    "src/lime/utils/ObjectPool.hx",
+    "src/lime/app/Event.hx",
+    "src/lime/net/URIParser.hx",
+    "src/lime/ui/KeyCode.hx",
+    "src/lime/ui/KeyModifier.hx"
+  ],
+  "tests": [
+    "math.*",
+    "utils.ArrayBufferTest.*",
+    "utils.AssetManifestTest.*",
+    "utils.BytesTest.*",
+    "utils.DataViewTest.*",
+    "utils.ObjectPoolTest.*",
+    "app.EventTest.*",
+    "net.URIParserTest.*",
+    "ui.KeyCodeTest.*",
+    "ui.KeyModifierTest.*"
+  ]
+}
