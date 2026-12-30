@@ -113,8 +113,9 @@ class FontGlyphOutputTest extends Test
 		}
 
 		// Growing by doubling and the large allocations it makes cost the call for all of them up to half as much
-		// again (15 ms to 10 on C++). Growing by each glyph copied some 400 MB here, five times as long
-		Assert.isTrue(together < alone * 3, glyphs.length + " glyphs at 300 px took " + ms(together) + " together and " + ms(alone) + " one at a time");
+		// again (15 ms to 10 on C++). Growing by each glyph copied some 400 MB here, five times as long. An Intel macOS
+		// runner took a working one past three times on Neko, 108 ms to 35, so only soak.py holds that bound
+		Assert.isTrue(together < alone * StrictTiming.atMost(3, 4), glyphs.length + " glyphs at 300 px took " + ms(together) + " together and " + ms(alone) + " one at a time");
 	}
 
 	/** What renderGlyphs() asks of the native code, and no more **/
