@@ -5,7 +5,7 @@
 	"tags": ["cross", "cpp", "hl", "neko", "html5", "js", "desktop", "mobile", "openfl", "opengl", "audio", "video", "game"],
 	"description": "A foundational Haxe framework for cross-platform development",
 	"version": "8.4.1",
-	"releasenote": "Fixes for HTML5 on Haxe 4.1 and older Safari, mouse events and form data on HTML5, Node.js builds, native video, and lime rebuild",
+	"releasenote": "Fixes for HTML5 on Haxe 4.1 and older Safari, mouse events and form data on HTML5, Node.js builds, native video, Windows over Remote Desktop, and lime rebuild",
 	"contributors": [
 		"singmajesty",
 		"bowlerhat",

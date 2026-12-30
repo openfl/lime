@@ -12,6 +12,7 @@ Changelog
 - Fixed `lime rebuild` without `-clean` keeping native files that include a header that had changed since, so parts of the library could disagree about a class and crash. They are compiled again.
 - Fixed `VideoDecoder` and `VideoSource` on native targets writing past the end of a frame's memory for a video whose picture is larger than an `Int` can count in bytes. Such a video, over 1 GB a frame, isn't opened, and running out of memory while decoding is an error of the video and doesn't end the application.
 - Fixed a leak on Windows each time a video from the network was closed while it was being read.
+- Fixed applications on Windows ending when a window opened or closed, or the application started, in the moment a Remote Desktop session is handed from one connection to another. Windows has no display then, and SDL read the one the window was on. An application started in that moment waits up to 5 seconds for a display.
 - Fixed HTML5 applications not starting in Safari and on iOS before version 14, with "addEventListener is not a function".
 
 8.4.0 (12/26/2026)

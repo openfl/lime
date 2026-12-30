@@ -598,7 +598,19 @@ namespace lime
 		SDL_SetHint(SDL_HINT_IME_SHOW_UI, "1");
 		SDL_SetHint(SDL_HINT_IME_SUPPORT_EXTENDED_TEXT, "1");
 
-		if (SDL_Init(initFlags) != 0)
+		int initialized = SDL_Init(initFlags);
+
+#if defined(HX_WINDOWS) && !defined(HX_WINRT)
+		// Windows has no display for a moment while a Remote Desktop session is handed from one connection
+		// to another, and SDL doesn't start without one, so an application started just then waits for it
+		for (int waited = 0; initialized != 0 && waited < 5000 && SDL_strcmp(SDL_GetError(), "No displays available") == 0; waited += 100)
+		{
+			SDL_Delay(100);
+			initialized = SDL_Init(initFlags);
+		}
+#endif
+
+		if (initialized != 0)
 		{
 
 			printf("Could not initialize SDL: %s.\n", SDL_GetError());

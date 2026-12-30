@@ -100,6 +100,8 @@
         <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/include/" />
         <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/src/hidapi/hidapi/" />
         <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/src/video/khronos/" />
+        <!-- For the patched SDL_video.c in custom/, whose includes are relative to SDL's own -->
+        <compilerflag value="-I${NATIVE_TOOLKIT_PATH}/sdl/src/video/" />
         <compilerflag value="-I${SDL_CONFIG_PATH}" if="SDL_CONFIG_PATH" />
 
         <compilerflag value="-DGL_GLEXT_PROTOTYPES" if="android || rpi" />
@@ -287,7 +289,8 @@
         <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/SDL_shape.c" />
         <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/SDL_stretch.c" />
         <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/SDL_surface.c" />
-        <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/SDL_video.c" />
+        <!-- Patched for the moments when Windows has no display, as while a Remote Desktop session changes hands -->
+        <file name="${NATIVE_TOOLKIT_PATH}/custom/sdl/src/video/SDL_video.c" />
         <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/SDL_vulkan_utils.c" />
         <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/SDL_yuv.c" />
         <file name="${NATIVE_TOOLKIT_PATH}/sdl/src/video/yuv2rgb/yuv_rgb_std.c" />
