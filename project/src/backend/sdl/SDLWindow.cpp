@@ -491,8 +491,10 @@ namespace lime {
 #ifdef HX_MACOS
 	bool EnableTransparentWindow (SDL_Window* sdlWindow);
 	void EnableTransparentOpenGLSurface ();
+	void UpdateOpenGLSurface ();
 #else
 	static void EnableTransparentOpenGLSurface () {}
+	static void UpdateOpenGLSurface () {}
 #endif
 
 #if defined (HX_LINUX) && !defined (RASPBERRYPI)
@@ -1788,9 +1790,9 @@ namespace lime {
 
 		}
 
-		if (sdlWindow && context) {
+		if (sdlWindow && context && SDL_GL_MakeCurrent (sdlWindow, context) == 0) {
 
-			SDL_GL_MakeCurrent (sdlWindow, context);
+			UpdateOpenGLSurface ();
 
 		}
 

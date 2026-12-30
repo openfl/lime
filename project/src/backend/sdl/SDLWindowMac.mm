@@ -5,6 +5,11 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 
+// A method of SDL's own subclass, which its headers don't declare
+@interface NSOpenGLContext (LimeSDL)
+- (void)updateIfNeeded;
+@end
+
 namespace lime {
 
 	void SetCocoaWindowAppearance (SDL_Window* native, int appearance) {
@@ -73,6 +78,22 @@ namespace lime {
 
 			GLint opaque = 0;
 			[context setValues:&opaque forParameter:NSOpenGLCPSurfaceOpacity];
+
+		}
+
+	}
+
+
+	// When a window is resized, SDL gives its context a surface of the new size
+	// at once if the context is current, as the main window's is. Another
+	// window's waited for the end of its next frame, so that frame was drawn at
+	// the old size and stretched to the window, until something drew another
+	void UpdateOpenGLSurface () {
+
+		@autoreleasepool {
+
+			NSOpenGLContext* context = [NSOpenGLContext currentContext];
+			if ([context respondsToSelector:@selector (updateIfNeeded)]) [context updateIfNeeded];
 
 		}
 

@@ -8,6 +8,7 @@ Changelog
 - Fixed Lime's classes not compiling for Node.js, as OpenFL's npm package builds its command-line tools, with "lime.utils.ArrayBufferView has no field length".
 - Fixed HTML5 windows not dispatching `onMouseMove` for the move that brings the mouse into the window, so an application didn't know where the mouse was until it moved again (#2829).
 - Fixed `HTTPRequest` on HTML5 sending the items of an array in `formData` with `&amp;` between them in place of `&`, so a server read every item but the first under the wrong name (#2833).
+- Fixed the first frame a second OpenGL window draws after it is resized on macOS being stretched and out of place. It stayed on screen until something else was drawn, as in OpenFL applications.
 - Fixed `lime rebuild` without `-clean` keeping native files that include a header that had changed since, so parts of the library could disagree about a class and crash. They are compiled again.
 - Fixed `VideoDecoder` and `VideoSource` on native targets writing past the end of a frame's memory for a video whose picture is larger than an `Int` can count in bytes. Such a video, over 1 GB a frame, isn't opened, and running out of memory while decoding is an error of the video and doesn't end the application.
 - Fixed a leak on Windows each time a video from the network was closed while it was being read.

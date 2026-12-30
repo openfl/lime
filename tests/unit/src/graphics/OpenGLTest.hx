@@ -275,6 +275,36 @@ class OpenGLTest extends Test
 		gl.activeTexture(gl.TEXTURE0);
 	}
 
+	#if mac
+	// SDL gave a context that isn't current a surface of the window's new size only after its next frame, so the first
+	// frame a second window drew once resized was stretched, and stayed where nothing drew another
+	public function testASecondWindowDrawsAtItsNewSizeOnceResized():Void
+	{
+		var main = getMainWindow();
+		if (main == null) return;
+
+		var gl = main.context.gl;
+		// Shown, as a window has no surface before it is
+		var other = Application.current.createWindow({width: 64, height: 64, title: "OpenGLTest resize", context: {type: OPENGL}});
+		makeCurrent(other);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		makeCurrent(main);
+		other.resize(256, 256);
+
+		makeCurrent(other);
+		gl.clearColor(1, 0, 0, 1);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		var pixel = new UInt8Array(4);
+		gl.readPixels(250, 250, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+		Assert.equals(255, pixel[0], "the window drew into a surface of its old size");
+
+		gl.clearColor(0, 0, 0, 0);
+		clearErrors(gl);
+		other.close();
+		makeCurrent(main);
+	}
+	#end
+
 	public function testARenderKeepsItsContextWhenAnotherWindowOpensAndCloses():Void
 	{
 		var main = getMainWindow();
