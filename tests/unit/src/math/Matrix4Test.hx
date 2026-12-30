@@ -70,6 +70,29 @@ class Matrix4Test extends Test
 		matrix4([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1], m);
 	}
 
+	public function testAppendTranslationAfterPerspectiveOffsetsBothDepthsEqually():Void
+	{
+		var m = new Matrix4();
+		m.createPerspective(60, 1.5, 0.5, 50);
+		m.appendTranslation(0.25, -0.5, 0);
+
+		for (z in [-2, -8])
+		{
+			var point = clip(m, 0, 0, z);
+			near(0.25, point.x / point.w, "x at z=" + z);
+			near(-0.5, point.y / point.w, "y at z=" + z);
+		}
+	}
+
+	public function testAppendTranslationMatchesAppendOnADenseMatrix():Void
+	{
+		var m = fromRows(DENSE);
+		var expected = m.clone();
+		expected.append(translation(1, 2, 3));
+		m.appendTranslation(1, 2, 3);
+		sameMatrix4(expected, m);
+	}
+
 	public function testPositionGetsAndSetsTheTranslation():Void
 	{
 		var m = fromRows([[2, 0, 0, 1], [0, 3, 0, 2], [0, 0, 4, 3], [0, 0, 0, 1]]);
