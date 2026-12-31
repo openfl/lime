@@ -373,6 +373,15 @@ jobs:
         run: |
           xvfb-run -a lime test neko -release -verbose -nocolor -Dlime-keep-compositor -DUTEST_PATTERN=WindowCompositorTest
 
+      - name: Run gamepad tests with lime-disable-gamepads
+        if: ${{ !cancelled() && !inputs.tests }}
+        working-directory: tests/unit
+        timeout-minutes: 10
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: |
+          xvfb-run -a lime test neko -release -verbose -nocolor -Dlime-disable-gamepads -DUTEST_PATTERN=GamepadTest
+
       - name: Check window creation failure and recovery
         if: ${{ !cancelled() && !inputs.tests }}
         working-directory: tests/window-creation

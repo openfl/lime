@@ -352,6 +352,14 @@ namespace lime
 #endif
 	}
 
+	static bool gamepadsDisabled = false;
+
+	void DisableGamepads()
+	{
+
+		gamepadsDisabled = true;
+	}
+
 	// Idle events leave this many milliseconds before a frame, and come this often to a listener
 	// that has more to do
 	static const double IDLE_MIN_REMAINING = 2.0;
@@ -581,7 +589,9 @@ namespace lime
 		deltaRemainder = 0.0;
 		dispatchedFrames = 0;
 		displayRefreshRate = 60.0;
-		initFlags = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER | SDL_INIT_JOYSTICK;
+		initFlags = SDL_INIT_VIDEO | SDL_INIT_TIMER;
+		if (!gamepadsDisabled)
+			initFlags |= SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK;
 		firstTime = true;
 		mouseCaptureRequested = false;
 #if defined(LIME_MOJOAL) || defined(LIME_OPENALSOFT)

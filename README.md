@@ -43,6 +43,12 @@ On X11, SDL asks the compositor to bypass each window, which saves a full-screen
 
 To keep the compositor running, as transparent windows always do, build with the `lime-keep-compositor` define (`-Dlime-keep-compositor`, or `<define name="lime-keep-compositor" />` in project XML). For a build without the define, set `SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR=0`.
 
+### Gamepads
+
+On native targets, SDL looks for gamepads and joysticks when the application starts and each time a device is plugged in or unplugged. On Windows, the application waits meanwhile.
+
+An application that uses neither, or that reads controllers another way, such as Steam Input, can leave them off with the `lime-disable-gamepads` define. `Gamepad` and `Joystick` then find no device.
+
 ### Vulkan
 
 Native Vulkan support is experimental, and its API can change in a minor release. It gives renderer backends an explicit Vulkan API, with native window and swapchain integration and resource and command primitives.

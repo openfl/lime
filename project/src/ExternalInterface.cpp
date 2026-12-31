@@ -1681,6 +1681,20 @@ namespace lime {
 	}
 
 
+	void lime_application_disable_gamepads () {
+
+		DisableGamepads ();
+
+	}
+
+
+	HL_PRIM void HL_NAME(hl_application_disable_gamepads) () {
+
+		DisableGamepads ();
+
+	}
+
+
 	value lime_application_create () {
 
 		Application* application = CreateApplication ();
@@ -16032,6 +16046,7 @@ namespace lime {
 
 
 	DEFINE_PRIME0v (lime_application_allow_high_dpi);
+	DEFINE_PRIME0v (lime_application_disable_gamepads);
 	DEFINE_PRIME0 (lime_application_create);
 	DEFINE_PRIME2v (lime_application_event_manager_register);
 	DEFINE_PRIME1 (lime_application_exec);
@@ -16468,6 +16483,7 @@ namespace lime {
 
 
 	DEFINE_HL_PRIM (_VOID, hl_application_allow_high_dpi, _NO_ARG);
+	DEFINE_HL_PRIM (_VOID, hl_application_disable_gamepads, _NO_ARG);
 	DEFINE_HL_PRIM (_TCFFIPOINTER, hl_application_create, _NO_ARG);
 	DEFINE_HL_PRIM (_VOID, hl_application_event_manager_register, _FUN(_VOID, _NO_ARG) _TAPPLICATION_EVENT);
 	DEFINE_HL_PRIM (_I32, hl_application_exec, _TCFFIPOINTER);

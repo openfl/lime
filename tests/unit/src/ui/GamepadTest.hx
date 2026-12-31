@@ -11,7 +11,8 @@ import utest.Test;
 /**
 	A virtual gamepad stands in for a real one, and keeps the light color and
 	rumble it is told to use. Sensors and touchpads can't be made virtual, so
-	their events are handed to the application as its event loop would.
+	their events are handed to the application as its event loop would. With the
+	`lime-disable-gamepads` define, none can be attached; CI runs that too.
 **/
 @:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime.ui.Gamepad)
@@ -23,6 +24,13 @@ class GamepadTest extends Test
 	}
 
 	#if (lime_cffi && !macro)
+	#if lime_disable_gamepads
+	public function testNoGamepadIsReadWithTheDefine():Void
+	{
+		Assert.equals(-1, NativeCFFI.lime_gamepad_attach_virtual(), "a gamepad could be attached");
+		Assert.isFalse(Gamepad.devices.iterator().hasNext(), "a gamepad was found");
+	}
+	#else
 	public function testAVirtualGamepadIsTold():Void
 	{
 		var id = NativeCFFI.lime_gamepad_attach_virtual();
@@ -54,6 +62,7 @@ class GamepadTest extends Test
 		Assert.equals(65535, output.lowRumble);
 		Assert.equals(16383, output.highRumble);
 	}
+	#end
 
 	public function testAGamepadThatIsGoneIsToldNothing():Void
 	{

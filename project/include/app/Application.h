@@ -46,6 +46,9 @@ namespace lime {
 	// Called before CreateApplication where the windows allow high DPI
 	void AllowHighDPI ();
 
+	// Called before CreateApplication where the application uses no gamepad or joystick
+	void DisableGamepads ();
+
 
 }
 
